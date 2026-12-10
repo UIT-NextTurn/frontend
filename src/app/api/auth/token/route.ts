@@ -1,6 +1,7 @@
 import { tokenExchangeRequestSchema } from '@/features/auth/auth-session.schema';
 import { proxyAuthTokenExchange } from '@/lib/bff/auth-token-proxy';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
+import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
 function resolveExpectedOrigin(request: Request): string {
   const requestUrl = new URL(request.url);
@@ -21,21 +22,15 @@ function resolveExpectedOrigin(request: Request): string {
 }
 
 function isValidCallbackRedirectUri(redirectUri: string, request: Request): boolean {
-  try {
-    const parsedRedirectUri = new URL(redirectUri);
-    const isHttpProtocol =
-      parsedRedirectUri.protocol === 'http:' || parsedRedirectUri.protocol === 'https:';
-    if (!isHttpProtocol) {
-      return false;
-    }
-
-    return (
-      parsedRedirectUri.pathname === '/auth/callback' &&
-      parsedRedirectUri.origin === resolveExpectedOrigin(request)
-    );
-  } catch {
+  if (!isSafeHttpUrl(redirectUri)) {
     return false;
   }
+
+  const parsedRedirectUri = new URL(redirectUri);
+  return (
+    parsedRedirectUri.pathname === '/auth/callback' &&
+    parsedRedirectUri.origin === resolveExpectedOrigin(request)
+  );
 }
 
 export async function POST(request: Request) {

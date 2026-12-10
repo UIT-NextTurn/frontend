@@ -2,14 +2,13 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import {
-  extractInactiveTenantStatus,
   tenantVerifyResponseDataSchema,
   tenantVerifySchema,
 } from '@/features/auth/tenant-verify.schema';
 import {
-  backendErrorEnvelopeSchema,
-  backendFieldErrorMapSchema,
   buildBffErrorResponse,
+  buildMappedBackendErrorResponse,
+  mapBackendErrorEnvelope,
 } from '@/lib/bff/envelope';
 import { getServerEnv } from '@/lib/env';
 
@@ -77,52 +76,53 @@ export async function POST(request: Request) {
     );
   }
 
-  const errorEnvelope = backendErrorEnvelopeSchema.safeParse(payload);
-  const errorCode = errorEnvelope.success ? errorEnvelope.data.errorCode : undefined;
+  const mappedError = mapBackendErrorEnvelope({
+    upstreamStatus: upstream.status,
+    payload,
+  });
 
-  if (upstream.status === 403 && errorCode === 'AUTH_004') {
-    const tenantStatus = extractInactiveTenantStatus(errorEnvelope.data?.message);
-    return buildBffErrorResponse(
-      403,
-      'AUTH_004',
-      'Cơ sở hiện chưa sẵn sàng hoạt động.',
-      tenantStatus ? { tenantStatus } : undefined
+  if (upstream.status === 403 && mappedError.errorCode === 'AUTH_004') {
+    return buildMappedBackendErrorResponse(
+      { upstreamStatus: upstream.status, payload },
+      { message: 'Cơ sở hiện chưa sẵn sàng hoạt động.' }
     );
   }
 
-  if (upstream.status === 404 || errorCode === 'AUTH_003') {
-    return buildBffErrorResponse(404, 'AUTH_003', 'Không tìm thấy cơ sở với mã đã nhập.');
-  }
-
-  if (upstream.status === 400 && errorCode === 'SYS_002') {
-    const fieldMapResult = backendFieldErrorMapSchema.safeParse(
-      errorEnvelope.success ? errorEnvelope.data.data : undefined
+  if (upstream.status === 404 || mappedError.errorCode === 'AUTH_003') {
+    return buildMappedBackendErrorResponse(
+      { upstreamStatus: upstream.status, payload },
+      {
+        status: 404,
+        errorCode: 'AUTH_003',
+        message: 'Không tìm thấy cơ sở với mã đã nhập.',
+      }
     );
-    const fieldMap = fieldMapResult.success ? fieldMapResult.data : undefined;
-    return buildBffErrorResponse(400, 'SYS_002', 'Mã cơ sở không hợp lệ.', {
-      data: {
-        tenantCode: fieldMap?.tenantCode ?? 'Mã cơ sở không đúng định dạng.',
-      },
-    });
   }
 
-  if (upstream.status === 400 && errorCode === 'AUTH_009') {
-    return buildBffErrorResponse(400, 'AUTH_009', 'Thông tin mã cơ sở gửi lên không nhất quán.');
-  }
-
-  if (upstream.status === 503 || errorCode === 'AUTH_011') {
-    return buildBffErrorResponse(
-      503,
-      'AUTH_011',
-      'Dịch vụ đăng nhập Keycloak hiện tạm thời gián đoạn. Vui lòng thử lại.'
+  if (upstream.status === 400 && mappedError.errorCode === 'SYS_002') {
+    return buildMappedBackendErrorResponse(
+      { upstreamStatus: upstream.status, payload },
+      {
+        message: 'Mã cơ sở không hợp lệ.',
+        data: {
+          tenantCode: mappedError.data?.tenantCode ?? 'Mã cơ sở không đúng định dạng.',
+        },
+      }
     );
+  }
+
+  if (upstream.status === 400 && mappedError.errorCode === 'AUTH_009') {
+    return buildMappedBackendErrorResponse({ upstreamStatus: upstream.status, payload });
+  }
+
+  if (upstream.status === 503 || mappedError.errorCode === 'AUTH_011') {
+    return buildMappedBackendErrorResponse({ upstreamStatus: upstream.status, payload });
   }
 
   if (!upstream.ok) {
-    return buildBffErrorResponse(
-      502,
-      errorCode === 'AUTH_012' ? 'AUTH_012' : 'SYS_001',
-      'Không thể khởi tạo phiên đăng nhập. Vui lòng thử lại.'
+    return buildMappedBackendErrorResponse(
+      { upstreamStatus: upstream.status, payload },
+      { message: 'Không thể khởi tạo phiên đăng nhập. Vui lòng thử lại.' }
     );
   }
 

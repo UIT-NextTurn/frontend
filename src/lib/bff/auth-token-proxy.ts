@@ -94,7 +94,11 @@ export async function proxyAuthTokenExchange({
   }
 
   if (!upstream.ok) {
-    const errorResponse = buildMappedAuthErrorResponse(upstream.status, payload);
+    const errorResponse = buildMappedAuthErrorResponse(
+      upstream.status,
+      payload,
+      upstream.headers.get('retry-after')
+    );
     return maybeClearCookies(errorResponse, clearCookiesPolicy, errorResponse.status);
   }
 

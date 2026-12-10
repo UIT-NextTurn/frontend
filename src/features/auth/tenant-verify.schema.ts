@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+import { isSafeHttpUrl } from '@/lib/bff/safe-url';
+
+export { isSafeHttpUrl };
+
 export const TENANT_CODE_PATTERN = /^[a-z0-9-]+$/;
 
 export const tenantCodeSchema = z
@@ -15,18 +19,6 @@ export const tenantVerifySchema = z.object({
 });
 
 export type TenantVerifyInput = z.infer<typeof tenantVerifySchema>;
-
-/**
- * Validates that an external redirect target uses http: or https: only.
- */
-export function isSafeHttpUrl(candidate: string): boolean {
-  try {
-    const parsed = new URL(candidate);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 export const inactiveTenantStatusSchema = z.enum(['PENDING_APPROVAL', 'SUSPENDED', 'REJECTED']);
 
@@ -60,6 +52,11 @@ export const tenantVerifyResponseDataSchema = z.object({
   loginUrl: z.string().refine(isSafeHttpUrl, {
     message: 'Đường dẫn đăng nhập không hợp lệ.',
   }),
+  logoUrl: z
+    .string()
+    .nullish()
+    .transform((value) => (typeof value === 'string' && isSafeHttpUrl(value) ? value : null))
+    .optional(),
   allowedRoles: z.array(z.string()),
 });
 
