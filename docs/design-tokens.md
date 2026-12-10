@@ -1,0 +1,132 @@
+# Design tokens
+
+The Civic Porcelain and Wayfinding Ink token layer lives in [`src/app/globals.css`](../src/app/globals.css). This document is the maintained reference for every `--nt-*` token. Values here must match the stylesheet exactly; `src/lib/design-tokens.test.ts` fails when the two drift.
+
+## Bridge rule
+
+Raw values stay in `:root` as `--nt-*` custom properties. The `@theme inline` block maps them to Tailwind namespaces without repeating a literal value:
+
+- Colors become `--color-nt-*`, which generates utilities such as `bg-nt-paper`, `text-nt-ink`, and `border-nt-rule`.
+- Radii become `--radius-nt-*`, which generates `rounded-nt-control`.
+- Shadows become `--shadow-nt-*`, which generates `shadow-nt-popover`.
+
+Keep literal hex values out of `@theme inline`. A per-tenant override of `--nt-tenant-brand` must inherit into every generated utility, so the bridge references the runtime variable rather than a copied value.
+
+## Operational mode
+
+Used by `/login`, `/register`, `/tenantSlug/counter/...`, and `/tenantSlug/tenant/...`.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `--nt-paper` | `#f3f5f4` | Main workspace background |
+| `--nt-surface` | `#ffffff` | Primary pane, form, and table surface |
+| `--nt-well` | `#e8ecea` | Recessed summary strip, table header, inactive toggle track |
+| `--nt-rule` | `#d4dcd8` | Structural pane and table dividers |
+| `--nt-rule-strong` | `#b5c2bc` | Input borders and hover pane borders |
+| `--nt-ink` | `#13221d` | Primary text, headings, and tabular key performance indicators |
+| `--nt-ink-muted` | `#465952` | Supporting descriptions and table metadata |
+| `--nt-ink-subtle` | `#6c7e77` | Helper text, disabled captions, placeholders |
+| `--nt-rail-tenant` | `#0f2925` | Tenant portal navigation rail |
+| `--nt-brand` | `#0e5a4f` | Primary buttons, active navigation pills, focus indicators |
+| `--nt-brand-strong` | `#094038` | Primary hover and pressed state |
+| `--nt-brand-wash` | `#e3f1ee` | Selected row tint and active service chip background |
+| `--nt-brand-border` | `#86b8b0` | Serving group border and status stripe |
+
+## Customer mode
+
+Used by `/tenantSlug/...` and embedded `/tenantSlug/widget` flows. The tenant brand pair is the only token a tenant configuration may override.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `--nt-customer-canvas` | `#f6f8f7` | Mobile-first page backdrop |
+| `--nt-customer-card` | `#ffffff` | Booking sheet and perforated queue ticket body |
+| `--nt-tenant-brand` | `var(--nt-brand)` | White-label brand override injected per tenant configuration |
+| `--nt-tenant-brand-contrast` | `#ffffff` | Foreground label color paired with the tenant brand |
+| `--nt-ticket-perforation` | `#cbd5d0` | Dashed tear line and semicircular side notches on digital tickets |
+
+## Lobby TV mode
+
+Used by `/tenantSlug/display` for 16:9 waiting-room screens.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `--nt-lobby-bg` | `#0c1816` | Full-viewport departure board background |
+| `--nt-lobby-panel` | `#122320` | Equal-sized ticket card surface in both columns |
+| `--nt-lobby-divider` | `#182c28` | Horizontal row rules and column splitters |
+| `--nt-lobby-ink` | `#f1f6f4` | Primary ticket codes and service labels |
+| `--nt-lobby-muted` | `#9ab0a9` | Service names and secondary clock text |
+| `--nt-lobby-call-beacon` | `#f59e0b` | Active call destination badge and flash border |
+| `--nt-lobby-serve-dot` | `#34d399` | Active serving destination badge and status indicator |
+
+## Platform governance mode
+
+Used by `/admin/login` and `/admin/...` so platform operations cannot be mistaken for a single facility.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `--nt-platform-canvas` | `#f1f2f4` | Cool neutral governance data background |
+| `--nt-platform-surface` | `#ffffff` | Tenant registry tables, quota drawers, overview panes |
+| `--nt-platform-rail` | `#181c22` | Persistent left navigation rail |
+| `--nt-platform-banner` | `#1f242d` | Top platform identity bar displaying global scope |
+| `--nt-platform-accent` | `#1d4e78` | Primary governance action and selected navigation indicator |
+| `--nt-platform-accent-strong` | `#153a5b` | Hover and pressed state |
+| `--nt-platform-accent-wash` | `#e6eff7` | Selected tenant row and filter pill tint |
+
+## Semantic status tokens
+
+Semantic colors never drift per tenant. `SemanticStatusBadge` pairs each state with a lucide icon and the canonical Vietnamese label below.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `--nt-amber-ink` | `#92400e` | Attention foreground for calling, holding, pending approval, and warning |
+| `--nt-amber-wash` | `#fef3c7` | Attention background wash |
+| `--nt-amber-border` | `#f59e0b` | Attention border, beacon, and calling shadow ring |
+| `--nt-moss-ink` | `#2d6a4f` | Completed foreground |
+| `--nt-moss-wash` | `#edf6f1` | Completed background wash |
+| `--nt-moss-border` | `#c7e0d3` | Completed border |
+| `--nt-crimson-ink` | `#b42318` | Negative foreground for no-show, cancellation, suspension, rejection, critical, and failure |
+| `--nt-crimson-wash` | `#fee4e2` | Negative background wash |
+| `--nt-crimson-border` | `#fca5a5` | Negative border |
+
+| Status | Vietnamese label | Tone tokens | Paired icon |
+| --- | --- | --- | --- |
+| `WAITING` | Đang chờ | `border-nt-rule bg-nt-well text-nt-ink-muted` | Clock |
+| `CALLING` | Đang gọi | `border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink` | BellRing |
+| `HOLDING` | Đang giữ chỗ | `border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink` | Pause |
+| `PENDING_APPROVAL` | Chờ phê duyệt | `border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink` | Hourglass |
+| `WARNING` | Cảnh báo | `border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink` | TriangleAlert |
+| `SERVING` | Đang phục vụ | `border-nt-brand-border bg-nt-brand-wash text-nt-brand` | Play |
+| `ACTIVE` | Hoạt động | `border-nt-brand-border bg-nt-brand-wash text-nt-brand` | Activity |
+| `AVAILABLE` | Còn trống | `border-nt-brand-border bg-nt-brand-wash text-nt-brand` | CircleCheck |
+| `SUCCESS` | Thành công | `border-nt-brand-border bg-nt-brand-wash text-nt-brand` | Check |
+| `COMPLETED` | Hoàn thành | `border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink` | CheckCheck |
+| `NO_SHOW` | Vắng mặt | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | UserX |
+| `CANCELLED` | Đã hủy | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | CircleX |
+| `SUSPENDED` | Tạm ngưng | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | Ban |
+| `REJECTED` | Từ chối | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | CircleSlash |
+| `CRITICAL` | Vượt ngưỡng | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | OctagonAlert |
+| `FAILED` | Thất bại | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | OctagonX |
+| `APPOINTMENT` | Đặt hẹn | `bg-nt-brand text-nt-tenant-brand-contrast` | CalendarCheck |
+| `WALK_IN` | Vãng lai | `border-nt-rule-strong bg-nt-surface text-nt-ink-muted` | Footprints |
+
+## Radii and floating shadows
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `--nt-radius-instrument` | `4px` | `<kbd>` badges, inline machine-code chips, compact table cells |
+| `--nt-radius-control` | `6px` | Inputs, buttons, status pills, queue row cards |
+| `--nt-radius-pane` | `10px` | Workspace panels, dialogs, drawers, alert banners |
+| `--nt-radius-ticket` | `14px` | Digital queue ticket and mobile booking container |
+| `--nt-shadow-calling` | `0 4px 14px rgba(19, 34, 29, 0.08), 0 0 0 1px #f59e0b` | Urgent calling banner and card |
+| `--nt-shadow-popover` | `0 8px 20px -4px rgba(19, 34, 29, 0.1), 0 0 0 1px #d4dcd8` | Floating popovers and menus |
+| `--nt-shadow-modal` | `0 24px 48px -12px rgba(19, 34, 29, 0.18), 0 0 0 1px #d4dcd8` | Modal dialogs and side drawers |
+
+Operational panes stay flat: `1px solid` rules and no drop shadow. Shadows are reserved for active interaction layers.
+
+## Typography
+
+`Be Vietnam Pro` and `JetBrains Mono` are self-hosted through `@fontsource` imports in `src/app/layout.tsx`.
+
+- Global body line height is `1.55` so stacked Vietnamese tone marks never clip.
+- Apply `font-tabular` to metrics, prices, countdowns, and ticket numbers.
+- Reserve `JetBrains Mono` for machine identifiers, countdown timers, and `<kbd>` shortcut hints.

@@ -1,0 +1,148 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const TOKENS = {
+  '--nt-paper': '#f3f5f4',
+  '--nt-surface': '#ffffff',
+  '--nt-well': '#e8ecea',
+  '--nt-rule': '#d4dcd8',
+  '--nt-rule-strong': '#b5c2bc',
+  '--nt-ink': '#13221d',
+  '--nt-ink-muted': '#465952',
+  '--nt-ink-subtle': '#6c7e77',
+  '--nt-rail-tenant': '#0f2925',
+  '--nt-brand': '#0e5a4f',
+  '--nt-brand-strong': '#094038',
+  '--nt-brand-wash': '#e3f1ee',
+  '--nt-brand-border': '#86b8b0',
+
+  '--nt-customer-canvas': '#f6f8f7',
+  '--nt-customer-card': '#ffffff',
+  '--nt-tenant-brand': 'var(--nt-brand)',
+  '--nt-tenant-brand-contrast': '#ffffff',
+  '--nt-ticket-perforation': '#cbd5d0',
+
+  '--nt-lobby-bg': '#0c1816',
+  '--nt-lobby-panel': '#122320',
+  '--nt-lobby-divider': '#182c28',
+  '--nt-lobby-ink': '#f1f6f4',
+  '--nt-lobby-muted': '#9ab0a9',
+  '--nt-lobby-call-beacon': '#f59e0b',
+  '--nt-lobby-serve-dot': '#34d399',
+
+  '--nt-platform-canvas': '#f1f2f4',
+  '--nt-platform-surface': '#ffffff',
+  '--nt-platform-rail': '#181c22',
+  '--nt-platform-banner': '#1f242d',
+  '--nt-platform-accent': '#1d4e78',
+  '--nt-platform-accent-strong': '#153a5b',
+  '--nt-platform-accent-wash': '#e6eff7',
+
+  '--nt-amber-ink': '#92400e',
+  '--nt-amber-wash': '#fef3c7',
+  '--nt-amber-border': '#f59e0b',
+  '--nt-moss-ink': '#2d6a4f',
+  '--nt-moss-wash': '#edf6f1',
+  '--nt-moss-border': '#c7e0d3',
+  '--nt-crimson-ink': '#b42318',
+  '--nt-crimson-wash': '#fee4e2',
+  '--nt-crimson-border': '#fca5a5',
+
+  '--nt-radius-instrument': '4px',
+  '--nt-radius-control': '6px',
+  '--nt-radius-pane': '10px',
+  '--nt-radius-ticket': '14px',
+
+  '--nt-shadow-calling': '0 4px 14px rgba(19, 34, 29, 0.08), 0 0 0 1px #f59e0b',
+  '--nt-shadow-popover': '0 8px 20px -4px rgba(19, 34, 29, 0.1), 0 0 0 1px #d4dcd8',
+  '--nt-shadow-modal': '0 24px 48px -12px rgba(19, 34, 29, 0.18), 0 0 0 1px #d4dcd8',
+} as const;
+
+function normalize(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function readSource(relativePath: string): string {
+  return readFileSync(join(process.cwd(), relativePath), 'utf8');
+}
+
+function extractBlock(css: string, selector: string): string {
+  const start = css.indexOf(selector);
+  if (start === -1) {
+    return '';
+  }
+  const blockStart = css.indexOf('{', start);
+  const blockEnd = css.indexOf('}', blockStart);
+  return blockStart === -1 || blockEnd === -1 ? '' : css.slice(blockStart + 1, blockEnd);
+}
+
+function parseDeclarations(block: string): Map<string, string> {
+  const declarations = new Map<string, string>();
+  const pattern = /(--nt-[a-z-]+)\s*:\s*([^;]+);/g;
+  for (const match of block.matchAll(pattern)) {
+    declarations.set(match[1], normalize(match[2]));
+  }
+  return declarations;
+}
+
+function parseDocumentedTokens(markdown: string): Map<string, string> {
+  const tokens = new Map<string, string>();
+  const rowPattern = /^\|\s*`(--nt-[a-z-]+)`\s*\|\s*`([^`]+)`\s*\|/gm;
+  for (const match of markdown.matchAll(rowPattern)) {
+    tokens.set(match[1], normalize(match[2]));
+  }
+  return tokens;
+}
+
+describe('design token contract', () => {
+  const css = readSource('src/app/globals.css');
+  const rootDeclarations = parseDeclarations(extractBlock(css, ':root'));
+  const themeBlock = extractBlock(css, '@theme inline');
+
+  it('declares every Civic Porcelain token with the documented value', () => {
+    expect(Object.fromEntries(rootDeclarations)).toEqual(TOKENS);
+  });
+
+  it('bridges every token through @theme inline using variable references only', () => {
+    expect(themeBlock).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+
+    for (const name of Object.keys(TOKENS)) {
+      if (name.startsWith('--nt-radius-')) {
+        const utilityName = `--radius-nt-${name.replace('--nt-radius-', '')}`;
+        expect(themeBlock).toContain(`${utilityName}: var(${name});`);
+        continue;
+      }
+
+      if (name.startsWith('--nt-shadow-')) {
+        const utilityName = `--shadow-nt-${name.replace('--nt-shadow-', '')}`;
+        expect(themeBlock).toContain(`${utilityName}: var(${name});`);
+        continue;
+      }
+
+      expect(themeBlock).toContain(`--color-nt-${name.replace('--nt-', '')}: var(${name});`);
+    }
+  });
+
+  it('keeps the design token reference synchronized with the stylesheet', () => {
+    const documented = parseDocumentedTokens(readSource('docs/design-tokens.md'));
+
+    expect(Object.fromEntries(documented)).toEqual(TOKENS);
+  });
+
+  it('applies the global 1.55 body line height and reduced-motion safeguard', () => {
+    expect(css).toMatch(/line-height:\s*1\.55;/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+    expect(css).toMatch(/\.font-tabular\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/);
+  });
+
+  it('self-hosts Be Vietnam Pro and JetBrains Mono through the root layout', () => {
+    const layout = readSource('src/app/layout.tsx');
+
+    expect(layout).toContain("import '@fontsource/be-vietnam-pro/400.css';");
+    expect(layout).toContain("import '@fontsource/be-vietnam-pro/700.css';");
+    expect(layout).toContain("import '@fontsource/jetbrains-mono/400.css';");
+    expect(layout).toContain("import '@fontsource/jetbrains-mono/700.css';");
+    expect(layout).toContain('bg-nt-paper');
+    expect(layout).toContain('text-nt-ink');
+  });
+});

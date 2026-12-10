@@ -21,10 +21,15 @@ describe('UI primitives', () => {
     const primaryButton = screen.getByRole('button', { name: 'Tiếp tục' });
     expect(primaryButton.className).toContain('min-h-[48px]');
     expect(primaryButton.className).toContain('focus-visible:ring-4');
+    expect(primaryButton.className).toContain('bg-nt-brand');
+    expect(primaryButton.className).toContain('text-nt-tenant-brand-contrast');
+    expect(primaryButton.className).toContain('rounded-nt-control');
 
     const linkButton = screen.getByRole('link', { name: 'Quay lại' });
     expect(linkButton).toHaveAttribute('href', '/login');
     expect(linkButton.className).toContain('min-h-[44px]');
+    expect(linkButton.className).toContain('border-nt-rule');
+    expect(linkButton.className).toContain('bg-nt-surface');
   });
 
   it('associates Label with Input and forwards ref + invalid state', () => {
@@ -40,11 +45,19 @@ describe('UI primitives', () => {
     const input = screen.getByLabelText('Mã cơ sở');
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input.className).toContain('min-h-[48px]');
+    expect(input.className).toContain('rounded-nt-control');
+    expect(input.className).toContain('border-nt-rule-strong');
+    expect(input.className).toContain('bg-nt-surface');
+    expect(input.className).toContain('placeholder:text-nt-ink-subtle');
     expect(inputRef.current).toBe(input);
+
+    const label = screen.getByText('Mã cơ sở');
+    expect(label.className).toContain('text-nt-ink');
+    expect(label.className).toContain('leading-[1.45]');
   });
 
   it('renders Card structure and Alert with role="alert" for warning/destructive variants', () => {
-    render(
+    const { container } = render(
       <Card>
         <CardHeader>
           <CardTitle>Đăng nhập nhân sự</CardTitle>
@@ -64,8 +77,16 @@ describe('UI primitives', () => {
     expect(screen.getByText('Mô tả')).toBeInTheDocument();
     expect(screen.getByText('Hỗ trợ')).toBeInTheDocument();
 
+    const card = container.firstElementChild;
+    expect(card?.className).toContain('rounded-nt-pane');
+    expect(card?.className).toContain('border-nt-rule');
+    expect(card?.className).toContain('bg-nt-surface');
+
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('Cảnh báo');
     expect(alert).toHaveTextContent('Đang chờ phê duyệt');
+    expect(alert.className).toContain('border-nt-amber-border');
+    expect(alert.className).toContain('bg-nt-amber-wash');
+    expect(alert.className).toContain('text-nt-amber-ink');
   });
 });

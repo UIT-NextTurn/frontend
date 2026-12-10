@@ -2,6 +2,9 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
 import nextTypescript from 'eslint-config-next/typescript';
 import prettierConfig from 'eslint-config-prettier/flat';
 
+import { noLiteralHex } from './eslint-rules/no-literal-hex.mjs';
+import { cssThemeHexProcessor } from './eslint-processors/css-theme-hex.mjs';
+
 const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
@@ -70,6 +73,35 @@ const eslintConfig = [
           message: 'Do not use const enum; use a plain enum or union type.',
         },
       ],
+    },
+  },
+  {
+    files: ['src/components/ui/**/*.{ts,tsx}'],
+    plugins: {
+      local: {
+        rules: {
+          'no-literal-hex': noLiteralHex,
+        },
+      },
+    },
+    rules: {
+      // Shared primitives consume --nt-* tokens. Token values live in
+      // src/app/globals.css, where raw hex is allowed only outside @theme.
+      'local/no-literal-hex': 'error',
+    },
+  },
+  {
+    files: ['src/app/globals.css'],
+    processor: cssThemeHexProcessor,
+    plugins: {
+      local: {
+        rules: {
+          'no-literal-hex': noLiteralHex,
+        },
+      },
+    },
+    rules: {
+      'local/no-literal-hex': 'error',
     },
   },
   {
