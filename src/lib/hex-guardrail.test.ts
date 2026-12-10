@@ -40,6 +40,24 @@ describe('literal hex guardrail', () => {
     expect(messages.map((message) => message.ruleId)).toContain('local/no-literal-hex');
   });
 
+  it('rejects raw hex colors inside the staff login route', () => {
+    const messages = lintSource(
+      'src/app/login/page.tsx',
+      'export const LegacyLogin = () => <main className="bg-[#f8fafc]" />;'
+    );
+
+    expect(messages.map((message) => message.ruleId)).toContain('local/no-literal-hex');
+  });
+
+  it('rejects raw hex colors inside the tenant selection form', () => {
+    const messages = lintSource(
+      'src/features/auth/tenant-selection-form.tsx',
+      'export const LegacyFieldError = () => <p className="text-[#dc2626]" />;'
+    );
+
+    expect(messages.map((message) => message.ruleId)).toContain('local/no-literal-hex');
+  });
+
   it('keeps unmigrated portal stubs green', () => {
     const messages = lintSource(
       'src/features/auth/example-portal.tsx',

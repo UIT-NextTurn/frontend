@@ -44,6 +44,8 @@ Used by `/tenantSlug/...` and embedded `/tenantSlug/widget` flows. The tenant br
 | `--nt-tenant-brand-contrast` | `#ffffff` | Foreground label color paired with the tenant brand |
 | `--nt-ticket-perforation` | `#cbd5d0` | Dashed tear line and semicircular side notches on digital tickets |
 
+The `[tenantSlug]` layout reads the server-only `TENANT_BRANDING` map and injects `--nt-tenant-brand` and `--nt-tenant-brand-contrast` as inline custom properties on its wrapper element. `brand` and `contrast` are validated as one `#RRGGBB` pair: if either is missing or malformed, both fall back to `#0E5A4F` on `#FFFFFF`, and a valid `logo` URL survives independently. Unknown slugs and malformed JSON also use the default pair without failing the request. No `<style>` tag or `:root` mutation is involved, so Operational, Lobby TV, and Platform Governance palettes never change per Tenant.
+
 ## Lobby TV mode
 
 Used by `/tenantSlug/display` for 16:9 waiting-room screens.

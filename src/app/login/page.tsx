@@ -1,4 +1,6 @@
+import { ListOrdered } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
@@ -8,6 +10,9 @@ import { getServerSession } from '@/lib/auth/session-cookies';
 export const metadata: Metadata = {
   title: 'Đăng nhập nhân sự — NextTurn',
 };
+
+const railLinkClassName =
+  'inline-flex min-h-[44px] w-full items-center rounded-nt-control border border-nt-paper/30 px-4 text-sm font-semibold text-nt-paper transition-colors duration-150 hover:bg-nt-paper/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-paper/30 motion-reduce:transition-none';
 
 export default async function LoginPage() {
   const session = await getServerSession();
@@ -19,8 +24,67 @@ export default async function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#f8fafc] px-4 py-8">
-      <TenantSelectionForm />
+    <main className="min-h-screen bg-nt-paper lg:grid lg:grid-cols-[420px_minmax(0,1fr)]">
+      <aside
+        aria-label="Cổng nhân sự NextTurn"
+        className="w-full bg-nt-rail-tenant px-5 py-8 text-nt-paper lg:flex lg:w-[420px] lg:shrink-0 lg:flex-col lg:justify-between lg:px-10 lg:py-12"
+      >
+        <div className="space-y-6">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 items-center justify-center rounded-nt-control bg-nt-brand text-nt-tenant-brand-contrast"
+            >
+              <ListOrdered className="h-5 w-5" strokeWidth={1.5} />
+            </span>
+            <span className="text-sm font-bold tracking-tight">NextTurn</span>
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-2xl font-bold leading-[1.28]">Dành cho nhân sự cơ sở</h2>
+            <p className="text-sm leading-[1.55] text-nt-paper/75">
+              Quản trị viên cơ sở và Nhân viên quầy đăng nhập bằng mã cơ sở do nền tảng cấp.
+            </p>
+          </div>
+
+          <ul className="space-y-3 text-sm leading-[1.55]">
+            <li className="space-y-1">
+              <span className="block font-semibold">Quản trị viên cơ sở</span>
+              <span className="block text-nt-paper/75">
+                Quản lý dịch vụ, nhân sự và lịch làm việc của cơ sở.
+              </span>
+            </li>
+            <li className="space-y-1">
+              <span className="block font-semibold">Nhân viên quầy</span>
+              <span className="block text-nt-paper/75">
+                Tiếp đón khách, cấp số và gọi số tại quầy phục vụ.
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="mt-8 space-y-4 lg:mt-0">
+          <div className="space-y-2">
+            <p className="text-xs text-nt-paper/70">Chưa có cơ sở trên nền tảng?</p>
+            <Link href="/register" className={railLinkClassName}>
+              Đăng ký cơ sở
+            </Link>
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs text-nt-paper/70">Bạn là Quản trị viên nền tảng?</p>
+            <Link href="/admin/login" className={railLinkClassName}>
+              Đăng nhập nền tảng
+            </Link>
+          </div>
+        </div>
+      </aside>
+
+      <section
+        aria-label="Khu vực xác minh"
+        className="flex items-center justify-center bg-nt-paper px-4 py-10 sm:px-6 lg:min-h-screen lg:px-10"
+      >
+        <TenantSelectionForm />
+      </section>
     </main>
   );
 }
