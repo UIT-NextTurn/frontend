@@ -62,7 +62,7 @@ describe('/[tenantSlug]/tenant guard and placeholder', () => {
     expect(mockRedirect).toHaveBeenCalledWith('/login');
   });
 
-  it('renders 403 access-denied view linking back to /pk-alpha/counter for COUNTER_STAFF', async () => {
+  it('renders access-denied view linking back to /pk-alpha/counter for COUNTER_STAFF', async () => {
     stubSessionCookie({
       userId: 'cs-1',
       email: 'counter@pk-alpha.vn',
@@ -75,7 +75,8 @@ describe('/[tenantSlug]/tenant guard and placeholder', () => {
     const ui = await TenantAdminPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
     render(ui);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('403');
+    expect(screen.getByRole('alert')).toHaveTextContent('Truy cập bị từ chối');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('403');
     expect(
       screen.getByRole('heading', { level: 1, name: 'Không có quyền truy cập' })
     ).toBeInTheDocument();
@@ -85,7 +86,7 @@ describe('/[tenantSlug]/tenant guard and placeholder', () => {
     );
   });
 
-  it('renders 403 access-denied view when TENANT_ADMIN visits another tenantSlug', async () => {
+  it('renders access-denied view when TENANT_ADMIN visits another tenantSlug', async () => {
     stubSessionCookie({
       userId: 'ta-1',
       email: 'admin@pk-alpha.vn',
@@ -98,14 +99,15 @@ describe('/[tenantSlug]/tenant guard and placeholder', () => {
     const ui = await TenantAdminPage({ params: Promise.resolve({ tenantSlug: 'pk-beta' }) });
     render(ui);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('403');
+    expect(screen.getByRole('alert')).toHaveTextContent('Truy cập bị từ chối');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('403');
     expect(screen.getByRole('link', { name: 'Quay lại cổng của bạn' })).toHaveAttribute(
       'href',
       '/pk-alpha/tenant'
     );
   });
 
-  it('renders 403 access-denied view linking to /admin when SUPERADMIN visits a tenant route', async () => {
+  it('renders access-denied view linking to /admin when SUPERADMIN visits a tenant route', async () => {
     stubSessionCookie({
       userId: 'sa-1',
       email: 'super@nextturn.vn',
@@ -118,7 +120,8 @@ describe('/[tenantSlug]/tenant guard and placeholder', () => {
     const ui = await TenantAdminPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
     render(ui);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('403');
+    expect(screen.getByRole('alert')).toHaveTextContent('Truy cập bị từ chối');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('403');
     expect(screen.getByRole('link', { name: 'Quay lại cổng của bạn' })).toHaveAttribute(
       'href',
       '/admin'

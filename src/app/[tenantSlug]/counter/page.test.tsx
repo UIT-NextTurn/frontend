@@ -56,7 +56,7 @@ describe('/[tenantSlug]/counter guard and placeholder', () => {
     expect(mockRedirect).toHaveBeenCalledWith('/login');
   });
 
-  it('renders 403 access-denied view linking back to /pk-alpha/tenant for TENANT_ADMIN', async () => {
+  it('renders access-denied view linking back to /pk-alpha/tenant for TENANT_ADMIN', async () => {
     stubSessionCookie({
       userId: 'ta-1',
       email: 'admin@pk-alpha.vn',
@@ -69,7 +69,8 @@ describe('/[tenantSlug]/counter guard and placeholder', () => {
     const ui = await CounterStaffPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
     render(ui);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('403');
+    expect(screen.getByRole('alert')).toHaveTextContent('Truy cập bị từ chối');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('403');
     expect(screen.getByRole('link', { name: 'Quay lại cổng của bạn' })).toHaveAttribute(
       'href',
       '/pk-alpha/tenant'
