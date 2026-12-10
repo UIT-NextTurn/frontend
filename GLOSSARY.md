@@ -30,10 +30,18 @@ _Avoid_: Organization, Workspace, Account
 A public application submitted by a Business to join the Platform, creating a Tenant that a Platform Administrator must approve before it becomes active.
 _Avoid_: Signup, tenant signup
 
+**Quota**:
+A Platform-imposed ceiling on one dimension of a Tenant's operational scale, such as active staff or daily tickets, beyond which the Tenant must request elevation (Vietnamese UI: *Hạn ngạch*).
+_Avoid_: Limit, Cap, Allowance
+
+**Standard Quota**:
+The capacity preset a Tenant receives when it joins the Platform, covering staff, daily tickets, services, and future appointments (Vietnamese UI: *Hạn ngạch chuẩn*).
+_Avoid_: Default limit, enterprise plan
+
 ### Access & Integration
 
 **Widget**:
-The embeddable booking interface a Business integrates into its own website so End-users can book Services and join Queues there.
+The embeddable booking interface a Business integrates into its own website so End-users can book Services there.
 _Avoid_: Plugin, embed
 
 **Widget Key**:
@@ -44,27 +52,33 @@ _Avoid_: Public key, API key
 An external authentication provider (Google, Microsoft Entra, OIDC, or SAML) linked to a Tenant so its personnel can sign in with corporate credentials.
 _Avoid_: SSO provider
 
+### Locations and Service Points
+
+**Reception Point**:
+A physical front-desk location where Customers check in, hosting a static or 60-second rotating QR code and recorded on the Queue Ticket the check-in issues (Vietnamese UI: *Điểm tiếp đón*).
+_Avoid_: Check-in desk, Kiosk, Station
+
+**Service Point**:
+The resource that serves a Queue Ticket, either a person (`Bác sĩ Lan`) or a room (`Phòng C302`); roster-only, without Platform login, and limited to one Customer at a time (Vietnamese UI: *Điểm phục vụ*).
+_Avoid_: Specialist, Provider, Doctor, Service Staff
+
+**Call Label**:
+The free-text destination announced when a Queue Ticket is called, such as `Quầy 02` or `Phòng 201`; a label rather than a configured station (Vietnamese UI: *Quầy phục vụ*).
+_Avoid_: Service Point, Station, Destination
+
 ### Tenant Personnel
 
 **Tenant Administrator**:
-Business personnel with full administrative authority over a Tenant's services, staff, shift schedules, counters, and settings (Vietnamese UI: *Quản trị viên cơ sở*).
+Business personnel with full administrative authority over a Tenant's services, staff, shift schedules, and settings (Vietnamese UI: *Quản trị viên cơ sở*).
 _Avoid_: Business Owner, Org Admin
 
 **Tenant Staff**:
-All Business personnel recorded within a Tenant, encompassing the Tenant Administrator, Counter Staff, and Service Staff (Vietnamese UI: *Nhân sự*).
+All Business personnel recorded within a Tenant, encompassing the Tenant Administrator, Counter Staff, and the roster records that represent Service Points (Vietnamese UI: *Nhân sự*).
 _Avoid_: Employee, Worker
 
 **Counter Staff**:
-Tenant Staff who operate reception Counters to check in Booking Customers, issue or advance Queue Tickets, and serve End-users (Vietnamese UI: *Nhân viên quầy*).
+Tenant Staff who check in Booking Customers, issue or advance Queue Tickets, and serve End-users at a Reception Point (Vietnamese UI: *Nhân viên quầy*).
 _Avoid_: Receptionist, Desk Agent
-
-**Service Staff**:
-Rostered Tenant Staff assigned to Services in Shift Schedules strictly as an internal scheduling resource without Platform login or customer-facing selection.
-_Avoid_: Specialist, Provider, Doctor
-
-**Counter**:
-A physical reception station configured for specific Services and claimed by Counter Staff during active service operations.
-_Avoid_: Desk, Window, Booth
 
 ### End-users & Customers
 
@@ -77,12 +91,16 @@ Collective term for Walk-in Customers and Booking Customers interacting with a T
 _Avoid_: Consumer, Visitor
 
 **Walk-in Customer**:
-A Customer who joins a live Service Queue on-site or online without a prior Appointment.
+A Customer who joins a live Service Queue on-site without a prior Appointment.
 _Avoid_: Walk-in, Unscheduled Visitor
 
 **Booking Customer**:
 A Customer who reserves a Service Time Slot in advance via an Appointment.
 _Avoid_: Booking User, Appointee
+
+**Customer Feedback**:
+A post-service rating a Customer submits against a completed Queue Ticket through a single-use link (Vietnamese UI: *Đánh giá trải nghiệm*).
+_Avoid_: Review, Rating, Survey
 
 ### Services, Scheduling & Queuing
 
@@ -91,7 +109,7 @@ A defined offering provided by a Business with a standard duration and price, ac
 _Avoid_: Offering, Procedure
 
 **Shift Schedule**:
-A Tenant's configurable work-assignment matrix pivoting across staff, services, dates or hours, and Counters to allocate staffing capacity.
+A Tenant's configurable work-assignment matrix pivoting across staff, Services, dates, and hours to allocate staffing capacity.
 _Avoid_: Roster, Timetable
 
 **Time Slot**:
@@ -111,5 +129,19 @@ An ordered waiting stream scoped per Service that ingests both Walk-in Customers
 _Avoid_: Line, Waitlist
 
 **Queue Ticket**:
-A numbered turn issued to an End-user in a Service Queue, occupying the waiting, calling, serving, completed, or no-show states and moved between them by counter operations such as hold, skip, and transfer.
+A numbered turn issued to an End-user in a Service Queue, occupying the waiting, calling, serving, completed, or no-show states and moved between them by calling, recalling, serving, completing, or marking the Customer as a no-show.
 _Avoid_: Token, Number, Slip
+
+**Lobby Display**:
+A public, unauthenticated screen in a Business's waiting area showing called and served Queue Tickets by code, Service, and Call Label only (Vietnamese UI: *Màn hình sảnh*).
+_Avoid_: TV, Monitor, Screen
+
+### Notifications and Alerts
+
+**Notification Template**:
+A Tenant-owned, editable message carrying placeholders, rendered into the text of an outbound notification for a queue event (Vietnamese UI: *Mẫu thông báo*).
+_Avoid_: Message, Snippet, Email template
+
+**Overtime Alert**:
+A dashboard signal that a Service Point has served several consecutive Queue Tickets beyond the Service's standard duration (Vietnamese UI: *Cảnh báo vượt định mức*).
+_Avoid_: Delay warning, SLA breach
