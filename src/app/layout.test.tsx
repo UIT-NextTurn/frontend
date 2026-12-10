@@ -37,8 +37,17 @@ describe('RootLayout', () => {
 
       const htmlElement = document.querySelector('html');
       expect(htmlElement).toHaveAttribute('lang', 'vi');
-      expect(screen.getByTestId('probe')).toHaveAttribute('data-has-client', 'true');
-      expect(screen.getByTestId('probe')).toHaveTextContent('overview');
+
+      const probe = screen.getByTestId('probe');
+      const bodyElement = probe.closest('body');
+      expect(bodyElement).not.toBeNull();
+      expect(bodyElement?.className).toContain('bg-nt-paper');
+      expect(bodyElement?.className).toContain('text-nt-ink');
+      expect(bodyElement?.className).toContain('font-sans');
+      expect(bodyElement?.className).toContain('antialiased');
+
+      expect(probe).toHaveAttribute('data-has-client', 'true');
+      expect(probe).toHaveTextContent('overview');
     } finally {
       consoleErrorSpy.mockRestore();
     }

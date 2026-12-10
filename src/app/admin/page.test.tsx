@@ -109,7 +109,7 @@ describe('/admin unauthenticated Platform Administrator entry', () => {
     ).toBeInTheDocument();
 
     const retryButton = screen.getByRole('button', { name: 'Thử lại' });
-    expect(retryButton.className).toContain('bg-[#6366f1]');
+    expect(retryButton.className).toContain('bg-nt-platform-accent');
     await user.click(retryButton);
     expect(mockRefresh).toHaveBeenCalledTimes(1);
 

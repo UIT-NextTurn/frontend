@@ -26,7 +26,7 @@ interface RootLayoutProps {
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html lang="vi">
-      <body className="min-h-screen bg-[#f8fafc] font-sans text-[#0f172a] antialiased">
+      <body className="min-h-screen bg-nt-paper font-sans text-nt-ink antialiased">
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

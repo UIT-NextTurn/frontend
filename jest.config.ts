@@ -8,7 +8,9 @@ const createJestConfig = nextJest({
 const customJestConfig: Config = {
   testEnvironment: 'jsdom',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
-  testMatch: ['**/*.test.{ts,tsx}'],
+  // Regex discovery keeps tests visible when the checkout path contains dot segments
+  // (for example .worktrees), which glob-based testMatch ignores by default.
+  testRegex: ['/src/.*\\.test\\.(ts|tsx)$'],
   modulePathIgnorePatterns: ['<rootDir>/.next/'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
