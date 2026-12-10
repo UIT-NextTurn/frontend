@@ -5,6 +5,30 @@ interface EslintMessage {
   ruleId: string | null;
 }
 
+interface EslintReport {
+  messages: EslintMessage[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isEslintMessage(value: unknown): value is EslintMessage {
+  return isRecord(value) && (value.ruleId === null || typeof value.ruleId === 'string');
+}
+
+function isEslintReport(value: unknown): value is EslintReport {
+  return isRecord(value) && Array.isArray(value.messages) && value.messages.every(isEslintMessage);
+}
+
+function parseReports(stdout: string): EslintReport[] {
+  const parsed: unknown = JSON.parse(stdout);
+  if (!Array.isArray(parsed) || !parsed.every(isEslintReport)) {
+    throw new Error('ESLint produced an unexpected JSON report shape.');
+  }
+  return parsed;
+}
+
 const eslintBin = join(process.cwd(), 'node_modules/eslint/bin/eslint.js');
 
 function lintSource(filePath: string, source: string): EslintMessage[] {
@@ -26,7 +50,7 @@ function lintSource(filePath: string, source: string): EslintMessage[] {
     throw new Error(`ESLint produced no JSON output: ${result.stderr}`);
   }
 
-  const reports = JSON.parse(result.stdout) as Array<{ messages: EslintMessage[] }>;
+  const reports = parseReports(result.stdout);
   return reports[0]?.messages ?? [];
 }
 
@@ -68,6 +92,19 @@ describe('literal hex guardrail', () => {
         filePath,
         'export const LegacyAuthSurface = () => <main className="bg-[#f8fafc]" />;'
       );
+
+      expect(messages.map((message) => message.ruleId)).toContain('local/no-literal-hex');
+    }
+  });
+
+  it('rejects raw hex colors inside auth verification and token proxy surfaces', () => {
+    for (const filePath of [
+      'src/features/auth/tenant-verify.schema.ts',
+      'src/lib/bff/auth-token-proxy.ts',
+      'src/app/api/auth/token/route.ts',
+      'src/app/api/auth/tenant/verify/route.ts',
+    ]) {
+      const messages = lintSource(filePath, "export const legacyToken = 'bg-[#f8fafc]';");
 
       expect(messages.map((message) => message.ruleId)).toContain('local/no-literal-hex');
     }

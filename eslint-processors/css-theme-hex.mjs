@@ -1,4 +1,4 @@
-const HEX_COLOR_PATTERN = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
+import { findLiteralHexColors } from '../eslint-rules/literal-hex-pattern.mjs';
 
 function braceDelta(line) {
   const opens = line.match(/\{/g)?.length ?? 0;
@@ -33,7 +33,7 @@ export const cssThemeHexProcessor = {
       }
 
       depth += braceDelta(line);
-      const hexColors = line.match(HEX_COLOR_PATTERN) ?? [];
+      const hexColors = findLiteralHexColors(line);
       if (depth <= 0) {
         insideTheme = false;
       }

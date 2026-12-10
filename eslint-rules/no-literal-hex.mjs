@@ -1,9 +1,4 @@
-const HEX_COLOR_PATTERN = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/;
-
-function findLiteralHex(value) {
-  const match = HEX_COLOR_PATTERN.exec(value);
-  return match ? match[0] : null;
-}
+import { findLiteralHex } from './literal-hex-pattern.mjs';
 
 export const noLiteralHex = {
   meta: {
