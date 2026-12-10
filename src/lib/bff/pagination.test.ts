@@ -87,6 +87,7 @@ describe('normalizePaginatedResult', () => {
       size: 20,
       totalElements: 45,
       totalPages: 3,
+      clamped: false,
     });
   });
 
@@ -117,10 +118,11 @@ describe('normalizePaginatedResult', () => {
       size: 20,
       totalElements: 45,
       totalPages: 3,
+      clamped: false,
     });
   });
 
-  it('clamps a backend page above totalPages and normalizes disallowed sizes', () => {
+  it('clamps a backend page above totalPages, reports the backend size, and flags the clamp', () => {
     const payload = {
       success: true,
       data: [{ id: 'tenant-1' }],
@@ -135,9 +137,27 @@ describe('normalizePaginatedResult', () => {
     expect(normalizePaginatedResult(payload, itemSchema)).toEqual({
       items: [{ id: 'tenant-1' }],
       page: 3,
-      size: 20,
+      size: 15,
       totalElements: 45,
       totalPages: 3,
+      clamped: true,
+    });
+  });
+
+  it('reports a backend page size outside the request allowlist without normalizing it', () => {
+    const payload = {
+      success: true,
+      data: [{ id: 'staff-1' }],
+      pagination: { page: 1, size: 37, totalElements: 74, totalPages: 2 },
+    };
+
+    expect(normalizePaginatedResult(payload, itemSchema)).toEqual({
+      items: [{ id: 'staff-1' }],
+      page: 2,
+      size: 37,
+      totalElements: 74,
+      totalPages: 2,
+      clamped: false,
     });
   });
 
@@ -153,6 +173,7 @@ describe('normalizePaginatedResult', () => {
       size: 20,
       totalElements: 0,
       totalPages: 0,
+      clamped: false,
     });
   });
 
@@ -170,7 +191,14 @@ describe('normalizePaginatedResult', () => {
         },
         itemSchema
       )
-    ).toEqual({ items: [{ id: 'a' }], page: 1, size: 20, totalElements: 1, totalPages: 1 });
+    ).toEqual({
+      items: [{ id: 'a' }],
+      page: 1,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+      clamped: false,
+    });
     expect(
       normalizePaginatedResult(
         {

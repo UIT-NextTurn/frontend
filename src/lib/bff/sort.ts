@@ -1,3 +1,7 @@
+/**
+ * Sort adapters for BFF table routes. TRK-08A and TRK-09 consume them once the
+ * sortable table screens land; no TRK-01 route consumes them yet.
+ */
 export type SortDirection = 'asc' | 'desc';
 
 export type SortParamStyle = 'spring' | 'centralTenant';

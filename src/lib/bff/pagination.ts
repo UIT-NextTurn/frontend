@@ -1,3 +1,7 @@
+/**
+ * Pagination adapters for BFF table routes. TRK-08A and TRK-09 consume them once
+ * the paginated table screens land; no TRK-01 route consumes them yet.
+ */
 import { z } from 'zod';
 
 export const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
@@ -14,6 +18,12 @@ export interface PaginatedResult<T> {
   size: number;
   totalElements: number;
   totalPages: number;
+  /**
+   * True when the backend page was beyond the last page. Callers must refetch
+   * at `page` instead of presenting `items` as the current page. An empty
+   * result set reports page 1 without the flag.
+   */
+  clamped: boolean;
 }
 
 export interface PageRequest {
@@ -123,18 +133,24 @@ function buildResult<T>(
   items: T[],
   meta: { page: number; size: number; totalElements: number; totalPages: number }
 ): PaginatedResult<T> {
+  const requestedPage = meta.page + 1;
+  const lastPage = Math.max(1, meta.totalPages);
+
   return {
     items,
-    page: clampPage(meta.page + 1, meta.totalPages),
-    size: normalizePageSize(meta.size),
+    page: clampPage(requestedPage, meta.totalPages),
+    size: meta.size,
     totalElements: meta.totalElements,
     totalPages: meta.totalPages,
+    clamped: requestedPage > lastPage,
   };
 }
 
 /**
  * Normalizes either a root `pagination` envelope or a nested Spring `Page` into
- * `PaginatedResult<T>`. Returns null for unpaged or malformed payloads.
+ * `PaginatedResult<T>`. Returns null for unpaged or malformed payloads. The
+ * response `size` is reported as the backend sent it; callers refetch at `page`
+ * when `clamped` is true.
  */
 export function normalizePaginatedResult<T>(
   payload: unknown,
