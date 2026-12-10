@@ -2,8 +2,6 @@ import { z } from 'zod';
 
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
-export { isSafeHttpUrl };
-
 export const TENANT_CODE_PATTERN = /^[a-z0-9-]+$/;
 
 export const tenantCodeSchema = z

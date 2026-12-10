@@ -21,11 +21,11 @@ import { Label } from '@/components/ui/label';
 import {
   type InactiveTenantStatus,
   inactiveTenantStatusSchema,
-  isSafeHttpUrl,
   type TenantVerifyInput,
   tenantVerifyResponseDataSchema,
   tenantVerifySchema,
 } from '@/features/auth/tenant-verify.schema';
+import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
 const verifySuccessEnvelopeSchema = z.object({
   success: z.literal(true),
