@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readProjectSource } from '@/lib/testing/read-project-source';
 
 import { DEFAULT_TENANT_BRANDING, resolveTenantBranding } from './branding';
 
@@ -127,7 +126,7 @@ describe('resolveTenantBranding', () => {
   });
 
   it('lives in a server-only module', () => {
-    const source = readFileSync(join(process.cwd(), 'src/lib/tenant/branding.ts'), 'utf8');
+    const source = readProjectSource('src/lib/tenant/branding.ts');
 
     expect(source).toContain("import 'server-only';");
   });

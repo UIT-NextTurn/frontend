@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { render, screen } from '@testing-library/react';
+
+import { readProjectSource } from '@/lib/testing/read-project-source';
 
 import TenantLayout from './layout';
 
@@ -121,7 +120,7 @@ describe('/[tenantSlug] layout', () => {
   });
 
   it('never injects a style tag, root mutation, or raw HTML into the layout source', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/[tenantSlug]/layout.tsx'), 'utf8');
+    const source = readProjectSource('src/app/[tenantSlug]/layout.tsx');
 
     expect(source).not.toContain('<style');
     expect(source).not.toContain(':root');
