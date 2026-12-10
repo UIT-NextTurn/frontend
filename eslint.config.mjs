@@ -91,6 +91,32 @@ const eslintConfig = [
     },
   },
   {
+    // Migrated Entry and Auth surfaces. The staff `/login` split layout and Tenant selection form
+    // stay exempt until ticket 04, and the portal stub shells stay exempt until TRK-07, TRK-08A,
+    // and TRK-09 replace them.
+    files: [
+      'src/app/admin/login/**/*.{ts,tsx}',
+      'src/app/auth/callback/**/*.{ts,tsx}',
+      'src/app/api/auth/superadmin/**/*.{ts,tsx}',
+      'src/features/auth/admin-entry-service.ts',
+      'src/features/auth/admin-login-button.tsx',
+      'src/features/auth/auth-session.schema.ts',
+      'src/features/auth/logout-button.tsx',
+      'src/features/auth/oidc-callback-client.tsx',
+      'src/features/auth/portal-guard-view.tsx',
+    ],
+    plugins: {
+      local: {
+        rules: {
+          'no-literal-hex': noLiteralHex,
+        },
+      },
+    },
+    rules: {
+      'local/no-literal-hex': 'error',
+    },
+  },
+  {
     files: ['src/app/globals.css'],
     processor: cssThemeHexProcessor,
     plugins: {
