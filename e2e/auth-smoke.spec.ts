@@ -63,20 +63,25 @@ test.describe('Authentication & Entry Flows E2E', () => {
     await expect(page.getByTestId('mock-keycloak')).toContainText('/mock-keycloak/tenant');
   });
 
-  test('/admin redirects directly when healthy and shows dark fallback without Đổi mã cơ sở on outage', async ({
+  test('/admin/login initiates OIDC through the BFF and recovers from outages without Mã cơ sở fields', async ({
     page,
   }) => {
     await page.goto(`${servers.baseUrl}/admin`);
+    await page.waitForURL(`**/admin/login`);
+    await page.getByRole('link', { name: 'Đăng nhập', exact: true }).click();
     await page.waitForURL(`**/mock-keycloak/superadmin`);
     await expect(page.getByTestId('mock-keycloak')).toContainText('/mock-keycloak/superadmin');
 
     servers.state.platformAdminOutage = true;
-    await page.goto(`${servers.baseUrl}/admin`);
+    await page.goto(`${servers.baseUrl}/admin/login`);
+    await page.getByRole('link', { name: 'Đăng nhập', exact: true }).click();
+    await page.waitForURL(`**/admin/login?error=outage`);
 
-    const retryButton = page.getByRole('button', { name: 'Thử lại' });
+    const retryLink = page.getByRole('link', { name: 'Thử lại', exact: true });
     await expect(page.locator('main [role="alert"]')).toBeVisible();
-    await expect(retryButton).toBeVisible();
-    await expectTouchTarget(retryButton);
+    await expect(page.locator('main [role="alert"]')).not.toContainText('Keycloak');
+    await expect(retryLink).toBeVisible();
+    await expectTouchTarget(retryLink);
     await expect(page.getByText(/Đổi mã cơ sở/i)).toHaveCount(0);
     await expect(page.getByLabel(/Mã cơ sở/i)).toHaveCount(0);
 
@@ -86,7 +91,7 @@ test.describe('Authentication & Entry Flows E2E', () => {
     expect(hasOverflowOnAdminFallback).toBe(false);
 
     servers.state.platformAdminOutage = false;
-    await retryButton.click();
+    await retryLink.click();
     await page.waitForURL(`**/mock-keycloak/superadmin`);
   });
 
@@ -144,7 +149,7 @@ test.describe('Authentication & Entry Flows E2E', () => {
     await expect(page.getByText('Nhân viên quầy', { exact: true })).toBeVisible();
 
     await page.goto(`${servers.baseUrl}/pk-alpha/tenant`);
-    await expect(page.locator('main [role="alert"]')).toContainText('403');
+    await expect(page.locator('main [role="alert"]')).toContainText('Truy cập bị từ chối');
     const backToPortalLink = page.getByRole('link', { name: 'Quay lại cổng của bạn' });
     await expect(backToPortalLink).toHaveAttribute('href', '/pk-alpha/counter');
     await expectTouchTarget(backToPortalLink);
@@ -168,14 +173,15 @@ test.describe('Authentication & Entry Flows E2E', () => {
     await expectTouchTarget(backToLoginLink);
   });
 
-  test('enforces cross-tenant 403 isolation and links back to authorized portal', async ({
+  test('enforces cross-tenant access isolation and links back to the authorized portal', async ({
     page,
   }) => {
     await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
     await page.waitForURL(`**/pk-alpha/tenant`);
 
     await page.goto(`${servers.baseUrl}/pk-beta/tenant`);
-    await expect(page.locator('main [role="alert"]')).toContainText('403');
+    await expect(page.locator('main [role="alert"]')).toContainText('Truy cập bị từ chối');
+    await expect(page.locator('main [role="alert"]')).not.toContainText('403');
     await expect(page.locator('main [role="alert"]')).toContainText(
       'Tài khoản này thuộc cơ sở khác'
     );
