@@ -76,54 +76,48 @@ export async function POST(request: Request) {
     );
   }
 
-  const mappedError = mapBackendErrorEnvelope({
+  const upstreamError = {
     upstreamStatus: upstream.status,
     payload,
-  });
+    retryAfterHeader: upstream.headers.get('retry-after'),
+  };
+  const mappedError = mapBackendErrorEnvelope(upstreamError);
 
   if (upstream.status === 403 && mappedError.errorCode === 'AUTH_004') {
-    return buildMappedBackendErrorResponse(
-      { upstreamStatus: upstream.status, payload },
-      { message: 'Cơ sở hiện chưa sẵn sàng hoạt động.' }
-    );
+    return buildMappedBackendErrorResponse(upstreamError, {
+      message: 'Cơ sở hiện chưa sẵn sàng hoạt động.',
+    });
   }
 
   if (upstream.status === 404 || mappedError.errorCode === 'AUTH_003') {
-    return buildMappedBackendErrorResponse(
-      { upstreamStatus: upstream.status, payload },
-      {
-        status: 404,
-        errorCode: 'AUTH_003',
-        message: 'Không tìm thấy cơ sở với mã đã nhập.',
-      }
-    );
+    return buildMappedBackendErrorResponse(upstreamError, {
+      status: 404,
+      errorCode: 'AUTH_003',
+      message: 'Không tìm thấy cơ sở với mã đã nhập.',
+    });
   }
 
   if (upstream.status === 400 && mappedError.errorCode === 'SYS_002') {
-    return buildMappedBackendErrorResponse(
-      { upstreamStatus: upstream.status, payload },
-      {
-        message: 'Mã cơ sở không hợp lệ.',
-        data: {
-          tenantCode: mappedError.data?.tenantCode ?? 'Mã cơ sở không đúng định dạng.',
-        },
-      }
-    );
+    return buildMappedBackendErrorResponse(upstreamError, {
+      message: 'Mã cơ sở không hợp lệ.',
+      data: {
+        tenantCode: mappedError.data?.tenantCode ?? 'Mã cơ sở không đúng định dạng.',
+      },
+    });
   }
 
   if (upstream.status === 400 && mappedError.errorCode === 'AUTH_009') {
-    return buildMappedBackendErrorResponse({ upstreamStatus: upstream.status, payload });
+    return buildMappedBackendErrorResponse(upstreamError);
   }
 
   if (upstream.status === 503 || mappedError.errorCode === 'AUTH_011') {
-    return buildMappedBackendErrorResponse({ upstreamStatus: upstream.status, payload });
+    return buildMappedBackendErrorResponse(upstreamError);
   }
 
   if (!upstream.ok) {
-    return buildMappedBackendErrorResponse(
-      { upstreamStatus: upstream.status, payload },
-      { message: 'Không thể khởi tạo phiên đăng nhập. Vui lòng thử lại.' }
-    );
+    return buildMappedBackendErrorResponse(upstreamError, {
+      message: 'Không thể khởi tạo phiên đăng nhập. Vui lòng thử lại.',
+    });
   }
 
   const verified = backendVerifySuccessSchema.safeParse(payload);
