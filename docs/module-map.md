@@ -8,6 +8,7 @@ Architecture overview of the Next.js App Router BFF and authentication scaffold 
 | --- | --- | --- |
 | `/login` | `src/app/login/page.tsx` | Checks server cookies; redirects active sessions to their portal or renders `TenantSelectionForm` (`TENANT_ADMIN` / `COUNTER_STAFF` Tenant Selection). |
 | `/auth/callback` | `src/app/auth/callback/page.tsx` | Wraps `OidcCallbackClient` in `<Suspense>` with a StrictMode single-exchange guard; forwards `?code` to `POST /api/auth/token`, handles `?error` / missing `?code` / `AUTH_010` (`END_USER`) recovery UI, and routes strictly by server-verified `role`. |
+| `/[tenantSlug]` | `src/app/[tenantSlug]/layout.tsx` | Shared Tenant route wrapper; resolves `TENANT_BRANDING` server-side and injects `--nt-tenant-brand` and `--nt-tenant-brand-contrast` as inline custom properties on the wrapper element. |
 | `/[tenantSlug]/tenant` | `src/app/[tenantSlug]/tenant/page.tsx` | Server-guarded Tenant Administrator portal (`TENANT_ADMIN`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` on mismatch or `TenantPortalShell` when authorized. |
 | `/[tenantSlug]/counter` | `src/app/[tenantSlug]/counter/page.tsx` | Server-guarded Counter Staff portal (`COUNTER_STAFF`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` or `TenantPortalShell`. |
 | `/admin` | `src/app/admin/page.tsx` | `force-dynamic` Platform Administrator entry (`SUPERADMIN`); calls `admin-entry-service.ts` (`GET /api/v1/auth/superadmin/login-url` without `X-Tenant-Code`), renders the dark-mode placeholder (`#0B0F19` / `#111827` / `#6366F1`) with `LogoutButton`, returns `403` access-denied UI for Tenant roles, or renders `AdminRetryButton` (`Thử lại`) on upstream failure. |
@@ -32,6 +33,7 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 ## Shared Infrastructure (`src/lib/` & `src/components/ui/`)
 
 - `src/lib/env.ts`: Validated runtime environment configuration for BFF and public settings.
+- `src/lib/tenant/branding.ts`: Server-only `TENANT_BRANDING` parser; validates `brand` and `contrast` as one hex pair, validates `logo` independently through `isSafeHttpUrl`, and falls back to the default pair without failing a request.
 - `src/lib/auth/session-cookies.ts`: Cookie setters/clearers and server session helpers (`getServerAuthCookies`, `getServerSession`).
 - `src/lib/bff/envelope.ts`: Normalized backend `{ success, errorCode, message, data, pagination? }` envelope handling and auth error catalog mapping.
 - `src/lib/bff/auth-token-proxy.ts`: Shared upstream token/refresh exchange proxy used by `/api/auth/token` and `/api/auth/refresh`.
