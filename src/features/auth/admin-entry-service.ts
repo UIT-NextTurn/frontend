@@ -2,14 +2,14 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { isSafeHttpUrl } from '@/features/auth/tenant-verify.schema';
+import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 import { getServerEnv } from '@/lib/env';
 
 const platformAdminLoginUrlSchema = z.object({
   success: z.literal(true),
   data: z.object({
     loginUrl: z.string().refine(isSafeHttpUrl, {
-      message: 'Đường dẫn đăng nhập Keycloak không hợp lệ.',
+      message: 'Đường dẫn đăng nhập không hợp lệ.',
     }),
   }),
 });
@@ -18,7 +18,7 @@ export type PlatformAdminLoginUrlResult =
   { ok: true; loginUrl: string } | { ok: false; message: string };
 
 /**
- * Fetches Keycloak Platform Administrator OIDC redirect URL server-side without X-Tenant-Code.
+ * Fetches the Platform Administrator sign-in redirect URL server-side without X-Tenant-Code.
  */
 export async function fetchPlatformAdminLoginUrl(): Promise<PlatformAdminLoginUrlResult> {
   let backendUrl: string;
@@ -43,7 +43,7 @@ export async function fetchPlatformAdminLoginUrl(): Promise<PlatformAdminLoginUr
   } catch {
     return {
       ok: false,
-      message: 'Không thể kết nối đến hệ thống xác thực Keycloak. Vui lòng thử lại.',
+      message: 'Không thể kết nối đến hệ thống xác thực. Vui lòng thử lại.',
     };
   }
 
@@ -68,7 +68,7 @@ export async function fetchPlatformAdminLoginUrl(): Promise<PlatformAdminLoginUr
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Không nhận được đường dẫn đăng nhập Keycloak hợp lệ.',
+      message: 'Không nhận được đường dẫn đăng nhập hợp lệ.',
     };
   }
 
