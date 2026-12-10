@@ -261,10 +261,10 @@ function rateLimitMessage(retryAfterSeconds: number | undefined): string {
 
 function fallbackMessageForStatus(status: number): string {
   if (status === 401) {
-    return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    return backendErrorCatalog.SYS_008.message;
   }
   if (status === 403) {
-    return 'Bạn không có quyền thực hiện thao tác này.';
+    return backendErrorCatalog.SYS_009.message;
   }
   if (status === 404) {
     return 'Không tìm thấy dữ liệu yêu cầu.';
@@ -273,7 +273,7 @@ function fallbackMessageForStatus(status: number): string {
     return 'Dữ liệu đã thay đổi hoặc thao tác không thể thực hiện lúc này. Vui lòng làm mới và thử lại.';
   }
   if (status === 415) {
-    return 'Định dạng dữ liệu không được hỗ trợ.';
+    return backendErrorCatalog.SYS_011.message;
   }
   if (status === 429) {
     return rateLimitMessage(undefined);
@@ -314,7 +314,7 @@ export function mapBackendErrorEnvelope(input: MapBackendErrorInput): MappedBack
     };
   }
 
-  if (catalogEntry) {
+  if (catalogEntry && errorCode) {
     if (errorCode === 'SYS_002') {
       return {
         status: 400,
@@ -333,7 +333,7 @@ export function mapBackendErrorEnvelope(input: MapBackendErrorInput): MappedBack
 
     return {
       status,
-      errorCode: errorCode ?? 'SYS_001',
+      errorCode,
       message,
       retryAfterSeconds,
       tenantStatus,
@@ -390,13 +390,12 @@ export function buildBffErrorResponse(
 }
 
 /**
- * Maps an upstream backend failure and builds the BFF response, including Retry-After.
+ * Builds a standardized JSON error envelope from an already mapped backend failure.
  */
-export function buildMappedBackendErrorResponse(
-  input: MapBackendErrorInput,
+function buildMappedErrorResponse(
+  mapped: MappedBackendError,
   overrides: MappedBackendErrorOverrides = {}
 ): NextResponse {
-  const mapped = mapBackendErrorEnvelope(input);
   const body: Record<string, unknown> = {
     success: false,
     errorCode: overrides.errorCode ?? mapped.errorCode,
@@ -422,6 +421,16 @@ export function buildMappedBackendErrorResponse(
 }
 
 /**
+ * Maps an upstream backend failure and builds the BFF response, including Retry-After.
+ */
+export function buildMappedBackendErrorResponse(
+  input: MapBackendErrorInput,
+  overrides: MappedBackendErrorOverrides = {}
+): NextResponse {
+  return buildMappedErrorResponse(mapBackendErrorEnvelope(input), overrides);
+}
+
+/**
  * Normalizes backend OIDC exchange or refresh error envelopes into Vietnamese BFF responses.
  */
 export function buildMappedAuthErrorResponse(
@@ -439,5 +448,5 @@ export function buildMappedAuthErrorResponse(
     );
   }
 
-  return buildMappedBackendErrorResponse({ upstreamStatus, payload, retryAfterHeader });
+  return buildMappedErrorResponse(mapped);
 }

@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import {
+  buildMappedAuthErrorResponse,
   buildMappedBackendErrorResponse,
   mapBackendErrorEnvelope,
   parseBackendSuccessEnvelope,
@@ -136,6 +137,28 @@ describe('mapBackendErrorEnvelope', () => {
       expectPlainVietnamese(mapped.message);
     }
   });
+
+  it('derives the 401, 403, and 415 fallbacks from the error catalog copy', () => {
+    const cases = [
+      { status: 401, errorCode: 'SYS_008' },
+      { status: 403, errorCode: 'SYS_009' },
+      { status: 415, errorCode: 'SYS_011' },
+    ];
+
+    for (const { status, errorCode } of cases) {
+      const fallback = mapBackendErrorEnvelope({
+        upstreamStatus: status,
+        payload: { success: false },
+      });
+      const catalogued = mapBackendErrorEnvelope({
+        upstreamStatus: status,
+        payload: { success: false, errorCode },
+      });
+
+      expect(fallback.recognized).toBe(false);
+      expect(fallback.message).toBe(catalogued.message);
+    }
+  });
 });
 
 describe('parseRetryAfterSeconds', () => {
@@ -233,5 +256,32 @@ describe('buildMappedBackendErrorResponse', () => {
     expect(response.status).toBe(400);
     expect(body.message).toBe('Mã cơ sở không hợp lệ.');
     expect(body.data).toEqual({ tenantCode: 'Mã cơ sở không đúng định dạng.' });
+  });
+});
+
+describe('buildMappedAuthErrorResponse', () => {
+  it('builds the mapped envelope for a recognized backend auth error', async () => {
+    const response = buildMappedAuthErrorResponse(401, {
+      success: false,
+      errorCode: 'AUTH_005',
+      message: 'Invalid authorization code',
+    });
+
+    expect(response.status).toBe(401);
+    const body = await response.json();
+    expect(body).toMatchObject({ success: false, errorCode: 'AUTH_005' });
+    expectPlainVietnamese(body.message);
+  });
+
+  it('falls back to the generic login failure for an unrecognized envelope', async () => {
+    const response = buildMappedAuthErrorResponse(502, '<html>Bad gateway</html>');
+
+    expect(response.status).toBe(502);
+    const body = await response.json();
+    expect(body).toEqual({
+      success: false,
+      errorCode: 'SYS_001',
+      message: 'Không thể hoàn tất đăng nhập. Vui lòng thử lại.',
+    });
   });
 });
