@@ -95,8 +95,7 @@ const eslintConfig = [
     },
   },
   {
-    // Migrated Entry and Auth surfaces. The staff `/login` split layout and Tenant selection form
-    // stay exempt until ticket 04, and the portal stub shells stay exempt until TRK-07, TRK-08A,
+    // Migrated Entry and Auth surfaces. The portal stub shells stay exempt until TRK-07, TRK-08A,
     // and TRK-09 replace them.
     files: [
       'src/app/admin/login/**/*.{ts,tsx}',

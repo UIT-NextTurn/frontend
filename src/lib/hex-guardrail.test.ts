@@ -58,6 +58,21 @@ describe('literal hex guardrail', () => {
     expect(messages.map((message) => message.ruleId)).toContain('local/no-literal-hex');
   });
 
+  it('rejects raw hex colors inside the platform admin entry and OIDC callback surfaces', () => {
+    for (const filePath of [
+      'src/app/admin/login/page.tsx',
+      'src/app/auth/callback/page.tsx',
+      'src/features/auth/oidc-callback-client.tsx',
+    ]) {
+      const messages = lintSource(
+        filePath,
+        'export const LegacyAuthSurface = () => <main className="bg-[#f8fafc]" />;'
+      );
+
+      expect(messages.map((message) => message.ruleId)).toContain('local/no-literal-hex');
+    }
+  });
+
   it('keeps unmigrated portal stubs green', () => {
     const messages = lintSource(
       'src/features/auth/example-portal.tsx',
