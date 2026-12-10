@@ -76,7 +76,11 @@ const eslintConfig = [
     },
   },
   {
-    files: ['src/components/ui/**/*.{ts,tsx}'],
+    files: [
+      'src/components/ui/**/*.{ts,tsx}',
+      'src/app/login/**/*.{ts,tsx}',
+      'src/features/auth/tenant-selection-form.tsx',
+    ],
     plugins: {
       local: {
         rules: {
@@ -85,7 +89,7 @@ const eslintConfig = [
       },
     },
     rules: {
-      // Shared primitives consume --nt-* tokens. Token values live in
+      // Migrated surfaces consume --nt-* tokens. Token values live in
       // src/app/globals.css, where raw hex is allowed only outside @theme.
       'local/no-literal-hex': 'error',
     },

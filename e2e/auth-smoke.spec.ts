@@ -24,6 +24,56 @@ test.beforeEach(async ({ context }) => {
 });
 
 test.describe('Authentication & Entry Flows E2E', () => {
+  test('/login renders the 420px Deep Pine rail, entry links, and no health badge', async ({
+    page,
+  }) => {
+    const healthRequests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/health') {
+        healthRequests.push(request.url());
+      }
+    });
+
+    await page.goto(`${servers.baseUrl}/login`);
+
+    const rail = page.getByRole('complementary', { name: 'Cổng nhân sự NextTurn' });
+    await expect(rail).toBeVisible();
+
+    const registerLink = page.getByRole('link', { name: 'Đăng ký cơ sở' });
+    const adminLoginLink = page.getByRole('link', { name: 'Đăng nhập nền tảng' });
+    await expect(registerLink).toHaveAttribute('href', '/register');
+    await expect(adminLoginLink).toHaveAttribute('href', '/admin/login');
+    await expectTouchTarget(registerLink);
+    await expectTouchTarget(adminLoginLink);
+
+    const formPane = page.getByRole('region', { name: 'Khu vực xác minh' });
+    await expect(formPane).toBeVisible();
+
+    const viewport = page.viewportSize();
+    const railBox = await rail.boundingBox();
+    const paneBox = await formPane.boundingBox();
+    expect(railBox).not.toBeNull();
+    expect(paneBox).not.toBeNull();
+
+    if ((viewport?.width ?? 0) >= 1024) {
+      expect(Math.round(railBox?.width ?? 0)).toBe(420);
+      expect(paneBox?.x ?? 0).toBeGreaterThanOrEqual(420);
+    } else {
+      expect(railBox?.width ?? 0).toBeLessThanOrEqual(viewport?.width ?? Infinity);
+      expect(paneBox?.y ?? 0).toBeGreaterThanOrEqual(
+        (railBox?.y ?? 0) + (railBox?.height ?? 0) - 1
+      );
+    }
+
+    await expect(page.getByText(/Sức khỏe hệ thống|Health badge/i)).toHaveCount(0);
+    expect(healthRequests).toEqual([]);
+
+    const hasRailOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(hasRailOverflow).toBe(false);
+  });
+
   test('/login validates client format, handles AUTH_003 / AUTH_004 / SYS_002 recovery, and checks mobile dimensions', async ({
     page,
   }) => {
@@ -54,6 +104,9 @@ test.describe('Authentication & Entry Flows E2E', () => {
       await tenantInput.fill(scenario.code);
       await submitButton.click();
       await expect(page.locator('main [role="alert"]').first()).toContainText(scenario.expected);
+      await expect(page.locator('main [role="alert"]').first()).not.toContainText(
+        /AUTH_\d{3}|SYS_\d{3}/
+      );
       await expect(tenantInput).toHaveValue(scenario.code);
     }
 
