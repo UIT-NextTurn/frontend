@@ -10,15 +10,15 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-nt-brand text-nt-tenant-brand-contrast hover:bg-nt-brand-strong focus-visible:ring-nt-brand/25 disabled:bg-nt-well disabled:text-nt-ink-subtle',
+          'bg-nt-brand text-nt-on-brand hover:bg-nt-brand-strong focus-visible:ring-nt-brand/25 disabled:bg-nt-well disabled:text-nt-ink-subtle',
         platform:
-          'bg-nt-platform-accent text-nt-tenant-brand-contrast hover:bg-nt-platform-accent-strong focus-visible:ring-nt-platform-accent/35 disabled:bg-nt-platform-rail disabled:text-nt-ink-subtle',
+          'bg-nt-platform-accent text-nt-on-brand hover:bg-nt-platform-accent-strong focus-visible:ring-nt-platform-accent/35 disabled:bg-nt-platform-rail disabled:text-nt-ink-subtle',
         secondary:
           'border border-nt-rule bg-nt-surface text-nt-ink hover:bg-nt-paper focus-visible:ring-nt-brand/20 disabled:bg-nt-well disabled:text-nt-ink-subtle',
         outline:
           'border border-nt-rule-strong bg-transparent text-nt-ink hover:bg-nt-well focus-visible:ring-nt-brand/20 disabled:opacity-60',
         destructive:
-          'bg-nt-crimson-ink text-nt-tenant-brand-contrast hover:bg-nt-crimson-ink/90 focus-visible:ring-nt-crimson-ink/25 disabled:opacity-60',
+          'bg-nt-crimson-ink text-nt-on-brand hover:bg-nt-crimson-ink/90 focus-visible:ring-nt-crimson-ink/25 disabled:opacity-60',
         ghost: 'text-nt-ink hover:bg-nt-well focus-visible:ring-nt-brand/20 disabled:opacity-60',
       },
       size: {

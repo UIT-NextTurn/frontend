@@ -33,7 +33,7 @@ export default async function LoginPage() {
           <div className="flex items-center gap-3">
             <span
               aria-hidden="true"
-              className="flex h-10 w-10 items-center justify-center rounded-nt-control bg-nt-brand text-nt-tenant-brand-contrast"
+              className="flex h-10 w-10 items-center justify-center rounded-nt-control bg-nt-brand text-nt-on-brand"
             >
               <ListOrdered className="h-5 w-5" strokeWidth={1.5} />
             </span>

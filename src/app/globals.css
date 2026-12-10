@@ -18,6 +18,7 @@
   --nt-brand-strong: #094038;
   --nt-brand-wash: #e3f1ee;
   --nt-brand-border: #86b8b0;
+  --nt-on-brand: #ffffff;
 
   /* Customer mode */
   --nt-customer-canvas: #f6f8f7;
@@ -83,6 +84,7 @@
   --color-nt-brand-strong: var(--nt-brand-strong);
   --color-nt-brand-wash: var(--nt-brand-wash);
   --color-nt-brand-border: var(--nt-brand-border);
+  --color-nt-on-brand: var(--nt-on-brand);
 
   /* Customer mode */
   --color-nt-customer-canvas: var(--nt-customer-canvas);

@@ -102,7 +102,7 @@ export const semanticStatusBadgeVariants = cva(
         positive: 'border-nt-brand-border bg-nt-brand-wash text-nt-brand',
         completed: 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink opacity-85',
         negative: 'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink',
-        appointment: 'border-nt-brand bg-nt-brand text-nt-tenant-brand-contrast',
+        appointment: 'border-nt-brand bg-nt-brand text-nt-on-brand',
         walkIn: 'border-nt-rule-strong bg-nt-surface text-nt-ink-muted',
       },
     },

@@ -79,7 +79,7 @@ describe('SemanticStatusBadge', () => {
     expect(classesFor('NO_SHOW')).toContain('text-nt-crimson-ink');
 
     expect(classesFor('APPOINTMENT')).toContain('bg-nt-brand');
-    expect(classesFor('APPOINTMENT')).toContain('text-nt-tenant-brand-contrast');
+    expect(classesFor('APPOINTMENT')).toContain('text-nt-on-brand');
 
     expect(classesFor('WALK_IN')).toContain('border-nt-rule-strong');
     expect(classesFor('WALK_IN')).toContain('bg-nt-surface');

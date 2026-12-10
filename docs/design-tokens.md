@@ -31,6 +31,7 @@ Used by `/login`, `/register`, `/tenantSlug/counter/...`, and `/tenantSlug/tenan
 | `--nt-brand-strong` | `#094038` | Primary hover and pressed state |
 | `--nt-brand-wash` | `#e3f1ee` | Selected row tint and active service chip background |
 | `--nt-brand-border` | `#86b8b0` | Serving group border and status stripe |
+| `--nt-on-brand` | `#ffffff` | Fixed foreground on brand, platform accent, and crimson fills; never inherits the tenant contrast |
 
 ## Customer mode
 
@@ -44,7 +45,7 @@ Used by `/tenantSlug/...` and embedded `/tenantSlug/widget` flows. The tenant br
 | `--nt-tenant-brand-contrast` | `#ffffff` | Foreground label color paired with the tenant brand |
 | `--nt-ticket-perforation` | `#cbd5d0` | Dashed tear line and semicircular side notches on digital tickets |
 
-The `[tenantSlug]` layout reads the server-only `TENANT_BRANDING` map and injects `--nt-tenant-brand` and `--nt-tenant-brand-contrast` as inline custom properties on its wrapper element. `brand` and `contrast` are validated as one `#RRGGBB` pair: if either is missing or malformed, both fall back to `#0E5A4F` on `#FFFFFF`, and a valid `logo` URL survives independently. Unknown slugs and malformed JSON also use the default pair without failing the request. No `<style>` tag or `:root` mutation is involved, so Operational, Lobby TV, and Platform Governance palettes never change per Tenant.
+The `[tenantSlug]` layout reads the server-only `TENANT_BRANDING` map and injects `--nt-tenant-brand` and `--nt-tenant-brand-contrast` as inline custom properties on its wrapper element. `brand` and `contrast` are validated as one `#RRGGBB` pair: if either is missing or malformed, both fall back to `#0E5A4F` on `#FFFFFF`, and a valid `logo` URL survives independently. Unknown slugs and malformed JSON also use the default pair without failing the request. No `<style>` tag or `:root` mutation is involved, so Operational, Lobby TV, and Platform Governance palettes never change per Tenant. `--nt-tenant-brand-contrast` stays reserved for Customer-mode surfaces painted on the tenant brand background; fixed Operational and Platform surfaces use `--nt-on-brand`.
 
 ## Lobby TV mode
 
@@ -108,7 +109,7 @@ Semantic colors never drift per tenant. `SemanticStatusBadge` pairs each state w
 | `REJECTED` | Từ chối | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | CircleSlash |
 | `CRITICAL` | Vượt ngưỡng | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | OctagonAlert |
 | `FAILED` | Thất bại | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | OctagonX |
-| `APPOINTMENT` | Đặt hẹn | `bg-nt-brand text-nt-tenant-brand-contrast` | CalendarCheck |
+| `APPOINTMENT` | Đặt hẹn | `bg-nt-brand text-nt-on-brand` | CalendarCheck |
 | `WALK_IN` | Vãng lai | `border-nt-rule-strong bg-nt-surface text-nt-ink-muted` | Footprints |
 
 ## Radii and floating shadows

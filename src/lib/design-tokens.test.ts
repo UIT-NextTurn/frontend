@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readProjectSource } from '@/lib/testing/read-project-source';
 
 const TOKENS = {
   '--nt-paper': '#f3f5f4',
@@ -15,6 +14,7 @@ const TOKENS = {
   '--nt-brand-strong': '#094038',
   '--nt-brand-wash': '#e3f1ee',
   '--nt-brand-border': '#86b8b0',
+  '--nt-on-brand': '#ffffff',
 
   '--nt-customer-canvas': '#f6f8f7',
   '--nt-customer-card': '#ffffff',
@@ -62,10 +62,6 @@ function normalize(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
-function readSource(relativePath: string): string {
-  return readFileSync(join(process.cwd(), relativePath), 'utf8');
-}
-
 function extractBlock(css: string, selector: string): string {
   const start = css.indexOf(selector);
   if (start === -1) {
@@ -95,7 +91,7 @@ function parseDocumentedTokens(markdown: string): Map<string, string> {
 }
 
 describe('design token contract', () => {
-  const css = readSource('src/app/globals.css');
+  const css = readProjectSource('src/app/globals.css');
   const rootDeclarations = parseDeclarations(extractBlock(css, ':root'));
   const themeBlock = extractBlock(css, '@theme inline');
 
@@ -124,7 +120,7 @@ describe('design token contract', () => {
   });
 
   it('keeps the design token reference synchronized with the stylesheet', () => {
-    const documented = parseDocumentedTokens(readSource('docs/design-tokens.md'));
+    const documented = parseDocumentedTokens(readProjectSource('docs/design-tokens.md'));
 
     expect(Object.fromEntries(documented)).toEqual(TOKENS);
   });
@@ -136,7 +132,7 @@ describe('design token contract', () => {
   });
 
   it('self-hosts Be Vietnam Pro and JetBrains Mono through the root layout', () => {
-    const layout = readSource('src/app/layout.tsx');
+    const layout = readProjectSource('src/app/layout.tsx');
 
     expect(layout).toContain("import '@fontsource/be-vietnam-pro/400.css';");
     expect(layout).toContain("import '@fontsource/be-vietnam-pro/700.css';");
@@ -144,5 +140,22 @@ describe('design token contract', () => {
     expect(layout).toContain("import '@fontsource/jetbrains-mono/700.css';");
     expect(layout).toContain('bg-nt-paper');
     expect(layout).toContain('text-nt-ink');
+  });
+
+  it('keeps migrated Operational and Platform surfaces off the tenant contrast token', () => {
+    const migratedSurfaces = [
+      'src/components/ui/button.tsx',
+      'src/components/ui/semantic-status-badge.tsx',
+      'src/features/auth/portal-guard-view.tsx',
+      'src/app/login/page.tsx',
+      'src/app/admin/login/page.tsx',
+    ];
+
+    for (const surface of migratedSurfaces) {
+      const source = readProjectSource(surface);
+
+      expect(source).not.toContain('--nt-tenant-brand-contrast');
+      expect(source).not.toContain('text-nt-tenant-brand-contrast');
+    }
   });
 });

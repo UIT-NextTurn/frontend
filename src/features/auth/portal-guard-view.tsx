@@ -26,7 +26,7 @@ export function PortalAccessDenied({
     <main
       className={cn(
         'flex min-h-screen flex-col items-center justify-center px-4 py-8',
-        isPlatform ? 'bg-nt-platform-rail text-nt-tenant-brand-contrast' : 'bg-nt-paper text-nt-ink'
+        isPlatform ? 'bg-nt-platform-rail text-nt-on-brand' : 'bg-nt-paper text-nt-ink'
       )}
     >
       <Card

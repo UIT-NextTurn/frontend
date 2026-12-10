@@ -22,7 +22,7 @@ describe('UI primitives', () => {
     expect(primaryButton.className).toContain('min-h-[48px]');
     expect(primaryButton.className).toContain('focus-visible:ring-4');
     expect(primaryButton.className).toContain('bg-nt-brand');
-    expect(primaryButton.className).toContain('text-nt-tenant-brand-contrast');
+    expect(primaryButton.className).toContain('text-nt-on-brand');
     expect(primaryButton.className).toContain('rounded-nt-control');
 
     const linkButton = screen.getByRole('link', { name: 'Quay lại' });
