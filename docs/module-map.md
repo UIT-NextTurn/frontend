@@ -6,7 +6,7 @@ Architecture overview of the Next.js App Router BFF and authentication scaffold 
 
 | Route | Module | Role / Responsibility |
 | --- | --- | --- |
-| `/login` | `src/app/login/page.tsx` | Checks server cookies; redirects active sessions to their portal or renders `TenantSelectionForm` (`TENANT_ADMIN` / `COUNTER_STAFF` Tenant Selection). |
+| `/login` | `src/app/login/page.tsx` | Checks server cookies; redirects active sessions to their portal or renders the split entry viewport: a 420px Deep Pine orientation rail linking to `/register` and `/admin/login`, plus `TenantSelectionForm` (`TENANT_ADMIN` / `COUNTER_STAFF` Tenant Selection) in the Alabaster Mist form pane. |
 | `/auth/callback` | `src/app/auth/callback/page.tsx` | Wraps `OidcCallbackClient` in `<Suspense>` with a StrictMode single-exchange guard; forwards `?code` to `POST /api/auth/token`, handles `?error` / missing `?code` / `AUTH_010` (`END_USER`) recovery UI, and routes strictly by server-verified `role`. |
 | `/[tenantSlug]/tenant` | `src/app/[tenantSlug]/tenant/page.tsx` | Server-guarded Tenant Administrator portal (`TENANT_ADMIN`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` on mismatch or `TenantPortalShell` when authorized. |
 | `/[tenantSlug]/counter` | `src/app/[tenantSlug]/counter/page.tsx` | Server-guarded Counter Staff portal (`COUNTER_STAFF`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` or `TenantPortalShell`. |
