@@ -2,6 +2,23 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
 import nextTypescript from 'eslint-config-next/typescript';
 import prettierConfig from 'eslint-config-prettier/flat';
 
+import { noLiteralHex } from './eslint-rules/no-literal-hex.mjs';
+import { cssThemeHexProcessor } from './eslint-processors/css-theme-hex.mjs';
+
+const literalHexPlugin = {
+  local: {
+    rules: {
+      'no-literal-hex': noLiteralHex,
+    },
+  },
+};
+
+const literalHexRules = {
+  // Migrated surfaces consume --nt-* tokens. Token values live in
+  // src/app/globals.css, where raw hex is allowed only outside @theme.
+  'local/no-literal-hex': 'error',
+};
+
 const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
@@ -71,6 +88,36 @@ const eslintConfig = [
         },
       ],
     },
+  },
+  {
+    // Migrated shared UI, Entry, and Auth surfaces. The portal stub shells stay exempt
+    // until TRK-07, TRK-08A, and TRK-09 replace them.
+    files: [
+      'src/components/ui/**/*.{ts,tsx}',
+      'src/app/login/**/*.{ts,tsx}',
+      'src/features/auth/tenant-selection-form.tsx',
+      'src/app/admin/login/**/*.{ts,tsx}',
+      'src/app/auth/callback/**/*.{ts,tsx}',
+      'src/app/api/auth/superadmin/**/*.{ts,tsx}',
+      'src/app/api/auth/token/route.ts',
+      'src/app/api/auth/tenant/verify/route.ts',
+      'src/features/auth/admin-entry-service.ts',
+      'src/features/auth/admin-login-button.tsx',
+      'src/features/auth/auth-session.schema.ts',
+      'src/features/auth/logout-button.tsx',
+      'src/features/auth/oidc-callback-client.tsx',
+      'src/features/auth/portal-guard-view.tsx',
+      'src/features/auth/tenant-verify.schema.ts',
+      'src/lib/bff/auth-token-proxy.ts',
+    ],
+    plugins: literalHexPlugin,
+    rules: literalHexRules,
+  },
+  {
+    files: ['src/app/globals.css'],
+    processor: cssThemeHexProcessor,
+    plugins: literalHexPlugin,
+    rules: literalHexRules,
   },
   {
     files: [

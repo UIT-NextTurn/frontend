@@ -58,6 +58,48 @@ describe('/login Tenant Selection', () => {
     ).toBeInTheDocument();
   });
 
+  it('renders the 420px Deep Pine orientation rail next to the Alabaster Mist form pane', async () => {
+    mockCookieGet.mockReturnValue(undefined);
+    const ui = await LoginPage();
+    render(ui);
+
+    const rail = screen.getByRole('complementary', { name: 'Cổng nhân sự NextTurn' });
+    expect(rail.className).toContain('bg-nt-rail-tenant');
+    expect(rail.className).toContain('w-full');
+    expect(rail.className).toContain('lg:w-[420px]');
+    expect(rail.className).toContain('lg:shrink-0');
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Dành cho nhân sự cơ sở' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Quản trị viên cơ sở')).toBeInTheDocument();
+    expect(screen.getByText('Nhân viên quầy')).toBeInTheDocument();
+
+    const registerLink = screen.getByRole('link', { name: 'Đăng ký cơ sở' });
+    expect(registerLink).toHaveAttribute('href', '/register');
+    expect(registerLink.className).toContain('min-h-[44px]');
+
+    const adminLink = screen.getByRole('link', { name: 'Đăng nhập nền tảng' });
+    expect(adminLink).toHaveAttribute('href', '/admin/login');
+    expect(adminLink.className).toContain('min-h-[44px]');
+
+    const formPane = screen.getByRole('region', { name: 'Khu vực xác minh' });
+    expect(formPane.className).toContain('bg-nt-paper');
+    expect(formPane.className).toContain('lg:min-h-screen');
+    expect(screen.getByRole('main').className).toContain('lg:grid-cols-[420px_minmax(0,1fr)]');
+  });
+
+  it('renders no infrastructure health badge or probe on /login', async () => {
+    mockCookieGet.mockReturnValue(undefined);
+    const fetchSpy = jest.spyOn(global, 'fetch');
+
+    render(await LoginPage());
+
+    expect(screen.queryByText(/sức khỏe|health|trạng thái hệ thống/i)).toBeNull();
+    expect(screen.queryByRole('link', { name: /health/i })).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('blocks invalid tenantCode inline before calling BFF fetch', async () => {
     const user = userEvent.setup();
     const fetchSpy = jest.spyOn(global, 'fetch');
@@ -176,6 +218,7 @@ describe('/login Tenant Selection', () => {
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent(expectedTitle);
       expect(alert).toHaveTextContent(expectedSnippet);
+      expect(alert.textContent ?? '').not.toMatch(/[A-Z]{3,4}_\d{3}/);
       expect(alert.querySelector('svg')).not.toBeNull();
       expect(input).toHaveValue(codeInput);
       expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
@@ -203,6 +246,7 @@ describe('/login Tenant Selection', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Không tìm thấy cơ sở');
+    expect(alert.textContent ?? '').not.toMatch(/[A-Z]{3,4}_\d{3}/);
     expect(input).toHaveValue('pk-missing');
     expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
   });
@@ -229,6 +273,7 @@ describe('/login Tenant Selection', () => {
 
     const fieldError = await screen.findByRole('alert');
     expect(fieldError).toHaveTextContent('Mã cơ sở không được máy chủ chấp nhận.');
+    expect(fieldError.textContent ?? '').not.toMatch(/[A-Z]{3,4}_\d{3}/);
     expect(input).toHaveAttribute('aria-invalid', 'true');
   });
 
@@ -264,6 +309,7 @@ describe('/login Tenant Selection', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/Không thể kết nối|thử lại/i);
+    expect(alert.textContent ?? '').not.toMatch(/[A-Z]{3,4}_\d{3}/);
 
     const retryButton = screen.getByRole('button', { name: 'Thử lại' });
     expect(retryButton.className).toContain('min-h-[44px]');

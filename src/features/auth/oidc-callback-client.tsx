@@ -1,33 +1,35 @@
 'use client';
 
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  authUserSummarySchema,
+  computePortalDestination,
+} from '@/features/auth/auth-session.schema';
 
 const callbackSuccessSchema = z.object({
   success: z.literal(true),
   data: z.object({
-    redirectPath: z.string().refine((path) => path.startsWith('/') && !path.startsWith('//'), {
-      message: 'Đường dẫn điều hướng không hợp lệ.',
-    }),
+    user: authUserSummarySchema,
   }),
 });
 
 const callbackErrorSchema = z.object({
   success: z.literal(false).optional(),
   errorCode: z.string().optional(),
-  message: z.string().optional(),
 });
 
 interface CallbackAlertState {
   title: string;
   message: string;
+  retryable?: boolean;
 }
 
 interface ScopedExchangeError {
@@ -35,22 +37,64 @@ interface ScopedExchangeError {
   alert: CallbackAlertState;
 }
 
-const exchangeErrorTitles: Record<string, string> = {
-  AUTH_003: 'Không tìm thấy cơ sở',
-  AUTH_004: 'Cơ sở chưa sẵn sàng hoạt động',
-  AUTH_005: 'Mã xác thực đã hết hạn',
-  AUTH_007: 'Phiên xác thực không hợp lệ',
-  AUTH_010: 'Tài khoản không có quyền truy cập',
-  AUTH_011: 'Dịch vụ Keycloak tạm gián đoạn',
+const fallbackExchangeError: CallbackAlertState = {
+  title: 'Xác thực thất bại',
+  message: 'Không thể hoàn tất đăng nhập. Vui lòng quay lại và thử lại.',
 };
+
+const exchangeErrorCatalog: Record<string, CallbackAlertState> = {
+  AUTH_003: {
+    title: 'Không tìm thấy cơ sở',
+    message:
+      'Cơ sở liên kết với tài khoản này không còn tồn tại. Vui lòng liên hệ Quản trị viên cơ sở hoặc bộ phận hỗ trợ nền tảng.',
+  },
+  AUTH_004: {
+    title: 'Cơ sở chưa sẵn sàng hoạt động',
+    message:
+      'Cơ sở của bạn hiện chưa ở trạng thái hoạt động. Vui lòng liên hệ Quản trị viên cơ sở hoặc bộ phận hỗ trợ nền tảng.',
+  },
+  AUTH_005: {
+    title: 'Mã xác thực đã hết hạn',
+    message: 'Phiên đăng nhập đã hết hạn hoặc đã được sử dụng. Vui lòng quay lại và đăng nhập lại.',
+  },
+  AUTH_006: {
+    title: 'Phiên xác thực đã hết hạn',
+    message: 'Phiên đăng nhập đã hết hạn. Vui lòng quay lại và đăng nhập lại.',
+  },
+  AUTH_007: {
+    title: 'Phiên xác thực không hợp lệ',
+    message: 'Không thể xác minh phiên đăng nhập. Vui lòng quay lại và đăng nhập lại.',
+  },
+  AUTH_008: {
+    title: 'Phiên đăng nhập đã hết hạn',
+    message: 'Phiên đăng nhập đã hết hạn hoặc đã bị thu hồi. Vui lòng quay lại và đăng nhập lại.',
+  },
+  AUTH_010: {
+    title: 'Tài khoản không có quyền truy cập',
+    message:
+      'Tài khoản khách hàng không thể đăng nhập vào cổng quản lý nhân sự. Cổng này dành cho Quản trị viên cơ sở, Nhân viên quầy và Quản trị viên nền tảng.',
+  },
+  AUTH_011: {
+    title: 'Dịch vụ đăng nhập tạm gián đoạn',
+    message: 'Hệ thống đăng nhập đang tạm thời gián đoạn. Vui lòng thử lại sau ít phút.',
+    retryable: true,
+  },
+  AUTH_012: {
+    title: 'Không thể xác định cổng làm việc',
+    message: 'Tài khoản chưa được gán vai trò hoặc cơ sở phù hợp. Vui lòng quay lại và thử lại.',
+  },
+};
+
+function resolveExchangeErrorState(errorCode: string | undefined): CallbackAlertState {
+  return (errorCode ? exchangeErrorCatalog[errorCode] : undefined) ?? fallbackExchangeError;
+}
 
 function resolveQueryRecoveryState(oauthError: string, code: string): CallbackAlertState | null {
   if (oauthError) {
     if (oauthError === 'access_denied') {
       return {
         title: 'Bạn đã hủy đăng nhập',
-        message:
-          'Quá trình đăng nhập tại Keycloak đã bị hủy. Vui lòng chọn lại cơ sở và thử đăng nhập lại.',
+        message: 'Bạn đã hủy quá trình đăng nhập. Vui lòng quay lại và thử đăng nhập lại.',
       };
     }
 
@@ -71,22 +115,28 @@ function resolveQueryRecoveryState(oauthError: string, code: string): CallbackAl
   return null;
 }
 
-function buildExchangeErrorState(
-  errorCode: string | undefined,
-  backendMessage: string | undefined
-): CallbackAlertState {
-  if (errorCode === 'AUTH_010') {
-    return {
-      title: exchangeErrorTitles.AUTH_010,
-      message:
-        'Tài khoản khách hàng không thể đăng nhập vào cổng quản lý nhân sự. Cổng này chỉ dành cho Quản trị viên cơ sở, Nhân viên quầy hoặc Quản trị viên nền tảng.',
-    };
-  }
-
-  return {
-    title: (errorCode ? exchangeErrorTitles[errorCode] : undefined) ?? 'Xác thực thất bại',
-    message: backendMessage ?? 'Không thể hoàn tất đăng nhập. Vui lòng thử lại.',
-  };
+function RecoveryActions({ onRetry }: { onRetry: (() => void) | null }) {
+  return (
+    <div className="space-y-3">
+      {onRetry ? (
+        <Button type="button" size="lg" className="w-full" onClick={onRetry}>
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          <span>Thử lại</span>
+        </Button>
+      ) : null}
+      <Button asChild variant="secondary" size="lg" className="w-full">
+        <Link href="/login">Quay lại chọn cơ sở</Link>
+      </Button>
+      <p className="text-center text-xs leading-relaxed text-nt-ink-muted">
+        <Link
+          href="/admin/login"
+          className="font-semibold text-nt-brand underline-offset-4 hover:underline"
+        >
+          Đăng nhập Quản trị viên nền tảng
+        </Link>
+      </p>
+    </div>
+  );
 }
 
 /**
@@ -96,7 +146,7 @@ export function CallbackProcessingCard() {
   return (
     <Card className="w-full max-w-[420px]">
       <CardHeader className="space-y-2 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff6ff] text-[#2563eb]">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-nt-brand-wash text-nt-brand">
           <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
         </div>
         <CardTitle className="text-2xl">Đang hoàn tất đăng nhập</CardTitle>
@@ -105,7 +155,7 @@ export function CallbackProcessingCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="text-center">
-        <p aria-live="polite" className="text-sm text-[#475569]">
+        <p aria-live="polite" className="text-sm text-nt-ink-muted">
           Vui lòng đợi trong giây lát…
         </p>
       </CardContent>
@@ -114,7 +164,8 @@ export function CallbackProcessingCard() {
 }
 
 /**
- * Exchanges the Keycloak authorization code via BFF POST /api/auth/token once on mount.
+ * Exchanges the OIDC authorization code via BFF POST /api/auth/token once per code and routes
+ * strictly by primaryRole and tenantCode.
  */
 export function OidcCallbackClient() {
   const router = useRouter();
@@ -127,6 +178,80 @@ export function OidcCallbackClient() {
   const startedCodeRef = useRef<string | null>(null);
   const clearedStaleSessionRef = useRef(false);
   const [exchangeError, setExchangeError] = useState<ScopedExchangeError | null>(null);
+
+  const runExchange = useCallback(
+    async (authCode: string) => {
+      try {
+        const response = await fetch('/api/auth/token', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            code: authCode,
+            redirectUri: `${window.location.origin}/auth/callback`,
+          }),
+        });
+
+        const payload: unknown = await response.json().catch(() => null);
+
+        if (!isMountedRef.current || startedCodeRef.current !== authCode) {
+          return;
+        }
+
+        if (!response.ok) {
+          const parsedError = callbackErrorSchema.safeParse(payload);
+          setExchangeError({
+            code: authCode,
+            alert: resolveExchangeErrorState(
+              parsedError.success ? parsedError.data.errorCode : undefined
+            ),
+          });
+          return;
+        }
+
+        const parsedSuccess = callbackSuccessSchema.safeParse(payload);
+        if (!parsedSuccess.success) {
+          setExchangeError({
+            code: authCode,
+            alert: {
+              title: 'Xác thực thất bại',
+              message: 'Không thể xác định cổng làm việc phù hợp cho tài khoản này.',
+            },
+          });
+          return;
+        }
+
+        const { primaryRole, tenantCode } = parsedSuccess.data.data.user;
+        const destination = computePortalDestination(primaryRole, tenantCode);
+        if (!destination) {
+          setExchangeError({
+            code: authCode,
+            alert: {
+              title: 'Xác thực thất bại',
+              message: 'Không thể xác định cổng làm việc phù hợp cho tài khoản này.',
+            },
+          });
+          return;
+        }
+
+        setExchangeError(null);
+        router.replace(destination);
+      } catch {
+        if (isMountedRef.current && startedCodeRef.current === authCode) {
+          setExchangeError({
+            code: authCode,
+            alert: {
+              title: 'Lỗi kết nối xác thực',
+              message: 'Không thể kết nối đến hệ thống xác thực. Vui lòng thử lại.',
+              retryable: true,
+            },
+          });
+        }
+      }
+    },
+    [router]
+  );
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -159,73 +284,25 @@ export function OidcCallbackClient() {
     }
 
     startedCodeRef.current = code;
-
-    async function exchangeAuthorizationCode(authCode: string) {
-      try {
-        const response = await fetch('/api/auth/token', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            code: authCode,
-            redirectUri: `${window.location.origin}/auth/callback`,
-          }),
-        });
-
-        const payload: unknown = await response.json().catch(() => null);
-
-        if (!isMountedRef.current || startedCodeRef.current !== authCode) {
-          return;
-        }
-
-        if (!response.ok) {
-          const parsedError = callbackErrorSchema.safeParse(payload);
-          setExchangeError({
-            code: authCode,
-            alert: buildExchangeErrorState(
-              parsedError.success ? parsedError.data.errorCode : undefined,
-              parsedError.success ? parsedError.data.message : undefined
-            ),
-          });
-          return;
-        }
-
-        const parsedSuccess = callbackSuccessSchema.safeParse(payload);
-        if (!parsedSuccess.success) {
-          setExchangeError({
-            code: authCode,
-            alert: {
-              title: 'Xác thực thất bại',
-              message: 'Không thể xác định cổng làm việc phù hợp cho tài khoản này.',
-            },
-          });
-          return;
-        }
-
-        router.replace(parsedSuccess.data.data.redirectPath);
-      } catch {
-        if (isMountedRef.current && startedCodeRef.current === authCode) {
-          setExchangeError({
-            code: authCode,
-            alert: {
-              title: 'Lỗi kết nối xác thực',
-              message: 'Không thể kết nối đến hệ thống xác thực. Vui lòng thử lại.',
-            },
-          });
-        }
-      }
-    }
-
-    void exchangeAuthorizationCode(code);
+    setExchangeError(null);
+    void runExchange(code);
 
     return () => {
       isMountedRef.current = false;
     };
-  }, [code, oauthError, router]);
+  }, [code, oauthError, runExchange]);
 
   const activeError =
     queryRecoveryError ?? (exchangeError?.code === code ? exchangeError.alert : null);
+
+  const handleRetry = useCallback(() => {
+    if (!code) {
+      return;
+    }
+
+    setExchangeError(null);
+    void runExchange(code);
+  }, [code, runExchange]);
 
   if (activeError) {
     return (
@@ -240,9 +317,9 @@ export function OidcCallbackClient() {
             <AlertTitle>{activeError.title}</AlertTitle>
             <AlertDescription>{activeError.message}</AlertDescription>
           </Alert>
-          <Button asChild variant="secondary" size="lg" className="w-full">
-            <Link href="/login">Quay lại chọn cơ sở</Link>
-          </Button>
+          <RecoveryActions
+            onRetry={activeError.retryable && !queryRecoveryError ? handleRetry : null}
+          />
         </CardContent>
       </Card>
     );

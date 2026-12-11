@@ -13,7 +13,7 @@ export interface PortalAccessDeniedProps {
 }
 
 /**
- * Displays a 403 Vietnamese access-denied screen linking users back to their own portal.
+ * Displays a Vietnamese access-denied screen linking users back to their own portal.
  */
 export function PortalAccessDenied({
   authorizedPortal,
@@ -26,35 +26,35 @@ export function PortalAccessDenied({
     <main
       className={cn(
         'flex min-h-screen flex-col items-center justify-center px-4 py-8',
-        isPlatform ? 'bg-[#0b0f19] text-[#f8fafc]' : 'bg-[#f8fafc] text-[#0f172a]'
+        isPlatform ? 'bg-nt-platform-rail text-nt-on-brand' : 'bg-nt-paper text-nt-ink'
       )}
     >
       <Card
         className={cn(
           'w-full max-w-[460px]',
-          isPlatform && 'border-[#1e293b] bg-[#111827] text-[#f8fafc]'
+          isPlatform && 'border-nt-platform-banner bg-nt-platform-surface text-nt-ink'
         )}
       >
         <CardHeader className="space-y-2">
-          <p
+          <span
             className={cn(
-              'font-mono text-xs font-semibold uppercase tracking-wider',
-              isPlatform ? 'text-[#818cf8]' : 'text-[#dc2626]'
+              'inline-flex w-fit items-center rounded-nt-control px-2.5 py-1 text-xs font-semibold',
+              isPlatform
+                ? 'bg-nt-platform-accent-wash text-nt-platform-accent-strong'
+                : 'bg-nt-crimson-wash text-nt-crimson-ink'
             )}
           >
-            HTTP 403
-          </p>
-          <CardTitle className={cn('text-2xl', isPlatform && 'text-[#f8fafc]')}>
-            Không có quyền truy cập
-          </CardTitle>
-          <CardDescription className={isPlatform ? 'text-[#94a3b8]' : undefined}>
+            Quyền truy cập
+          </span>
+          <CardTitle className="text-2xl">Không có quyền truy cập</CardTitle>
+          <CardDescription>
             Tài khoản đang đăng nhập không được phép mở trang quản lý này.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Alert variant={isPlatform ? 'platformError' : 'destructive'}>
+          <Alert variant="destructive">
             <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle>Mã lỗi 403 — Truy cập bị từ chối</AlertTitle>
+            <AlertTitle>Truy cập bị từ chối</AlertTitle>
             <AlertDescription>{message}</AlertDescription>
           </Alert>
           {authorizedPortal ? (

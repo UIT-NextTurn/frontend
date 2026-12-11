@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-import { isSafeHttpUrl, tenantCodeSchema } from './tenant-verify.schema';
+import { isSafeHttpUrl } from '@/lib/bff/safe-url';
+
+import { tenantCodeSchema } from './tenant-verify.schema';
 
 export const staffRoleSchema = z.enum(['SUPERADMIN', 'TENANT_ADMIN', 'COUNTER_STAFF']);
 

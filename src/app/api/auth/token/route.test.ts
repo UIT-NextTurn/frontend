@@ -413,6 +413,32 @@ describe('POST /api/auth/token', () => {
     );
   });
 
+  it('forwards Retry-After from a 429 backend rejection', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ success: false, errorCode: 'AUTH_017', message: 'Cooldown active' }),
+        {
+          status: 429,
+          headers: { 'content-type': 'application/json', 'retry-after': '45' },
+        }
+      )
+    );
+
+    const response = await POST(
+      new Request('http://localhost:3000/api/auth/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: 'rate-limited-code' }),
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('45');
+    expect(body.message).toContain('45 giây');
+    expect(body.message).not.toContain('AUTH_017');
+  });
+
   it.each([
     {
       status: 401,
@@ -448,7 +474,7 @@ describe('POST /api/auth/token', () => {
       status: 503,
       errorCode: 'AUTH_011',
       backendMessage: 'Keycloak unavailable',
-      expectedText: 'Dịch vụ đăng nhập Keycloak hiện tạm thời gián đoạn',
+      expectedText: 'Dịch vụ đăng nhập hiện tạm thời gián đoạn',
     },
   ])(
     'maps backend $status $errorCode rejection to Vietnamese message and clears auth cookies',

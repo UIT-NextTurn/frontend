@@ -4,49 +4,139 @@
   --font-sans: 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 
-  /* Operational & customer light mode tokens */
-  --color-canvas-light: #f8fafc;
-  --color-canvas-customer: #eff6ff;
-  --color-surface-light: #ffffff;
-  --color-primary-operational: #2563eb;
-  --color-primary-operational-strong: #1e40af;
-  --color-text-strong: #0f172a;
-  --color-text-secondary: #475569;
-  --color-text-muted: #64748b;
-  --color-border-light: #e2e8f0;
-  --color-border-selected: #bfdbfe;
+  /* Operational mode */
+  --nt-paper: #f3f5f4;
+  --nt-surface: #ffffff;
+  --nt-well: #e8ecea;
+  --nt-rule: #d4dcd8;
+  --nt-rule-strong: #b5c2bc;
+  --nt-ink: #13221d;
+  --nt-ink-muted: #465952;
+  --nt-ink-subtle: #6c7e77;
+  --nt-rail-tenant: #0f2925;
+  --nt-brand: #0e5a4f;
+  --nt-brand-strong: #094038;
+  --nt-brand-wash: #e3f1ee;
+  --nt-brand-border: #86b8b0;
+  --nt-on-brand: #ffffff;
 
-  /* Platform command dark mode tokens */
-  --color-canvas-platform: #0b0f19;
-  --color-surface-platform: #111827;
-  --color-border-platform: #1e293b;
-  --color-accent-platform: #6366f1;
-  --color-text-platform: #f8fafc;
+  /* Customer mode */
+  --nt-customer-canvas: #f6f8f7;
+  --nt-customer-card: #ffffff;
+  --nt-tenant-brand: var(--nt-brand);
+  --nt-tenant-brand-contrast: #ffffff;
+  --nt-ticket-perforation: #cbd5d0;
 
-  /* Semantic light-mode surface tints */
-  --color-tint-blue: #eff6ff;
-  --color-tint-emerald: #ecfdf5;
-  --color-tint-amber: #fffbeb;
-  --color-tint-red: #fef2f2;
-  --color-tint-neutral: #f1f5f9;
+  /* Lobby TV mode */
+  --nt-lobby-bg: #0c1816;
+  --nt-lobby-panel: #122320;
+  --nt-lobby-divider: #182c28;
+  --nt-lobby-ink: #f1f6f4;
+  --nt-lobby-muted: #9ab0a9;
+  --nt-lobby-call-beacon: #f59e0b;
+  --nt-lobby-serve-dot: #34d399;
 
-  /* Elevation */
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 1px #e2e8f0;
-  --shadow-hover:
-    0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04), 0 0 0 1px #cbd5e1;
-  --shadow-modal:
-    0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.05),
-    0 0 0 1px #e2e8f0;
+  /* Platform governance mode */
+  --nt-platform-canvas: #f1f2f4;
+  --nt-platform-surface: #ffffff;
+  --nt-platform-rail: #181c22;
+  --nt-platform-banner: #1f242d;
+  --nt-platform-accent: #1d4e78;
+  --nt-platform-accent-strong: #153a5b;
+  --nt-platform-accent-wash: #e6eff7;
+
+  /* Semantic status tokens */
+  --nt-amber-ink: #92400e;
+  --nt-amber-wash: #fef3c7;
+  --nt-amber-border: #f59e0b;
+  --nt-moss-ink: #2d6a4f;
+  --nt-moss-wash: #edf6f1;
+  --nt-moss-border: #c7e0d3;
+  --nt-crimson-ink: #b42318;
+  --nt-crimson-wash: #fee4e2;
+  --nt-crimson-border: #fca5a5;
+
+  /* Radii and floating elevation shadows */
+  --nt-radius-instrument: 4px;
+  --nt-radius-control: 6px;
+  --nt-radius-pane: 10px;
+  --nt-radius-ticket: 14px;
+  --nt-shadow-calling: 0 4px 14px rgba(19, 34, 29, 0.08), 0 0 0 1px #f59e0b;
+  --nt-shadow-popover: 0 8px 20px -4px rgba(19, 34, 29, 0.1), 0 0 0 1px #d4dcd8;
+  --nt-shadow-modal: 0 24px 48px -12px rgba(19, 34, 29, 0.18), 0 0 0 1px #d4dcd8;
 }
 
 @theme inline {
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
+
+  /* Operational mode */
+  --color-nt-paper: var(--nt-paper);
+  --color-nt-surface: var(--nt-surface);
+  --color-nt-well: var(--nt-well);
+  --color-nt-rule: var(--nt-rule);
+  --color-nt-rule-strong: var(--nt-rule-strong);
+  --color-nt-ink: var(--nt-ink);
+  --color-nt-ink-muted: var(--nt-ink-muted);
+  --color-nt-ink-subtle: var(--nt-ink-subtle);
+  --color-nt-rail-tenant: var(--nt-rail-tenant);
+  --color-nt-brand: var(--nt-brand);
+  --color-nt-brand-strong: var(--nt-brand-strong);
+  --color-nt-brand-wash: var(--nt-brand-wash);
+  --color-nt-brand-border: var(--nt-brand-border);
+  --color-nt-on-brand: var(--nt-on-brand);
+
+  /* Customer mode */
+  --color-nt-customer-canvas: var(--nt-customer-canvas);
+  --color-nt-customer-card: var(--nt-customer-card);
+  --color-nt-tenant-brand: var(--nt-tenant-brand);
+  --color-nt-tenant-brand-contrast: var(--nt-tenant-brand-contrast);
+  --color-nt-ticket-perforation: var(--nt-ticket-perforation);
+
+  /* Lobby TV mode */
+  --color-nt-lobby-bg: var(--nt-lobby-bg);
+  --color-nt-lobby-panel: var(--nt-lobby-panel);
+  --color-nt-lobby-divider: var(--nt-lobby-divider);
+  --color-nt-lobby-ink: var(--nt-lobby-ink);
+  --color-nt-lobby-muted: var(--nt-lobby-muted);
+  --color-nt-lobby-call-beacon: var(--nt-lobby-call-beacon);
+  --color-nt-lobby-serve-dot: var(--nt-lobby-serve-dot);
+
+  /* Platform governance mode */
+  --color-nt-platform-canvas: var(--nt-platform-canvas);
+  --color-nt-platform-surface: var(--nt-platform-surface);
+  --color-nt-platform-rail: var(--nt-platform-rail);
+  --color-nt-platform-banner: var(--nt-platform-banner);
+  --color-nt-platform-accent: var(--nt-platform-accent);
+  --color-nt-platform-accent-strong: var(--nt-platform-accent-strong);
+  --color-nt-platform-accent-wash: var(--nt-platform-accent-wash);
+
+  /* Semantic status tokens */
+  --color-nt-amber-ink: var(--nt-amber-ink);
+  --color-nt-amber-wash: var(--nt-amber-wash);
+  --color-nt-amber-border: var(--nt-amber-border);
+  --color-nt-moss-ink: var(--nt-moss-ink);
+  --color-nt-moss-wash: var(--nt-moss-wash);
+  --color-nt-moss-border: var(--nt-moss-border);
+  --color-nt-crimson-ink: var(--nt-crimson-ink);
+  --color-nt-crimson-wash: var(--nt-crimson-wash);
+  --color-nt-crimson-border: var(--nt-crimson-border);
+
+  /* Radii */
+  --radius-nt-instrument: var(--nt-radius-instrument);
+  --radius-nt-control: var(--nt-radius-control);
+  --radius-nt-pane: var(--nt-radius-pane);
+  --radius-nt-ticket: var(--nt-radius-ticket);
+
+  /* Floating elevation shadows */
+  --shadow-nt-calling: var(--nt-shadow-calling);
+  --shadow-nt-popover: var(--nt-shadow-popover);
+  --shadow-nt-modal: var(--nt-shadow-modal);
 }
 
 body {
   font-family: var(--font-sans);
-  line-height: 1.6;
+  line-height: 1.55;
 }
 
 .font-tabular {

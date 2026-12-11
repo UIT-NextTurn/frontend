@@ -2,22 +2,16 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { isSafeHttpUrl } from '@/lib/bff/safe-url';
+
 const serverEnvSchema = z.object({
   NEXTTURN_BACKEND_URL: z
     .string()
     .trim()
     .min(1, 'NEXTTURN_BACKEND_URL is required')
-    .refine(
-      (value) => {
-        try {
-          const parsed = new URL(value);
-          return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-        } catch {
-          return false;
-        }
-      },
-      { message: 'NEXTTURN_BACKEND_URL must be an http or https URL' }
-    )
+    .refine(isSafeHttpUrl, {
+      message: 'NEXTTURN_BACKEND_URL must be an http or https URL',
+    })
     .transform((value) => value.replace(/\/+$/, '')),
 });
 

@@ -97,6 +97,48 @@ describe('POST /api/auth/tenant/verify', () => {
     });
   });
 
+  it.each([
+    ['https://cdn.example.com/logo.png', 'https://cdn.example.com/logo.png'],
+    ['http://localhost:3000/logo.png', 'http://localhost:3000/logo.png'],
+    ['javascript:alert(1)', null],
+    ['not-a-url', null],
+  ])('normalizes backend logoUrl %p to %p', async (logoUrl, expectedLogoUrl) => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: 200,
+          success: true,
+          message: 'OK',
+          data: {
+            tenantId: 't-1',
+            tenantCode: 'pk-alpha',
+            tenantName: 'Phòng khám Alpha',
+            status: 'ACTIVE',
+            organisationId: 'org-1',
+            logoUrl,
+            loginUrl:
+              'https://sso.nextturn.local/realms/nextturn/protocol/openid-connect/auth?client_id=nextturn',
+            allowedRoles: ['TENANT_ADMIN'],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tenantCode: 'pk-alpha' }),
+    });
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.logoUrl).toBe(expectedLogoUrl);
+  });
+
   it('rejects unsafe non-http(s) loginUrl returned by backend with 502', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(

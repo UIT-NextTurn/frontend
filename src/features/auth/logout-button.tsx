@@ -9,12 +9,17 @@ import { Button, type ButtonProps } from '@/components/ui/button';
 export interface LogoutButtonProps {
   variant?: ButtonProps['variant'];
   className?: string;
+  redirectTo?: string;
 }
 
 /**
- * Terminates the active session via BFF POST /api/auth/logout and returns to /login.
+ * Terminates the active session via BFF POST /api/auth/logout and returns to the entry surface.
  */
-export function LogoutButton({ variant = 'secondary', className }: LogoutButtonProps) {
+export function LogoutButton({
+  variant = 'secondary',
+  className,
+  redirectTo = '/login',
+}: LogoutButtonProps) {
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -27,7 +32,7 @@ export function LogoutButton({ variant = 'secondary', className }: LogoutButtonP
     } catch {
       // Navigate back to login even if the client logout request is interrupted.
     } finally {
-      router.replace('/login');
+      router.replace(redirectTo);
       router.refresh();
     }
   }

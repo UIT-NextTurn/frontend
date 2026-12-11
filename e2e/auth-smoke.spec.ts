@@ -24,6 +24,56 @@ test.beforeEach(async ({ context }) => {
 });
 
 test.describe('Authentication & Entry Flows E2E', () => {
+  test('/login renders the 420px Deep Pine rail, entry links, and no health badge', async ({
+    page,
+  }) => {
+    const healthRequests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/health') {
+        healthRequests.push(request.url());
+      }
+    });
+
+    await page.goto(`${servers.baseUrl}/login`);
+
+    const rail = page.getByRole('complementary', { name: 'Cổng nhân sự NextTurn' });
+    await expect(rail).toBeVisible();
+
+    const registerLink = page.getByRole('link', { name: 'Đăng ký cơ sở' });
+    const adminLoginLink = page.getByRole('link', { name: 'Đăng nhập nền tảng' });
+    await expect(registerLink).toHaveAttribute('href', '/register');
+    await expect(adminLoginLink).toHaveAttribute('href', '/admin/login');
+    await expectTouchTarget(registerLink);
+    await expectTouchTarget(adminLoginLink);
+
+    const formPane = page.getByRole('region', { name: 'Khu vực xác minh' });
+    await expect(formPane).toBeVisible();
+
+    const viewport = page.viewportSize();
+    const railBox = await rail.boundingBox();
+    const paneBox = await formPane.boundingBox();
+    expect(railBox).not.toBeNull();
+    expect(paneBox).not.toBeNull();
+
+    if ((viewport?.width ?? 0) >= 1024) {
+      expect(Math.round(railBox?.width ?? 0)).toBe(420);
+      expect(paneBox?.x ?? 0).toBeGreaterThanOrEqual(420);
+    } else {
+      expect(railBox?.width ?? 0).toBeLessThanOrEqual(viewport?.width ?? Infinity);
+      expect(paneBox?.y ?? 0).toBeGreaterThanOrEqual(
+        (railBox?.y ?? 0) + (railBox?.height ?? 0) - 1
+      );
+    }
+
+    await expect(page.getByText(/Sức khỏe hệ thống|Health badge/i)).toHaveCount(0);
+    expect(healthRequests).toEqual([]);
+
+    const hasRailOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(hasRailOverflow).toBe(false);
+  });
+
   test('/login validates client format, handles AUTH_003 / AUTH_004 / SYS_002 recovery, and checks mobile dimensions', async ({
     page,
   }) => {
@@ -54,6 +104,9 @@ test.describe('Authentication & Entry Flows E2E', () => {
       await tenantInput.fill(scenario.code);
       await submitButton.click();
       await expect(page.locator('main [role="alert"]').first()).toContainText(scenario.expected);
+      await expect(page.locator('main [role="alert"]').first()).not.toContainText(
+        /AUTH_\d{3}|SYS_\d{3}/
+      );
       await expect(tenantInput).toHaveValue(scenario.code);
     }
 
@@ -63,20 +116,25 @@ test.describe('Authentication & Entry Flows E2E', () => {
     await expect(page.getByTestId('mock-keycloak')).toContainText('/mock-keycloak/tenant');
   });
 
-  test('/admin redirects directly when healthy and shows dark fallback without Đổi mã cơ sở on outage', async ({
+  test('/admin/login initiates OIDC through the BFF and recovers from outages without Mã cơ sở fields', async ({
     page,
   }) => {
     await page.goto(`${servers.baseUrl}/admin`);
+    await page.waitForURL(`**/admin/login`);
+    await page.getByRole('link', { name: 'Đăng nhập', exact: true }).click();
     await page.waitForURL(`**/mock-keycloak/superadmin`);
     await expect(page.getByTestId('mock-keycloak')).toContainText('/mock-keycloak/superadmin');
 
     servers.state.platformAdminOutage = true;
-    await page.goto(`${servers.baseUrl}/admin`);
+    await page.goto(`${servers.baseUrl}/admin/login`);
+    await page.getByRole('link', { name: 'Đăng nhập', exact: true }).click();
+    await page.waitForURL(`**/admin/login?error=outage`);
 
-    const retryButton = page.getByRole('button', { name: 'Thử lại' });
+    const retryLink = page.getByRole('link', { name: 'Thử lại', exact: true });
     await expect(page.locator('main [role="alert"]')).toBeVisible();
-    await expect(retryButton).toBeVisible();
-    await expectTouchTarget(retryButton);
+    await expect(page.locator('main [role="alert"]')).not.toContainText('Keycloak');
+    await expect(retryLink).toBeVisible();
+    await expectTouchTarget(retryLink);
     await expect(page.getByText(/Đổi mã cơ sở/i)).toHaveCount(0);
     await expect(page.getByLabel(/Mã cơ sở/i)).toHaveCount(0);
 
@@ -86,7 +144,7 @@ test.describe('Authentication & Entry Flows E2E', () => {
     expect(hasOverflowOnAdminFallback).toBe(false);
 
     servers.state.platformAdminOutage = false;
-    await retryButton.click();
+    await retryLink.click();
     await page.waitForURL(`**/mock-keycloak/superadmin`);
   });
 
@@ -144,7 +202,7 @@ test.describe('Authentication & Entry Flows E2E', () => {
     await expect(page.getByText('Nhân viên quầy', { exact: true })).toBeVisible();
 
     await page.goto(`${servers.baseUrl}/pk-alpha/tenant`);
-    await expect(page.locator('main [role="alert"]')).toContainText('403');
+    await expect(page.locator('main [role="alert"]')).toContainText('Truy cập bị từ chối');
     const backToPortalLink = page.getByRole('link', { name: 'Quay lại cổng của bạn' });
     await expect(backToPortalLink).toHaveAttribute('href', '/pk-alpha/counter');
     await expectTouchTarget(backToPortalLink);
@@ -168,14 +226,15 @@ test.describe('Authentication & Entry Flows E2E', () => {
     await expectTouchTarget(backToLoginLink);
   });
 
-  test('enforces cross-tenant 403 isolation and links back to authorized portal', async ({
+  test('enforces cross-tenant access isolation and links back to the authorized portal', async ({
     page,
   }) => {
     await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
     await page.waitForURL(`**/pk-alpha/tenant`);
 
     await page.goto(`${servers.baseUrl}/pk-beta/tenant`);
-    await expect(page.locator('main [role="alert"]')).toContainText('403');
+    await expect(page.locator('main [role="alert"]')).toContainText('Truy cập bị từ chối');
+    await expect(page.locator('main [role="alert"]')).not.toContainText('403');
     await expect(page.locator('main [role="alert"]')).toContainText(
       'Tài khoản này thuộc cơ sở khác'
     );

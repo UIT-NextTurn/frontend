@@ -21,11 +21,11 @@ import { Label } from '@/components/ui/label';
 import {
   type InactiveTenantStatus,
   inactiveTenantStatusSchema,
-  isSafeHttpUrl,
   type TenantVerifyInput,
   tenantVerifyResponseDataSchema,
   tenantVerifySchema,
 } from '@/features/auth/tenant-verify.schema';
+import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
 const verifySuccessEnvelopeSchema = z.object({
   success: z.literal(true),
@@ -193,29 +193,6 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
   return (
     <Card className="w-full max-w-[460px]">
       <CardHeader className="space-y-3">
-        <div className="flex items-center gap-2.5">
-          <div
-            aria-hidden="true"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2563eb] text-white"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M5 7h10" />
-              <path d="M5 12h14" />
-              <path d="M15 8l4 4-4 4" />
-              <path d="M5 17h8" />
-            </svg>
-          </div>
-          <span className="text-sm font-bold tracking-tight text-[#0f172a]">NextTurn</span>
-        </div>
         <div className="space-y-1">
           <CardTitle>Đăng nhập nhân sự</CardTitle>
           <CardDescription>
@@ -264,11 +241,15 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
               {...register('tenantCode')}
             />
             {errorMessage ? (
-              <p id="tenantCode-error" role="alert" className="text-xs font-medium text-[#dc2626]">
+              <p
+                id="tenantCode-error"
+                role="alert"
+                className="text-xs font-medium text-nt-crimson-ink"
+              >
                 {errorMessage}
               </p>
             ) : null}
-            <p id="tenantCode-help" className="text-xs text-[#64748b]">
+            <p id="tenantCode-help" className="text-xs text-nt-ink-subtle">
               Từ 3–30 ký tự gồm chữ thường không dấu, số và dấu gạch ngang (-).
             </p>
           </div>
@@ -286,7 +267,7 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
         </form>
       </CardContent>
 
-      <CardFooter className="bg-[#f8fafc] text-xs text-[#475569]">
+      <CardFooter className="bg-nt-well text-xs text-nt-ink-muted">
         Quên mã cơ sở? Liên hệ Quản trị viên cơ sở hoặc bộ phận hỗ trợ nền tảng.
       </CardFooter>
     </Card>

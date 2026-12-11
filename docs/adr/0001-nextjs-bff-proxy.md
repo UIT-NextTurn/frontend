@@ -6,9 +6,11 @@ status: accepted
 
 We will route frontend-to-backend HTTP traffic through Next.js Route Handlers acting as a Backend-for-Frontend (BFF) proxy rather than issuing authenticated or tenant-scoped requests directly from browser Client Components.
 
+**Partially superseded:** [ADR-0002](0002-browser-native-sse.md) applies browser-native `EventSource` to the four SSE stream GETs; the dashboard bootstrap and all other backend traffic remain BFF-only.
+
 ## Context
 
-The NextTurn Java backend resolves tenant context via the `X-Tenant-Code` request header and validates customer widget requests with `X-Widget-Key` / `widgetSecretKey`, but its default CORS configuration (`cors.allowed-headers`) omits both custom headers on `/**`. In addition, staff authentication relies on Keycloak OIDC authorization-code token exchange and refresh tokens that are safer to keep out of browser storage.
+The NextTurn Java backend resolves tenant context via the `X-Tenant-Code` request header and validates customer widget requests with `X-Widget-Key` / `widgetSecretKey`, but the deployed CORS allow-list omits both custom headers on `/**` (amended 2026-12-05: the `application.yml` default at backend `4385f70` includes `X-Tenant-Code`, `X-Tenant-Id`, `X-Widget-Key`, and `Last-Event-ID`, but the live deployment's `CORS_ALLOWED_HEADERS` override allows only `accept, authorization, content-type, x-requested-with`). In addition, staff authentication relies on Keycloak OIDC authorization-code token exchange and refresh tokens that are safer to keep out of browser storage.
 
 ## Considered Options
 
