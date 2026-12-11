@@ -1,0 +1,132 @@
+import { AlertTriangle, Clock, RefreshCw } from 'lucide-react';
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+import type { TimeSlot } from './booking.schema';
+import { filterEligibleTimeSlots, formatSlotTimeRange } from './slot-filtering';
+
+export interface TimeSlotGridProps {
+  slots: readonly TimeSlot[];
+  selectedSlotId?: string | null;
+  selectedServicePointId?: string | null;
+  minLeadTimeHours?: number;
+  now?: Date;
+  isLoading?: boolean;
+  isDisabled?: boolean;
+  emptyMessage?: string;
+  errorMessage?: string | null;
+  onRetry?: () => void;
+  onSelectSlot: (slot: TimeSlot) => void;
+}
+
+/**
+ * Reusable provider-aware Time Slot grid shared across Step 2 booking,
+ * Reschedule (`Ticket 06`), and embedded Widget (`TRK-04`) flows.
+ */
+export function TimeSlotGrid({
+  slots,
+  selectedSlotId = null,
+  selectedServicePointId = null,
+  minLeadTimeHours = 0,
+  now,
+  isLoading = false,
+  isDisabled = false,
+  emptyMessage = 'Không còn khung giờ trống phù hợp cho lựa chọn hiện tại.',
+  errorMessage = null,
+  onRetry,
+  onSelectSlot,
+}: TimeSlotGridProps) {
+  if (isLoading) {
+    return (
+      <p
+        role="status"
+        aria-live="polite"
+        className="rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-4 text-sm text-nt-ink-muted"
+      >
+        Đang tải danh sách khung giờ trống...
+      </p>
+    );
+  }
+
+  if (errorMessage) {
+    return (
+      <Alert variant="destructive" className="space-y-3">
+        <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+        <AlertTitle>Không thể tải khung giờ</AlertTitle>
+        <AlertDescription className="space-y-3">
+          <p>{errorMessage}</p>
+          {onRetry ? (
+            <Button type="button" variant="secondary" size="default" onClick={onRetry}>
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Thử lại
+            </Button>
+          ) : null}
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  const { eligible, leadTimeBlocked } = filterEligibleTimeSlots(slots, {
+    selectedServicePointId,
+    minLeadTimeHours,
+    now,
+  });
+
+  if (eligible.length === 0 && leadTimeBlocked.length === 0) {
+    return (
+      <div className="rounded-nt-pane border border-nt-rule bg-nt-well px-4 py-4 text-sm text-nt-ink-muted">
+        {emptyMessage}
+      </div>
+    );
+  }
+
+  const combinedSlots: Array<{ slot: TimeSlot; leadTimeBlocked: boolean }> = [
+    ...eligible.map((slot) => ({ slot, leadTimeBlocked: false })),
+    ...leadTimeBlocked.map((slot) => ({ slot, leadTimeBlocked: true })),
+  ].sort((left, right) => left.slot.slotStart.localeCompare(right.slot.slotStart));
+
+  return (
+    <div className="space-y-3">
+      {eligible.length === 0 && leadTimeBlocked.length > 0 ? (
+        <p className="rounded-nt-pane border border-nt-amber-border bg-nt-amber-wash px-3.5 py-2.5 text-sm text-nt-amber-ink">
+          Các khung giờ trong ngày này chưa đáp ứng thời gian đặt trước tối thiểu (
+          {minLeadTimeHours} giờ). Vui lòng chọn ngày khác.
+        </p>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {combinedSlots.map(({ slot, leadTimeBlocked: isLeadBlocked }) => {
+          const isSelected = selectedSlotId === slot.id;
+          const timeRange = formatSlotTimeRange(slot.slotStart, slot.slotEnd);
+          const buttonDisabled = isDisabled || isLeadBlocked;
+
+          return (
+            <button
+              key={slot.id}
+              type="button"
+              disabled={buttonDisabled}
+              aria-pressed={isSelected}
+              onClick={() => onSelectSlot(slot)}
+              className={cn(
+                'flex min-h-[48px] flex-col items-start justify-center rounded-nt-control border px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:border-nt-rule disabled:bg-nt-well disabled:text-nt-ink-subtle disabled:opacity-65',
+                isSelected
+                  ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
+                  : 'border-nt-rule bg-nt-customer-card text-nt-ink hover:border-nt-tenant-brand'
+              )}
+            >
+              <span className="inline-flex items-center gap-1.5 font-tabular text-sm font-semibold">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-nt-tenant-brand" aria-hidden="true" />
+                <span>{timeRange}</span>
+              </span>
+              <span className="text-xs text-nt-ink-muted">
+                {isLeadBlocked ? 'Chưa đủ giờ đặt trước' : `Còn ${slot.availableCount} chỗ`}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

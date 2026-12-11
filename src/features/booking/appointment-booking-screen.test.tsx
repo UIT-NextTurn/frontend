@@ -1,0 +1,604 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { inspectCustomerSession } from '@/features/customer-auth/customer-otp-client';
+import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
+import { fetchPublicServices } from '@/features/discovery/discovery-api';
+import { CUSTOMER_LEDGER_STORAGE_KEY } from '@/lib/ledger/customer-ledger';
+
+import { AppointmentBookingScreen } from './appointment-booking-screen';
+import {
+  BookingApiError,
+  createBookingAppointment,
+  fetchAvailableSlots,
+  fetchSpecialistDirectory,
+  holdBookingSlot,
+  releaseBookingSlot,
+} from './booking-client';
+
+const mockPush = jest.fn();
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: mockPush,
+  }),
+}));
+
+jest.mock('@/features/discovery/discovery-api', () => ({
+  fetchPublicServices: jest.fn(),
+  resolveDiscoveryErrorMessage: (err: unknown) =>
+    err instanceof Error ? err.message : 'Lỗi tải dữ liệu',
+}));
+
+jest.mock('@/features/customer-auth/customer-otp-client', () => {
+  const actual = jest.requireActual('@/features/customer-auth/customer-otp-client');
+  return {
+    ...actual,
+    inspectCustomerSession: jest.fn(),
+    sendCustomerOtp: jest.fn(),
+    verifyCustomerOtp: jest.fn(),
+  };
+});
+
+jest.mock('./booking-client', () => {
+  const actual = jest.requireActual('./booking-client');
+  return {
+    ...actual,
+    fetchSpecialistDirectory: jest.fn(),
+    fetchAvailableSlots: jest.fn(),
+    holdBookingSlot: jest.fn(),
+    releaseBookingSlot: jest.fn(),
+    createBookingAppointment: jest.fn(),
+  };
+});
+
+const mockFetchServices = jest.mocked(fetchPublicServices);
+const mockInspectSession = jest.mocked(inspectCustomerSession);
+const mockFetchDirectory = jest.mocked(fetchSpecialistDirectory);
+const mockFetchSlots = jest.mocked(fetchAvailableSlots);
+const mockHoldSlot = jest.mocked(holdBookingSlot);
+const mockReleaseSlot = jest.mocked(releaseBookingSlot);
+const mockCreateAppointment = jest.mocked(createBookingAppointment);
+
+function renderWithQuery(ui: React.ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+const sampleServices = [
+  {
+    id: 'svc-1',
+    serviceCode: 'SVC-001',
+    serviceName: 'Khám tổng quát',
+    standardDuration: 30,
+    price: 200000,
+    status: 'ACTIVE' as const,
+  },
+  {
+    id: 'svc-2',
+    serviceCode: 'SVC-002',
+    serviceName: 'Xét nghiệm máu',
+    standardDuration: 15,
+    price: 120000,
+    status: 'ACTIVE' as const,
+  },
+];
+
+const optionalDirectory = {
+  specialistSelectionMode: 'OPTIONAL' as const,
+  minLeadTimeHours: 0,
+  maxAdvanceBookingDays: 2,
+  cancellationDeadlineHours: 12,
+  windowDates: ['2026-12-12', '2026-12-13', '2026-12-14'],
+  specialists: [
+    {
+      id: 'sp-1',
+      staffCode: 'STF-01',
+      fullName: 'Bác sĩ Lan',
+      availableDates: ['2026-12-12', '2026-12-14'],
+    },
+    {
+      id: 'sp-2',
+      staffCode: 'STF-02',
+      fullName: 'Bác sĩ Minh',
+      availableDates: ['2026-12-13'],
+    },
+  ],
+};
+
+const sampleSlots = [
+  {
+    id: 'slot-1',
+    serviceId: 'svc-1',
+    serviceName: 'Khám tổng quát',
+    workDate: '2026-12-12',
+    slotStart: '09:00:00',
+    slotEnd: '09:30:00',
+    capacityPerSlot: 2,
+    bookedCount: 0,
+    availableCount: 2,
+    status: 'AVAILABLE',
+    availableServicePointIds: ['sp-1'],
+  },
+  {
+    id: 'slot-2',
+    serviceId: 'svc-1',
+    serviceName: 'Khám tổng quát',
+    workDate: '2026-12-12',
+    slotStart: '10:00:00',
+    slotEnd: '10:30:00',
+    capacityPerSlot: 2,
+    bookedCount: 0,
+    availableCount: 1,
+    status: 'AVAILABLE',
+    availableServicePointIds: ['sp-2'],
+  },
+];
+
+const authenticatedSession: CustomerSessionPublic = {
+  tenantCode: 'pk-alpha',
+  ledgerScope: 'scope-alpha-1',
+  verifiedEmail: 'an@example.vn',
+  claimedPhone: '0901234567',
+  source: 'otp',
+  issuedAt: '2026-12-11T08:00:00.000Z',
+  expiresAt: '2027-01-15T08:00:00.000Z',
+};
+
+describe('AppointmentBookingScreen', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    mockPush.mockReset();
+    mockFetchServices.mockReset();
+    mockFetchDirectory.mockReset();
+    mockFetchSlots.mockReset();
+    mockInspectSession.mockReset();
+    mockHoldSlot.mockReset();
+    mockReleaseSlot.mockReset();
+    mockCreateAppointment.mockReset();
+    mockFetchServices.mockResolvedValue(sampleServices);
+    mockFetchDirectory.mockResolvedValue(optionalDirectory);
+    mockFetchSlots.mockResolvedValue(sampleSlots);
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: authenticatedSession,
+    });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('places Điểm phục vụ before date, disables unavailable dates for explicit Service Point, and clears date/slot on change', async () => {
+    const user = userEvent.setup();
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    const pooledRadio = await screen.findByRole('radio', { name: /Để cơ sở sắp xếp/i });
+    expect(pooledRadio).toBeChecked();
+
+    const lanRadio = screen.getByRole('radio', { name: /Bác sĩ Lan/i });
+    const date12 = screen.getByRole('radio', { name: /2026-12-12/ });
+    expect(
+      lanRadio.compareDocumentPosition(date12) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    await user.click(lanRadio);
+    expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeEnabled();
+
+    await user.click(screen.getByRole('radio', { name: /2026-12-12/ }));
+
+    // Step 2: Đặt cho người khác sits before slot grid; only Bác sĩ Lan slot is visible
+    const delegatedToggle = await screen.findByRole('switch', { name: /Đặt cho người khác/i });
+    const slot0900 = await screen.findByRole('button', { name: /09:00 - 09:30/i });
+    expect(
+      delegatedToggle.compareDocumentPosition(slot0900) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /10:00 - 10:30/i })).not.toBeInTheDocument();
+
+    // Returning to Step 1 and switching Service Point clears dependent date and returns to Step 1 cleanly
+    await user.click(screen.getByRole('button', { name: /Thay đổi/i }));
+    await user.click(screen.getByRole('radio', { name: /Bác sĩ Minh/i }));
+    expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: /2026-12-13/ })).not.toBeChecked();
+  });
+
+  it('opens EmailOtpSheet BEFORE POST .../hold when unauthenticated, and holds immediately after OTP verify', async () => {
+    const user = userEvent.setup();
+    const { sendCustomerOtp, verifyCustomerOtp } = jest.requireMock(
+      '@/features/customer-auth/customer-otp-client'
+    ) as {
+      sendCustomerOtp: jest.Mock;
+      verifyCustomerOtp: jest.Mock;
+    };
+    sendCustomerOtp.mockResolvedValue({
+      email: 'new@example.vn',
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+    });
+    verifyCustomerOtp.mockResolvedValue({
+      ...authenticatedSession,
+      verifiedEmail: 'new@example.vn',
+      claimedPhone: undefined,
+    });
+
+    mockInspectSession.mockResolvedValue({
+      status: 'unauthenticated',
+      tenantCode: 'pk-alpha',
+      session: null,
+    });
+    mockHoldSlot.mockResolvedValue({
+      slotId: 'slot-1',
+      holdingToken: 'hold-tok-1',
+      holdingExpiresAt: '2027-12-12 09:10:00',
+      status: 'HOLDING',
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    expect(mockHoldSlot).not.toHaveBeenCalled();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Email nhận mã'), 'new@example.vn');
+    await user.click(screen.getByRole('button', { name: /Gửi mã xác minh/i }));
+    await user.type(await screen.findByLabelText(/Mã xác minh/i), '123456');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận mã' }));
+
+    await waitFor(() => {
+      expect(mockHoldSlot).toHaveBeenCalledWith('pk-alpha', 'slot-1');
+    });
+    expect(await screen.findByLabelText('Họ và tên')).toBeInTheDocument();
+  });
+
+  it('acquires Slot Holding immediately for valid self-booking session, writes 8-field nt.ledger.v1, and invokes onBookingCompleted', async () => {
+    const user = userEvent.setup();
+    const onBookingCompleted = jest.fn();
+
+    mockHoldSlot.mockResolvedValue({
+      slotId: 'slot-1',
+      holdingToken: 'hold-tok-1',
+      holdingExpiresAt: '2027-12-12 09:10:00',
+      status: 'HOLDING',
+    });
+    mockCreateAppointment.mockResolvedValue({
+      appointment: {
+        appointmentCode: 'APT-20261212-0001',
+        tenantCode: 'pk-alpha',
+        tenantName: 'Phòng khám Alpha',
+        serviceId: 'svc-1',
+        serviceCode: 'SVC-001',
+        serviceName: 'Khám tổng quát',
+        slotId: 'slot-1',
+        workDate: '2026-12-12',
+        slotStart: '09:00:00',
+        slotEnd: '09:30:00',
+        customerName: 'Nguyễn Văn An',
+        customerPhoneMasked: '090****567',
+        requestedProviderId: null,
+        requestedProviderCode: null,
+        requestedProviderName: null,
+        status: 'CONFIRMED',
+        canModify: true,
+        createdAt: '2026-12-11T10:00:00.000Z',
+        bookedFor: 'self',
+      },
+      session: authenticatedSession,
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+        presentation="widget"
+        onBookingCompleted={onBookingCompleted}
+      />
+    );
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    expect(mockHoldSlot).toHaveBeenCalledWith('pk-alpha', 'slot-1');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.type(await screen.findByLabelText('Họ và tên'), 'Nguyễn Văn An');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    await waitFor(() => {
+      expect(mockCreateAppointment).toHaveBeenCalledWith('pk-alpha', {
+        slotId: 'slot-1',
+        holdingToken: 'hold-tok-1',
+        customerName: 'Nguyễn Văn An',
+        customerPhone: '0901234567',
+        customerEmail: 'an@example.vn',
+        notes: undefined,
+      });
+    });
+
+    expect(onBookingCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ledgerScope: 'scope-alpha-1',
+        ledgerEntry: expect.objectContaining({
+          appointmentCode: 'APT-20261212-0001',
+          bookedFor: 'self',
+        }),
+      })
+    );
+
+    const rawLedger = window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY);
+    expect(rawLedger).toContain('APT-20261212-0001');
+  });
+
+  it('recovers from 409 APPT_002 conflict with one-tap alternatives and preserves explicit selection on APPT_017', async () => {
+    const user = userEvent.setup();
+
+    mockHoldSlot
+      .mockRejectedValueOnce(
+        new BookingApiError({
+          status: 409,
+          errorCode: 'APPT_002',
+          message:
+            'Khung giờ này vừa được giữ chỗ bởi khách khác. Chọn khung giờ liền kề bên dưới.',
+        })
+      )
+      .mockResolvedValueOnce({
+        slotId: 'slot-2',
+        holdingToken: 'hold-tok-2',
+        holdingExpiresAt: '2027-12-12 09:20:00',
+        status: 'HOLDING',
+      });
+
+    mockCreateAppointment.mockRejectedValueOnce(
+      new BookingApiError({
+        status: 400,
+        errorCode: 'APPT_017',
+        message:
+          'Điểm phục vụ bạn chọn hiện không khả dụng cho khung giờ này. Vui lòng chọn điểm phục vụ khác hoặc chọn Để cơ sở sắp xếp.',
+      })
+    );
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    const conflictAlert = await screen.findByRole('alert');
+    expect(conflictAlert).toHaveTextContent('giữ chỗ bởi khách khác');
+    const altBtn = within(conflictAlert).getByRole('button', { name: /10:00 - 10:30/i });
+    await user.click(altBtn);
+
+    expect(await screen.findByLabelText('Họ và tên')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Họ và tên'), 'Nguyễn Văn An');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cần chọn lại điểm phục vụ');
+    // Slot Holding remains active during APPT_017 recovery
+    expect(screen.getByRole('status')).toHaveTextContent(/Giữ chỗ còn/i);
+    expect(screen.getByLabelText('Họ và tên')).toHaveValue('Nguyễn Văn An');
+
+    // Explicit switch to Để cơ sở sắp xếp clears recovery alert so user can retry explicitly
+    await user.click(screen.getByRole('button', { name: 'Để cơ sở sắp xếp' }));
+    expect(screen.getByText(/Điểm phục vụ đã chọn:/i).parentElement).toHaveTextContent(
+      'Để cơ sở sắp xếp'
+    );
+  });
+
+  it('releases holding on Hủy giữ chỗ and recovers on hold expiry preserving form draft', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-12T08:00:00.000Z'));
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+
+    mockHoldSlot
+      .mockResolvedValueOnce({
+        slotId: 'slot-1',
+        holdingToken: 'hold-tok-1',
+        holdingExpiresAt: '2026-12-12 08:05:00',
+        status: 'HOLDING',
+      })
+      .mockResolvedValueOnce({
+        slotId: 'slot-1',
+        holdingToken: 'hold-tok-2',
+        holdingExpiresAt: '2026-12-12 08:00:05',
+        status: 'HOLDING',
+      });
+    mockReleaseSlot.mockResolvedValue(undefined);
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    await user.type(await screen.findByLabelText('Họ và tên'), 'Trần Bình');
+    await user.click(screen.getByRole('button', { name: 'Hủy giữ chỗ' }));
+
+    await waitFor(() => {
+      expect(mockReleaseSlot).toHaveBeenCalledWith('pk-alpha', 'slot-1', 'hold-tok-1');
+    });
+
+    // Re-hold with 5s TTL and let it expire
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+    expect(await screen.findByLabelText('Họ và tên')).toHaveValue('Trần Bình');
+
+    act(() => {
+      jest.advanceTimersByTime(5_000);
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Thời gian giữ chỗ đã hết hạn');
+    expect(await screen.findByRole('button', { name: /09:00 - 09:30/i })).toBeInTheDocument();
+  });
+
+  it('shows Vietnamese empty state on APPT_009 without error box', async () => {
+    const user = userEvent.setup();
+    mockFetchSlots.mockRejectedValueOnce(
+      new BookingApiError({
+        status: 404,
+        errorCode: 'APPT_009',
+        message:
+          'Dịch vụ hiện không còn khung giờ trống cho ngày đã chọn. Vui lòng chọn ngày khác.',
+      })
+    );
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    expect(
+      await screen.findByText(
+        'Dịch vụ hiện không còn khung giờ trống cho ngày đã chọn. Vui lòng chọn ngày khác.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('supports choosing a service without initialServiceId, hiding picker on NONE, delegated OTP gate, and default router navigation', async () => {
+    const user = userEvent.setup();
+    mockFetchDirectory.mockResolvedValue({
+      ...optionalDirectory,
+      specialistSelectionMode: 'NONE',
+      specialists: [],
+    });
+    mockHoldSlot.mockResolvedValue({
+      slotId: 'slot-1',
+      holdingToken: 'hold-tok-1',
+      holdingExpiresAt: '2027-12-12 09:10:00',
+      status: 'HOLDING',
+    });
+    mockCreateAppointment.mockResolvedValue({
+      appointment: {
+        appointmentCode: 'APT-20261212-0009',
+        tenantCode: 'pk-alpha',
+        tenantName: 'Phòng khám Alpha',
+        serviceId: 'svc-2',
+        serviceCode: 'SVC-002',
+        serviceName: 'Xét nghiệm máu',
+        slotId: 'slot-1',
+        workDate: '2026-12-12',
+        slotStart: '09:00:00',
+        slotEnd: '09:30:00',
+        customerName: 'Nguyễn Văn An',
+        customerPhoneMasked: '090****567',
+        status: 'CONFIRMED',
+        canModify: true,
+        createdAt: '2026-12-11T10:00:00.000Z',
+        bookedFor: 'self',
+      },
+      session: authenticatedSession,
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen tenantSlug="pk-alpha" tenantName="Phòng khám Alpha" />
+    );
+
+    await user.click(await screen.findByRole('radio', { name: /Xét nghiệm máu/i }));
+    expect(screen.queryByRole('heading', { name: 'Điểm phục vụ' })).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+
+    // Toggle Đặt cho người khác ON: even with authenticated session, EmailOtpSheet opens before hold
+    const delegatedSwitch = await screen.findByRole('switch', { name: /Đặt cho người khác/i });
+    await user.click(delegatedSwitch);
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    expect(mockHoldSlot).not.toHaveBeenCalled();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Xác minh email người nhận');
+    await user.click(screen.getByRole('button', { name: 'Đóng' }));
+
+    // Toggle back to self-booking -> holds immediately and redirects via router.push on submit
+    await user.click(delegatedSwitch);
+    await user.click(screen.getByRole('button', { name: /09:00 - 09:30/i }));
+
+    await user.type(await screen.findByLabelText('Họ và tên'), 'Nguyễn Văn An');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/pk-alpha/appointments/APT-20261212-0009');
+    });
+    expect(window.sessionStorage.getItem('nt.booking.banner.APT-20261212-0009')).toContain(
+      'APT-20261212-0009'
+    );
+  });
+
+  it('surfaces and retries services, directory, and non-APPT_009 slot errors', async () => {
+    const user = userEvent.setup();
+    mockFetchServices
+      .mockRejectedValueOnce(new Error('Dịch vụ tạm ngưng'))
+      .mockResolvedValueOnce(sampleServices);
+    mockFetchDirectory
+      .mockRejectedValueOnce(
+        new BookingApiError({
+          status: 503,
+          errorCode: 'SYS_001',
+          message: 'Không tải được lịch phục vụ.',
+        })
+      )
+      .mockResolvedValueOnce(optionalDirectory);
+    mockFetchSlots
+      .mockRejectedValueOnce(
+        new BookingApiError({
+          status: 503,
+          errorCode: 'SYS_001',
+          message: 'Không tải được khung giờ.',
+        })
+      )
+      .mockResolvedValueOnce(sampleSlots);
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    expect(await screen.findByText('Dịch vụ tạm ngưng')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Không tải được lịch phục vụ.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    expect(await screen.findByText('Không tải được khung giờ.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByRole('button', { name: /09:00 - 09:30/i })).toBeInTheDocument();
+  });
+});
