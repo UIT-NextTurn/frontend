@@ -94,6 +94,7 @@ export const createAppointmentRequestSchema = z
       .max(36, 'Mã điểm phục vụ không hợp lệ.')
       .optional()
       .transform((value) => (value && value.length > 0 ? value : undefined)),
+    bookingMode: z.enum(['self', 'delegated']).optional().default('self'),
   })
   .strict();
 
@@ -105,6 +106,7 @@ export interface CreateAppointmentRequestPayload {
   customerEmail: string;
   notes?: string;
   requestedProviderId?: string;
+  bookingMode?: 'self' | 'delegated';
 }
 
 export const backendAppointmentResponseSchema = z.object({

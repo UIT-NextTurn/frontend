@@ -35,6 +35,8 @@ import {
   fetchSpecialistDirectory,
   holdBookingSlot,
   releaseBookingSlot,
+  sendDelegatedBookingOtp,
+  verifyDelegatedBookingOtp,
 } from './booking-client';
 import { BookingDatePicker } from './booking-date-picker';
 import { type BookingStepNumber, BookingStepper } from './booking-stepper';
@@ -95,6 +97,70 @@ interface ConflictRecoveryState {
   alternatives: TimeSlot[];
 }
 
+interface DelegatedBookingSwitchCardProps {
+  labelId: string;
+  enabled: boolean;
+  disabled: boolean;
+  description: string;
+  onToggle: (next: boolean) => void;
+}
+
+function DelegatedBookingSwitchCard({
+  labelId,
+  enabled,
+  disabled,
+  description,
+  onToggle,
+}: DelegatedBookingSwitchCardProps) {
+  return (
+    <div className="space-y-2 rounded-nt-pane border border-nt-rule bg-nt-well/60 px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <UserPlus
+            className="h-4 w-4 shrink-0 text-nt-tenant-brand"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <div>
+            <p id={labelId} className="text-sm font-semibold text-nt-ink">
+              Đặt cho người khác
+            </p>
+            <p className="text-xs text-nt-ink-muted">{description}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-labelledby={labelId}
+          disabled={disabled}
+          onClick={() => onToggle(!enabled)}
+          className={cn(
+            'relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60',
+            enabled
+              ? 'border-nt-tenant-brand bg-nt-tenant-brand'
+              : 'border-nt-rule-strong bg-nt-well'
+          )}
+        >
+          <span
+            className={cn(
+              'inline-block h-5 w-5 transform rounded-full bg-nt-customer-card transition-transform',
+              enabled ? 'translate-x-6' : 'translate-x-1'
+            )}
+          />
+        </button>
+      </div>
+      {enabled ? (
+        <p className="rounded-nt-control border border-nt-rule bg-nt-customer-card px-3 py-2 text-xs leading-relaxed text-nt-ink-muted">
+          Người nhận lịch hẹn cần có email riêng (khác email phiên hiện tại) để nhận mã xác minh.
+          Nếu người nhận không có email, tính năng đặt cho người khác chưa khả dụng; vui lòng tắt
+          mục này, dùng email phiên của bạn và nhập tên người tham dự vào ô Họ và tên.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function persistOneTimeConfirmationBanner(state: BookingConfirmationBannerState): void {
   if (typeof window === 'undefined') {
     return;
@@ -149,6 +215,9 @@ export function AppointmentBookingScreen({
   const activeDelegatedSession = delegatedRecipientSession ?? internalDelegatedSession;
 
   const [pendingOtpSlot, setPendingOtpSlot] = useState<TimeSlot | null>(null);
+  const [pendingStep3SwitchMode, setPendingStep3SwitchMode] = useState<
+    'delegated' | 'session' | null
+  >(null);
   const [isHoldingSlot, setIsHoldingSlot] = useState<boolean>(false);
   const [isReleasingHold, setIsReleasingHold] = useState<boolean>(false);
   const [activeHold, setActiveHold] = useState<ActiveHoldState | null>(null);
@@ -301,7 +370,9 @@ export function AppointmentBookingScreen({
       setAppt017Message(null);
 
       try {
-        const holding = await holdBookingSlot(tenantSlug, slot.id);
+        const holding = isDelegatedEnabled
+          ? await holdBookingSlot(tenantSlug, slot.id, { bookingMode: 'delegated' })
+          : await holdBookingSlot(tenantSlug, slot.id);
         setActiveHold({ slot, holding });
         setCurrentStep(3);
       } catch (error) {
@@ -319,7 +390,7 @@ export function AppointmentBookingScreen({
         setIsHoldingSlot(false);
       }
     },
-    [tenantSlug, refreshSlotsForConflict]
+    [tenantSlug, isDelegatedEnabled, refreshSlotsForConflict]
   );
 
   function handleSelectSlot(slot: TimeSlot): void {
@@ -336,6 +407,22 @@ export function AppointmentBookingScreen({
   }
 
   async function handleOtpVerified(verifiedSession: CustomerSessionPublic): Promise<void> {
+    if (pendingStep3SwitchMode) {
+      const switchMode = pendingStep3SwitchMode;
+      setPendingStep3SwitchMode(null);
+      if (switchMode === 'delegated') {
+        setInternalDelegatedSession(verifiedSession);
+        handleDelegatedToggle(true);
+      } else {
+        setSelfSessionOverride(verifiedSession);
+        handleDelegatedToggle(false);
+        void queryClient.invalidateQueries({
+          queryKey: ['booking', tenantSlug, 'customer-session'],
+        });
+      }
+      return;
+    }
+
     const targetSlot = pendingOtpSlot;
     setPendingOtpSlot(null);
 
@@ -350,6 +437,27 @@ export function AppointmentBookingScreen({
 
     if (targetSlot) {
       await acquireHoldForSlot(targetSlot);
+    }
+  }
+
+  function handleStep3DelegatedToggle(next: boolean): void {
+    if (isSubmitting) {
+      return;
+    }
+
+    if (next) {
+      if (activeDelegatedSession) {
+        handleDelegatedToggle(true);
+      } else {
+        setPendingStep3SwitchMode('delegated');
+      }
+      return;
+    }
+
+    if (selfSession) {
+      handleDelegatedToggle(false);
+    } else {
+      setPendingStep3SwitchMode('session');
     }
   }
 
@@ -414,6 +522,7 @@ export function AppointmentBookingScreen({
         customerName: values.customerName,
         customerPhone: values.customerPhone,
         customerEmail: values.customerEmail,
+        ...(isDelegatedEnabled ? { bookingMode: 'delegated' as const } : {}),
         ...(values.notes ? { notes: values.notes } : {}),
         ...(effectiveProviderId ? { requestedProviderId: effectiveProviderId } : {}),
       });
@@ -438,7 +547,10 @@ export function AppointmentBookingScreen({
         bookedFor,
       };
 
-      if (targetLedgerScope) {
+      if (
+        targetLedgerScope &&
+        (!isDelegatedEnabled || targetLedgerScope !== selfSession?.ledgerScope)
+      ) {
         recordLedgerEntry(targetLedgerScope, ledgerEntry);
       }
 
@@ -729,44 +841,13 @@ export function AppointmentBookingScreen({
                 onToggle: handleDelegatedToggle,
               })
             ) : (
-              <div className="flex items-center justify-between gap-3 rounded-nt-pane border border-nt-rule bg-nt-well/60 px-3.5 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <UserPlus
-                    className="h-4 w-4 shrink-0 text-nt-tenant-brand"
-                    strokeWidth={1.5}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p id="delegated-booking-label" className="text-sm font-semibold text-nt-ink">
-                      Đặt cho người khác
-                    </p>
-                    <p className="text-xs text-nt-ink-muted">
-                      Người nhận sẽ xác minh email trước khi giữ chỗ khung giờ.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isDelegatedEnabled}
-                  aria-labelledby="delegated-booking-label"
-                  disabled={Boolean(pendingOtpSlot || isHoldingSlot)}
-                  onClick={() => handleDelegatedToggle(!isDelegatedEnabled)}
-                  className={cn(
-                    'relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60',
-                    isDelegatedEnabled
-                      ? 'border-nt-tenant-brand bg-nt-tenant-brand'
-                      : 'border-nt-rule-strong bg-nt-well'
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'inline-block h-5 w-5 transform rounded-full bg-nt-customer-card transition-transform',
-                      isDelegatedEnabled ? 'translate-x-6' : 'translate-x-1'
-                    )}
-                  />
-                </button>
-              </div>
+              <DelegatedBookingSwitchCard
+                labelId="delegated-booking-label"
+                enabled={isDelegatedEnabled}
+                disabled={Boolean(pendingOtpSlot || isHoldingSlot)}
+                description="Người nhận sẽ xác minh email trước khi giữ chỗ khung giờ."
+                onToggle={handleDelegatedToggle}
+              />
             )}
 
             <TimeSlotGrid
@@ -789,7 +870,23 @@ export function AppointmentBookingScreen({
 
         {currentStep === 3 && activeHold && activeBookingContact ? (
           <div className="space-y-4 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-4 sm:p-5">
+            {renderDelegatedBookingSlot ? (
+              renderDelegatedBookingSlot({
+                enabled: isDelegatedEnabled,
+                disabled: isSubmitting,
+                onToggle: handleStep3DelegatedToggle,
+              })
+            ) : (
+              <DelegatedBookingSwitchCard
+                labelId="delegated-booking-step3-label"
+                enabled={isDelegatedEnabled}
+                disabled={isSubmitting}
+                description="Đổi sang đặt lịch bằng email xác minh của người nhận."
+                onToggle={handleStep3DelegatedToggle}
+              />
+            )}
             <ContactDetailsForm
+              key={`${isDelegatedEnabled ? 'delegated' : 'self'}:${activeBookingContact.verifiedEmail}`}
               verifiedEmail={activeBookingContact.verifiedEmail}
               claimedPhone={activeBookingContact.claimedPhone}
               initialCustomerName={contactDraft.customerName}
@@ -808,16 +905,30 @@ export function AppointmentBookingScreen({
           </div>
         ) : null}
 
-        <EmailOtpSheet
-          open={Boolean(pendingOtpSlot)}
-          tenantCode={tenantSlug}
-          purpose={isDelegatedEnabled ? 'delegated' : 'session'}
-          disallowedEmail={isDelegatedEnabled ? selfSession?.verifiedEmail : undefined}
-          onSendOtp={isDelegatedEnabled ? onSendDelegatedOtp : undefined}
-          onVerifyOtp={isDelegatedEnabled ? onVerifyDelegatedOtp : undefined}
-          onClose={() => setPendingOtpSlot(null)}
-          onVerified={handleOtpVerified}
-        />
+        {(() => {
+          const isDelegatedOtpOpen =
+            pendingStep3SwitchMode === 'delegated' ||
+            (pendingStep3SwitchMode === null && Boolean(pendingOtpSlot) && isDelegatedEnabled);
+          return (
+            <EmailOtpSheet
+              open={Boolean(pendingOtpSlot) || Boolean(pendingStep3SwitchMode)}
+              tenantCode={tenantSlug}
+              purpose={isDelegatedOtpOpen ? 'delegated' : 'session'}
+              disallowedEmail={isDelegatedOtpOpen ? selfSession?.verifiedEmail : undefined}
+              onSendOtp={
+                isDelegatedOtpOpen ? (onSendDelegatedOtp ?? sendDelegatedBookingOtp) : undefined
+              }
+              onVerifyOtp={
+                isDelegatedOtpOpen ? (onVerifyDelegatedOtp ?? verifyDelegatedBookingOtp) : undefined
+              }
+              onClose={() => {
+                setPendingOtpSlot(null);
+                setPendingStep3SwitchMode(null);
+              }}
+              onVerified={handleOtpVerified}
+            />
+          );
+        })()}
       </div>
     </main>
   );

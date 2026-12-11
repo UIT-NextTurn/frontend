@@ -2,6 +2,12 @@
 
 import { NextResponse } from 'next/server';
 
+import {
+  BOOKING_CONTACT_COOKIE_NAME,
+  resetConsumedBookingContactStore,
+  signBookingContactAssertion,
+  verifyBookingContactAssertion,
+} from '@/lib/auth/booking-contact-assertion';
 import { CUSTOMER_COOKIE_NAMES, upsertCustomerTenantSession } from '@/lib/auth/customer-session';
 import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
 import { parseCustomerSessionSecret } from '@/lib/env';
@@ -26,7 +32,10 @@ function routeContext(
   return { params: Promise.resolve({ tenantSlug, slotId }) };
 }
 
-function makeHoldRequest(headers: Readonly<Record<string, string>> = {}): Request {
+function makeHoldRequest(
+  headers: Readonly<Record<string, string>> = {},
+  body: unknown = {}
+): Request {
   return new Request('http://localhost:3000/api/public/pk-alpha/slots/slot-1/hold', {
     method: 'POST',
     headers: {
@@ -35,7 +44,7 @@ function makeHoldRequest(headers: Readonly<Record<string, string>> = {}): Reques
       'content-type': 'application/json',
       ...headers,
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify(body),
   });
 }
 
@@ -79,12 +88,14 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
     };
     mockCookieGet.mockReset();
     resetDefaultRateLimitStore();
+    resetConsumedBookingContactStore();
   });
 
   afterEach(() => {
     process.env = originalEnv;
     mockCookieGet.mockReset();
     resetDefaultRateLimitStore();
+    resetConsumedBookingContactStore();
     jest.restoreAllMocks();
   });
 
@@ -161,5 +172,59 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
     expect(body.errorCode).toBe('CAL_014');
     expect(body.message).toContain('giữ chỗ bởi khách khác');
     expect(body.message).not.toContain('CAL_014');
+  });
+
+  it('accepts valid nt_booking_contact for delegated hold without consuming it and rejects delegated hold without assertion', async () => {
+    mockAuthenticatedSession('pk-alpha');
+    const fetchSpy = jest.spyOn(global, 'fetch');
+
+    const missingDelegatedRes = await POST(
+      makeHoldRequest({}, { bookingMode: 'delegated' }),
+      routeContext('pk-alpha', 'slot-1')
+    );
+    expect(missingDelegatedRes.status).toBe(401);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const config = parseCustomerSessionSecret(SECRET_V1);
+    const signedAssertion = signBookingContactAssertion(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'recipient-user-1',
+        verifiedEmail: 'ban@example.vn',
+        secretConfig: config,
+      },
+      config
+    );
+    mockCookieGet.mockImplementation((name: string) =>
+      name === BOOKING_CONTACT_COOKIE_NAME ? { name, value: signedAssertion } : undefined
+    );
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            slotId: 'slot-1',
+            holdingToken: 'hold-tok-delegated',
+            holdingExpiresAt: '2026-12-12 09:10:00',
+            status: 'HOLDING',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const delegatedRes = await POST(
+      makeHoldRequest({}, { bookingMode: 'delegated' }),
+      routeContext('pk-alpha', 'slot-1')
+    );
+    expect(delegatedRes.status).toBe(200);
+    expect(delegatedRes.headers.getSetCookie()).toHaveLength(0);
+    expect(
+      verifyBookingContactAssertion(signedAssertion, {
+        tenantCode: 'pk-alpha',
+        secretConfig: config,
+      }).ok
+    ).toBe(true);
   });
 });

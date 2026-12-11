@@ -5,6 +5,8 @@ import {
   fetchSpecialistDirectory,
   holdBookingSlot,
   releaseBookingSlot,
+  sendDelegatedBookingOtp,
+  verifyDelegatedBookingOtp,
 } from './booking-client';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -217,5 +219,81 @@ describe('booking-client', () => {
         customerEmail: 'an@example.vn',
       })
     ).rejects.toMatchObject({ status: 503, errorCode: 'SYS_001' });
+  });
+
+  it('sends and verifies delegated booking OTP via booking-contact endpoints and sends bookingMode on delegated hold', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            email: 'ban@example.vn',
+            expiresInSeconds: 300,
+            resendCooldownSeconds: 60,
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            status: 'authenticated',
+            session: {
+              tenantCode: 'pk-alpha',
+              ledgerScope: 'scope-recipient-1',
+              verifiedEmail: 'ban@example.vn',
+              source: 'otp',
+              issuedAt: '2026-12-12T08:00:00.000Z',
+              expiresAt: '2026-12-12T08:15:00.000Z',
+            },
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            slotId: 'slot-1',
+            holdingToken: 'hold-tok-delegated',
+            holdingExpiresAt: '2026-12-12 09:10:00',
+            status: 'HOLDING',
+          },
+        })
+      );
+
+    const sendRes = await sendDelegatedBookingOtp({
+      tenantCode: 'pk-alpha',
+      email: 'ban@example.vn',
+    });
+    expect(sendRes.email).toBe('ban@example.vn');
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      '/api/auth/customer/booking-contact/otp/send',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    const verifyRes = await verifyDelegatedBookingOtp({
+      tenantCode: 'pk-alpha',
+      email: 'ban@example.vn',
+      otp: '123456',
+    });
+    expect(verifyRes.verifiedEmail).toBe('ban@example.vn');
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      '/api/auth/customer/booking-contact/otp/verify',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    const holdRes = await holdBookingSlot('pk-alpha', 'slot-1', { bookingMode: 'delegated' });
+    expect(holdRes.holdingToken).toBe('hold-tok-delegated');
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      3,
+      '/api/public/pk-alpha/slots/slot-1/hold',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ bookingMode: 'delegated' }),
+      })
+    );
   });
 });

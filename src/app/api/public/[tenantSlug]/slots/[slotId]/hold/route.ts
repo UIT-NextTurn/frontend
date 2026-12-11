@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildMappedBookingErrorResponse } from '@/features/booking/booking-bff-errors';
 import { slotHoldingSchema } from '@/features/booking/booking.schema';
+import { getServerBookingContactAssertion } from '@/lib/auth/booking-contact-assertion';
 import { getServerCustomerSessionForTenant } from '@/lib/auth/customer-session';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
@@ -15,6 +16,10 @@ const DEFAULT_HOLDING_MINUTES = 10;
 const holdEnvelopeSchema = z.object({
   success: z.literal(true),
   data: slotHoldingSchema,
+});
+
+const holdRequestBodySchema = z.object({
+  bookingMode: z.enum(['self', 'delegated']).optional().default('self'),
 });
 
 /**
@@ -67,11 +72,42 @@ export async function POST(
     );
   }
 
-  const sessionLookup = await getServerCustomerSessionForTenant(parsedTenant.data, {
-    secretConfig,
-  });
-  if (sessionLookup.status !== 'authenticated') {
-    return buildBffErrorResponse(401, 'AUTH_008', 'Vui lòng xác minh email trước khi giữ chỗ.');
+  let bookingMode: 'self' | 'delegated' = 'self';
+  try {
+    const rawBody: unknown = await request.json();
+    const parsedBody = holdRequestBodySchema.safeParse(rawBody);
+    if (parsedBody.success) {
+      bookingMode = parsedBody.data.bookingMode;
+    }
+  } catch {
+    // Empty or non-JSON body defaults to self-booking mode.
+  }
+
+  if (bookingMode === 'delegated') {
+    const assertionResult = await getServerBookingContactAssertion({
+      tenantCode: parsedTenant.data,
+      secretConfig,
+    });
+    if (!assertionResult.ok) {
+      return buildBffErrorResponse(
+        401,
+        'AUTH_008',
+        'Vui lòng xác minh email người nhận trước khi giữ chỗ.'
+      );
+    }
+  } else {
+    const sessionLookup = await getServerCustomerSessionForTenant(parsedTenant.data, {
+      secretConfig,
+    });
+    if (sessionLookup.status !== 'authenticated') {
+      const assertionResult = await getServerBookingContactAssertion({
+        tenantCode: parsedTenant.data,
+        secretConfig,
+      });
+      if (!assertionResult.ok) {
+        return buildBffErrorResponse(401, 'AUTH_008', 'Vui lòng xác minh email trước khi giữ chỗ.');
+      }
+    }
   }
 
   let upstream: Response;
