@@ -4,12 +4,20 @@ if (typeof globalThis.Response === 'undefined') {
   class PolyfillResponse {
     readonly ok: boolean;
     readonly status: number;
+    readonly headers: { get(name: string): string | null };
     private readonly bodyText: string;
 
-    constructor(body: string, init?: { status?: number }) {
+    constructor(body: string, init?: { status?: number; headers?: Record<string, string> }) {
       this.status = init?.status ?? 200;
       this.ok = this.status >= 200 && this.status < 300;
       this.bodyText = body;
+      const headerEntries = Object.entries(init?.headers ?? {}).map(
+        ([name, value]) => [name.toLowerCase(), value] as const
+      );
+      this.headers = {
+        get: (name) =>
+          headerEntries.find(([headerName]) => headerName === name.toLowerCase())?.[1] ?? null,
+      };
     }
 
     async json(): Promise<unknown> {

@@ -1,0 +1,60 @@
+# ==============================================================================
+# NextTurn local Caddy acceptance profile (ADR-0002)
+# ==============================================================================
+# Mirrors the production single-host topology for Server-Sent Events:
+#   local origin -> Caddy
+#     /api/auth/*, /api/dashboard/*, and /api/public/* -> Next.js BFF (httpOnly cookies)
+#     /api/* -> Java backend (unbuffered, compression excluded for SSE)
+#     everything else -> Next.js frontend
+#
+# Daily development may use the dev-only /api/v1 rewrite in next.config.ts.
+# `next start` with that rewrite is NOT a supported SSE topology; run this
+# profile for acceptance and Playwright E2E instead.
+#
+# Usage (PowerShell 7):
+#   pnpm build
+#   pnpm start                       # Next.js on 127.0.0.1:3000
+#   caddy run --config caddy/local.Caddyfile
+#   pnpm smoke:lobby                 # NEXTTURN_LOCAL_ORIGIN=http://127.0.0.1:8090
+#
+# Environment overrides:
+#   NEXTTURN_CADDY_ADDR         default 127.0.0.1:8090
+#   NEXTTURN_BACKEND_UPSTREAM   default 127.0.0.1:8080
+#   NEXTTURN_FRONTEND_UPSTREAM  default 127.0.0.1:3000
+# ==============================================================================
+
+{
+	admin off
+	auto_https off
+}
+
+http://{$NEXTTURN_CADDY_ADDR:127.0.0.1:8090} {
+	# Response compression stays on for the frontend and JSON API. All four
+	# EventSource routes are excluded so Caddy cannot buffer or compress frames:
+	#   /api/v1/public/queue/display/stream            Lobby Display
+	#   /api/v1/public/tickets/*/stream                Public Queue Ticket
+	#   /api/v1/dashboard/overview/stream              Tenant Dashboard
+	#   /api/v1/central/dashboard/overview/stream      Platform Dashboard
+	@compressible not path /api/v1/public/queue/display/stream /api/v1/public/tickets/*/stream /api/v1/dashboard/overview/stream /api/v1/central/dashboard/overview/stream
+	encode @compressible zstd gzip
+
+	# Next.js BFF Route Handlers (httpOnly session cookies, SSE bootstrap, and
+	# the public Queue Ticket snapshot) live on the frontend origin, not the
+	# Java backend.
+	@bff path /api/auth/* /api/dashboard/* /api/public/*
+	handle @bff {
+		reverse_proxy {$NEXTTURN_FRONTEND_UPSTREAM:127.0.0.1:3000}
+	}
+
+	@backend path /api/*
+	handle @backend {
+		reverse_proxy {$NEXTTURN_BACKEND_UPSTREAM:127.0.0.1:8080} {
+			# Flush every frame immediately; required for SSE and harmless for JSON.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy {$NEXTTURN_FRONTEND_UPSTREAM:127.0.0.1:3000}
+	}
+}
