@@ -415,6 +415,97 @@ describe('SseLifecycle manual recovery guard', () => {
   });
 });
 
+describe('SseLifecycle recovery policy open hook', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('notifies the recovery policy when the source opens', () => {
+    const onOpen = jest.fn();
+    const { lifecycle, sources } = createHarness({
+      recovery: { onClosed: () => ({ action: 'lost' }), onOpen },
+    });
+
+    lifecycle.start();
+    expect(onOpen).not.toHaveBeenCalled();
+
+    currentSource(sources).emitOpen();
+
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('still enters live when the policy open hook throws', () => {
+    const { lifecycle, snapshots, sources } = createHarness({
+      recovery: {
+        onClosed: () => ({ action: 'lost' }),
+        onOpen: () => {
+          throw new Error('policy reset failed');
+        },
+      },
+    });
+
+    lifecycle.start();
+    currentSource(sources).emitOpen();
+
+    expect(latest(snapshots)).toEqual({ state: 'live', label: 'syncing' });
+  });
+});
+
+describe('SseLifecycle immediate recovery', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('closes the active source and runs the recovery policy immediately', async () => {
+    const onClosed = jest.fn(() => ({ action: 'reconnect' as const, delayMs: 0 }));
+    const { lifecycle, snapshots, sources } = createHarness({ recovery: { onClosed } });
+
+    lifecycle.start();
+    currentSource(sources).emitOpen();
+
+    lifecycle.recoverNow();
+
+    expect(currentSource(sources).closed).toBe(true);
+    expect(latest(snapshots)).toEqual({ state: 'reconnecting', label: 'syncing' });
+    expect(sources).toHaveLength(1);
+
+    await settleRecovery();
+    expect(onClosed).toHaveBeenCalledWith(expect.objectContaining({ closedCount: 1 }));
+
+    await jest.advanceTimersByTimeAsync(0);
+    expect(sources).toHaveLength(2);
+    expect(latest(snapshots)).toEqual({ state: 'reconnecting', label: 'syncing' });
+  });
+
+  it('does nothing after terminal or destroy', async () => {
+    const onClosed = jest.fn(() => ({ action: 'reconnect' as const, delayMs: 0 }));
+
+    const terminal = createHarness({ recovery: { onClosed } });
+    terminal.lifecycle.start();
+    currentSource(terminal.sources).emitOpen();
+    terminal.lifecycle.enterTerminal();
+    terminal.lifecycle.recoverNow();
+    await settleRecovery();
+    expect(onClosed).not.toHaveBeenCalled();
+
+    const destroyed = createHarness({ recovery: { onClosed } });
+    destroyed.lifecycle.start();
+    currentSource(destroyed.sources).emitOpen();
+    destroyed.lifecycle.destroy();
+    destroyed.lifecycle.recoverNow();
+    await settleRecovery();
+    expect(onClosed).not.toHaveBeenCalled();
+  });
+});
+
 describe('SseLifecycle event delivery', () => {
   beforeEach(() => {
     jest.useFakeTimers();
