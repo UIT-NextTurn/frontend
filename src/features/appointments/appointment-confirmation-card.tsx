@@ -178,6 +178,9 @@ export function AppointmentConfirmationCard({
             <DetailRow label="Thời gian check-in">
               Từ {appointment.checkInWindow.opensAt} đến {appointment.checkInWindow.closesAt}
             </DetailRow>
+            {appointment.customerName ? (
+              <DetailRow label="Khách hàng">{appointment.customerName}</DetailRow>
+            ) : null}
             <DetailRow label="Liên hệ">
               <span className="inline-flex items-center gap-1.5">
                 <Phone className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />

@@ -100,4 +100,20 @@ describe('ContactDetailsForm', () => {
     expect(screen.getByRole('button', { name: /Bác sĩ Minh/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Để cơ sở sắp xếp' })).toBeInTheDocument();
   });
+
+  it('locks customerPhone as readOnly when claimedPhone is already bound', () => {
+    render(
+      <ContactDetailsForm
+        verifiedEmail="khach@example.vn"
+        claimedPhone="0901234567"
+        selectedServicePointName="Để cơ sở sắp xếp"
+        isSubmitting={false}
+        onSubmit={jest.fn()}
+      />
+    );
+
+    const phoneInput = screen.getByLabelText('Số điện thoại liên hệ');
+    expect(phoneInput).toHaveAttribute('readonly');
+    expect(phoneInput).toHaveValue('0901234567');
+  });
 });

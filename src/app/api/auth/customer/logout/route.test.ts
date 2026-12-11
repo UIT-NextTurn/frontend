@@ -218,5 +218,11 @@ describe('POST /api/auth/customer/logout', () => {
     for (const cookieName of Object.values(CUSTOMER_COOKIE_NAMES)) {
       expect(findSetCookie(clearAllRes.headers.getSetCookie(), cookieName)).toContain('Max-Age=0');
     }
+    expect(findSetCookie(clearAllRes.headers.getSetCookie(), 'nt_booking_contact')).toContain(
+      'Max-Age=0'
+    );
+    expect(
+      findSetCookie(clearAllRes.headers.getSetCookie(), 'nt_appointment_lookup_attestation')
+    ).toContain('Max-Age=0');
   });
 });

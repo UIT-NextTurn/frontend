@@ -48,9 +48,9 @@ export interface FeedbackExperienceProps {
 }
 
 /**
- * Customer Feedback survey shell. It validates the one-time link through the
- * tenant-scoped BFF route, renders the survey, and swaps to a terminal
- * confirmation card after a successful submission.
+ * Customer Feedback shell. It validates the one-time link through the
+ * public tenant-scoped BFF route, renders Customer Feedback, and swaps to a
+ * terminal confirmation card after a successful submission.
  */
 export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProps) {
   const [view, setView] = useState<FeedbackView>({ kind: 'loading' });
@@ -59,7 +59,7 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
   const [formError, setFormError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const endpoint = `/api/tenants/${encodeURIComponent(tenantSlug)}/feedback/${encodeURIComponent(token)}`;
+  const endpoint = `/api/public/${encodeURIComponent(tenantSlug)}/feedback/${encodeURIComponent(token)}`;
 
   useEffect(() => {
     const controller = new AbortController();

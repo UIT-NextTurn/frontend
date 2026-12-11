@@ -129,6 +129,15 @@ describe('AppointmentConfirmationCard', () => {
     expect(screen.queryByText('Khám tổng quát')).not.toBeInTheDocument();
   });
 
+  it('renders customerName when present on the confirmation projection', () => {
+    renderCard({
+      appointment: buildAppointment({ customerName: 'Nguyễn Văn An' }),
+    });
+
+    expect(screen.getByText('Khách hàng')).toBeInTheDocument();
+    expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
+  });
+
   it('marks Widget presentation without web chrome', () => {
     const { container } = renderCard({ presentation: 'widget' });
     expect(container.querySelector('[data-presentation="widget"]')).not.toBeNull();

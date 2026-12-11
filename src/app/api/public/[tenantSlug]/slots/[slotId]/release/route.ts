@@ -5,6 +5,7 @@ import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildMappedBookingErrorResponse } from '@/features/booking/booking-bff-errors';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
+import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
 import { getServerEnv } from '@/lib/env';
 
 const releaseBodySchema = z
@@ -34,6 +35,19 @@ export async function POST(
   const cleanSlotId = slotId.trim();
   if (!cleanSlotId) {
     return buildBffErrorResponse(400, 'SYS_002', 'Khung giờ không hợp lệ.');
+  }
+
+  const rateLimitFailure = enforceCustomerRateLimits([
+    {
+      scope: 'customer:slots:release',
+      dimension: 'ip',
+      identifier: extractClientIp(request),
+      limit: 30,
+      windowMs: 60_000,
+    },
+  ]);
+  if (rateLimitFailure) {
+    return rateLimitFailure;
   }
 
   let rawBody: unknown;

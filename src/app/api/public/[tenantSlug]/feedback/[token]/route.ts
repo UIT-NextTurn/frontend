@@ -4,11 +4,13 @@ import { z } from 'zod';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { feedbackErrorMessage } from '@/features/feedback/feedback-errors';
 import { feedbackSubmitRequestSchema } from '@/features/feedback/feedback.schema';
+import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import {
   backendErrorEnvelopeSchema,
   buildBffErrorResponse,
   buildMappedBackendErrorResponse,
 } from '@/lib/bff/envelope';
+import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
 import { getServerEnv } from '@/lib/env';
 
 const feedbackTokenSchema = z
@@ -159,14 +161,31 @@ export async function GET(request: Request, context: FeedbackRouteContext): Prom
 }
 
 /**
- * Submits the CSAT rating through the same tenant-scoped BFF route. The body
- * is validated before any backend call so malformed ratings never reach the
- * backend.
+ * Submits the CSAT rating through the same tenant-scoped BFF route after
+ * enforcing CSRF protection, per-IP rate limiting, and request validation.
  */
 export async function POST(request: Request, context: FeedbackRouteContext): Promise<NextResponse> {
+  const csrfFailure = enforceCsrfProtection(request);
+  if (csrfFailure) {
+    return withFeedbackHeaders(csrfFailure);
+  }
+
   const route = await resolveFeedbackRoute(context);
   if (isErrorResponse(route)) {
     return route;
+  }
+
+  const rateLimitFailure = enforceCustomerRateLimits([
+    {
+      scope: 'customer:feedback:submit',
+      dimension: 'ip',
+      identifier: extractClientIp(request),
+      limit: 20,
+      windowMs: 60_000,
+    },
+  ]);
+  if (rateLimitFailure) {
+    return withFeedbackHeaders(rateLimitFailure);
   }
 
   let rawBody: unknown;

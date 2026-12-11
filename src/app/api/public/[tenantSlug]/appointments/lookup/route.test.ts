@@ -216,7 +216,7 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
     expect(setCookie).toContain('SameSite=lax');
   });
 
-  it('returns the same generic 404 for a missing Appointment and a session contact mismatch', async () => {
+  it('returns 404 when the backend cannot find a matching Appointment', async () => {
     jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: false }), { status: 404 }));
@@ -224,34 +224,46 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
     const missing = await POST(lookupRequest(buildBody()), routeContext());
     expect(missing.status).toBe(404);
     const missingBody = (await missing.json()) as Record<string, unknown>;
-
-    jest.restoreAllMocks();
-    setCookieState({ [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('guest@example.vn') });
-    const fetchSpy = jest.spyOn(global, 'fetch');
-
-    const mismatch = await POST(
-      lookupRequest(buildBody({ customerPhone: '0900000000' })),
-      routeContext()
-    );
-    expect(mismatch.status).toBe(404);
-    const mismatchBody = (await mismatch.json()) as Record<string, unknown>;
-
-    expect(mismatchBody).toEqual(missingBody);
-    expect(mismatchBody.message).toBe(
+    expect(missingBody.message).toBe(
       'Không tìm thấy lịch hẹn phù hợp. Vui lòng kiểm tra lại mã lịch hẹn và số điện thoại.'
     );
-    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('enforces session email ownership after resolving an email-backed Appointment', async () => {
+  it('allows explicit code-and-phone lookup for delegated and legacy email-less Appointments even when an unrelated session cookie is present', async () => {
     mockBackendSuccess();
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('other@example.vn'),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('other@example.vn', '0900000000'),
     });
 
-    const response = await POST(lookupRequest(buildBody()), routeContext());
+    const delegated = await POST(lookupRequest(buildBody()), routeContext());
+    expect(delegated.status).toBe(200);
+    expect(
+      delegated.headers
+        .getSetCookie()
+        .some((header) => header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`))
+    ).toBe(true);
 
-    expect(response.status).toBe(404);
+    jest.restoreAllMocks();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { ...backendAppointment, customerEmail: null },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    setCookieState({
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('email-only@example.vn', undefined),
+    });
+
+    const legacy = await POST(lookupRequest(buildBody()), routeContext());
+    expect(legacy.status).toBe(200);
+    expect(
+      legacy.headers
+        .getSetCookie()
+        .some((header) => header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`))
+    ).toBe(true);
   });
 
   it('resolves successfully for a matching authenticated session', async () => {

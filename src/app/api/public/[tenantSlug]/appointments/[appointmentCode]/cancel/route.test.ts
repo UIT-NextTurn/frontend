@@ -266,15 +266,28 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
       [LOOKUP_ATTESTATION_COOKIE_NAME]: attestation,
     });
 
-    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-      jsonResponse({
-        success: true,
-        data: { ...backendAppointment, customerEmail: 'recipient@example.vn' },
-      })
-    );
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: { ...backendAppointment, customerEmail: 'recipient@example.vn' },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: { ...backendAppointment, customerEmail: 'recipient@example.vn' },
+        })
+      );
 
     const blockedRes = await POST(cancelRequest({ customerPhone: '0912345678' }), routeContext());
-    expect(blockedRes.status).toBe(404);
+    expect(blockedRes.status).toBe(401);
+    await expect(blockedRes.json()).resolves.toMatchObject({
+      success: false,
+      requiresVerification: true,
+      verificationPurpose: 'delegated_manage',
+    });
 
     // When using attestation without contradictory claimedPhone, delegated appointment requires OTP
     const resNoPhone = NextResponse.json({ ok: true });
@@ -305,7 +318,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
       requiresVerification: true,
       verificationPurpose: 'delegated_manage',
     });
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
 
     // Mismatched nt_booking_contact email returns generic 404
     const wrongAssertion = signBookingContactAssertion(
@@ -330,7 +343,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     );
     const mismatchRes = await POST(cancelRequest({}), routeContext());
     expect(mismatchRes.status).toBe(404);
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
 
     // Matching nt_booking_contact succeeds and consumes the assertion
     const rightAssertion = signBookingContactAssertion(

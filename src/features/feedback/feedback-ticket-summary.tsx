@@ -5,8 +5,8 @@ export interface FeedbackTicketSummaryProps {
 }
 
 /**
- * Read-only Queue Ticket context for the survey. The Service Point name is a
- * display-only dispatch outcome: the Customer cannot change it from here.
+ * Read-only Queue Ticket context for Customer Feedback. The Service Point name
+ * is a display-only dispatch outcome: the Customer cannot change it from here.
  */
 export function FeedbackTicketSummary({ form }: FeedbackTicketSummaryProps) {
   return (

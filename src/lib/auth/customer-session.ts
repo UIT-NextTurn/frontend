@@ -217,8 +217,10 @@ export function validateCustomerAuthTokenPayload(
     return { ok: false, reason: 'missing_access_token', tokenPrefix: 'none' };
   }
 
-  const record = payload as Record<string, unknown>;
-  const accessToken = typeof record.accessToken === 'string' ? record.accessToken.trim() : '';
+  const accessToken =
+    'accessToken' in payload && typeof payload.accessToken === 'string'
+      ? payload.accessToken.trim()
+      : '';
   if (!accessToken) {
     return { ok: false, reason: 'missing_access_token', tokenPrefix: 'none' };
   }
@@ -231,7 +233,10 @@ export function validateCustomerAuthTokenPayload(
     };
   }
 
-  const refreshTokenRaw = typeof record.refreshToken === 'string' ? record.refreshToken.trim() : '';
+  const refreshTokenRaw =
+    'refreshToken' in payload && typeof payload.refreshToken === 'string'
+      ? payload.refreshToken.trim()
+      : '';
   const refreshToken = refreshTokenRaw || null;
   if (refreshToken && isMockKeycloakToken(refreshToken)) {
     return {
@@ -241,7 +246,8 @@ export function validateCustomerAuthTokenPayload(
     };
   }
 
-  const userId = typeof record.userId === 'string' ? record.userId.trim() : '';
+  const userId =
+    'userId' in payload && typeof payload.userId === 'string' ? payload.userId.trim() : '';
   if (!userId) {
     return {
       ok: false,

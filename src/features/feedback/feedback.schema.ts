@@ -40,7 +40,7 @@ export const feedbackSubmitRequestSchema = z.object({
 
 export type FeedbackSubmitRequest = z.infer<typeof feedbackSubmitRequestSchema>;
 
-/** Editable survey state held by the feedback form. */
+/** Editable Customer Feedback state held by the feedback form. */
 export interface FeedbackDraft {
   ratingScore: number | null;
   criteriaTags: string[];

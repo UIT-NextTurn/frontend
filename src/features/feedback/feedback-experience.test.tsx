@@ -13,7 +13,7 @@ const FORM_PAYLOAD = {
   },
 };
 
-const ENDPOINT = '/api/tenants/pk-alpha/feedback/tok-1';
+const ENDPOINT = '/api/public/pk-alpha/feedback/tok-1';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

@@ -1,5 +1,7 @@
 /** @jest-environment node */
 
+import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
+
 import { GET, POST } from './route';
 
 const BACKEND_ORIGIN = 'http://backend.internal:8080';
@@ -16,13 +18,18 @@ function context(params: RouteParams): { params: Promise<RouteParams> } {
 }
 
 function getRequest(): Request {
-  return new Request(`${LOCAL_ORIGIN}/api/tenants/pk-alpha/feedback/${TOKEN}`);
+  return new Request(`${LOCAL_ORIGIN}/api/public/pk-alpha/feedback/${TOKEN}`);
 }
 
-function postRequest(body: unknown): Request {
-  return new Request(`${LOCAL_ORIGIN}/api/tenants/pk-alpha/feedback/${TOKEN}`, {
+function postRequest(body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request(`${LOCAL_ORIGIN}/api/public/pk-alpha/feedback/${TOKEN}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      origin: LOCAL_ORIGIN,
+      'sec-fetch-site': 'same-origin',
+      'Content-Type': 'application/json',
+      ...headers,
+    },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 }
@@ -43,10 +50,12 @@ describe('feedback BFF route', () => {
 
   beforeEach(() => {
     process.env = { ...originalEnv, NEXTTURN_BACKEND_URL: BACKEND_ORIGIN };
+    resetDefaultRateLimitStore();
   });
 
   afterEach(() => {
     process.env = originalEnv;
+    resetDefaultRateLimitStore();
     jest.restoreAllMocks();
   });
 
@@ -174,6 +183,37 @@ describe('feedback BFF route', () => {
   });
 
   describe('POST', () => {
+    it('rejects CSRF violations before contacting the backend', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+
+      const response = await POST(
+        postRequest({ ratingScore: 5 }, { origin: 'https://attacker.example' }),
+        context({ tenantSlug: 'pk-alpha', token: TOKEN })
+      );
+
+      expect(response.status).toBe(403);
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('enforces per-IP rate limiting on POST submissions', async () => {
+      jest
+        .spyOn(global, 'fetch')
+        .mockImplementation(async () => jsonResponse({ success: true, data: { id: 'fb-1' } }, 201));
+
+      let lastResponse: Response | null = null;
+      for (let attempt = 0; attempt < 21; attempt += 1) {
+        lastResponse = await POST(
+          postRequest({ ratingScore: 5 }, { 'x-forwarded-for': '203.0.113.50' }),
+          context({ tenantSlug: 'pk-alpha', token: TOKEN })
+        );
+      }
+
+      expect(lastResponse?.status).toBe(429);
+      expect(lastResponse?.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(lastResponse?.headers.get('retry-after')).toMatch(/^\d+$/);
+    });
+
     it('forwards the validated rating and returns the backend status', async () => {
       const upstreamBody = { success: true, data: { id: 'fb-1', ratingScore: 4 } };
       const fetchSpy = jest

@@ -208,7 +208,16 @@ describe('appointment lookup service', () => {
     ).toBe(false);
   });
 
-  it('lets legacy email-less Appointments resolve by phone without dead-ending', () => {
+  it('preserves trimmed customerName when present in backend response', () => {
+    const projection = toPublicAppointment({
+      ...backendAppointment,
+      customerName: '  Nguyễn Văn An  ',
+    });
+
+    expect(projection.customerName).toBe('Nguyễn Văn An');
+  });
+
+  it('requires code-and-phone proof instead of session ownership for legacy email-less Appointments', () => {
     const legacyAppointment = {
       ...backendAppointment,
       customerEmail: null,
@@ -216,7 +225,7 @@ describe('appointment lookup service', () => {
 
     expect(
       sessionMatchesAppointment(legacyAppointment, buildSession({ claimedPhone: undefined }))
-    ).toBe(true);
+    ).toBe(false);
     expect(
       sessionMatchesAppointment(legacyAppointment, buildSession({ claimedPhone: '0900000000' }))
     ).toBe(false);

@@ -66,7 +66,10 @@ export async function GET(request: Request, { params }: AppointmentConfirmationR
     return buildAppointmentLookupFailureResponse(result);
   }
 
-  if (session && !sessionMatchesAppointment(result.appointment, session)) {
+  const hasAttestationProof = Boolean(
+    attestation && attestation.customerPhone === result.appointment.customerPhone
+  );
+  if (!hasAttestationProof && session && !sessionMatchesAppointment(result.appointment, session)) {
     return buildAppointmentNotFoundResponse();
   }
 

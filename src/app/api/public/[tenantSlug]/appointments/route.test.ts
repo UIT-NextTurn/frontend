@@ -391,4 +391,43 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
     expect(replayRes.status).toBe(401);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects changing customerPhone on repeat self-bookings with 400 SYS_002 when claimedPhone is already bound', async () => {
+    const config = parseCustomerSessionSecret(SECRET_V1);
+    const seedRes = NextResponse.json({ ok: true });
+    upsertCustomerTenantSession(seedRes, {
+      tenantCode: 'pk-alpha',
+      userId: 'user-1',
+      verifiedEmail: 'guest@example.vn',
+      claimedPhone: '0901234567',
+      accessToken: 'eyJ.customer.token',
+      secretConfig: config,
+    });
+    const metaCookie = seedRes.headers
+      .getSetCookie()
+      .find((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`));
+    const rawMeta = decodeURIComponent(
+      (metaCookie ?? '').slice((metaCookie ?? '').indexOf('=') + 1).split(';')[0] ?? ''
+    );
+    mockCookieGet.mockImplementation((name: string) =>
+      name === CUSTOMER_COOKIE_NAMES.sessionMeta ? { name, value: rawMeta } : undefined
+    );
+
+    const fetchSpy = jest.spyOn(global, 'fetch');
+    const response = await POST(
+      makeCreateRequest({
+        ...validPayload,
+        customerPhone: '0999888777',
+      }),
+      routeContext()
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      success: false,
+      errorCode: 'SYS_002',
+      data: { customerPhone: expect.any(String) },
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

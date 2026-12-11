@@ -628,7 +628,7 @@ export function AppointmentBookingScreen({
       if (Array.isArray(slotProviderIds)) {
         return slotProviderIds.includes(sp.id);
       }
-      return true;
+      return false;
     });
 
     return {

@@ -138,7 +138,7 @@ describe('ServiceDiscoveryScreen', () => {
       name: 'Đặt lịch hẹn cho Tư vấn trực tiếp',
     });
 
-    expect(action).toHaveAttribute('href', '/pk-alpha/book');
+    expect(action).toHaveAttribute('href', '/pk-alpha/book?serviceId=svc-1');
     expect(action).toHaveClass('min-h-[48px]');
   });
 

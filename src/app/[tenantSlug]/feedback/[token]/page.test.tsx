@@ -12,7 +12,7 @@ describe('/[tenantSlug]/feedback/[token]', () => {
     expect(metadata.title).toBe('Đánh giá trải nghiệm — NextTurn');
   });
 
-  it('renders the survey for the route parameters', async () => {
+  it('renders Customer Feedback for the route parameters', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -29,6 +29,6 @@ describe('/[tenantSlug]/feedback/[token]', () => {
     render(ui);
 
     expect(await screen.findByText('A-042')).toBeInTheDocument();
-    expect(fetchSpy.mock.calls[0]?.[0]).toBe('/api/tenants/pk-alpha/feedback/tok-1');
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('/api/public/pk-alpha/feedback/tok-1');
   });
 });

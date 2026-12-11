@@ -18,7 +18,6 @@ import { getCustomerSessionSecretConfig, getServerEnv } from '@/lib/env';
 import {
   authorizeAppointmentMutation,
   buildAppointmentLookupFailureResponse,
-  buildAppointmentNotFoundResponse,
   buildVerificationRequiredResponse,
   collectFieldErrors,
   readServerLookupCredentials,
@@ -217,10 +216,6 @@ export async function executeAppointmentMutation<TBody extends { customerPhone?:
     return rateLimitFailure;
   }
 
-  if (session?.claimedPhone && session.claimedPhone !== customerPhone) {
-    return buildAppointmentNotFoundResponse();
-  }
-
   const lookupResult = await fetchAppointmentByCodeAndPhone({
     tenantCode,
     appointmentCode,
@@ -234,6 +229,8 @@ export async function executeAppointmentMutation<TBody extends { customerPhone?:
     tenantCode,
     appointment: lookupResult.appointment,
     session,
+    attestation,
+    explicitCustomerPhone: parsedInput.data.customerPhone,
     secretConfig,
   });
   if (!authResult.ok) {

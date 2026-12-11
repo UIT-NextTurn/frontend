@@ -182,15 +182,30 @@ describe('AccountScreen', () => {
     renderScreen();
 
     expect(await screen.findByText('Không thể đồng bộ trạng thái')).toBeInTheDocument();
-    mockFetchConfirmation.mockResolvedValueOnce(makeConfirmation('APT-A1'));
+    const retryButton = screen.getByRole('button', { name: 'Thử đồng bộ lại' });
+    retryButton.focus();
+    await user.keyboard('{Enter}');
+    expect(mockPush).not.toHaveBeenCalled();
+
+    mockFetchConfirmation.mockResolvedValueOnce({
+      appointment: {
+        ...makeConfirmation('APT-A1').appointment,
+        workDate: '2026-12-20',
+        slotStart: '14:00',
+        slotEnd: '14:30',
+      },
+      qrReveal: { immediate: true },
+    });
 
     await user.click(screen.getByRole('button', { name: 'Thử đồng bộ lại' }));
 
     expect(mockPush).not.toHaveBeenCalled();
     await waitFor(() => {
-      expect(mockFetchConfirmation).toHaveBeenCalledTimes(2);
+      expect(mockFetchConfirmation).toHaveBeenCalledTimes(3);
     });
     expect(await screen.findByText('Đã xác nhận')).toBeInTheDocument();
+    expect(screen.getByText(/20\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText('14:00 - 14:30')).toBeInTheDocument();
   });
 
   it('shows the empty device copy and auto-expands the lookup panel', async () => {
