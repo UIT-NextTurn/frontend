@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   INITIAL_SSE_CONNECTION_SNAPSHOT,
+  LOST_SSE_CONNECTION_SNAPSHOT,
   SseLifecycle,
   type SseConnectionSnapshot,
   type SseEventSourceFactory,
   type SseLifecycleEvent,
+  type SseStatusLabel,
   type SseTimerApi,
 } from '@/lib/sse/lifecycle';
 
@@ -45,8 +47,6 @@ interface TenantDashboardHookState {
   lastEvent: SseLifecycleEvent | null;
 }
 
-const LOST_SNAPSHOT: SseConnectionSnapshot = { state: 'lost', label: 'disconnected' };
-
 function createInitialState(): TenantDashboardHookState {
   return {
     connection: INITIAL_SSE_CONNECTION_SNAPSHOT,
@@ -79,7 +79,7 @@ export function useTenantDashboardStream({
   const bootstrapRef = useRef(bootstrap);
   const navigateRef = useRef(navigate);
   const policyRef = useRef<TenantDashboardRecoveryPolicy | null>(null);
-  const openStreamRef = useRef<(() => void) | null>(null);
+  const openStreamRef = useRef<((priorLabel?: SseStatusLabel) => void) | null>(null);
 
   useEffect(() => {
     bootstrapRef.current = bootstrap;
@@ -92,9 +92,16 @@ export function useTenantDashboardStream({
     }
 
     let cancelled = false;
-    let lifecycle: SseLifecycle | null = null;
 
     const runBootstrap = (): Promise<TenantDashboardBootstrapResult> => bootstrapRef.current();
+
+    function openStream(priorLabel?: SseStatusLabel): void {
+      if (cancelled) {
+        return;
+      }
+
+      lifecycle.refresh(priorLabel);
+    }
 
     const policy = createTenantDashboardRecoveryPolicy({
       loginPath,
@@ -108,42 +115,30 @@ export function useTenantDashboardStream({
       },
     });
 
-    function openStream(): void {
-      if (cancelled) {
-        return;
-      }
+    const lifecycle = new SseLifecycle({
+      url: TENANT_DASHBOARD_STREAM_PATH,
+      eventNames: TENANT_DASHBOARD_STREAM_EVENT_NAMES,
+      recovery: policy,
+      withCredentials: true,
+      eventSourceFactory,
+      timers,
+      gracePeriodMs,
+      onStateChange: (connection) => {
+        if (!cancelled) {
+          setState((previous) => ({ ...previous, connection }));
+        }
+      },
+      onEvent: (event) => {
+        if (cancelled) {
+          return;
+        }
 
-      if (lifecycle !== null) {
-        lifecycle.refresh();
-        return;
-      }
-
-      lifecycle = new SseLifecycle({
-        url: TENANT_DASHBOARD_STREAM_PATH,
-        eventNames: TENANT_DASHBOARD_STREAM_EVENT_NAMES,
-        recovery: policy,
-        withCredentials: true,
-        eventSourceFactory,
-        timers,
-        gracePeriodMs,
-        onStateChange: (connection) => {
-          if (!cancelled) {
-            setState((previous) => ({ ...previous, connection }));
-          }
-        },
-        onEvent: (event) => {
-          if (cancelled) {
-            return;
-          }
-
-          setState((previous) => ({ ...previous, lastEvent: event }));
-          if (event.eventName === 'SESSION_REVOKED') {
-            lifecycle?.recoverNow();
-          }
-        },
-      });
-      lifecycle.start();
-    }
+        setState((previous) => ({ ...previous, lastEvent: event }));
+        if (event.eventName === 'SESSION_REVOKED') {
+          lifecycle.recoverNow();
+        }
+      },
+    });
 
     policyRef.current = policy;
     openStreamRef.current = openStream;
@@ -159,7 +154,7 @@ export function useTenantDashboardStream({
         return;
       }
 
-      setState({ connection: LOST_SNAPSHOT, lastEvent: null });
+      setState({ connection: LOST_SSE_CONNECTION_SNAPSHOT, lastEvent: null });
     })();
 
     return () => {
@@ -167,7 +162,7 @@ export function useTenantDashboardStream({
       policyRef.current = null;
       openStreamRef.current = null;
       policy.destroy();
-      lifecycle?.destroy();
+      lifecycle.destroy();
     };
   }, [enabled, loginPath, eventSourceFactory, timers, gracePeriodMs]);
 
@@ -177,7 +172,7 @@ export function useTenantDashboardStream({
       return;
     }
 
-    setState((previous) => ({ ...previous, connection: INITIAL_SSE_CONNECTION_SNAPSHOT }));
+    const priorLabel = state.connection.label;
 
     void (async () => {
       const outcome = await policy.refresh();
@@ -186,13 +181,13 @@ export function useTenantDashboardStream({
       }
 
       if (outcome.outcome === 'ready') {
-        openStreamRef.current?.();
+        openStreamRef.current?.(priorLabel);
         return;
       }
 
-      setState({ connection: LOST_SNAPSHOT, lastEvent: null });
+      setState({ connection: LOST_SSE_CONNECTION_SNAPSHOT, lastEvent: null });
     })();
-  }, []);
+  }, [state.connection.label]);
 
   return {
     ...state.connection,

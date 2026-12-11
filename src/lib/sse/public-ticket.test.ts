@@ -1,6 +1,7 @@
 import {
   PUBLIC_TICKET_STREAM_EVENT_NAMES,
   PUBLIC_TICKET_STREAM_PATH,
+  applyPublicTicketStreamUpdate,
   buildPublicTicketSnapshotUrl,
   buildPublicTicketStreamUrl,
   createPublicTicketRecoveryPolicy,
@@ -35,29 +36,34 @@ function recoveryContext(closedCount = 1, cursor: string | null = null) {
 
 describe('buildPublicTicketStreamUrl', () => {
   it('builds the same-origin Public Queue Ticket stream URL', () => {
-    expect(buildPublicTicketStreamUrl(TENANT_CODE, TICKET_CODE)).toBe(STREAM_URL);
+    expect(buildPublicTicketStreamUrl({ tenantCode: TENANT_CODE, ticketCode: TICKET_CODE })).toBe(
+      STREAM_URL
+    );
     expect(PUBLIC_TICKET_STREAM_PATH).toBe('/api/v1/public/tickets');
   });
 
   it('encodes the ticket code as one path segment and the tenant as one query value', () => {
-    const url = new URL(buildPublicTicketStreamUrl('cơ sở & co', 'A 001/2'), 'http://localhost');
+    const url = new URL(
+      buildPublicTicketStreamUrl({ tenantCode: 'cơ sở & co', ticketCode: 'A 001/2' }),
+      'http://localhost'
+    );
 
     expect(url.pathname).toBe('/api/v1/public/tickets/A%20001%2F2/stream');
     expect(url.searchParams.get('tenantCode')).toBe('cơ sở & co');
   });
 
   it('appends a lastEventId cursor only when one exists', () => {
-    expect(buildPublicTicketStreamUrl(TENANT_CODE, TICKET_CODE, 'boot.7')).toBe(
-      `${STREAM_URL}&lastEventId=boot.7`
-    );
-    expect(buildPublicTicketStreamUrl(TENANT_CODE, TICKET_CODE, '')).toBe(STREAM_URL);
-    expect(buildPublicTicketStreamUrl(TENANT_CODE, TICKET_CODE, null)).toBe(STREAM_URL);
+    const context = { tenantCode: TENANT_CODE, ticketCode: TICKET_CODE };
+
+    expect(buildPublicTicketStreamUrl(context, 'boot.7')).toBe(`${STREAM_URL}&lastEventId=boot.7`);
+    expect(buildPublicTicketStreamUrl(context, '')).toBe(STREAM_URL);
+    expect(buildPublicTicketStreamUrl(context, null)).toBe(STREAM_URL);
   });
 });
 
 describe('buildPublicTicketSnapshotUrl', () => {
   it('builds the same-origin REST snapshot URL used for one recovery fetch', () => {
-    expect(buildPublicTicketSnapshotUrl(TENANT_CODE, TICKET_CODE)).toBe(
+    expect(buildPublicTicketSnapshotUrl({ tenantCode: TENANT_CODE, ticketCode: TICKET_CODE })).toBe(
       `/api/v1/public/tickets/${TICKET_CODE}?tenantCode=${TENANT_CODE}`
     );
   });
@@ -221,6 +227,51 @@ describe('readPublicTicketSnapshotFromRestPayload', () => {
   });
 });
 
+describe('applyPublicTicketStreamUpdate', () => {
+  const previous = requireSnapshot({
+    ticketCode: TICKET_CODE,
+    status: 'CALLING',
+    counterLabel: 'Quầy 02',
+  });
+
+  it('replaces the ticket wholesale when the frame carries a valid projection', () => {
+    const next = applyPublicTicketStreamUpdate(previous, {
+      isReset: false,
+      payload: { ticketCode: TICKET_CODE, status: 'SERVING', counterLabel: 'Quầy 01' },
+    });
+
+    expect(next).toMatchObject({ status: 'SERVING', counterLabel: 'Quầy 01' });
+    expect(next).not.toBe(previous);
+  });
+
+  it('clears the ticket for a reset frame without a ticket projection', () => {
+    const next = applyPublicTicketStreamUpdate(previous, {
+      isReset: true,
+      payload: { eventType: 'INITIAL_SNAPSHOT', reason: 'SERVER_RESTART' },
+    });
+
+    expect(next).toBeNull();
+  });
+
+  it('clears the ticket on a changed boot epoch that carries no projection', () => {
+    const next = applyPublicTicketStreamUpdate(previous, {
+      isReset: true,
+      payload: { eventType: 'queue-progress' },
+    });
+
+    expect(next).toBeNull();
+  });
+
+  it('keeps the previous ticket for a non-reset delta without a projection', () => {
+    const next = applyPublicTicketStreamUpdate(previous, {
+      isReset: false,
+      payload: { eventType: 'queue-progress' },
+    });
+
+    expect(next).toBe(previous);
+  });
+});
+
 describe('fetchPublicTicketSnapshot', () => {
   afterEach(() => {
     jest.restoreAllMocks();
@@ -244,7 +295,7 @@ describe('fetchPublicTicketSnapshot', () => {
 
     expect(fetchSpy).toHaveBeenCalledWith(
       `/api/v1/public/tickets/${TICKET_CODE}?tenantCode=${TENANT_CODE}`,
-      expect.objectContaining({ method: 'GET', cache: 'no-store' })
+      expect.objectContaining({ method: 'GET', cache: 'no-store', credentials: 'omit' })
     );
     expect(snapshot).toMatchObject({
       ticketCode: TICKET_CODE,

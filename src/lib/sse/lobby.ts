@@ -1,4 +1,6 @@
 import type { SseRecoveryPolicy } from './lifecycle';
+import { isPublicTicketStatus, type PublicTicketStatus } from './public-ticket';
+import { isRecord, readNumber, readString } from './projection';
 
 /** Same-origin public Lobby Display stream path (ADR-0002). */
 export const LOBBY_STREAM_PATH = '/api/v1/public/queue/display/stream';
@@ -26,7 +28,7 @@ export interface LobbyTicket {
   ticketCode: string;
   serviceName: string;
   counterLabel: string | null;
-  status: string | null;
+  status: PublicTicketStatus | null;
   recallCount: number | null;
   calledAt: string | null;
   servedAt: string | null;
@@ -72,18 +74,9 @@ export function createLobbyRecoveryPolicy(): SseRecoveryPolicy {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function readString(record: Record<string, unknown>, key: string): string | null {
-  const value = record[key];
-  return typeof value === 'string' ? value : null;
-}
-
-function readNumber(record: Record<string, unknown>, key: string): number | null {
-  const value = record[key];
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+function readTicketStatus(record: Record<string, unknown>): PublicTicketStatus | null {
+  const status = readString(record, 'status');
+  return isPublicTicketStatus(status) ? status : null;
 }
 
 function readTicket(value: unknown): LobbyTicket | null {
@@ -101,7 +94,7 @@ function readTicket(value: unknown): LobbyTicket | null {
     ticketCode,
     serviceName,
     counterLabel: readString(value, 'counterLabel'),
-    status: readString(value, 'status'),
+    status: readTicketStatus(value),
     recallCount: readNumber(value, 'recallCount'),
     calledAt: readString(value, 'calledAt'),
     servedAt: readString(value, 'servedAt'),

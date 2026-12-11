@@ -371,6 +371,26 @@ describe('SseLifecycle manual recovery guard', () => {
     expect(sources).toHaveLength(2);
   });
 
+  it('keeps the prior disconnected label on refresh until the fresh source opens', async () => {
+    const { lifecycle, snapshots, sources } = createHarness({
+      recovery: { onClosed: () => ({ action: 'lost' }) },
+    });
+
+    lifecycle.start();
+    currentSource(sources).emitOpen();
+    currentSource(sources).emitError(2);
+    await settleRecovery();
+    expect(latest(snapshots)).toEqual({ state: 'lost', label: 'disconnected' });
+
+    lifecycle.refresh();
+
+    expect(latest(snapshots)).toEqual({ state: 'reconnecting', label: 'disconnected' });
+
+    currentSource(sources).emitOpen();
+
+    expect(latest(snapshots)).toEqual({ state: 'live', label: 'syncing' });
+  });
+
   it('ignores a stale asynchronous recovery decision after a newer connection opens', async () => {
     let resolveDecision: ((decision: SseRecoveryDecision) => void) | undefined;
     const onClosed = jest.fn(

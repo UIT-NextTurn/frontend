@@ -330,6 +330,11 @@ describe('usePublicTicketStream', () => {
 
     expect(firstSource.closed).toBe(true);
     expect(harness.sources).toHaveLength(2);
+    expect(screen.getByRole('status')).toHaveTextContent('Mất kết nối');
+
+    act(() => {
+      latestSource(harness.sources).emitOpen();
+    });
     expect(screen.getByRole('status')).toHaveTextContent('Đang đồng bộ');
 
     await act(async () => {
@@ -379,7 +384,75 @@ describe('usePublicTicketStream', () => {
     expect(harness.sources).toHaveLength(2);
   });
 
-  it('keeps the previous ticket for a frame that carries no ticket projection', () => {
+  it('clears the previous ticket when a reset frame carries no ticket projection', () => {
+    const harness = createMockEventSourceHarness();
+    const { result } = renderHook(() =>
+      usePublicTicketStream({
+        tenantCode: TENANT_CODE,
+        ticketCode: TICKET_CODE,
+        eventSourceFactory: harness.factory,
+      })
+    );
+
+    act(() => {
+      latestSource(harness.sources).emitOpen();
+      latestSource(harness.sources).emitEvent(
+        'INITIAL_SNAPSHOT',
+        eventPayload('WAITING'),
+        'boot.1'
+      );
+    });
+    expect(result.current.ticket).not.toBeNull();
+
+    act(() => {
+      latestSource(harness.sources).emitEvent(
+        'INITIAL_SNAPSHOT',
+        JSON.stringify({ eventType: 'INITIAL_SNAPSHOT', reason: 'SERVER_RESTART' }),
+        'boot.2'
+      );
+    });
+
+    expect(result.current.ticket).toBeNull();
+    expect(result.current.lastEvent).toMatchObject({
+      eventName: 'INITIAL_SNAPSHOT',
+      isReset: true,
+      resetReason: 'SERVER_RESTART',
+    });
+  });
+
+  it('clears the previous ticket when a changed boot id carries no ticket projection', () => {
+    const harness = createMockEventSourceHarness();
+    const { result } = renderHook(() =>
+      usePublicTicketStream({
+        tenantCode: TENANT_CODE,
+        ticketCode: TICKET_CODE,
+        eventSourceFactory: harness.factory,
+      })
+    );
+
+    act(() => {
+      latestSource(harness.sources).emitOpen();
+      latestSource(harness.sources).emitEvent(
+        'INITIAL_SNAPSHOT',
+        eventPayload('WAITING'),
+        'boot.1'
+      );
+    });
+    expect(result.current.ticket).not.toBeNull();
+
+    act(() => {
+      latestSource(harness.sources).emitEvent(
+        'queue-progress',
+        JSON.stringify({ eventType: 'queue-progress' }),
+        'other.1'
+      );
+    });
+
+    expect(result.current.ticket).toBeNull();
+    expect(result.current.lastEvent?.isReset).toBe(true);
+  });
+
+  it('keeps the previous ticket for a non-reset delta without a ticket projection', () => {
     const harness = createMockEventSourceHarness();
     const { result } = renderHook(() =>
       usePublicTicketStream({

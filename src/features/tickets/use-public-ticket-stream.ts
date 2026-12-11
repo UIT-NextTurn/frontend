@@ -12,10 +12,12 @@ import {
 } from '@/lib/sse/lifecycle';
 import {
   PUBLIC_TICKET_STREAM_EVENT_NAMES,
+  applyPublicTicketStreamUpdate,
   buildPublicTicketStreamUrl,
   createPublicTicketRecoveryPolicy,
   isTerminalTicketStatus,
   readPublicTicketSnapshot,
+  type PublicTicketContext,
   type PublicTicketSnapshot,
   type PublicTicketSnapshotFetcher,
 } from '@/lib/sse/public-ticket';
@@ -52,7 +54,7 @@ interface PublicTicketHookState {
   lastEvent: PublicTicketStreamEvent | null;
 }
 
-function createStreamKey(tenantCode: string, ticketCode: string): string {
+function createStreamKey({ tenantCode, ticketCode }: PublicTicketContext): string {
   return `${tenantCode}\u0000${ticketCode}`;
 }
 
@@ -90,7 +92,7 @@ export function usePublicTicketStream({
   gracePeriodMs,
   fetchSnapshot,
 }: UsePublicTicketStreamOptions): PublicTicketStreamResult {
-  const streamKey = createStreamKey(tenantCode, ticketCode);
+  const streamKey = createStreamKey({ tenantCode, ticketCode });
   const [state, setState] = useState<PublicTicketHookState>(() => createInitialState(streamKey));
   const refreshRef = useRef<(() => void) | null>(null);
 
@@ -103,7 +105,8 @@ export function usePublicTicketStream({
       return;
     }
 
-    const effectKey = createStreamKey(tenantCode, ticketCode);
+    const effectContext: PublicTicketContext = { tenantCode, ticketCode };
+    const effectKey = createStreamKey(effectContext);
     let lifecycle: SseLifecycle | null = null;
     let cancelled = false;
 
@@ -134,7 +137,10 @@ export function usePublicTicketStream({
         const base = previous.streamKey === effectKey ? previous : createInitialState(effectKey);
         return {
           ...base,
-          ticket: ticket ?? base.ticket,
+          ticket: applyPublicTicketStreamUpdate(base.ticket, {
+            isReset: event.isReset,
+            payload: event.payload,
+          }),
           lastEvent: toStreamEvent(event),
         };
       });
@@ -145,7 +151,7 @@ export function usePublicTicketStream({
     };
 
     lifecycle = new SseLifecycle({
-      url: buildPublicTicketStreamUrl(tenantCode, ticketCode),
+      url: buildPublicTicketStreamUrl(effectContext),
       eventNames: PUBLIC_TICKET_STREAM_EVENT_NAMES,
       recovery: policy,
       eventSourceFactory,

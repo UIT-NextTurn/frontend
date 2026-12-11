@@ -16,3 +16,9 @@ export const INITIAL_SSE_CONNECTION_SNAPSHOT: SseConnectionSnapshot = {
   state: 'reconnecting',
   label: 'syncing',
 };
+
+/** The settled lost snapshot shared by every manual-recovery surface. */
+export const LOST_SSE_CONNECTION_SNAPSHOT: SseConnectionSnapshot = {
+  state: 'lost',
+  label: 'disconnected',
+};

@@ -406,6 +406,45 @@ describe('useTenantDashboardStream', () => {
   });
 
   describe('manual Làm mới and stale bootstrap guard', () => {
+    it('keeps the disconnected badge after Làm mới until the fresh source opens', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unavailable' });
+
+      const { result } = renderHook(() =>
+        useTenantDashboardStream({
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        })
+      );
+
+      await flushStreamWork();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(7_000);
+      });
+      await flushStreamWork();
+
+      expect(result.current).toMatchObject({ state: 'lost', label: 'disconnected' });
+
+      bootstrap.mockResolvedValue({ outcome: 'ready' });
+      act(() => {
+        result.current.refresh();
+      });
+
+      expect(result.current).toMatchObject({ state: 'lost', label: 'disconnected' });
+
+      await flushStreamWork();
+
+      expect(harness.sources).toHaveLength(1);
+      expect(result.current).toMatchObject({ state: 'reconnecting', label: 'disconnected' });
+
+      act(() => {
+        latestSource(harness.sources).emitOpen();
+      });
+
+      expect(result.current).toMatchObject({ state: 'live', label: 'syncing' });
+    });
+
     it('cancels the pending 60 s timer and opens a fresh stream', async () => {
       const harness = createMockEventSourceHarness();
       const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unavailable' });

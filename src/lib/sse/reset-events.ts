@@ -1,3 +1,5 @@
+import { isRecord } from './projection';
+
 /**
  * The seven reset signals that replace a channel cache wholesale. Snapshot
  * frames are named `INITIAL_DISPLAY` or `INITIAL_SNAPSHOT` and carry the
@@ -30,13 +32,12 @@ export function resolveSseResetReason(
   eventName: string,
   payload: unknown
 ): SseResetEventType | null {
-  if (typeof payload === 'object' && payload !== null) {
-    const record = payload as Record<string, unknown>;
-    if (isSseResetEventType(record.reason)) {
-      return record.reason;
+  if (isRecord(payload)) {
+    if (isSseResetEventType(payload.reason)) {
+      return payload.reason;
     }
-    if (isSseResetEventType(record.eventType)) {
-      return record.eventType;
+    if (isSseResetEventType(payload.eventType)) {
+      return payload.eventType;
     }
   }
 

@@ -265,6 +265,36 @@ export function createTenantDashboardRecoveryPolicy({
     return { action: 'lost' };
   };
 
+  /**
+   * Applies the shared side effects of one bootstrap cycle. Exhaustion is
+   * identical on every path; only the ready callback differs, because the
+   * automatic path reopens its own source while the caller-owned path returns
+   * its outcome to `start` or `refresh`.
+   */
+  const applyBootstrapOutcome = (
+    outcome: TenantDashboardBootstrapCycleOutcome,
+    onReady?: () => void
+  ): void => {
+    switch (outcome.outcome) {
+      case 'ready':
+        awaitingOpen = true;
+        onReady?.();
+        return;
+      case 'unauthorized':
+        halted = true;
+        navigate(loginPath);
+        return;
+      case 'rejected':
+        halted = true;
+        return;
+      case 'exhausted':
+        settleLostAndScheduleNext();
+        return;
+      case 'cancelled':
+        return;
+    }
+  };
+
   const runNetworkCycle = async (): Promise<TenantDashboardBootstrapCycleOutcome> => {
     const cycleEpoch = epoch;
     let networkRetryIndex = 0;
@@ -313,7 +343,7 @@ export function createTenantDashboardRecoveryPolicy({
     }
   };
 
-  const runOwnedCycle = async (): Promise<TenantDashboardBootstrapCycleOutcome> => {
+  const runRequestedCycle = async (): Promise<TenantDashboardBootstrapCycleOutcome> => {
     cyclesStarted += 1;
     const cycleEpoch = epoch;
     const outcome = await runNetworkCycle();
@@ -321,23 +351,8 @@ export function createTenantDashboardRecoveryPolicy({
       return { outcome: 'cancelled' };
     }
 
-    switch (outcome.outcome) {
-      case 'ready':
-        awaitingOpen = true;
-        return outcome;
-      case 'unauthorized':
-        halted = true;
-        navigate(loginPath);
-        return outcome;
-      case 'rejected':
-        halted = true;
-        return outcome;
-      case 'exhausted':
-        settleLostAndScheduleNext();
-        return outcome;
-      case 'cancelled':
-        return outcome;
-    }
+    applyBootstrapOutcome(outcome);
+    return outcome;
   };
 
   const runAutomaticCycle = async (scheduledEpoch: number): Promise<void> => {
@@ -351,28 +366,7 @@ export function createTenantDashboardRecoveryPolicy({
       return;
     }
 
-    switch (outcome.outcome) {
-      case 'ready':
-        awaitingOpen = true;
-        onReconnectReady?.();
-        return;
-      case 'unauthorized':
-        halted = true;
-        navigate(loginPath);
-        return;
-      case 'rejected':
-        halted = true;
-        return;
-      case 'exhausted':
-        if (cyclesStarted >= TENANT_DASHBOARD_MAX_BOOTSTRAP_CYCLES) {
-          halted = true;
-        } else {
-          scheduleAutomaticCycle();
-        }
-        return;
-      case 'cancelled':
-        return;
-    }
+    applyBootstrapOutcome(outcome, () => onReconnectReady?.());
   };
 
   const reset = (): void => {
@@ -406,22 +400,8 @@ export function createTenantDashboardRecoveryPolicy({
         return { action: 'lost' };
       }
 
-      switch (outcome.outcome) {
-        case 'ready':
-          awaitingOpen = true;
-          return { action: 'reconnect', delayMs: 0 };
-        case 'unauthorized':
-          halted = true;
-          navigate(loginPath);
-          return { action: 'lost' };
-        case 'rejected':
-          halted = true;
-          return { action: 'lost' };
-        case 'exhausted':
-          return settleLostAndScheduleNext();
-        case 'cancelled':
-          return { action: 'lost' };
-      }
+      applyBootstrapOutcome(outcome);
+      return outcome.outcome === 'ready' ? { action: 'reconnect', delayMs: 0 } : { action: 'lost' };
     },
 
     onOpen: reset,
@@ -431,12 +411,12 @@ export function createTenantDashboardRecoveryPolicy({
         return { outcome: 'cancelled' };
       }
 
-      return runOwnedCycle();
+      return runRequestedCycle();
     },
 
     async refresh(): Promise<TenantDashboardBootstrapCycleOutcome> {
       reset();
-      return runOwnedCycle();
+      return runRequestedCycle();
     },
 
     reset,

@@ -8,6 +8,7 @@ import {
   mapBackendErrorEnvelope,
   type MapBackendErrorInput,
 } from '@/lib/bff/envelope';
+import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
 import { getServerEnv } from '@/lib/env';
 
 const streamTokenSuccessSchema = z.object({
@@ -18,28 +19,6 @@ const streamTokenSuccessSchema = z.object({
 });
 
 const STREAM_SESSION_COOKIE_NAME = 'nt_stream_session';
-
-/**
- * Resolves the browser-visible origin, honouring the reverse proxy's forwarded
- * host and protocol so the CSRF check matches the page the browser loaded.
- */
-function resolveExpectedOrigin(request: Request): string {
-  const requestUrl = new URL(request.url);
-  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
-  if (!forwardedHost) {
-    return requestUrl.origin;
-  }
-
-  const rawProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
-  const protocol =
-    rawProto === 'http' || rawProto === 'https' ? rawProto : requestUrl.protocol.replace(/:$/, '');
-
-  try {
-    return new URL(`${protocol}://${forwardedHost}`).origin;
-  } catch {
-    return requestUrl.origin;
-  }
-}
 
 /**
  * Accepts only an exact same-origin `Origin` header. A missing, malformed, or
