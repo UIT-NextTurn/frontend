@@ -5,6 +5,7 @@ import type { CustomerSessionPublic } from '@/features/customer-auth/customer-ot
 
 import {
   AppointmentApiError,
+  cancelAppointment,
   fetchAppointmentConfirmation,
   lookupAppointment,
 } from './appointment-api';
@@ -17,6 +18,7 @@ jest.mock('./appointment-api', () => {
     ...actual,
     fetchAppointmentConfirmation: jest.fn(),
     lookupAppointment: jest.fn(),
+    cancelAppointment: jest.fn(),
   };
 });
 
@@ -50,6 +52,7 @@ jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
 
 const mockFetchConfirmation = jest.mocked(fetchAppointmentConfirmation);
 const mockLookup = jest.mocked(lookupAppointment);
+const mockCancel = jest.mocked(cancelAppointment);
 
 const confirmationData: AppointmentConfirmationData = {
   appointment: {
@@ -90,6 +93,7 @@ describe('AppointmentConfirmationExperience', () => {
   beforeEach(() => {
     mockFetchConfirmation.mockReset();
     mockLookup.mockReset();
+    mockCancel.mockReset();
   });
 
   it('loads the confirmation card with mounted actions and Widget-safe chrome', async () => {
@@ -218,5 +222,26 @@ describe('AppointmentConfirmationExperience', () => {
       expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
     });
     expect(mockFetchConfirmation).toHaveBeenCalledTimes(2);
+  });
+
+  it('mounts default Cancel and Reschedule controls only when canModify is true and updates card status after cancel', async () => {
+    const user = userEvent.setup();
+    mockFetchConfirmation.mockResolvedValueOnce(confirmationData);
+    mockCancel.mockResolvedValueOnce({
+      ...confirmationData.appointment,
+      status: 'CANCELLED',
+      canModify: false,
+    });
+
+    renderExperience();
+
+    expect(await screen.findByRole('button', { name: 'Đổi lịch hẹn' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hủy lịch hẹn' }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận hủy lịch' }));
+
+    expect(await screen.findByText('Đã hủy lịch hẹn thành công.')).toBeInTheDocument();
+    expect(screen.getByText('Đã hủy')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hủy lịch hẹn' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đổi lịch hẹn' })).not.toBeInTheDocument();
   });
 });

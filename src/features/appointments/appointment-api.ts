@@ -1,7 +1,9 @@
 import {
   appointmentConfirmationEnvelopeSchema,
+  appointmentMutationEnvelopeSchema,
   appointmentQrEnvelopeSchema,
   type AppointmentConfirmationData,
+  type AppointmentPublic,
 } from './appointment.schema';
 
 export const APPOINTMENT_CONNECTION_ERROR_MESSAGE =
@@ -16,6 +18,8 @@ export interface AppointmentApiErrorOptions {
   retryAfterSeconds?: number;
   fieldErrors?: Record<string, string>;
   requiresVerification?: boolean;
+  verificationPurpose?: 'qr_reveal' | 'delegated_manage';
+  cancellationDeadlineHours?: number;
 }
 
 /**
@@ -29,6 +33,8 @@ export class AppointmentApiError extends Error {
   readonly retryAfterSeconds?: number;
   readonly fieldErrors?: Record<string, string>;
   readonly requiresVerification: boolean;
+  readonly verificationPurpose?: 'qr_reveal' | 'delegated_manage';
+  readonly cancellationDeadlineHours?: number;
 
   constructor(options: AppointmentApiErrorOptions) {
     super(options.message);
@@ -38,6 +44,8 @@ export class AppointmentApiError extends Error {
     this.retryAfterSeconds = options.retryAfterSeconds;
     this.fieldErrors = options.fieldErrors;
     this.requiresVerification = options.requiresVerification === true;
+    this.verificationPurpose = options.verificationPurpose;
+    this.cancellationDeadlineHours = options.cancellationDeadlineHours;
   }
 }
 
@@ -56,6 +64,18 @@ export interface AppointmentQrRevealPayload extends AppointmentConfirmationPaylo
   customerPhone?: string;
 }
 
+export interface AppointmentCancelPayload extends AppointmentConfirmationPayload {
+  cancellationReason?: string;
+  customerPhone?: string;
+}
+
+export interface AppointmentReschedulePayload extends AppointmentConfirmationPayload {
+  newSlotId: string;
+  requestedProviderId?: string | null;
+  clearRequestedProvider?: boolean;
+  customerPhone?: string;
+}
+
 interface AppointmentErrorBody {
   success?: false;
   errorCode?: string;
@@ -63,6 +83,8 @@ interface AppointmentErrorBody {
   retryAfterSeconds?: number;
   data?: Record<string, string>;
   requiresVerification?: boolean;
+  verificationPurpose?: 'qr_reveal' | 'delegated_manage';
+  cancellationDeadlineHours?: number;
 }
 
 function buildLookupPath(tenantSlug: string): string {
@@ -120,6 +142,8 @@ function buildErrorFromResponse(response: Response, payload: unknown): Appointme
     retryAfterSeconds: payload.retryAfterSeconds ?? headerRetryAfter,
     fieldErrors: payload.data,
     requiresVerification: payload.requiresVerification === true,
+    verificationPurpose: payload.verificationPurpose,
+    cancellationDeadlineHours: payload.cancellationDeadlineHours,
   });
 }
 
@@ -246,6 +270,111 @@ export async function revealAppointmentQr(payload: AppointmentQrRevealPayload): 
   }
 
   return parsed.data.data.qrToken;
+}
+
+/**
+ * Formats plain Vietnamese copy for `APPT_007` deadline rejections using the
+ * Tenant's `cancellationDeadlineHours` when available.
+ */
+export function formatDeadlineExceededMessage(cancellationDeadlineHours?: number): string {
+  if (
+    typeof cancellationDeadlineHours === 'number' &&
+    Number.isFinite(cancellationDeadlineHours) &&
+    cancellationDeadlineHours >= 0
+  ) {
+    return `Đã quá thời hạn thay đổi lịch hẹn (trước giờ hẹn ít nhất ${cancellationDeadlineHours} giờ). Vui lòng liên hệ trực tiếp cơ sở.`;
+  }
+  return 'Đã quá thời hạn hủy hoặc đổi lịch hẹn theo quy định của cơ sở. Vui lòng liên hệ trực tiếp cơ sở.';
+}
+
+/**
+ * Cancels an Appointment through the BFF (`POST .../cancel`). Blank reasons are
+ * handled server-side without exposing the forced-reason backend rule.
+ */
+export async function cancelAppointment(
+  payload: AppointmentCancelPayload
+): Promise<AppointmentPublic> {
+  const requestBody: Record<string, unknown> = {};
+  if (payload.cancellationReason !== undefined) {
+    requestBody.cancellationReason = payload.cancellationReason;
+  }
+  if (payload.customerPhone !== undefined) {
+    requestBody.customerPhone = payload.customerPhone;
+  }
+
+  const response = await performFetch(
+    `${buildConfirmationPath(payload.tenantSlug, payload.appointmentCode)}/cancel`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    },
+    APPOINTMENT_CONNECTION_ERROR_MESSAGE
+  );
+
+  const body = await parseJsonOrThrow(response);
+  if (!response.ok) {
+    throw buildErrorFromResponse(response, body);
+  }
+
+  const parsed = appointmentMutationEnvelopeSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new AppointmentApiError({
+      status: 502,
+      errorCode: 'SYS_001',
+      message: APPOINTMENT_RESPONSE_ERROR_MESSAGE,
+    });
+  }
+
+  return parsed.data.data.appointment;
+}
+
+/**
+ * Reschedules an Appointment through the BFF (`PUT .../reschedule`) without
+ * prior `Slot Holding`, preserving, replacing, or explicitly clearing
+ * `requestedProviderId`.
+ */
+export async function rescheduleAppointment(
+  payload: AppointmentReschedulePayload
+): Promise<AppointmentPublic> {
+  const requestBody: Record<string, unknown> = {
+    newSlotId: payload.newSlotId,
+  };
+  if (payload.requestedProviderId !== undefined) {
+    requestBody.requestedProviderId = payload.requestedProviderId;
+  }
+  if (payload.clearRequestedProvider !== undefined) {
+    requestBody.clearRequestedProvider = payload.clearRequestedProvider;
+  }
+  if (payload.customerPhone !== undefined) {
+    requestBody.customerPhone = payload.customerPhone;
+  }
+
+  const response = await performFetch(
+    `${buildConfirmationPath(payload.tenantSlug, payload.appointmentCode)}/reschedule`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    },
+    APPOINTMENT_CONNECTION_ERROR_MESSAGE
+  );
+
+  const body = await parseJsonOrThrow(response);
+  if (!response.ok) {
+    throw buildErrorFromResponse(response, body);
+  }
+
+  const parsed = appointmentMutationEnvelopeSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new AppointmentApiError({
+      status: 502,
+      errorCode: 'SYS_001',
+      message: APPOINTMENT_RESPONSE_ERROR_MESSAGE,
+    });
+  }
+
+  return parsed.data.data.appointment;
 }
 
 /**

@@ -7,6 +7,10 @@ import {
 } from '@/lib/bff/envelope';
 
 const BOOKING_DOMAIN_ERROR_CATALOG: Record<string, { status: number; message: string }> = {
+  APPT_001: {
+    status: 404,
+    message: 'Không tìm thấy lịch hẹn phù hợp. Vui lòng kiểm tra lại mã lịch hẹn và số điện thoại.',
+  },
   APPT_002: {
     status: 409,
     message: 'Khung giờ này vừa được giữ chỗ bởi khách khác. Chọn khung giờ liền kề bên dưới.',
@@ -18,6 +22,11 @@ const BOOKING_DOMAIN_ERROR_CATALOG: Record<string, { status: number; message: st
   APPT_003: {
     status: 400,
     message: 'Ngày bạn chọn nằm ngoài phạm vi mở lịch của cơ sở. Vui lòng chọn ngày khác.',
+  },
+  APPT_007: {
+    status: 400,
+    message:
+      'Đã quá thời hạn hủy hoặc đổi lịch hẹn theo quy định của cơ sở. Vui lòng liên hệ trực tiếp cơ sở.',
   },
   APPT_008: {
     status: 409,
@@ -47,6 +56,10 @@ const BOOKING_DOMAIN_ERROR_CATALOG: Record<string, { status: number; message: st
     status: 400,
     message:
       'Khung giờ này chưa đáp ứng thời gian đặt trước tối thiểu của cơ sở. Vui lòng chọn khung giờ muộn hơn.',
+  },
+  APPT_013: {
+    status: 400,
+    message: 'Lịch hẹn hiện tại không ở trạng thái cho phép thay đổi.',
   },
   APPT_014: {
     status: 400,

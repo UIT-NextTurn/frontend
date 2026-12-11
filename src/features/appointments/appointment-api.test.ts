@@ -2,8 +2,11 @@ import {
   APPOINTMENT_CONNECTION_ERROR_MESSAGE,
   APPOINTMENT_RESPONSE_ERROR_MESSAGE,
   AppointmentApiError,
+  cancelAppointment,
   fetchAppointmentConfirmation,
+  formatDeadlineExceededMessage,
   lookupAppointment,
+  rescheduleAppointment,
   resolveAppointmentErrorMessage,
   revealAppointmentQr,
 } from './appointment-api';
@@ -254,5 +257,97 @@ describe('appointment api client', () => {
     if (malformedQr instanceof AppointmentApiError) {
       expect(malformedQr.status).toBe(502);
     }
+  });
+
+  it('cancels an appointment via POST .../cancel and parses APPT_007 / delegated_manage metadata', async () => {
+    const cancelled = {
+      ...confirmationData.appointment,
+      status: 'CANCELLED' as const,
+      canModify: false,
+    };
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { appointment: cancelled } }));
+
+    const result = await cancelAppointment({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+      cancellationReason: 'Bận đột xuất',
+    });
+
+    expect(result).toEqual(cancelled);
+    const [url, init] = fetchSpy.mock.calls[0] ?? [];
+    expect(url).toBe('/api/public/pk-alpha/appointments/APT-20261211-0007/cancel');
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(JSON.stringify({ cancellationReason: 'Bận đột xuất' }));
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      jsonResponse(
+        {
+          success: false,
+          errorCode: 'APPT_007',
+          message: 'Đã quá thời hạn thay đổi lịch hẹn (trước giờ hẹn ít nhất 3 giờ).',
+          cancellationDeadlineHours: 3,
+        },
+        400
+      )
+    );
+
+    const err = await cancelAppointment({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+    }).catch((caught: unknown) => caught);
+
+    expect(err).toBeInstanceOf(AppointmentApiError);
+    if (err instanceof AppointmentApiError) {
+      expect(err.errorCode).toBe('APPT_007');
+      expect(err.cancellationDeadlineHours).toBe(3);
+    }
+    expect(formatDeadlineExceededMessage(3)).toContain('3 giờ');
+  });
+
+  it('reschedules an appointment via PUT .../reschedule preserving, replacing, or clearing Service Point', async () => {
+    const rescheduled = {
+      ...confirmationData.appointment,
+      workDate: '2026-01-15',
+      slotStart: '10:00',
+      slotEnd: '10:30',
+    };
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { appointment: rescheduled } }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { appointment: rescheduled } }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { appointment: rescheduled } }));
+
+    await rescheduleAppointment({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+      newSlotId: 'slot-2',
+    });
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+      '/api/public/pk-alpha/appointments/APT-20261211-0007/reschedule'
+    );
+    expect(fetchSpy.mock.calls[0]?.[1]?.method).toBe('PUT');
+    expect(fetchSpy.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ newSlotId: 'slot-2' }));
+
+    await rescheduleAppointment({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+      newSlotId: 'slot-3',
+      requestedProviderId: 'staff-minh',
+    });
+    expect(fetchSpy.mock.calls[1]?.[1]?.body).toBe(
+      JSON.stringify({ newSlotId: 'slot-3', requestedProviderId: 'staff-minh' })
+    );
+
+    await rescheduleAppointment({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+      newSlotId: 'slot-4',
+      clearRequestedProvider: true,
+    });
+    expect(fetchSpy.mock.calls[2]?.[1]?.body).toBe(
+      JSON.stringify({ newSlotId: 'slot-4', clearRequestedProvider: true })
+    );
   });
 });
