@@ -53,10 +53,12 @@ export type SseRecoveryDecision =
 
 /**
  * Route-specific recovery. `onClosed` runs only when the native source reaches
- * `CLOSED`; `CONNECTING` errors stay on the browser's native retry.
+ * `CLOSED`; `CONNECTING` errors stay on the browser's native retry. `onOpen`
+ * lets a route policy reset its own retry budget on every successful open.
  */
 export interface SseRecoveryPolicy {
   onClosed(context: SseRecoveryContext): SseRecoveryDecision | Promise<SseRecoveryDecision>;
+  onOpen?(): void;
 }
 
 export interface SseLifecycleOptions {
@@ -185,6 +187,24 @@ export class SseLifecycle {
     this.setState('terminal');
   }
 
+  /**
+   * Treats a server-side session revocation like a closed transport: closes the
+   * active source and runs the route recovery policy without waiting for a
+   * browser `error` event. A later `onopen` or `refresh` invalidates any
+   * in-flight recovery decision through the generation guard.
+   */
+  recoverNow(): void {
+    if (this.destroyed || this.state === 'terminal') {
+      return;
+    }
+
+    this.generation += 1;
+    this.closedCount += 1;
+    this.closeSource();
+    this.beginErrorEpisode();
+    void this.runRecovery();
+  }
+
   /** Tears down the connection and every pending timer. */
   destroy(): void {
     if (this.destroyed) {
@@ -249,7 +269,16 @@ export class SseLifecycle {
     this.label = 'syncing';
     this.clearGraceTimer();
     this.clearReconnectTimer();
+    this.notifyRecoveryOpen();
     this.setState('live');
+  }
+
+  private notifyRecoveryOpen(): void {
+    try {
+      this.recovery.onOpen?.();
+    } catch {
+      // A route policy reset must never prevent the live connection.
+    }
   }
 
   private handleError(source: SseEventSourceLike): void {

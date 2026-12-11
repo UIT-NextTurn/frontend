@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   INITIAL_SSE_CONNECTION_SNAPSHOT,
@@ -21,6 +21,7 @@ import {
   type TenantDashboardBootstrap,
   type TenantDashboardBootstrapResult,
   type TenantDashboardNavigate,
+  type TenantDashboardRecoveryPolicy,
 } from './tenant-dashboard-stream';
 
 export interface UseTenantDashboardStreamOptions {
@@ -35,6 +36,8 @@ export interface UseTenantDashboardStreamOptions {
 
 export interface TenantDashboardStreamResult extends SseConnectionSnapshot {
   lastEvent: SseLifecycleEvent | null;
+  /** Manual `Làm mới`: resets the recovery budget and runs a fresh bootstrap cycle. */
+  refresh: () => void;
 }
 
 interface TenantDashboardHookState {
@@ -56,9 +59,12 @@ function createInitialState(): TenantDashboardHookState {
  *
  * 1. Bootstrap the BFF session cookie; the browser never sees the `streamToken`.
  * 2. Open one same-origin `EventSource` with `withCredentials: true`.
- * 3. On native `CLOSED`, bootstrap again through the shared recovery policy:
- *    `2XX` reopens, `401` routes to `loginPath`, and `403` or any non-`429`
- *    `4XX` settles to `lost` without retry.
+ * 3. On native `CLOSED` or `SESSION_REVOKED`, run the dashboard bootstrap-cycle
+ *    policy: `2XX` reopens, `401` routes to `loginPath`, `403` stops recovery,
+ *    `429` honours a clamped `Retry-After`, and network or `5XX` failures walk
+ *    `1 s`, `2 s`, and `4 s` before settling to `lost`.
+ * 4. At most three automatic cycles run per failure episode. `onopen` and
+ *    manual `Làm mới` reset the budget and invalidate stale completions.
  */
 export function useTenantDashboardStream({
   enabled = true,
@@ -72,6 +78,8 @@ export function useTenantDashboardStream({
   const [state, setState] = useState<TenantDashboardHookState>(createInitialState);
   const bootstrapRef = useRef(bootstrap);
   const navigateRef = useRef(navigate);
+  const policyRef = useRef<TenantDashboardRecoveryPolicy | null>(null);
+  const openStreamRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     bootstrapRef.current = bootstrap;
@@ -88,22 +96,32 @@ export function useTenantDashboardStream({
 
     const runBootstrap = (): Promise<TenantDashboardBootstrapResult> => bootstrapRef.current();
 
-    const handleBootstrapFailure = (result: TenantDashboardBootstrapResult): void => {
-      if (result.outcome === 'unauthorized') {
-        navigateRef.current(loginPath);
-      }
-      setState({ connection: LOST_SNAPSHOT, lastEvent: null });
-    };
+    const policy = createTenantDashboardRecoveryPolicy({
+      loginPath,
+      bootstrap: runBootstrap,
+      navigate: (path) => navigateRef.current(path),
+      timers,
+      onReconnectReady: () => {
+        if (!cancelled) {
+          openStream();
+        }
+      },
+    });
 
-    const openStream = (): void => {
+    function openStream(): void {
+      if (cancelled) {
+        return;
+      }
+
+      if (lifecycle !== null) {
+        lifecycle.refresh();
+        return;
+      }
+
       lifecycle = new SseLifecycle({
         url: TENANT_DASHBOARD_STREAM_PATH,
         eventNames: TENANT_DASHBOARD_STREAM_EVENT_NAMES,
-        recovery: createTenantDashboardRecoveryPolicy({
-          loginPath,
-          bootstrap: runBootstrap,
-          navigate: (path) => navigateRef.current(path),
-        }),
+        recovery: policy,
         withCredentials: true,
         eventSourceFactory,
         timers,
@@ -114,36 +132,71 @@ export function useTenantDashboardStream({
           }
         },
         onEvent: (event) => {
-          if (!cancelled) {
-            setState((previous) => ({ ...previous, lastEvent: event }));
+          if (cancelled) {
+            return;
+          }
+
+          setState((previous) => ({ ...previous, lastEvent: event }));
+          if (event.eventName === 'SESSION_REVOKED') {
+            lifecycle?.recoverNow();
           }
         },
       });
       lifecycle.start();
-    };
+    }
+
+    policyRef.current = policy;
+    openStreamRef.current = openStream;
 
     void (async () => {
-      const result = await runBootstrap();
-      if (cancelled) {
+      const outcome = await policy.start();
+      if (cancelled || outcome.outcome === 'cancelled') {
         return;
       }
 
-      if (result.outcome === 'ready') {
+      if (outcome.outcome === 'ready') {
         openStream();
         return;
       }
 
-      handleBootstrapFailure(result);
+      setState({ connection: LOST_SNAPSHOT, lastEvent: null });
     })();
 
     return () => {
       cancelled = true;
+      policyRef.current = null;
+      openStreamRef.current = null;
+      policy.destroy();
       lifecycle?.destroy();
     };
   }, [enabled, loginPath, eventSourceFactory, timers, gracePeriodMs]);
 
+  const refresh = useCallback(() => {
+    const policy = policyRef.current;
+    if (!policy) {
+      return;
+    }
+
+    setState((previous) => ({ ...previous, connection: INITIAL_SSE_CONNECTION_SNAPSHOT }));
+
+    void (async () => {
+      const outcome = await policy.refresh();
+      if (outcome.outcome === 'cancelled') {
+        return;
+      }
+
+      if (outcome.outcome === 'ready') {
+        openStreamRef.current?.();
+        return;
+      }
+
+      setState({ connection: LOST_SNAPSHOT, lastEvent: null });
+    })();
+  }, []);
+
   return {
     ...state.connection,
     lastEvent: state.lastEvent,
+    refresh,
   };
 }
