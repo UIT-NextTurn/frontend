@@ -28,3 +28,21 @@ Notes for Windows / `pnpm` v12+:
 - Use `pnpm test --coverage` rather than `pnpm test -- --coverage` so `pnpm` does not pass `--` as a Jest test-path filter.
 - `pnpm build` and `pnpm test:e2e` run `next build --webpack` / `next dev --webpack` (`package.json`) for Windows stability.
 
+## Same-Origin SSE Topologies
+
+Browser-native `EventSource` needs an unbuffered same-origin connection (ADR-0002). Two local topologies provide it:
+
+- **Daily development** — `next dev` forwards `/api/v1/*` to `NEXTTURN_BACKEND_URL` through a development-only rewrite with `compress: false`. The rewrite is emitted only when `NODE_ENV=development`; `next start` plus rewrites is **not** a supported SSE topology, so no production build carries it.
+- **Acceptance and Playwright E2E** — [caddy/local.Caddyfile](./caddy/local.Caddyfile) mirrors the production single-host layout. It routes `/api/*` to the backend, excludes all four SSE stream routes from `encode zstd gzip`, and proxies backend responses with `flush_interval -1`.
+
+Run the local acceptance profile and the skip-guarded Lobby smoke:
+
+```powershell
+pnpm build
+pnpm start
+caddy run --config caddy/local.Caddyfile
+pnpm smoke:lobby
+```
+
+`pnpm smoke:lobby` targets `NEXTTURN_LOCAL_ORIGIN` (default `http://127.0.0.1:8090`) and `NEXTTURN_SMOKE_TENANT_CODE` (default `shop-b`). It asserts Lobby `INITIAL_DISPLAY` in under 1 second and `:heartbeat` in under 25 seconds. When the local origin or backend is offline it skips explicitly. The Caddy profile accepts `NEXTTURN_CADDY_ADDR`, `NEXTTURN_BACKEND_UPSTREAM`, and `NEXTTURN_FRONTEND_UPSTREAM` overrides.
+
