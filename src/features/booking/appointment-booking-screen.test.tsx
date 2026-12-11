@@ -809,4 +809,56 @@ describe('AppointmentBookingScreen', () => {
     });
     expect(screen.getByLabelText('Nhập lại số điện thoại')).toBeInTheDocument();
   });
+
+  it('omits APPT_017 replacement specialists when availableServicePointIds is undefined', async () => {
+    const user = userEvent.setup();
+    mockFetchSlots.mockResolvedValue([
+      {
+        id: 'slot-pooled-only',
+        serviceId: 'svc-1',
+        serviceName: 'Khám tổng quát',
+        workDate: '2026-12-12',
+        slotStart: '09:00:00',
+        slotEnd: '09:30:00',
+        capacityPerSlot: 2,
+        bookedCount: 0,
+        availableCount: 2,
+        status: 'AVAILABLE',
+      },
+    ]);
+    mockHoldSlot.mockResolvedValueOnce({
+      slotId: 'slot-pooled-only',
+      holdingToken: 'hold-tok-pooled',
+      holdingExpiresAt: '2027-12-12 09:10:00',
+      status: 'HOLDING',
+    });
+    mockCreateAppointment.mockRejectedValueOnce(
+      new BookingApiError({
+        status: 400,
+        errorCode: 'APPT_017',
+        message: 'Điểm phục vụ không khả dụng.',
+      })
+    );
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    expect(await screen.findByLabelText('Họ và tên')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Họ và tên'), 'Nguyễn Văn An');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Cần chọn lại điểm phục vụ');
+    expect(within(alert).queryByRole('button', { name: 'Bác sĩ Minh' })).not.toBeInTheDocument();
+    expect(within(alert).queryByRole('button', { name: 'Bác sĩ Lan' })).not.toBeInTheDocument();
+    expect(within(alert).getByRole('button', { name: 'Để cơ sở sắp xếp' })).toBeInTheDocument();
+  });
 });

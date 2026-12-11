@@ -141,6 +141,14 @@ export function ContactDetailsForm({
   }, [verifiedEmail, setValue]);
 
   useEffect(() => {
+    if (claimedPhone) {
+      setValue('customerPhone', claimedPhone, { shouldValidate: false });
+      setValue('customerPhoneConfirm', claimedPhone, { shouldValidate: false });
+      setValue('phoneAttested', true, { shouldValidate: false });
+    }
+  }, [claimedPhone, setValue]);
+
+  useEffect(() => {
     if (!fieldErrors) {
       return;
     }
@@ -254,9 +262,13 @@ export function ContactDetailsForm({
           autoComplete="tel"
           maxLength={10}
           placeholder="0901234567"
+          readOnly={Boolean(claimedPhone)}
           disabled={isSubmitting}
           aria-invalid={Boolean(errors.customerPhone)}
-          className="min-h-[48px] font-tabular"
+          className={cn(
+            'min-h-[48px] font-tabular',
+            claimedPhone && 'bg-nt-well text-nt-ink-muted'
+          )}
           {...register('customerPhone')}
         />
         <p className="text-xs text-nt-ink-subtle">

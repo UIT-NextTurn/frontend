@@ -3,14 +3,11 @@ import { NextResponse } from 'next/server';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import {
   buildAppointmentLookupFailureResponse,
-  buildAppointmentNotFoundResponse,
   collectFieldErrors,
-  readServerLookupCredentials,
 } from '@/features/appointments/appointment-bff';
 import {
   APPOINTMENT_LOOKUP_UNAVAILABLE_MESSAGE,
   fetchAppointmentByCodeAndPhone,
-  sessionMatchesAppointment,
   toPublicAppointment,
 } from '@/features/appointments/appointment-lookup-service';
 import { appointmentLookupRequestSchema } from '@/features/appointments/appointment.schema';
@@ -73,11 +70,6 @@ export async function POST(request: Request, { params }: AppointmentLookupRouteC
     return rateLimitFailure;
   }
 
-  const { session } = await readServerLookupCredentials(tenantCode, appointmentCode);
-  if (session?.claimedPhone && session.claimedPhone !== customerPhone) {
-    return buildAppointmentNotFoundResponse();
-  }
-
   const result = await fetchAppointmentByCodeAndPhone({
     tenantCode,
     appointmentCode,
@@ -85,10 +77,6 @@ export async function POST(request: Request, { params }: AppointmentLookupRouteC
   });
   if (!result.ok) {
     return buildAppointmentLookupFailureResponse(result);
-  }
-
-  if (session && !sessionMatchesAppointment(result.appointment, session)) {
-    return buildAppointmentNotFoundResponse();
   }
 
   const response = NextResponse.json(

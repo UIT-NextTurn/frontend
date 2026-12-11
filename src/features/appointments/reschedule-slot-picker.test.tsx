@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
@@ -456,5 +456,58 @@ describe('RescheduleSlotPicker', () => {
       });
     });
     expect(onRescheduled).toHaveBeenCalled();
+  });
+
+  it('omits APPT_017 replacement specialists when availableServicePointIds is undefined', async () => {
+    const user = userEvent.setup();
+    mockFetchDirectory.mockResolvedValue(baseDirectory);
+    mockFetchSlots.mockResolvedValue([
+      {
+        id: 'slot-pooled-0900',
+        serviceId: 'svc-1',
+        serviceName: 'Khám tổng quát',
+        workDate: '2099-01-13',
+        slotStart: '09:00:00',
+        slotEnd: '09:30:00',
+        capacityPerSlot: 2,
+        bookedCount: 1,
+        availableCount: 1,
+        status: 'AVAILABLE',
+      },
+    ]);
+    mockReschedule.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 400,
+        errorCode: 'APPT_017',
+        message: 'Điểm phục vụ không khả dụng.',
+      })
+    );
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment({
+          requestedProviderId: undefined,
+          requestedProviderName: undefined,
+        })}
+        onClose={jest.fn()}
+        onRescheduled={jest.fn()}
+      />
+    );
+
+    const slot = await screen.findByRole('button', { name: /09:00 - 09:30/ });
+    await user.click(slot);
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Cần chọn lại điểm phục vụ');
+    expect(
+      within(alert).queryByRole('button', { name: 'BS. Nguyễn Thị Lan' })
+    ).not.toBeInTheDocument();
+    expect(
+      within(alert).queryByRole('button', { name: 'BS. Trần Văn Minh' })
+    ).not.toBeInTheDocument();
+    expect(within(alert).getByRole('button', { name: 'Để cơ sở sắp xếp' })).toBeInTheDocument();
   });
 });

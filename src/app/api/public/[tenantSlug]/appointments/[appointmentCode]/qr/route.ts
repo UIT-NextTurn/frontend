@@ -102,7 +102,19 @@ export async function POST(request: Request, { params }: AppointmentQrRouteConte
     return buildAppointmentLookupFailureResponse(result);
   }
 
-  if (session && !sessionMatchesAppointment(result.appointment, session)) {
+  const hasAttestationProof = Boolean(
+    attestation && attestation.customerPhone === result.appointment.customerPhone
+  );
+  const hasExplicitPhoneProof = Boolean(
+    parsedBody.data.customerPhone &&
+    parsedBody.data.customerPhone === result.appointment.customerPhone
+  );
+  if (
+    !hasAttestationProof &&
+    !hasExplicitPhoneProof &&
+    session &&
+    !sessionMatchesAppointment(result.appointment, session)
+  ) {
     return buildAppointmentNotFoundResponse();
   }
 

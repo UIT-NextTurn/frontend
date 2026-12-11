@@ -27,7 +27,7 @@ describe('ServiceCard', () => {
 
     const action = screen.getByRole('link', { name: 'Đặt lịch hẹn cho Tư vấn trực tiếp' });
 
-    expect(action).toHaveAttribute('href', '/pk-alpha/book');
+    expect(action).toHaveAttribute('href', '/pk-alpha/book?serviceId=svc-1');
     expect(action).toHaveTextContent('Đặt lịch hẹn');
     expect(action).toHaveClass('min-h-[48px]');
   });

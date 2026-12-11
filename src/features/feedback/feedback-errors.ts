@@ -10,21 +10,22 @@ export type FeedbackErrorState =
   | 'invalid-input'
   | 'unavailable';
 
-const feedbackErrorStateByCode: Record<string, FeedbackErrorState> = {
-  FEEDBACK_001: 'invalid-link',
-  FEEDBACK_002: 'expired',
-  FEEDBACK_003: 'already-submitted',
-  FEEDBACK_004: 'invalid-input',
-  FEEDBACK_005: 'incomplete-service',
-};
+const feedbackErrorStateByCode = new Map<string, FeedbackErrorState>([
+  ['FEEDBACK_001', 'invalid-link'],
+  ['FEEDBACK_002', 'expired'],
+  ['FEEDBACK_003', 'already-submitted'],
+  ['FEEDBACK_004', 'invalid-input'],
+  ['FEEDBACK_005', 'incomplete-service'],
+]);
 
 /**
  * Resolves a backend error code (with an HTTP status fallback) into a card
  * state. Unknown failures degrade to the retryable `unavailable` state.
  */
 export function resolveFeedbackErrorState(errorCode?: string, status?: number): FeedbackErrorState {
-  if (errorCode !== undefined && Object.hasOwn(feedbackErrorStateByCode, errorCode)) {
-    return feedbackErrorStateByCode[errorCode] as FeedbackErrorState;
+  const mappedState = errorCode !== undefined ? feedbackErrorStateByCode.get(errorCode) : undefined;
+  if (mappedState) {
+    return mappedState;
   }
 
   switch (status) {

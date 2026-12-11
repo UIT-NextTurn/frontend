@@ -244,4 +244,23 @@ describe('AppointmentConfirmationExperience', () => {
     expect(screen.queryByRole('button', { name: 'Hủy lịch hẹn' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Đổi lịch hẹn' })).not.toBeInTheDocument();
   });
+
+  it('consumes and deletes the one-time nt.booking.banner.<code> sessionStorage flag on mount', async () => {
+    window.sessionStorage.setItem(
+      'nt.booking.banner.APT-20261211-0007',
+      JSON.stringify({ appointmentCode: 'APT-20261211-0007' })
+    );
+    mockFetchConfirmation.mockResolvedValue(confirmationData);
+
+    const { unmount } = renderExperience();
+
+    expect(await screen.findByText('Đặt lịch thành công')).toBeInTheDocument();
+    expect(window.sessionStorage.getItem('nt.booking.banner.APT-20261211-0007')).toBeNull();
+
+    unmount();
+    renderExperience();
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    expect(screen.queryByText('Đặt lịch thành công')).not.toBeInTheDocument();
+  });
 });

@@ -1,5 +1,7 @@
 /** @jest-environment node */
 
+import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
+
 import { POST } from './route';
 
 const BACKEND_ORIGIN = 'http://backend.internal:8080';
@@ -32,10 +34,12 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/release', () => {
 
   beforeEach(() => {
     process.env = { ...originalEnv, NEXTTURN_BACKEND_URL: BACKEND_ORIGIN };
+    resetDefaultRateLimitStore();
   });
 
   afterEach(() => {
     process.env = originalEnv;
+    resetDefaultRateLimitStore();
     jest.restoreAllMocks();
   });
 
@@ -79,5 +83,26 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/release', () => {
       success: true,
       data: { released: true },
     });
+  });
+
+  it('enforces per-IP rate limiting on slot release', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ success: true, data: null }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+    );
+
+    let lastResponse: Response | null = null;
+    for (let attempt = 0; attempt < 31; attempt += 1) {
+      lastResponse = await POST(
+        makeReleaseRequest({ holdingToken: 'tok-123' }, { 'x-forwarded-for': '203.0.113.77' }),
+        routeContext('pk-alpha', 'slot-1')
+      );
+    }
+
+    expect(lastResponse?.status).toBe(429);
+    expect(lastResponse?.headers.get('retry-after')).toMatch(/^\d+$/);
   });
 });

@@ -176,6 +176,18 @@ describe('GET /api/public/[tenantSlug]/appointments/[appointmentCode]', () => {
     expect(response.status).toBe(200);
   });
 
+  it('resolves through a valid lookup attestation even when an unrelated Customer session cookie is present', async () => {
+    mockBackendSuccess();
+    setCookieState({
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('other@example.vn'),
+      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestationCookieValue(),
+    });
+
+    const response = await GET(confirmationRequest(), routeContext());
+
+    expect(response.status).toBe(200);
+  });
+
   it('rejects an expired attestation as verification required', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch');
     setCookieState({

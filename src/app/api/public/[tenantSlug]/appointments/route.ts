@@ -162,6 +162,16 @@ export async function POST(
         data: { customerEmail: message },
       });
     }
+
+    if (
+      sessionLookup.session.claimedPhone &&
+      input.customerPhone !== sessionLookup.session.claimedPhone
+    ) {
+      const message = 'Số điện thoại đặt lịch phải trùng với số điện thoại đã gắn với phiên.';
+      return buildBffErrorResponse(400, 'SYS_002', message, {
+        data: { customerPhone: message },
+      });
+    }
   }
 
   const upstreamBody: Record<string, unknown> = {

@@ -32,6 +32,9 @@ export function AccountLedgerCard({ tenantSlug, entry, state, onRetry }: Account
     entry.appointmentCode
   )}`;
   const isStale = state.status === 'stale';
+  const displayWorkDate = state.status === 'live' ? state.appointment.workDate : entry.workDate;
+  const displaySlotStart = state.status === 'live' ? state.appointment.slotStart : entry.slotStart;
+  const displaySlotEnd = state.status === 'live' ? state.appointment.slotEnd : entry.slotEnd;
 
   function openAppointment(): void {
     router.push(href);
@@ -45,6 +48,9 @@ export function AccountLedgerCard({ tenantSlug, entry, state, onRetry }: Account
       data-testid={`ledger-card-${entry.appointmentCode}`}
       onClick={openAppointment}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) {
+          return;
+        }
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           openAppointment();
@@ -81,11 +87,11 @@ export function AccountLedgerCard({ tenantSlug, entry, state, onRetry }: Account
       <div className="mt-3 space-y-1 text-sm text-nt-ink-muted">
         <p className="inline-flex items-center gap-1.5">
           <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-          {formatAppointmentDate(entry.workDate)}
+          {formatAppointmentDate(displayWorkDate)}
         </p>
         <p className="inline-flex items-center gap-1.5">
           <Clock className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-          {formatSlotRange(entry.slotStart, entry.slotEnd)}
+          {formatSlotRange(displaySlotStart, displaySlotEnd)}
         </p>
         {entry.bookedFor === 'other' ? (
           <p className="text-xs text-nt-ink-subtle">Đặt cho người khác</p>

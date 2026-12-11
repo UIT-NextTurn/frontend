@@ -191,6 +191,29 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
     expect(response.status).toBe(200);
   });
 
+  it('reveals through a valid lookup attestation or inline phone even when an unrelated session cookie is present', async () => {
+    mockBackendSuccess();
+    setCookieState({
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('other@example.vn'),
+      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestationCookieValue(),
+    });
+
+    const withAttestation = await POST(revealRequest(), routeContext());
+    expect(withAttestation.status).toBe(200);
+
+    jest.restoreAllMocks();
+    mockBackendSuccess({ customerEmail: null });
+    setCookieState({
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('email-only@example.vn'),
+    });
+
+    const withInlinePhone = await POST(
+      revealRequest({ customerPhone: '0912345678' }),
+      routeContext()
+    );
+    expect(withInlinePhone.status).toBe(200);
+  });
+
   it('reveals through inline code-and-phone verification for unauthenticated or legacy Appointments', async () => {
     mockBackendSuccess({ customerEmail: null });
     const fetchSpy = jest.mocked(global.fetch);

@@ -10,8 +10,8 @@ export interface FeedbackConfirmationCardProps {
 }
 
 /**
- * Terminal success card. Once shown, the survey is replaced entirely so the
- * same feedback cannot be submitted twice from this page.
+ * Terminal success card. Once shown, the Customer Feedback form is replaced
+ * entirely so the same feedback cannot be submitted twice from this page.
  */
 export function FeedbackConfirmationCard({ ratingScore }: FeedbackConfirmationCardProps) {
   const label = FEEDBACK_RATING_LABELS[ratingScore] ?? '';

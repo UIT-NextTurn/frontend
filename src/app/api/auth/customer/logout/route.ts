@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 
+import { clearLookupAttestation } from '@/features/appointments/lookup-attestation';
 import { customerLogoutRequestSchema } from '@/features/customer-auth/customer-otp.schema';
+import { clearBookingContactAssertion } from '@/lib/auth/booking-contact-assertion';
 import {
   clearAllCustomerSessionCookies,
   clearCustomerTenantSession,
@@ -125,5 +127,7 @@ export async function POST(request: Request) {
     }
   );
   clearAllCustomerSessionCookies(response);
+  clearBookingContactAssertion(response);
+  clearLookupAttestation(response);
   return response;
 }

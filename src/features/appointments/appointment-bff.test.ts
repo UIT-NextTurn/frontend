@@ -1,11 +1,14 @@
 /** @jest-environment node */
 
 import {
+  authorizeAppointmentMutation,
   buildAppointmentLookupFailureResponse,
   buildVerificationRequiredResponse,
   collectFieldErrors,
   readServerLookupCredentials,
 } from './appointment-bff';
+import type { BackendAppointment } from './appointment-lookup-service';
+import type { LookupAttestation } from './lookup-attestation';
 
 const mockCookieGet = jest.fn();
 
@@ -95,5 +98,56 @@ describe('appointment BFF helpers', () => {
       session: null,
       attestation: null,
     });
+  });
+
+  it('requires code-and-phone proof on legacy email-less Appointments when a session cookie is present', async () => {
+    const legacyAppointment: BackendAppointment = {
+      id: 'appointment-uuid-1',
+      appointmentCode: 'APT-20261211-0007',
+      tenantCode: 'pk-alpha',
+      tenantName: 'Phòng khám Alpha',
+      serviceId: 'svc-1',
+      serviceName: 'Khám tổng quát',
+      workDate: '2026-01-12',
+      slotStart: '08:15:00',
+      slotEnd: '08:45:00',
+      customerPhone: '0912345678',
+      customerEmail: null,
+      status: 'CONFIRMED',
+      canModify: true,
+    };
+    const emailOnlySession = {
+      v: 1 as const,
+      userId: 'user-1',
+      tenantCode: 'pk-alpha',
+      ledgerScope: 'scope-1',
+      verifiedEmail: 'email-only@example.vn',
+      source: 'otp' as const,
+      issuedAt: '2026-12-01T10:00:00.000Z',
+      expiresAt: '2099-01-15T10:00:00.000Z',
+    };
+
+    const withoutProof = await authorizeAppointmentMutation({
+      tenantCode: 'pk-alpha',
+      appointment: legacyAppointment,
+      session: emailOnlySession,
+    });
+    expect(withoutProof.ok).toBe(false);
+
+    const attestation: LookupAttestation = {
+      v: 1,
+      tenantCode: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+      customerPhone: '0912345678',
+      issuedAt: '2026-12-01T10:00:00.000Z',
+      expiresAt: '2099-01-15T10:00:00.000Z',
+    };
+    const withAttestation = await authorizeAppointmentMutation({
+      tenantCode: 'pk-alpha',
+      appointment: legacyAppointment,
+      session: emailOnlySession,
+      attestation,
+    });
+    expect(withAttestation).toEqual({ ok: true, assertionToConsume: null });
   });
 });

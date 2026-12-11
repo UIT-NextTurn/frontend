@@ -47,7 +47,10 @@ export function ServiceCard({ service, tenantSlug, onSelectService }: ServiceCar
         </Button>
       ) : (
         <Button asChild size="lg" className="w-full">
-          <Link href={`/${tenantSlug}/book`} aria-label={actionLabel}>
+          <Link
+            href={`/${tenantSlug}/book?serviceId=${encodeURIComponent(service.id)}`}
+            aria-label={actionLabel}
+          >
             Đặt lịch hẹn
           </Link>
         </Button>

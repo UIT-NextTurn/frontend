@@ -114,6 +114,7 @@ export const appointmentPublicSchema = z.object({
   slotEnd: z.string().min(1),
   requestedProviderId: z.string().min(1).optional(),
   requestedProviderName: z.string().min(1).optional(),
+  customerName: z.string().min(1).optional(),
   customerPhoneMasked: z.string().min(1),
   hasCustomerEmail: z.boolean(),
   canModify: z.boolean(),

@@ -10,6 +10,11 @@ Architecture overview of the Next.js App Router BFF and authentication scaffold 
 | `/auth/callback` | `src/app/auth/callback/page.tsx` | Wraps `OidcCallbackClient` in `<Suspense>` with a StrictMode single-exchange guard; forwards `?code` to `POST /api/auth/token`, handles `?error` / missing `?code` / `AUTH_010` (`END_USER`) recovery UI, and routes strictly by server-verified `role`. |
 | `/[tenantSlug]` | `src/app/[tenantSlug]/layout.tsx` | Shared Tenant route wrapper; resolves `TENANT_BRANDING` server-side and injects `--nt-tenant-brand` and `--nt-tenant-brand-contrast` as inline custom properties on the wrapper element. |
 | `/[tenantSlug]` | `src/app/[tenantSlug]/page.tsx` | Customer Service discovery; resolves the verified Tenant name server-side through `GET /api/v1/auth/tenant/{tenantCode}` and renders `ServiceDiscoveryScreen`, or `DiscoveryUnavailable` when the Tenant is unknown or inactive. |
+| `/[tenantSlug]/book` | `src/app/[tenantSlug]/book/page.tsx` | Three-step Service Point-first Appointment booking flow (`AppointmentBookingScreen`) supporting `?serviceId=`, `Slot Holding`, self-booking, and delegated booking. |
+| `/[tenantSlug]/appointments/lookup` | `src/app/[tenantSlug]/appointments/lookup/page.tsx` | Standalone Appointment lookup surface (`AppointmentLookupExperience`) verifying `appointmentCode` and `customerPhone` to mint a 15-minute `nt_appointment_lookup_attestation`. |
+| `/[tenantSlug]/appointments/[appointmentCode]` | `src/app/[tenantSlug]/appointments/[appointmentCode]/page.tsx` | Appointment confirmation, memory-only QR reveal, verification gate, and Cancel / Reschedule controls (`AppointmentConfirmationExperience`). |
+| `/[tenantSlug]/account` | `src/app/[tenantSlug]/account/page.tsx` | Customer device-ledger account view (`AccountScreen`) listing locally recorded Appointments for the active Tenant session with live revalidation and inline lookup. |
+| `/[tenantSlug]/feedback/[token]` | `src/app/[tenantSlug]/feedback/[token]/page.tsx` | Single-use Customer Feedback page (`FeedbackExperience`) with `referrer: 'no-referrer'` metadata. |
 | `/[tenantSlug]/tenant` | `src/app/[tenantSlug]/tenant/page.tsx` | Server-guarded Tenant Administrator portal (`TENANT_ADMIN`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` on mismatch or `TenantPortalShell` when authorized. |
 | `/[tenantSlug]/counter` | `src/app/[tenantSlug]/counter/page.tsx` | Server-guarded Counter Staff portal (`COUNTER_STAFF`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` or `TenantPortalShell`. |
 | `/admin` | `src/app/admin/page.tsx` | `force-dynamic` Platform Administrator entry (`SUPERADMIN`); calls `admin-entry-service.ts` (`GET /api/v1/auth/superadmin/login-url` without `X-Tenant-Code`), renders the dark-mode placeholder (`#0B0F19` / `#111827` / `#6366F1`) with `LogoutButton`, returns `403` access-denied UI for Tenant roles, or renders `AdminRetryButton` (`Thử lại`) on upstream failure. |
@@ -26,11 +31,24 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `src/app/api/auth/customer/otp/send/route.ts`: Enforces CSRF, strict Email OTP input, and per-IP and per-email rate limits before proxying `POST /api/v1/auth/customer/otp/send` with `X-Tenant-Code` and stripping `existingUser`.
 - `src/app/api/auth/customer/otp/verify/route.ts`: Enforces CSRF and rate limits, fails closed (`503`) on `mock-keycloak-*` tokens or missing `userId`, and writes a Tenant-partitioned `nt_customer_session_meta` session isolated from Staff cookies.
 - `src/app/api/auth/customer/session/route.ts`: Inspects the active Customer session (`ledgerScope`, `verifiedEmail`, `claimedPhone`, timestamps) for `?tenantCode=` without leaking tokens and slides its 400-day TTL.
-- `src/app/api/auth/customer/logout/route.ts`: Signs out one Tenant (`{ tenantCode }`) or all Tenants (`{ clearAll: true }` or empty body) and clears `nt_customer_*` cookies without touching Staff cookies.
+- `src/app/api/auth/customer/logout/route.ts`: Signs out one Tenant (`{ tenantCode }`) or all Tenants (`{ clearAll: true }` or empty body) and clears `nt_customer_*` cookies (plus `nt_booking_contact` and `nt_appointment_lookup_attestation` on `clearAll`) without touching Staff cookies.
+- `src/app/api/auth/customer/booking-contact/otp/send/route.ts`: Enforces CSRF, strict Email OTP input, and rate limits before sending a one-time OTP to a delegated booking or management contact email.
+- `src/app/api/auth/customer/booking-contact/otp/verify/route.ts`: Verifies the delegated contact OTP and mints a single-use, Tenant-scoped `nt_booking_contact` assertion cookie without replacing the initiating Customer session.
 - `src/app/api/dashboard/overview/bootstrap/route.ts`: Tenant Dashboard SSE bootstrap; requires a same-origin `Origin` and Tenant Staff session, derives `X-Tenant-Code` from the session, mints the 30-second `streamToken`, exchanges it through the JSON-body `stream-session` endpoint, forwards only the `nt_stream_session` `Set-Cookie`, and returns `204 no-store`. The browser never receives the token; Platform Dashboard bootstrap is intentionally absent (`ISS-009`).
 - `src/app/api/public/tickets/[ticketCode]/route.ts`: Public Queue Ticket snapshot proxy used by the single-restore recovery path; validates the query `tenantCode`, calls the backend without browser or staff credentials, and returns the JSON snapshot `no-store`.
 - `src/app/api/public/[tenantSlug]/services/route.ts`: Public Service catalog proxy for `/<tenantSlug>`; derives `X-Tenant-Code` from the route segment, requests page `0` with `size=100` sorted by `serviceCode`, filters `INACTIVE` Services and non-catalog fields, and returns `no-store`.
 - `src/app/api/public/[tenantSlug]/calendar-settings/route.ts`: Public booking policy proxy for `/<tenantSlug>`; derives `X-Tenant-Code` from the route segment and forwards only `minLeadTimeHours`, `maxAdvanceBookingDays`, and `cancellationDeadlineHours` with `no-store`.
+- `src/app/api/public/[tenantSlug]/specialists/route.ts`: Public Service Point directory proxy (`GET /api/v1/public/specialists`) returning roster availability dates and booking policy settings for Step 1.
+- `src/app/api/public/[tenantSlug]/slots/route.ts`: Public Time Slot availability proxy (`GET /api/v1/public/calendar/slots`) preserving additive `availableServicePointIds`.
+- `src/app/api/public/[tenantSlug]/slots/[slotId]/hold/route.ts`: Enforces CSRF, per-IP rate limiting, and active Customer session or `nt_booking_contact` assertion before acquiring a 10-minute `Slot Holding`.
+- `src/app/api/public/[tenantSlug]/slots/[slotId]/release/route.ts`: Enforces CSRF and per-IP rate limiting before releasing a held Time Slot.
+- `src/app/api/public/[tenantSlug]/appointments/route.ts`: Creates a confirmed Appointment (`self` or `delegated` mode), locks `customerPhone` once `claimedPhone` is bound in self-booking mode, consumes `nt_booking_contact` on delegated bookings, and mints `nt_appointment_lookup_attestation`.
+- `src/app/api/public/[tenantSlug]/appointments/lookup/route.ts`: Standalone code-and-phone Appointment lookup (`POST`), strips `appointmentId` and `qrToken`, and mints `nt_appointment_lookup_attestation`.
+- `src/app/api/public/[tenantSlug]/appointments/[appointmentCode]/route.ts`: Confirmation read (`GET`) authorized by matching `nt_appointment_lookup_attestation` or Customer session.
+- `src/app/api/public/[tenantSlug]/appointments/[appointmentCode]/qr/route.ts`: Memory-only QR reveal (`POST`) returning `{ qrToken }` without writing cookies or storage.
+- `src/app/api/public/[tenantSlug]/appointments/[appointmentCode]/cancel/route.ts`: Appointment cancellation (`POST`) with delegated ownership enforcement and dynamic `APPT_007` deadline copy.
+- `src/app/api/public/[tenantSlug]/appointments/[appointmentCode]/reschedule/route.ts`: Two-tap Appointment reschedule (`PUT`) supporting preserved, replaced, or cleared Service Point selection and dynamic `APPT_007` deadline copy.
+- `src/app/api/public/[tenantSlug]/feedback/[token]/route.ts`: Public Customer Feedback BFF route (`GET` form load, `POST` CSRF- and rate-limit-guarded rating submission) with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 
 ## Feature Modules (`src/features/auth/`)
 
@@ -58,12 +76,35 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `service-filter.ts`, `service-catalog.ts`, `service-card.tsx`, `service-discovery-list.tsx`: `nuqs` (`q`) keyword filtering, `Đặt lịch hẹn` cards with `>= 48px` primary actions, and Vietnamese empty, loading, and error states.
 - `service-discovery-screen.tsx`, `discovery-unavailable.tsx`: Chrome-free discovery surface with `web` and `widget` presentation modes plus an injected `onSelectService` callback, and the full-surface Tenant recovery state.
 
+## Feature Modules (`src/features/account/`)
+
+- `ledger-sync.ts`, `account-ledger-card.tsx`, `account-screen.tsx`: Device-scoped Appointment ledger UI (`AccountScreen`) revalidating stored entries via `GET /api/public/[tenantSlug]/appointments/[appointmentCode]` with stale-state retry and inline lookup.
+
+## Feature Modules (`src/features/appointments/`)
+
+- `appointment.schema.ts`, `appointment-api.ts`: Customer-safe Appointment confirmation, lookup, QR reveal, cancel, and reschedule schemas and BFF client helpers.
+- `appointment-lookup-service.ts`, `appointment-bff.ts`, `appointment-mutation-service.ts`, `lookup-attestation.ts`: Server-side lookup projection, HMAC-signed `nt_appointment_lookup_attestation` codec, delegated booking-contact ownership enforcement, and shared Cancel / Reschedule pipeline.
+- `appointment-confirmation-card.tsx`, `appointment-confirmation-experience.tsx`, `appointment-qr-reveal.tsx`: Confirmation card (consuming one-time `nt.booking.banner.<code >` flags), memory-only QR reveal, and verification gate.
+- `appointment-lookup-form.tsx`, `appointment-lookup-experience.tsx`, `appointment-verification-panel.tsx`, `appointment-phone-verification-form.tsx`: Standalone lookup and verification flows.
+- `appointment-management-actions.tsx`, `cancel-appointment-sheet.tsx`, `reschedule-slot-picker.tsx`: Cancel confirmation sheet and two-tap Reschedule slot picker with `APPT_017` and `APPT_007` recovery.
+
+## Feature Modules (`src/features/booking/`)
+
+- `booking.schema.ts`, `booking-client.ts`, `booking-bff-errors.ts`, `slot-filtering.ts`: Schemas, BFF client calls, Vietnamese error mapping, and Service Point / lead-time slot filtering.
+- `service-point-picker.tsx`, `booking-date-picker.tsx`, `time-slot-grid.tsx`, `hold-countdown-banner.tsx`, `slot-conflict-recovery.tsx`, `contact-details-form.tsx`, `appointment-booking-screen.tsx`: Three-step booking flow, 10-minute `Slot Holding` countdown, `409` conflict recovery, `APPT_017` Service Point recovery, and locked `claimedPhone` / `verifiedEmail` contact details.
+
+## Feature Modules (`src/features/feedback/`)
+
+- `feedback.schema.ts`, `feedback-errors.ts`, `feedback-ticket-summary.tsx`, `star-rating.tsx`, `criteria-tags.tsx`, `comment-field.tsx`, `feedback-confirmation-card.tsx`, `feedback-state-card.tsx`, `feedback-experience.tsx`: Single-use Customer Feedback flow with 1-5 star rating, criteria tags, optional comment, and terminal confirmation state.
+
 ## Shared Infrastructure (`src/lib/` & `src/components/ui/`)
 
 - `src/lib/env.ts`: Validated runtime environment configuration for BFF and public settings, including versioned `CUSTOMER_SESSION_SECRET` key rotation parsing.
 - `src/lib/tenant/branding.ts`: Server-only `TENANT_BRANDING` parser; validates `brand` and `contrast` as one hex pair, validates `logo` independently through `isSafeHttpUrl`, and falls back to the default pair without failing a request.
 - `src/lib/auth/session-cookies.ts`: Staff OIDC cookie setters and clearers and server session helpers (`getServerAuthCookies`, `getServerSession`).
 - `src/lib/auth/customer-session.ts`: HMAC-signed multi-Tenant Customer session codec (`sessionsByTenant`), `ledgerScope` derivation, fail-closed `mock-keycloak-*` guard, 400-day sliding TTL, and `nt_customer_*` cookie helpers strictly isolated from Staff OIDC cookies.
+- `src/lib/auth/booking-contact-assertion.ts`: HMAC-signed single-use `nt_booking_contact` assertion codec with replay protection for delegated booking and management flows.
+- `src/lib/ledger/customer-ledger.ts`: Browser `localStorage` device-ledger store partitioned by `ledgerScope` and `tenantCode`.
 - `src/lib/bff/csrf.ts`: Reusable same-origin `Origin` and `Sec-Fetch-Site` validation helpers (`validateCsrfHeaders`, `enforceCsrfProtection`) for state-changing BFF routes.
 - `src/lib/bff/rate-limit.ts`: Reusable bounded sliding-window rate limiter (`InMemoryRateLimitStore`, `checkRateLimits`, `enforceCustomerRateLimits`, `CUSTOMER_RATE_LIMIT_POLICIES`) enforcing per-IP, per-phone, per-code, and per-email limits with dynamic `Retry-After` responses.
 - `src/lib/bff/envelope.ts`: Normalized backend `{ success, errorCode, message, data, pagination? }` envelope handling and auth error catalog mapping.

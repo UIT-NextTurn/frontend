@@ -29,6 +29,8 @@ type ConfirmationView =
   | { kind: 'notFound' }
   | { kind: 'failed'; message: string };
 
+const BOOKING_BANNER_STORAGE_PREFIX = 'nt.booking.banner.';
+
 export interface AppointmentConfirmationExperienceProps {
   tenantSlug: string;
   appointmentCode: string;
@@ -64,6 +66,7 @@ export function AppointmentConfirmationExperience({
 }: AppointmentConfirmationExperienceProps) {
   const [view, setView] = useState<ConfirmationView>({ kind: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
+  const [hasOneTimeBanner, setHasOneTimeBanner] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [mutationNotice, setMutationNotice] = useState<'cancelled' | 'rescheduled' | null>(null);
   const isWidget = presentation === 'widget';
@@ -73,9 +76,21 @@ export function AppointmentConfirmationExperience({
 
     fetchAppointmentConfirmation({ tenantSlug, appointmentCode })
       .then((data) => {
-        if (isActive) {
-          setView({ kind: 'ready', data });
+        if (!isActive) {
+          return;
         }
+        if (typeof window !== 'undefined') {
+          const storageKey = `${BOOKING_BANNER_STORAGE_PREFIX}${appointmentCode}`;
+          try {
+            if (window.sessionStorage.getItem(storageKey) !== null) {
+              window.sessionStorage.removeItem(storageKey);
+              setHasOneTimeBanner(true);
+            }
+          } catch {
+            // Ignore storage failures in restricted iframe contexts.
+          }
+        }
+        setView({ kind: 'ready', data });
       })
       .catch((error: unknown) => {
         if (!isActive) {
@@ -226,7 +241,7 @@ export function AppointmentConfirmationExperience({
         tenantName={tenantName}
         appointment={appointment}
         presentation={presentation}
-        successBanner={showCreatedBanner && !bannerDismissed}
+        successBanner={(showCreatedBanner || hasOneTimeBanner) && !bannerDismissed}
         onDismissSuccessBanner={() => {
           setBannerDismissed(true);
         }}

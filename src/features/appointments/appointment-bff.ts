@@ -102,13 +102,16 @@ export interface AuthorizeAppointmentMutationInput {
   tenantCode: string;
   appointment: BackendAppointment;
   session: CustomerTenantSession | null;
+  attestation?: LookupAttestation | null;
+  explicitCustomerPhone?: string;
   secretConfig?: CustomerSessionSecretConfig;
 }
 
 /**
  * Enforces booking-contact ownership for Cancel and Reschedule. Initiating
  * sessions cannot mutate a delegated Appointment without a valid, matching,
- * unused `nt_booking_contact` assertion (`purpose="delegated_manage"`).
+ * unused `nt_booking_contact` assertion (`purpose="delegated_manage"`), while
+ * legacy email-less Appointments require standalone code-and-phone proof.
  */
 export async function authorizeAppointmentMutation(
   input: AuthorizeAppointmentMutationInput
@@ -116,14 +119,25 @@ export async function authorizeAppointmentMutation(
   const cookieStore = await cookies();
   const rawBookingContactCookie = cookieStore.get(BOOKING_CONTACT_COOKIE_NAME)?.value;
   const appointmentEmail = input.appointment.customerEmail?.trim().toLowerCase() ?? '';
+  const hasCodeAndPhoneProof = Boolean(
+    (input.attestation && input.attestation.customerPhone === input.appointment.customerPhone) ||
+    (input.explicitCustomerPhone && input.explicitCustomerPhone === input.appointment.customerPhone)
+  );
 
   if (input.session) {
     if (sessionMatchesAppointment(input.appointment, input.session)) {
       return { ok: true, assertionToConsume: null };
     }
 
+    if (!appointmentEmail) {
+      if (hasCodeAndPhoneProof) {
+        return { ok: true, assertionToConsume: null };
+      }
+      return { ok: false, response: buildAppointmentNotFoundResponse() };
+    }
+
     const sessionEmail = input.session.verifiedEmail.trim().toLowerCase();
-    if (!appointmentEmail || appointmentEmail === sessionEmail) {
+    if (appointmentEmail === sessionEmail) {
       return { ok: false, response: buildAppointmentNotFoundResponse() };
     }
 

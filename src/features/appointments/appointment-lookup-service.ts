@@ -37,6 +37,7 @@ export const backendAppointmentSchema = z.object({
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   slotStart: z.string().regex(clockTimePattern),
   slotEnd: z.string().regex(clockTimePattern),
+  customerName: z.string().nullable().optional(),
   customerPhone: z.string().min(1),
   customerEmail: z.string().nullable().optional(),
   requestedProviderId: z.string().nullable().optional(),
@@ -149,6 +150,7 @@ export function toPublicAppointment(appointment: BackendAppointment): Appointmen
   const slotEnd = normalizeSlotTime(appointment.slotEnd);
   const providerId = appointment.requestedProviderId?.trim();
   const providerName = appointment.requestedProviderName?.trim();
+  const customerName = appointment.customerName?.trim();
   const hasCustomerEmail = Boolean(appointment.customerEmail?.trim());
 
   return appointmentPublicSchema.parse({
@@ -166,6 +168,7 @@ export function toPublicAppointment(appointment: BackendAppointment): Appointmen
           ...(providerName ? { requestedProviderName: providerName } : {}),
         }
       : {}),
+    ...(customerName ? { customerName } : {}),
     customerPhoneMasked: maskCustomerPhone(appointment.customerPhone),
     hasCustomerEmail,
     canModify: appointment.canModify === true,
@@ -180,9 +183,10 @@ export type AppointmentSessionContact = Pick<
 
 /**
  * Enforces that an authenticated Customer session owns the resolved
- * Appointment. Email-backed Appointments require the verified email, a claimed
- * phone must always match, and legacy email-less Appointments fall back to
- * phone proof so the inline code-and-phone path never dead-ends.
+ * Appointment. Email-backed Appointments require the verified email and a
+ * matching claimed phone when present; legacy email-less Appointments return
+ * `false` so an email-only session cannot authorize mutations without
+ * code-and-phone proof.
  */
 export function sessionMatchesAppointment(
   appointment: BackendAppointment,
@@ -194,7 +198,7 @@ export function sessionMatchesAppointment(
 
   const appointmentEmail = appointment.customerEmail?.trim().toLowerCase();
   if (!appointmentEmail) {
-    return true;
+    return false;
   }
 
   return appointmentEmail === session.verifiedEmail.trim().toLowerCase();
