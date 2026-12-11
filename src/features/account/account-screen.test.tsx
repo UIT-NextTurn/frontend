@@ -1,0 +1,423 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import {
+  AppointmentApiError,
+  fetchAppointmentConfirmation,
+  lookupAppointment,
+} from '@/features/appointments/appointment-api';
+import type {
+  AppointmentConfirmationData,
+  AppointmentStatus,
+} from '@/features/appointments/appointment.schema';
+import {
+  CustomerAuthApiError,
+  inspectCustomerSession,
+  logoutCustomerSession,
+} from '@/features/customer-auth/customer-otp-client';
+import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
+import {
+  CUSTOMER_LEDGER_STORAGE_KEY,
+  type CustomerLedgerEntry,
+  recordLedgerEntry,
+} from '@/lib/ledger/customer-ledger';
+
+import { AccountScreen } from './account-screen';
+
+const mockPush = jest.fn();
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
+const mockSessionA: CustomerSessionPublic = {
+  tenantCode: 'pk-alpha',
+  ledgerScope: 'scope-alpha',
+  verifiedEmail: 'khach-a@example.vn',
+  source: 'otp',
+  issuedAt: '2026-12-01T10:00:00.000Z',
+  expiresAt: '2099-01-15T10:00:00.000Z',
+};
+
+jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
+  EmailOtpSheet: ({
+    open,
+    onVerified,
+  }: {
+    open: boolean;
+    onVerified: (session: CustomerSessionPublic) => void;
+  }) =>
+    open ? (
+      <div data-testid="email-otp-stub">
+        <button type="button" onClick={() => onVerified(mockSessionA)}>
+          Xác nhận OTP
+        </button>
+      </div>
+    ) : null,
+}));
+
+jest.mock('@/features/customer-auth/customer-otp-client', () => {
+  const actual = jest.requireActual('@/features/customer-auth/customer-otp-client');
+  return {
+    ...actual,
+    inspectCustomerSession: jest.fn(),
+    logoutCustomerSession: jest.fn(),
+  };
+});
+
+jest.mock('@/features/appointments/appointment-api', () => {
+  const actual = jest.requireActual('@/features/appointments/appointment-api');
+  return {
+    ...actual,
+    fetchAppointmentConfirmation: jest.fn(),
+    lookupAppointment: jest.fn(),
+  };
+});
+
+const mockInspectSession = jest.mocked(inspectCustomerSession);
+const mockLogout = jest.mocked(logoutCustomerSession);
+const mockFetchConfirmation = jest.mocked(fetchAppointmentConfirmation);
+const mockLookupAppointment = jest.mocked(lookupAppointment);
+
+function makeEntry(overrides: Partial<CustomerLedgerEntry> = {}): CustomerLedgerEntry {
+  return {
+    appointmentCode: 'APT-20261212-0001',
+    tenantCode: 'pk-alpha',
+    serviceName: 'Khám tổng quát',
+    workDate: '2026-12-12',
+    slotStart: '08:00',
+    slotEnd: '08:30',
+    createdAt: new Date().toISOString(),
+    bookedFor: 'self',
+    ...overrides,
+  };
+}
+
+function makeConfirmation(
+  appointmentCode: string,
+  status: AppointmentStatus = 'CONFIRMED'
+): AppointmentConfirmationData {
+  return {
+    appointment: {
+      appointmentCode,
+      status,
+      tenantName: 'Phòng khám Alpha',
+      serviceId: 'svc-1',
+      serviceName: 'Khám tổng quát',
+      workDate: '2026-12-12',
+      slotStart: '08:00',
+      slotEnd: '08:30',
+      customerPhoneMasked: '**** 5678',
+      hasCustomerEmail: true,
+      canModify: true,
+      checkInWindow: { opensAt: '07:45', closesAt: '08:10' },
+    },
+    qrReveal: { immediate: true },
+  };
+}
+
+function renderScreen(): ReturnType<typeof render> {
+  return render(<AccountScreen tenantSlug="pk-alpha" tenantName="Phòng khám Alpha" />);
+}
+
+describe('AccountScreen', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    mockPush.mockReset();
+    mockInspectSession.mockReset();
+    mockLogout.mockReset();
+    mockFetchConfirmation.mockReset();
+    mockLookupAppointment.mockReset();
+  });
+
+  it('auto-syncs only the active Tenant ledger and renders live statuses', async () => {
+    recordLedgerEntry('scope-alpha', makeEntry({ appointmentCode: 'APT-A1' }));
+    recordLedgerEntry(
+      'scope-alpha',
+      makeEntry({ appointmentCode: 'APT-A2', serviceName: 'Tư vấn dinh dưỡng' })
+    );
+    recordLedgerEntry(
+      'scope-beta',
+      makeEntry({
+        appointmentCode: 'APT-B1',
+        tenantCode: 'pk-beta',
+        serviceName: 'Dịch vụ Tenant B',
+      })
+    );
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    mockFetchConfirmation.mockImplementation(async ({ appointmentCode }) =>
+      makeConfirmation(appointmentCode)
+    );
+
+    renderScreen();
+
+    expect(await screen.findAllByText('Đã xác nhận')).toHaveLength(2);
+    expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
+    expect(screen.getByText('Tư vấn dinh dưỡng')).toBeInTheDocument();
+    expect(screen.queryByText('Dịch vụ Tenant B')).not.toBeInTheDocument();
+    expect(mockFetchConfirmation).toHaveBeenCalledTimes(2);
+    expect(mockInspectSession).toHaveBeenCalledWith('pk-alpha');
+  });
+
+  it('falls back to a neutral stale state and retries without navigating', async () => {
+    const user = userEvent.setup();
+    recordLedgerEntry('scope-alpha', makeEntry({ appointmentCode: 'APT-A1' }));
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    mockFetchConfirmation.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 503,
+        errorCode: 'SYS_001',
+        message: 'Không thể kết nối đến hệ thống tra cứu lịch hẹn. Vui lòng thử lại sau.',
+      })
+    );
+
+    renderScreen();
+
+    expect(await screen.findByText('Không thể đồng bộ trạng thái')).toBeInTheDocument();
+    mockFetchConfirmation.mockResolvedValueOnce(makeConfirmation('APT-A1'));
+
+    await user.click(screen.getByRole('button', { name: 'Thử đồng bộ lại' }));
+
+    expect(mockPush).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockFetchConfirmation).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByText('Đã xác nhận')).toBeInTheDocument();
+  });
+
+  it('shows the empty device copy and auto-expands the lookup panel', async () => {
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+
+    renderScreen();
+
+    expect(await screen.findByText('Chưa có lịch hẹn nào trên thiết bị này.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tra cứu lịch hẹn khác/ })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    expect(screen.getByLabelText('Mã lịch hẹn')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Danh sách này chỉ gồm lịch hẹn đã đặt trên thiết bị này, không phải toàn bộ lịch sử lịch hẹn.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('hides ledger entries for an expired session and shows OTP plus lookup', async () => {
+    recordLedgerEntry('scope-alpha', makeEntry());
+    mockInspectSession.mockResolvedValue({
+      status: 'expired',
+      tenantCode: 'pk-alpha',
+      session: null,
+    });
+
+    renderScreen();
+
+    expect(
+      await screen.findByText(
+        'Phiên đã hết hạn. Xác minh email để xem lại lịch hẹn trên thiết bị này.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Khám tổng quát')).not.toBeInTheDocument();
+    expect(screen.getByTestId('email-otp-stub')).toBeInTheDocument();
+    expect(screen.getByLabelText('Mã lịch hẹn')).toBeInTheDocument();
+  });
+
+  it('prompts OTP for a missing Tenant session without exposing another Tenant ledger', async () => {
+    recordLedgerEntry(
+      'scope-beta',
+      makeEntry({
+        appointmentCode: 'APT-B1',
+        tenantCode: 'pk-beta',
+        serviceName: 'Dịch vụ Tenant B',
+      })
+    );
+    mockInspectSession.mockResolvedValue({
+      status: 'unauthenticated',
+      tenantCode: 'pk-alpha',
+      session: null,
+    });
+
+    renderScreen();
+
+    expect(await screen.findByTestId('email-otp-stub')).toBeInTheDocument();
+    expect(screen.queryByText('Dịch vụ Tenant B')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Mã lịch hẹn')).toBeInTheDocument();
+    expect(mockLogout).not.toHaveBeenCalled();
+  });
+
+  it('loads the newly verified Tenant ledger after Email OTP', async () => {
+    const user = userEvent.setup();
+    recordLedgerEntry('scope-alpha', makeEntry());
+    mockInspectSession.mockResolvedValue({
+      status: 'unauthenticated',
+      tenantCode: 'pk-alpha',
+      session: null,
+    });
+    mockFetchConfirmation.mockResolvedValue(makeConfirmation('APT-20261212-0001'));
+
+    renderScreen();
+
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận OTP' }));
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    expect(await screen.findByText('Đã xác nhận')).toBeInTheDocument();
+  });
+
+  it('clears Customer sessions and the device ledger while stating Appointments stay active', async () => {
+    const user = userEvent.setup();
+    recordLedgerEntry('scope-alpha', makeEntry());
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    mockFetchConfirmation.mockResolvedValue(makeConfirmation('APT-20261212-0001'));
+    mockLogout.mockResolvedValue({ loggedOut: true, scope: 'all', tenantCode: null });
+
+    renderScreen();
+
+    await screen.findByText('Khám tổng quát');
+    await user.click(screen.getByRole('button', { name: 'Xóa thiết bị này' }));
+
+    await waitFor(() => {
+      expect(mockLogout).toHaveBeenCalledWith({ clearAll: true });
+    });
+    expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).toBeNull();
+    expect(
+      await screen.findByText(
+        'Đã xóa phiên khách hàng và lịch hẹn lưu trên thiết bị này. Lịch hẹn của bạn vẫn hoạt động và không bị hủy.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText('Lịch hẹn của bạn vẫn hoạt động và không bị hủy.')).toBeInTheDocument();
+  });
+
+  it('keeps the ledger when device clear fails and shows the recovery error', async () => {
+    const user = userEvent.setup();
+    recordLedgerEntry('scope-alpha', makeEntry());
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    mockFetchConfirmation.mockResolvedValue(makeConfirmation('APT-20261212-0001'));
+    mockLogout.mockRejectedValue(
+      new CustomerAuthApiError({
+        status: 503,
+        errorCode: 'SYS_001',
+        message: 'Không thể đăng xuất lúc này. Vui lòng thử lại sau.',
+      })
+    );
+
+    renderScreen();
+
+    await screen.findByText('Khám tổng quát');
+    await user.click(screen.getByRole('button', { name: 'Xóa thiết bị này' }));
+
+    expect(
+      await screen.findByText('Không thể đăng xuất lúc này. Vui lòng thử lại sau.')
+    ).toBeInTheDocument();
+    expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('navigates from a ledger card by click and keyboard', async () => {
+    const user = userEvent.setup();
+    recordLedgerEntry('scope-alpha', makeEntry({ appointmentCode: 'APT-A1' }));
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    mockFetchConfirmation.mockResolvedValue(makeConfirmation('APT-A1'));
+
+    renderScreen();
+
+    const card = await screen.findByRole('link', { name: 'Xem lịch hẹn APT-A1' });
+    await user.click(card);
+    expect(mockPush).toHaveBeenCalledWith('/pk-alpha/appointments/APT-A1');
+
+    card.focus();
+    await user.keyboard('{Enter}');
+    await user.keyboard(' ');
+    expect(mockPush).toHaveBeenCalledTimes(3);
+  });
+
+  it('toggles the lookup panel manually when the ledger has entries', async () => {
+    const user = userEvent.setup();
+    recordLedgerEntry('scope-alpha', makeEntry());
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    mockFetchConfirmation.mockResolvedValue(makeConfirmation('APT-20261212-0001'));
+
+    renderScreen();
+
+    await screen.findByText('Khám tổng quát');
+    const toggle = screen.getByRole('button', { name: /Tra cứu lịch hẹn khác/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('resolves a lookup from the account panel and navigates to the confirmation route', async () => {
+    const user = userEvent.setup();
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    mockLookupAppointment.mockResolvedValue(makeConfirmation('APT-20261212-0009'));
+
+    renderScreen();
+
+    await user.type(await screen.findByLabelText('Mã lịch hẹn'), 'APT-20261212-0009');
+    await user.type(screen.getByLabelText('Số điện thoại'), '0912345678');
+    await user.click(screen.getByRole('button', { name: 'Tra cứu lịch hẹn' }));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/pk-alpha/appointments/APT-20261212-0009');
+    });
+  });
+
+  it('shows a session error and retries inspection on demand', async () => {
+    const user = userEvent.setup();
+    mockInspectSession.mockRejectedValueOnce(
+      new CustomerAuthApiError({
+        status: 503,
+        errorCode: 'SYS_001',
+        message: 'Không thể kiểm tra phiên đăng nhập lúc này. Vui lòng thử lại sau.',
+      })
+    );
+    mockInspectSession.mockResolvedValueOnce({
+      status: 'unauthenticated',
+      tenantCode: 'pk-alpha',
+      session: null,
+    });
+
+    renderScreen();
+
+    expect(
+      await screen.findByText('Không thể kiểm tra phiên đăng nhập lúc này. Vui lòng thử lại sau.')
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByTestId('email-otp-stub')).toBeInTheDocument();
+    expect(mockInspectSession).toHaveBeenCalledTimes(2);
+  });
+});

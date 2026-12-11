@@ -1,0 +1,259 @@
+/** @jest-environment node */
+
+import { NextResponse } from 'next/server';
+
+import { parseCustomerSessionSecret } from '@/lib/env';
+
+import {
+  BOOKING_CONTACT_COOKIE_NAME,
+  BOOKING_CONTACT_TTL_SECONDS,
+  clearBookingContactAssertion,
+  consumeBookingContactAssertion,
+  getServerBookingContactAssertion,
+  issueBookingContactAssertion,
+  markBookingContactAssertionConsumed,
+  resetConsumedBookingContactStore,
+  signBookingContactAssertion,
+  toPublicBookingContactSession,
+  verifyBookingContactAssertion,
+} from './booking-contact-assertion';
+import { computeLedgerScope } from './customer-session';
+
+const mockCookieGet = jest.fn();
+
+jest.mock('next/headers', () => ({
+  cookies: jest.fn(async () => ({
+    get: mockCookieGet,
+  })),
+}));
+
+const SECRET_V1 = 'v1:11111111111111111111111111111111';
+const SECRET_V2_WITH_V1 = 'v2:22222222222222222222222222222222,v1:11111111111111111111111111111111';
+
+function extractCookieValue(setCookieHeader: string): string {
+  const firstSemi = setCookieHeader.indexOf(';');
+  const eqIndex = setCookieHeader.indexOf('=');
+  const rawValue =
+    firstSemi >= 0
+      ? setCookieHeader.slice(eqIndex + 1, firstSemi)
+      : setCookieHeader.slice(eqIndex + 1);
+  return decodeURIComponent(rawValue);
+}
+
+describe('booking-contact-assertion', () => {
+  beforeEach(() => {
+    mockCookieGet.mockReset();
+    resetConsumedBookingContactStore();
+  });
+
+  afterEach(() => {
+    mockCookieGet.mockReset();
+    resetConsumedBookingContactStore();
+  });
+
+  it('issues a 15-minute httpOnly Lax cookie and verifies it with versioned secret rotation', async () => {
+    const configV1 = parseCustomerSessionSecret(SECRET_V1);
+    const configV2 = parseCustomerSessionSecret(SECRET_V2_WITH_V1);
+    const issuedAt = new Date('2026-12-12T08:00:00.000Z');
+
+    const response = NextResponse.json({ ok: true });
+    const assertion = issueBookingContactAssertion(response, {
+      tenantCode: 'pk-alpha',
+      userId: 'recipient-user-1',
+      verifiedEmail: 'Recipient@Example.VN ',
+      now: issuedAt,
+      secretConfig: configV1,
+    });
+
+    expect(assertion.tenantCode).toBe('pk-alpha');
+    expect(assertion.verifiedEmail).toBe('recipient@example.vn');
+    expect(assertion.ledgerScope).toBe(
+      computeLedgerScope('recipient-user-1', 'pk-alpha', configV1.activeSecret)
+    );
+    expect(assertion.expiresAt).toBe(
+      new Date(issuedAt.getTime() + BOOKING_CONTACT_TTL_SECONDS * 1000).toISOString()
+    );
+
+    const cookieHeader = response.headers
+      .getSetCookie()
+      .find((item) => item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`));
+    expect(cookieHeader).toBeDefined();
+    expect(cookieHeader).toContain('HttpOnly');
+    expect(cookieHeader).toContain('SameSite=lax');
+    expect(cookieHeader).toContain('Path=/');
+    expect(cookieHeader).toContain(`Max-Age=${BOOKING_CONTACT_TTL_SECONDS}`);
+
+    const rawCookie = extractCookieValue(cookieHeader ?? '');
+    mockCookieGet.mockImplementation((name: string) =>
+      name === BOOKING_CONTACT_COOKIE_NAME ? { name, value: rawCookie } : undefined
+    );
+
+    const verified = await getServerBookingContactAssertion({
+      tenantCode: 'pk-alpha',
+      expectedEmail: 'RECIPIENT@example.vn',
+      now: new Date('2026-12-12T08:10:00.000Z'),
+      secretConfig: configV2,
+    });
+
+    expect(verified.ok).toBe(true);
+    if (verified.ok) {
+      expect(verified.assertion.jti).toBe(assertion.jti);
+      expect(verified.assertion.verifiedEmail).toBe('recipient@example.vn');
+
+      const publicSession = toPublicBookingContactSession(verified.assertion);
+      expect(publicSession).toEqual({
+        tenantCode: 'pk-alpha',
+        ledgerScope: assertion.ledgerScope,
+        verifiedEmail: 'recipient@example.vn',
+        source: 'otp',
+        issuedAt: assertion.issuedAt,
+        expiresAt: assertion.expiresAt,
+      });
+      expect(publicSession).not.toHaveProperty('userId');
+      expect(publicSession).not.toHaveProperty('claimedPhone');
+    }
+  });
+
+  it('rejects missing, malformed, tampered, expired, cross-tenant, and email-mismatched assertions', () => {
+    const configV1 = parseCustomerSessionSecret(SECRET_V1);
+    const issuedAt = new Date('2026-12-12T08:00:00.000Z');
+    const signed = signBookingContactAssertion(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'recipient-user-1',
+        verifiedEmail: 'recipient@example.vn',
+        now: issuedAt,
+        secretConfig: configV1,
+      },
+      configV1
+    );
+
+    expect(
+      verifyBookingContactAssertion(undefined, {
+        tenantCode: 'pk-alpha',
+        secretConfig: configV1,
+      })
+    ).toEqual({ ok: false, reason: 'missing' });
+
+    expect(
+      verifyBookingContactAssertion('malformed.cookie', {
+        tenantCode: 'pk-alpha',
+        secretConfig: configV1,
+      })
+    ).toEqual({ ok: false, reason: 'invalid' });
+
+    const parts = signed.split('.');
+    const tampered = `${parts[0]}.${parts[1]}.tampered-signature`;
+    expect(
+      verifyBookingContactAssertion(tampered, {
+        tenantCode: 'pk-alpha',
+        secretConfig: configV1,
+      })
+    ).toEqual({ ok: false, reason: 'invalid' });
+
+    expect(
+      verifyBookingContactAssertion(signed, {
+        tenantCode: 'pk-beta',
+        now: new Date('2026-12-12T08:05:00.000Z'),
+        secretConfig: configV1,
+      })
+    ).toEqual({ ok: false, reason: 'tenant_mismatch' });
+
+    expect(
+      verifyBookingContactAssertion(signed, {
+        tenantCode: 'pk-alpha',
+        expectedEmail: 'other@example.vn',
+        now: new Date('2026-12-12T08:05:00.000Z'),
+        secretConfig: configV1,
+      })
+    ).toEqual({ ok: false, reason: 'email_mismatch' });
+
+    expect(
+      verifyBookingContactAssertion(signed, {
+        tenantCode: 'pk-alpha',
+        now: new Date('2026-12-12T08:15:01.000Z'),
+        secretConfig: configV1,
+      })
+    ).toEqual({ ok: false, reason: 'expired' });
+  });
+
+  it('consumes single-use assertion, clears the cookie, and rejects replay', () => {
+    const configV1 = parseCustomerSessionSecret(SECRET_V1);
+    const now = new Date('2026-12-12T08:00:00.000Z');
+    const signed = signBookingContactAssertion(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'recipient-user-1',
+        verifiedEmail: 'recipient@example.vn',
+        now,
+        secretConfig: configV1,
+      },
+      configV1
+    );
+
+    const firstResponse = NextResponse.json({ ok: true });
+    const firstConsume = consumeBookingContactAssertion(signed, firstResponse, {
+      tenantCode: 'pk-alpha',
+      expectedEmail: 'recipient@example.vn',
+      now: new Date('2026-12-12T08:02:00.000Z'),
+      secretConfig: configV1,
+    });
+
+    expect(firstConsume.ok).toBe(true);
+    const clearedHeader = firstResponse.headers
+      .getSetCookie()
+      .find((item) => item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`));
+    expect(clearedHeader).toContain('Max-Age=0');
+
+    const secondResponse = NextResponse.json({ ok: true });
+    const replayConsume = consumeBookingContactAssertion(signed, secondResponse, {
+      tenantCode: 'pk-alpha',
+      expectedEmail: 'recipient@example.vn',
+      now: new Date('2026-12-12T08:03:00.000Z'),
+      secretConfig: configV1,
+    });
+    expect(replayConsume).toEqual({ ok: false, reason: 'replayed' });
+  });
+
+  it('supports markBookingContactAssertionConsumed and clearBookingContactAssertion independently', () => {
+    const configV1 = parseCustomerSessionSecret(SECRET_V1);
+    const now = new Date('2026-12-12T08:00:00.000Z');
+    const signed = signBookingContactAssertion(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'recipient-user-1',
+        verifiedEmail: 'recipient@example.vn',
+        now,
+        secretConfig: configV1,
+      },
+      configV1
+    );
+
+    const verified = verifyBookingContactAssertion(signed, {
+      tenantCode: 'pk-alpha',
+      now,
+      secretConfig: configV1,
+    });
+    expect(verified.ok).toBe(true);
+    if (!verified.ok) {
+      return;
+    }
+
+    markBookingContactAssertionConsumed(verified.assertion, now);
+    const response = NextResponse.json({ ok: true });
+    clearBookingContactAssertion(response);
+    expect(
+      response.headers
+        .getSetCookie()
+        .find((item) => item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`))
+    ).toContain('Max-Age=0');
+
+    expect(
+      verifyBookingContactAssertion(signed, {
+        tenantCode: 'pk-alpha',
+        now,
+        secretConfig: configV1,
+      })
+    ).toEqual({ ok: false, reason: 'replayed' });
+  });
+});

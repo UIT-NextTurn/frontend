@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
 import {
+  CustomerAuthApiError,
+  type EmailOtpSendPayload,
+  type EmailOtpSendResult,
+  type EmailOtpVerifyPayload,
+} from '@/features/customer-auth/customer-otp-client';
+import {
+  CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
+  CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS,
+  CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS,
   type CustomerSessionPublic,
   customerSessionPublicSchema,
 } from '@/features/customer-auth/customer-otp.schema';
@@ -69,6 +78,36 @@ const createAppointmentSuccessSchema = z.object({
   success: z.literal(true),
   data: z.object({
     appointment: createdAppointmentSummarySchema,
+    session: customerSessionPublicSchema,
+  }),
+});
+
+const delegatedOtpErrorSchema = z.object({
+  success: z.literal(false).optional(),
+  errorCode: z.string().optional(),
+  message: z.string().optional(),
+  retryAfterSeconds: z.number().int().nonnegative().optional(),
+  remainingAttempts: z.number().int().nonnegative().optional(),
+  data: z.record(z.string(), z.string()).optional(),
+});
+
+const delegatedOtpSendSuccessSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    email: z.string(),
+    expiresInSeconds: z.number().int().positive().default(CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS),
+    resendCooldownSeconds: z
+      .number()
+      .int()
+      .positive()
+      .default(CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS),
+  }),
+});
+
+const delegatedOtpVerifySuccessSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    status: z.literal('authenticated'),
     session: customerSessionPublicSchema,
   }),
 });
@@ -231,10 +270,20 @@ export async function fetchAvailableSlots(
   return parsed.data.data;
 }
 
+export interface HoldBookingSlotOptions {
+  bookingMode?: 'self' | 'delegated';
+}
+
 /**
- * Acquires a 10-minute pooled `Slot Holding` for the active authenticated contact.
+ * Acquires a 10-minute pooled `Slot Holding` for the active authenticated contact
+ * or verified delegated booking contact.
  */
-export async function holdBookingSlot(tenantSlug: string, slotId: string): Promise<SlotHolding> {
+export async function holdBookingSlot(
+  tenantSlug: string,
+  slotId: string,
+  options: HoldBookingSlotOptions = {}
+): Promise<SlotHolding> {
+  const requestBody = options.bookingMode === 'delegated' ? { bookingMode: 'delegated' } : {};
   let response: Response;
   try {
     response = await fetch(
@@ -247,7 +296,7 @@ export async function holdBookingSlot(tenantSlug: string, slotId: string): Promi
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({}),
+        body: JSON.stringify(requestBody),
       }
     );
   } catch {
@@ -375,4 +424,143 @@ export async function createBookingAppointment(
   }
 
   return parsed.data.data;
+}
+
+function buildDelegatedOtpError(
+  response: Response,
+  payload: unknown,
+  fallbackMessage: string
+): CustomerAuthApiError {
+  const parsed = delegatedOtpErrorSchema.safeParse(payload);
+  const headerRetryAfter = parseRetryAfterHeader(response.headers.get('Retry-After'));
+
+  if (!parsed.success) {
+    return new CustomerAuthApiError({
+      status: response.status,
+      errorCode: 'SYS_001',
+      message: fallbackMessage,
+      retryAfterSeconds: headerRetryAfter,
+    });
+  }
+
+  return new CustomerAuthApiError({
+    status: response.status,
+    errorCode: parsed.data.errorCode ?? 'SYS_001',
+    message: parsed.data.message ?? fallbackMessage,
+    retryAfterSeconds: parsed.data.retryAfterSeconds ?? headerRetryAfter,
+    remainingAttempts: parsed.data.remainingAttempts,
+    fieldErrors: parsed.data.data,
+  });
+}
+
+/**
+ * Requests a 6-digit recipient Email OTP for delegated booking (`Đặt cho người khác`)
+ * without mutating the initiating Customer session.
+ */
+export async function sendDelegatedBookingOtp(
+  payload: EmailOtpSendPayload
+): Promise<EmailOtpSendResult> {
+  let response: Response;
+  try {
+    response = await fetch('/api/auth/customer/booking-contact/otp/send', {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new CustomerAuthApiError({
+      status: 503,
+      errorCode: 'SYS_001',
+      message: 'Không thể kết nối đến hệ thống xác minh. Vui lòng thử lại sau.',
+    });
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new CustomerAuthApiError({
+      status: response.status >= 400 ? response.status : 502,
+      errorCode: 'SYS_001',
+      message: 'Không thể gửi mã xác minh lúc này. Vui lòng thử lại sau.',
+    });
+  }
+
+  if (!response.ok) {
+    throw buildDelegatedOtpError(
+      response,
+      body,
+      'Không thể gửi mã xác minh lúc này. Vui lòng thử lại sau.'
+    );
+  }
+
+  const parsed = delegatedOtpSendSuccessSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new CustomerAuthApiError({
+      status: 502,
+      errorCode: 'SYS_001',
+      message: 'Phản hồi gửi mã xác minh không hợp lệ. Vui lòng thử lại sau.',
+    });
+  }
+
+  return parsed.data.data;
+}
+
+/**
+ * Verifies a 6-digit recipient Email OTP and mints the 15-minute `nt_booking_contact`
+ * assertion without modifying the initiating Customer session.
+ */
+export async function verifyDelegatedBookingOtp(
+  payload: EmailOtpVerifyPayload
+): Promise<CustomerSessionPublic> {
+  let response: Response;
+  try {
+    response = await fetch('/api/auth/customer/booking-contact/otp/verify', {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new CustomerAuthApiError({
+      status: 503,
+      errorCode: 'AUTH_011',
+      message: CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
+    });
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new CustomerAuthApiError({
+      status: response.status >= 400 ? response.status : 502,
+      errorCode: 'AUTH_011',
+      message: CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
+    });
+  }
+
+  if (!response.ok) {
+    throw buildDelegatedOtpError(response, body, CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE);
+  }
+
+  const parsed = delegatedOtpVerifySuccessSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new CustomerAuthApiError({
+      status: 503,
+      errorCode: 'AUTH_011',
+      message: CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
+    });
+  }
+
+  return parsed.data.data.session;
 }

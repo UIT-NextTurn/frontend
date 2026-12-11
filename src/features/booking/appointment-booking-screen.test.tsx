@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { inspectCustomerSession } from '@/features/customer-auth/customer-otp-client';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
 import { fetchPublicServices } from '@/features/discovery/discovery-api';
-import { CUSTOMER_LEDGER_STORAGE_KEY } from '@/lib/ledger/customer-ledger';
+import { CUSTOMER_LEDGER_STORAGE_KEY, readLedgerEntries } from '@/lib/ledger/customer-ledger';
 
 import { AppointmentBookingScreen } from './appointment-booking-screen';
 import {
@@ -15,6 +15,8 @@ import {
   fetchSpecialistDirectory,
   holdBookingSlot,
   releaseBookingSlot,
+  sendDelegatedBookingOtp,
+  verifyDelegatedBookingOtp,
 } from './booking-client';
 
 const mockPush = jest.fn();
@@ -50,6 +52,8 @@ jest.mock('./booking-client', () => {
     holdBookingSlot: jest.fn(),
     releaseBookingSlot: jest.fn(),
     createBookingAppointment: jest.fn(),
+    sendDelegatedBookingOtp: jest.fn(),
+    verifyDelegatedBookingOtp: jest.fn(),
   };
 });
 
@@ -60,6 +64,8 @@ const mockFetchSlots = jest.mocked(fetchAvailableSlots);
 const mockHoldSlot = jest.mocked(holdBookingSlot);
 const mockReleaseSlot = jest.mocked(releaseBookingSlot);
 const mockCreateAppointment = jest.mocked(createBookingAppointment);
+const mockSendDelegatedOtp = jest.mocked(sendDelegatedBookingOtp);
+const mockVerifyDelegatedOtp = jest.mocked(verifyDelegatedBookingOtp);
 
 function renderWithQuery(ui: React.ReactElement) {
   const client = new QueryClient({
@@ -600,5 +606,207 @@ describe('AppointmentBookingScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Thử lại' }));
 
     expect(await screen.findByRole('button', { name: /09:00 - 09:30/i })).toBeInTheDocument();
+  });
+
+  it('completes delegated booking from Step 2 toggle, rejects active session email, and excludes appointment from initiating ledgerScope', async () => {
+    const user = userEvent.setup();
+    const recipientSession: CustomerSessionPublic = {
+      tenantCode: 'pk-alpha',
+      ledgerScope: 'scope-recipient-2',
+      verifiedEmail: 'ban@example.vn',
+      source: 'otp',
+      issuedAt: '2026-12-12T08:00:00.000Z',
+      expiresAt: '2026-12-12T08:15:00.000Z',
+    };
+
+    mockFetchServices.mockResolvedValue(sampleServices);
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: authenticatedSession,
+    });
+    mockFetchDirectory.mockResolvedValue(optionalDirectory);
+    mockFetchSlots.mockResolvedValue(sampleSlots);
+    mockSendDelegatedOtp.mockResolvedValue({
+      email: 'ban@example.vn',
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+    });
+    mockVerifyDelegatedOtp.mockResolvedValue(recipientSession);
+    mockHoldSlot.mockResolvedValue({
+      slotId: 'slot-1',
+      holdingToken: 'hold-tok-delegated',
+      holdingExpiresAt: '2027-12-12 09:10:00',
+      status: 'HOLDING',
+    });
+    mockCreateAppointment.mockResolvedValue({
+      appointment: {
+        appointmentCode: 'APT-20261212-0077',
+        tenantCode: 'pk-alpha',
+        tenantName: 'Phòng khám Alpha',
+        serviceId: 'svc-1',
+        serviceCode: 'SVC-001',
+        serviceName: 'Khám tổng quát',
+        slotId: 'slot-1',
+        workDate: '2026-12-12',
+        slotStart: '09:00:00',
+        slotEnd: '09:30:00',
+        customerName: 'Trần Thị Bình',
+        customerPhoneMasked: '091****678',
+        status: 'CONFIRMED',
+        canModify: true,
+        createdAt: '2026-12-12T08:05:00.000Z',
+        bookedFor: 'other',
+      },
+      session: recipientSession,
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+
+    const delegatedSwitch = await screen.findByRole('switch', { name: /Đặt cho người khác/i });
+    await user.click(delegatedSwitch);
+    expect(
+      screen.getByText(/Nếu người nhận không có email, tính năng đặt cho người khác chưa khả dụng/i)
+    ).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+    expect(mockHoldSlot).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByRole('dialog');
+    await user.type(
+      within(dialog).getByLabelText('Email nhận mã'),
+      authenticatedSession.verifiedEmail
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Gửi mã xác minh' }));
+    expect(
+      await within(dialog).findByText('Email người nhận phải khác email phiên hiện tại.')
+    ).toBeInTheDocument();
+    expect(mockSendDelegatedOtp).not.toHaveBeenCalled();
+
+    await user.clear(within(dialog).getByLabelText('Email nhận mã'));
+    await user.type(within(dialog).getByLabelText('Email nhận mã'), 'ban@example.vn');
+    await user.click(within(dialog).getByRole('button', { name: 'Gửi mã xác minh' }));
+
+    await waitFor(() => {
+      expect(mockSendDelegatedOtp).toHaveBeenCalledWith({
+        tenantCode: 'pk-alpha',
+        email: 'ban@example.vn',
+      });
+    });
+
+    await user.type(within(dialog).getByLabelText('Mã xác minh (6 chữ số)'), '123456');
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận mã' }));
+
+    await waitFor(() => {
+      expect(mockVerifyDelegatedOtp).toHaveBeenCalledWith({
+        tenantCode: 'pk-alpha',
+        email: 'ban@example.vn',
+        otp: '123456',
+      });
+      expect(mockHoldSlot).toHaveBeenCalledWith('pk-alpha', 'slot-1', {
+        bookingMode: 'delegated',
+      });
+    });
+
+    const emailInput = await screen.findByLabelText('Email xác nhận');
+    expect(emailInput).toHaveValue('ban@example.vn');
+    expect(emailInput).toHaveAttribute('readonly');
+
+    await user.type(screen.getByLabelText('Họ và tên'), 'Trần Thị Bình');
+    await user.type(screen.getByLabelText('Số điện thoại liên hệ'), '0912345678');
+    await user.type(screen.getByLabelText('Nhập lại số điện thoại'), '0912345678');
+    await user.click(
+      screen.getByLabelText('Tôi xác nhận số điện thoại này dùng để liên hệ và tra cứu lịch hẹn.')
+    );
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    await waitFor(() => {
+      expect(mockCreateAppointment).toHaveBeenCalledWith(
+        'pk-alpha',
+        expect.objectContaining({
+          slotId: 'slot-1',
+          holdingToken: 'hold-tok-delegated',
+          customerName: 'Trần Thị Bình',
+          customerPhone: '0912345678',
+          customerEmail: 'ban@example.vn',
+          bookingMode: 'delegated',
+        })
+      );
+    });
+
+    expect(readLedgerEntries(authenticatedSession.ledgerScope)).toHaveLength(0);
+    const recipientEntries = readLedgerEntries(recipientSession.ledgerScope);
+    expect(recipientEntries).toHaveLength(1);
+    expect(recipientEntries[0]?.bookedFor).toBe('other');
+  });
+
+  it('supports switching to delegated booking via the Step 3 fallback switch without releasing the active hold', async () => {
+    const user = userEvent.setup();
+    const recipientSession: CustomerSessionPublic = {
+      tenantCode: 'pk-alpha',
+      ledgerScope: 'scope-recipient-3',
+      verifiedEmail: 'nguoinhan@example.vn',
+      source: 'otp',
+      issuedAt: '2026-12-12T08:00:00.000Z',
+      expiresAt: '2026-12-12T08:15:00.000Z',
+    };
+
+    mockFetchServices.mockResolvedValue(sampleServices);
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: authenticatedSession,
+    });
+    mockFetchDirectory.mockResolvedValue(optionalDirectory);
+    mockFetchSlots.mockResolvedValue(sampleSlots);
+    mockHoldSlot.mockResolvedValue({
+      slotId: 'slot-1',
+      holdingToken: 'hold-tok-self',
+      holdingExpiresAt: '2027-12-12 09:10:00',
+      status: 'HOLDING',
+    });
+    mockSendDelegatedOtp.mockResolvedValue({
+      email: 'nguoinhan@example.vn',
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+    });
+    mockVerifyDelegatedOtp.mockResolvedValue(recipientSession);
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    expect(await screen.findByLabelText('Email xác nhận')).toHaveValue('an@example.vn');
+    const step3Switch = screen.getByRole('switch', { name: /Đặt cho người khác/i });
+    await user.click(step3Switch);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Xác minh email người nhận');
+    expect(mockReleaseSlot).not.toHaveBeenCalled();
+
+    await user.type(within(dialog).getByLabelText('Email nhận mã'), 'nguoinhan@example.vn');
+    await user.click(within(dialog).getByRole('button', { name: 'Gửi mã xác minh' }));
+    await user.type(await within(dialog).findByLabelText('Mã xác minh (6 chữ số)'), '654321');
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận mã' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Email xác nhận')).toHaveValue('nguoinhan@example.vn');
+    });
+    expect(screen.getByLabelText('Nhập lại số điện thoại')).toBeInTheDocument();
   });
 });

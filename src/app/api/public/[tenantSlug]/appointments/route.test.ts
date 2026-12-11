@@ -2,6 +2,12 @@
 
 import { NextResponse } from 'next/server';
 
+import { LOOKUP_ATTESTATION_COOKIE_NAME } from '@/features/appointments/lookup-attestation';
+import {
+  BOOKING_CONTACT_COOKIE_NAME,
+  resetConsumedBookingContactStore,
+  signBookingContactAssertion,
+} from '@/lib/auth/booking-contact-assertion';
 import {
   CUSTOMER_COOKIE_NAMES,
   upsertCustomerTenantSession,
@@ -89,12 +95,14 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
     };
     mockCookieGet.mockReset();
     resetDefaultRateLimitStore();
+    resetConsumedBookingContactStore();
   });
 
   afterEach(() => {
     process.env = originalEnv;
     mockCookieGet.mockReset();
     resetDefaultRateLimitStore();
+    resetConsumedBookingContactStore();
     jest.restoreAllMocks();
   });
 
@@ -256,5 +264,131 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
       .mockResolvedValueOnce(new Response('<html>502</html>', { status: 502 }));
     const badUpstream = await POST(makeCreateRequest(validPayload), routeContext());
     expect(badUpstream.status).toBe(502);
+  });
+
+  it('creates delegated appointment, consumes nt_booking_contact, rejects replay, leaves initiating session untouched, and issues lookup attestation', async () => {
+    const config = parseCustomerSessionSecret(SECRET_V1);
+    const selfRes = NextResponse.json({ ok: true });
+    upsertCustomerTenantSession(selfRes, {
+      tenantCode: 'pk-alpha',
+      userId: 'user-self-1',
+      verifiedEmail: 'self@example.vn',
+      claimedPhone: '0909999999',
+      accessToken: 'eyJ.self.token',
+      secretConfig: config,
+    });
+    const selfMeta = extractCookieValue(
+      selfRes.headers
+        .getSetCookie()
+        .find((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`)) ?? ''
+    );
+
+    const signedContact = signBookingContactAssertion(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'user-recipient-2',
+        verifiedEmail: 'recipient@example.vn',
+        secretConfig: config,
+      },
+      config
+    );
+
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) {
+        return { name, value: selfMeta };
+      }
+      if (name === BOOKING_CONTACT_COOKIE_NAME) {
+        return { name, value: signedContact };
+      }
+      return undefined;
+    });
+
+    const mismatchRes = await POST(
+      makeCreateRequest({
+        ...validPayload,
+        customerEmail: 'wrong@example.vn',
+        bookingMode: 'delegated',
+      }),
+      routeContext()
+    );
+    expect(mismatchRes.status).toBe(400);
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            id: 'secret-delegated-uuid',
+            appointmentCode: 'APT-20261212-0009',
+            tenantCode: 'pk-alpha',
+            tenantName: 'Phòng khám Alpha',
+            userId: 'user-recipient-2',
+            serviceId: 'svc-1',
+            serviceCode: 'SVC-001',
+            serviceName: 'Khám tổng quát',
+            slotId: 'slot-1',
+            workDate: '2026-12-12',
+            slotStart: '09:00:00',
+            slotEnd: '09:30:00',
+            customerName: 'Trần Thị Bình',
+            customerPhone: '0912345678',
+            customerEmail: 'recipient@example.vn',
+            qrToken: 'secret-qr',
+            status: 'CONFIRMED',
+            canModify: true,
+            createdAt: '2026-12-11T10:00:00Z',
+          },
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const delegatedRes = await POST(
+      makeCreateRequest({
+        ...validPayload,
+        customerName: 'Trần Thị Bình',
+        customerPhone: '0912345678',
+        customerEmail: 'recipient@example.vn',
+        bookingMode: 'delegated',
+      }),
+      routeContext()
+    );
+
+    expect(delegatedRes.status).toBe(201);
+    const body = await delegatedRes.json();
+    expect(body.data.appointment).toMatchObject({
+      appointmentCode: 'APT-20261212-0009',
+      customerName: 'Trần Thị Bình',
+      customerPhoneMasked: '091****678',
+      bookedFor: 'other',
+    });
+    expect(body.data.session.verifiedEmail).toBe('recipient@example.vn');
+    expect(body.data.session.claimedPhone).toBeUndefined();
+
+    const setCookies = delegatedRes.headers.getSetCookie();
+    expect(
+      setCookies.some((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`))
+    ).toBe(false);
+    const clearedContact = setCookies.find((item) =>
+      item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`)
+    );
+    expect(clearedContact).toContain('Max-Age=0');
+    const lookupAttestation = setCookies.find((item) =>
+      item.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`)
+    );
+    expect(lookupAttestation).toBeTruthy();
+
+    const replayRes = await POST(
+      makeCreateRequest({
+        ...validPayload,
+        customerName: 'Trần Thị Bình',
+        customerPhone: '0912345678',
+        customerEmail: 'recipient@example.vn',
+        bookingMode: 'delegated',
+      }),
+      routeContext()
+    );
+    expect(replayRes.status).toBe(401);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

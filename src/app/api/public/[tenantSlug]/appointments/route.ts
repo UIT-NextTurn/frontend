@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import { issueLookupAttestation } from '@/features/appointments/lookup-attestation';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildMappedBookingErrorResponse } from '@/features/booking/booking-bff-errors';
 import {
@@ -8,6 +9,13 @@ import {
   buildCreatedAppointmentSummary,
   createAppointmentRequestSchema,
 } from '@/features/booking/booking.schema';
+import {
+  type BookingContactAssertion,
+  clearBookingContactAssertion,
+  getServerBookingContactAssertion,
+  markBookingContactAssertionConsumed,
+  toPublicBookingContactSession,
+} from '@/lib/auth/booking-contact-assertion';
 import {
   getServerCustomerSessionForTenant,
   setCustomerClaimedPhone,
@@ -100,20 +108,60 @@ export async function POST(
   }
 
   const tenantCode = parsedTenant.data;
+  const isDelegated = input.bookingMode === 'delegated';
   const sessionLookup = await getServerCustomerSessionForTenant(tenantCode, { secretConfig });
-  if (sessionLookup.status !== 'authenticated') {
-    return buildBffErrorResponse(
-      401,
-      'AUTH_008',
-      'Vui lòng xác minh email trước khi đặt lịch hẹn.'
-    );
-  }
+  let delegatedAssertion: BookingContactAssertion | null = null;
 
-  if (input.customerEmail.toLowerCase() !== sessionLookup.session.verifiedEmail.toLowerCase()) {
-    const message = 'Email đặt lịch phải trùng với email đã xác minh.';
-    return buildBffErrorResponse(400, 'SYS_002', message, {
-      data: { customerEmail: message },
+  if (isDelegated) {
+    if (
+      sessionLookup.status === 'authenticated' &&
+      input.customerEmail.toLowerCase() === sessionLookup.session.verifiedEmail.toLowerCase()
+    ) {
+      const message = 'Email người nhận phải khác email phiên hiện tại.';
+      return buildBffErrorResponse(400, 'SYS_002', message, {
+        data: { customerEmail: message },
+      });
+    }
+
+    const assertionResult = await getServerBookingContactAssertion({
+      tenantCode,
+      expectedEmail: input.customerEmail,
+      secretConfig,
     });
+
+    if (!assertionResult.ok) {
+      if (assertionResult.reason === 'email_mismatch') {
+        const message = 'Email đặt lịch phải trùng với email người nhận đã xác minh.';
+        return buildBffErrorResponse(400, 'SYS_002', message, {
+          data: { customerEmail: message },
+        });
+      }
+
+      const errorMessage =
+        assertionResult.reason === 'replayed'
+          ? 'Phiên xác minh người nhận đã được sử dụng. Vui lòng xác minh lại email người nhận.'
+          : 'Vui lòng xác minh email người nhận trước khi đặt lịch hẹn.';
+      const errorResponse = buildBffErrorResponse(401, 'AUTH_008', errorMessage);
+      clearBookingContactAssertion(errorResponse);
+      return errorResponse;
+    }
+
+    delegatedAssertion = assertionResult.assertion;
+  } else {
+    if (sessionLookup.status !== 'authenticated') {
+      return buildBffErrorResponse(
+        401,
+        'AUTH_008',
+        'Vui lòng xác minh email trước khi đặt lịch hẹn.'
+      );
+    }
+
+    if (input.customerEmail.toLowerCase() !== sessionLookup.session.verifiedEmail.toLowerCase()) {
+      const message = 'Email đặt lịch phải trùng với email đã xác minh.';
+      return buildBffErrorResponse(400, 'SYS_002', message, {
+        data: { customerEmail: message },
+      });
+    }
   }
 
   const upstreamBody: Record<string, unknown> = {
@@ -179,19 +227,42 @@ export async function POST(
     );
   }
 
-  const summary = buildCreatedAppointmentSummary(parsedCreated.data.data, 'self');
+  const bookedFor = isDelegated ? 'other' : 'self';
+  const summary = buildCreatedAppointmentSummary(parsedCreated.data.data, bookedFor);
   const cookieStaging = new NextResponse(null);
-  const updatedSession =
-    setCustomerClaimedPhone(cookieStaging, sessionLookup.store, tenantCode, input.customerPhone, {
-      secretConfig,
-    }) ?? sessionLookup.session;
+
+  let responseSession;
+  if (isDelegated && delegatedAssertion) {
+    markBookingContactAssertionConsumed(delegatedAssertion);
+    clearBookingContactAssertion(cookieStaging);
+    responseSession = toPublicBookingContactSession(delegatedAssertion);
+  } else if (sessionLookup.status === 'authenticated') {
+    const updatedSession =
+      setCustomerClaimedPhone(cookieStaging, sessionLookup.store, tenantCode, input.customerPhone, {
+        secretConfig,
+      }) ?? sessionLookup.session;
+    responseSession = toPublicCustomerSession(updatedSession);
+  } else {
+    return buildBffErrorResponse(
+      401,
+      'AUTH_008',
+      'Vui lòng xác minh email trước khi đặt lịch hẹn.'
+    );
+  }
+
+  issueLookupAttestation(cookieStaging, {
+    tenantCode,
+    appointmentCode: parsedCreated.data.data.appointmentCode,
+    customerPhone: parsedCreated.data.data.customerPhone,
+    secretConfig,
+  });
 
   const response = NextResponse.json(
     {
       success: true,
       data: {
         appointment: summary,
-        session: toPublicCustomerSession(updatedSession),
+        session: responseSession,
       },
     },
     {
