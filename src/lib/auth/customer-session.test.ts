@@ -1,0 +1,461 @@
+/** @jest-environment node */
+
+import { NextResponse } from 'next/server';
+
+import { parseCustomerSessionSecret } from '@/lib/env';
+
+import {
+  clearAllCustomerSessionCookies,
+  clearCustomerTenantSession,
+  computeLedgerScope,
+  CUSTOMER_COOKIE_NAMES,
+  CUSTOMER_SESSION_TTL_SECONDS,
+  type CustomerSessionStore,
+  getServerCustomerSessionForTenant,
+  getServerCustomerSessionStore,
+  getServerCustomerTokens,
+  isMockKeycloakToken,
+  MAX_SESSION_COOKIE_BYTES,
+  MAX_TENANT_SESSIONS,
+  setCustomerClaimedPhone,
+  signCustomerSessionStore,
+  slideCustomerTenantSession,
+  toPublicCustomerSession,
+  upsertCustomerTenantSession,
+  validateCustomerAuthTokenPayload,
+  verifyCustomerSessionStore,
+} from './customer-session';
+
+const mockCookieGet = jest.fn();
+
+jest.mock('next/headers', () => ({
+  cookies: jest.fn(async () => ({
+    get: mockCookieGet,
+  })),
+}));
+
+const SECRET_V1 = 'v1:11111111111111111111111111111111';
+const SECRET_V2_WITH_V1 = 'v2:22222222222222222222222222222222,v1:11111111111111111111111111111111';
+
+function stubCookies(values: Record<string, string | undefined>) {
+  mockCookieGet.mockImplementation((name: string) => {
+    const value = values[name];
+    return value === undefined ? undefined : { name, value };
+  });
+}
+
+function findSetCookie(setCookies: string[], name: string): string | undefined {
+  return setCookies.find((header) => header.startsWith(`${name}=`));
+}
+
+function extractCookieValue(setCookieHeader: string): string {
+  const firstSemi = setCookieHeader.indexOf(';');
+  const eqIndex = setCookieHeader.indexOf('=');
+  const rawValue =
+    firstSemi >= 0
+      ? setCookieHeader.slice(eqIndex + 1, firstSemi)
+      : setCookieHeader.slice(eqIndex + 1);
+  return decodeURIComponent(rawValue);
+}
+
+describe('computeLedgerScope', () => {
+  const config = parseCustomerSessionSecret(SECRET_V1);
+
+  it('produces deterministic opaque HMAC scopes partitioned by (userId, tenantCode)', () => {
+    const scopeA1 = computeLedgerScope('user-1', 'pk-alpha', config.activeSecret);
+    const scopeA1Repeat = computeLedgerScope('user-1', 'pk-alpha', config.activeSecret);
+    const scopeB1 = computeLedgerScope('user-1', 'pk-beta', config.activeSecret);
+    const scopeA2 = computeLedgerScope('user-2', 'pk-alpha', config.activeSecret);
+
+    expect(scopeA1).toBe(scopeA1Repeat);
+    expect(scopeA1).not.toBe(scopeB1);
+    expect(scopeA1).not.toBe(scopeA2);
+    expect(scopeA1).not.toContain('user-1');
+    expect(scopeA1).not.toContain('pk-alpha');
+  });
+});
+
+describe('signCustomerSessionStore and verifyCustomerSessionStore', () => {
+  const configV1 = parseCustomerSessionSecret(SECRET_V1);
+  const configV2 = parseCustomerSessionSecret(SECRET_V2_WITH_V1);
+
+  it('round-trips signed multi-Tenant session stores and supports key rotation', () => {
+    const store = {
+      v: 1 as const,
+      sessionsByTenant: {
+        'pk-alpha': {
+          v: 1 as const,
+          userId: 'user-1',
+          tenantCode: 'pk-alpha',
+          ledgerScope: computeLedgerScope('user-1', 'pk-alpha', configV1.activeSecret),
+          verifiedEmail: 'guest@example.vn',
+          source: 'otp' as const,
+          issuedAt: '2026-12-11T10:00:00.000Z',
+          expiresAt: '2028-01-15T10:00:00.000Z',
+        },
+      },
+    };
+
+    const signedWithV1 = signCustomerSessionStore(store, configV1);
+    expect(signedWithV1.startsWith('v1.')).toBe(true);
+    expect(verifyCustomerSessionStore(signedWithV1, configV1)).toEqual(store);
+    expect(verifyCustomerSessionStore(signedWithV1, configV2)).toEqual(store);
+
+    const reSignedWithV2 = signCustomerSessionStore(store, configV2);
+    expect(reSignedWithV2.startsWith('v2.')).toBe(true);
+    expect(verifyCustomerSessionStore(reSignedWithV2, configV2)).toEqual(store);
+    expect(verifyCustomerSessionStore(reSignedWithV2, configV1)).toBeNull();
+  });
+
+  it('returns null when payload, signature, key id, or structure is tampered or malformed', () => {
+    const store = {
+      v: 1 as const,
+      sessionsByTenant: {},
+    };
+    const signed = signCustomerSessionStore(store, configV1);
+    const [kid, payload, sig] = signed.split('.');
+
+    expect(verifyCustomerSessionStore(undefined, configV1)).toBeNull();
+    expect(verifyCustomerSessionStore('not-a-valid-cookie', configV1)).toBeNull();
+    expect(verifyCustomerSessionStore(`unknown.${payload}.${sig}`, configV1)).toBeNull();
+    expect(verifyCustomerSessionStore(`${kid}.${payload}.tampered`, configV1)).toBeNull();
+    expect(
+      verifyCustomerSessionStore(
+        `${kid}.${Buffer.from('{"v":2}', 'utf8').toString('base64url')}.${sig}`,
+        configV1
+      )
+    ).toBeNull();
+  });
+});
+
+describe('multi-Tenant Customer session partitioning and cookie isolation', () => {
+  const originalEnv = process.env;
+  const config = parseCustomerSessionSecret(SECRET_V1);
+
+  beforeEach(() => {
+    process.env = { ...originalEnv, CUSTOMER_SESSION_SECRET: SECRET_V1 };
+    mockCookieGet.mockReset();
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it('partitions sessionsByTenant so Tenant B sign-in preserves Tenant A and isolates Staff cookies', () => {
+    const nowA = new Date('2026-12-11T10:00:00.000Z');
+    const responseA = NextResponse.json({ ok: true });
+
+    const resultA = upsertCustomerTenantSession(responseA, {
+      tenantCode: 'pk-alpha',
+      userId: 'user-a',
+      verifiedEmail: 'Alpha@Example.VN',
+      accessToken: 'eyJhbGciOiJSUzI1NiJ9.real.tokenA',
+      refreshToken: 'refresh-a',
+      now: nowA,
+      secretConfig: config,
+    });
+
+    const cookiesA = responseA.headers.getSetCookie();
+    const metaHeaderA = findSetCookie(cookiesA, CUSTOMER_COOKIE_NAMES.sessionMeta);
+    expect(metaHeaderA).toContain('HttpOnly');
+    expect(metaHeaderA?.toLowerCase()).toContain('samesite=lax');
+    expect(metaHeaderA).toContain('Path=/');
+    expect(metaHeaderA).toContain(`Max-Age=${CUSTOMER_SESSION_TTL_SECONDS}`);
+    expect(findSetCookie(cookiesA, CUSTOMER_COOKIE_NAMES.accessToken)).toContain('HttpOnly');
+    expect(findSetCookie(cookiesA, CUSTOMER_COOKIE_NAMES.refreshToken)).toContain('HttpOnly');
+
+    // Verify zero Staff cookies are touched
+    expect(findSetCookie(cookiesA, 'nt_access_token')).toBeUndefined();
+    expect(findSetCookie(cookiesA, 'nt_refresh_token')).toBeUndefined();
+    expect(findSetCookie(cookiesA, 'nt_session_meta')).toBeUndefined();
+
+    // Now sign in on Tenant B using existingStore from Tenant A
+    const nowB = new Date('2026-12-11T11:00:00.000Z');
+    const responseB = NextResponse.json({ ok: true });
+    const resultB = upsertCustomerTenantSession(responseB, {
+      existingStore: resultA.store,
+      tenantCode: 'pk-beta',
+      userId: 'user-a',
+      verifiedEmail: 'beta@example.vn',
+      accessToken: 'eyJhbGciOiJSUzI1NiJ9.real.tokenB',
+      refreshToken: null,
+      now: nowB,
+      secretConfig: config,
+    });
+
+    expect(Object.keys(resultB.store.sessionsByTenant).sort()).toEqual(['pk-alpha', 'pk-beta']);
+    expect(resultB.store.sessionsByTenant['pk-alpha']).toEqual(resultA.session);
+    expect(resultB.session.verifiedEmail).toBe('beta@example.vn');
+    expect(resultB.session.ledgerScope).not.toBe(resultA.session.ledgerScope);
+    expect(
+      findSetCookie(responseB.headers.getSetCookie(), CUSTOMER_COOKIE_NAMES.refreshToken)
+    ).toContain('Max-Age=0');
+  });
+
+  it('sets Secure attribute in production and bounds stored Tenants to MAX_TENANT_SESSIONS and MAX_SESSION_COOKIE_BYTES', () => {
+    process.env = { ...originalEnv, NODE_ENV: 'production', CUSTOMER_SESSION_SECRET: SECRET_V1 };
+
+    let store: CustomerSessionStore = { v: 1, sessionsByTenant: {} };
+    let lastCookieHeader: string | undefined;
+
+    for (let i = 0; i < MAX_TENANT_SESSIONS + 3; i += 1) {
+      const response = NextResponse.json({ ok: true });
+      const res = upsertCustomerTenantSession(response, {
+        existingStore: store,
+        tenantCode: `tenant-${String(i).padStart(2, '0')}`,
+        userId: `user-${i}`,
+        verifiedEmail: `guest${i}@example.vn`,
+        accessToken: 'eyJhbGciOiJSUzI1NiJ9.real.jwt',
+        now: new Date(Date.UTC(2026, 11, 11, 10, i, 0)),
+        secretConfig: config,
+      });
+      store = res.store;
+      lastCookieHeader = findSetCookie(
+        response.headers.getSetCookie(),
+        CUSTOMER_COOKIE_NAMES.sessionMeta
+      );
+    }
+
+    expect(lastCookieHeader).toContain('Secure');
+    expect(Object.keys(store.sessionsByTenant).length).toBeLessThanOrEqual(MAX_TENANT_SESSIONS);
+    expect(store.sessionsByTenant['tenant-00']).toBeUndefined();
+    expect(
+      store.sessionsByTenant[`tenant-${String(MAX_TENANT_SESSIONS + 2).padStart(2, '0')}`]
+    ).toBeDefined();
+
+    const encodedCookieValue = extractCookieValue(lastCookieHeader ?? '');
+    expect(Buffer.byteLength(encodedCookieValue, 'utf8')).toBeLessThanOrEqual(
+      MAX_SESSION_COOKIE_BYTES
+    );
+  });
+
+  it('distinguishes authenticated, expired, and unauthenticated Tenant sessions and reads tokens safely', async () => {
+    const response = NextResponse.json({ ok: true });
+    const issuedAt = new Date('2026-01-01T00:00:00.000Z');
+    const created = upsertCustomerTenantSession(response, {
+      tenantCode: 'pk-alpha',
+      userId: 'user-1',
+      verifiedEmail: 'guest@example.vn',
+      claimedPhone: '0912345678',
+      accessToken: 'eyJhbGciOiJSUzI1NiJ9.access',
+      refreshToken: 'refresh-xyz',
+      now: issuedAt,
+      secretConfig: config,
+    });
+
+    const metaCookieValue = extractCookieValue(
+      findSetCookie(response.headers.getSetCookie(), CUSTOMER_COOKIE_NAMES.sessionMeta) ?? ''
+    );
+
+    stubCookies({
+      nt_customer_session_meta: metaCookieValue,
+      nt_customer_access_token: 'eyJhbGciOiJSUzI1NiJ9.access',
+      nt_customer_refresh_token: 'refresh-xyz',
+      nt_access_token: 'staff-token-ignored',
+    });
+
+    expect(await getServerCustomerTokens()).toEqual({
+      accessToken: 'eyJhbGciOiJSUzI1NiJ9.access',
+      refreshToken: 'refresh-xyz',
+    });
+
+    const active = await getServerCustomerSessionForTenant('pk-alpha', {
+      now: new Date('2026-06-01T00:00:00.000Z'),
+      secretConfig: config,
+    });
+    expect(active.status).toBe('authenticated');
+    expect(active.session?.verifiedEmail).toBe('guest@example.vn');
+    expect(mockCookieGet).not.toHaveBeenCalledWith('nt_access_token');
+    expect(mockCookieGet).not.toHaveBeenCalledWith('nt_refresh_token');
+    expect(mockCookieGet).not.toHaveBeenCalledWith('nt_session_meta');
+
+    // Public projection omits userId and v
+    if (active.session) {
+      const publicView = toPublicCustomerSession(active.session);
+      expect(publicView).toEqual({
+        tenantCode: 'pk-alpha',
+        ledgerScope: created.session.ledgerScope,
+        verifiedEmail: 'guest@example.vn',
+        claimedPhone: '0912345678',
+        source: 'otp',
+        issuedAt: created.session.issuedAt,
+        expiresAt: created.session.expiresAt,
+      });
+      expect(Object.keys(publicView)).not.toContain('userId');
+    }
+
+    // Tenant B has no session even though Tenant A is authenticated
+    const otherTenant = await getServerCustomerSessionForTenant('pk-beta', {
+      now: new Date('2026-06-01T00:00:00.000Z'),
+      secretConfig: config,
+    });
+    expect(otherTenant.status).toBe('unauthenticated');
+    expect(otherTenant.session).toBeNull();
+
+    // Past 400 days -> expired
+    const after401Days = new Date(issuedAt.getTime() + 401 * 24 * 60 * 60 * 1000);
+    const expired = await getServerCustomerSessionForTenant('pk-alpha', {
+      now: after401Days,
+      secretConfig: config,
+    });
+    expect(expired.status).toBe('expired');
+    expect(expired.session).toBeNull();
+
+    // Empty cookie store
+    stubCookies({});
+    expect((await getServerCustomerSessionStore(config)).sessionsByTenant).toEqual({});
+  });
+
+  it('slides TTL, updates claimedPhone, and clears single Tenant or all Customer cookies without touching Staff cookies', () => {
+    const t0 = new Date('2026-12-01T00:00:00.000Z');
+    const setupRes = NextResponse.json({ ok: true });
+    const afterA = upsertCustomerTenantSession(setupRes, {
+      tenantCode: 'pk-alpha',
+      userId: 'user-1',
+      verifiedEmail: 'a@example.vn',
+      accessToken: 'eyJ.a',
+      now: t0,
+      secretConfig: config,
+    });
+    const afterB = upsertCustomerTenantSession(setupRes, {
+      existingStore: afterA.store,
+      tenantCode: 'pk-beta',
+      userId: 'user-1',
+      verifiedEmail: 'b@example.vn',
+      accessToken: 'eyJ.b',
+      now: t0,
+      secretConfig: config,
+    });
+
+    const t1 = new Date('2026-12-11T12:00:00.000Z');
+    const slideRes = NextResponse.json({ ok: true });
+    const slid = slideCustomerTenantSession(slideRes, afterB.store, 'pk-alpha', {
+      now: t1,
+      secretConfig: config,
+    });
+    expect(slid?.issuedAt).toBe(t0.toISOString());
+    expect(slid?.expiresAt).toBe(
+      new Date(t1.getTime() + CUSTOMER_SESSION_TTL_SECONDS * 1000).toISOString()
+    );
+    expect(
+      slideCustomerTenantSession(slideRes, afterB.store, 'missing', {
+        now: t1,
+        secretConfig: config,
+      })
+    ).toBeNull();
+
+    const phoneRes = NextResponse.json({ ok: true });
+    const withPhone = setCustomerClaimedPhone(phoneRes, afterB.store, 'pk-alpha', '0987654321', {
+      now: t1,
+      secretConfig: config,
+    });
+    expect(withPhone?.claimedPhone).toBe('0987654321');
+    expect(
+      setCustomerClaimedPhone(phoneRes, afterB.store, 'missing', '0987654321', {
+        now: t1,
+        secretConfig: config,
+      })
+    ).toBeNull();
+
+    // Clear only pk-alpha -> pk-beta remains intact
+    const logoutARes = NextResponse.json({ ok: true });
+    const clearedA = clearCustomerTenantSession(logoutARes, afterB.store, 'pk-alpha', {
+      secretConfig: config,
+    });
+    expect(clearedA.remainingTenantCount).toBe(1);
+    const metaAfterLogoutA = extractCookieValue(
+      findSetCookie(logoutARes.headers.getSetCookie(), CUSTOMER_COOKIE_NAMES.sessionMeta) ?? ''
+    );
+    const storeAfterLogoutA = verifyCustomerSessionStore(metaAfterLogoutA, config);
+    expect(Object.keys(storeAfterLogoutA?.sessionsByTenant ?? {})).toEqual(['pk-beta']);
+
+    // Clear last remaining Tenant -> expires all 3 Customer cookies
+    const logoutBRes = NextResponse.json({ ok: true });
+    const clearedB = clearCustomerTenantSession(
+      logoutBRes,
+      storeAfterLogoutA ?? afterB.store,
+      'pk-beta',
+      {
+        secretConfig: config,
+      }
+    );
+    expect(clearedB.remainingTenantCount).toBe(0);
+    for (const cookieName of Object.values(CUSTOMER_COOKIE_NAMES)) {
+      expect(findSetCookie(logoutBRes.headers.getSetCookie(), cookieName)).toContain('Max-Age=0');
+    }
+
+    // Explicit clearAllCustomerSessionCookies leaves Staff cookies untouched
+    const clearAllRes = NextResponse.json({ ok: true });
+    clearAllCustomerSessionCookies(clearAllRes);
+    const clearAllCookies = clearAllRes.headers.getSetCookie();
+    expect(findSetCookie(clearAllCookies, 'nt_access_token')).toBeUndefined();
+    expect(findSetCookie(clearAllCookies, 'nt_refresh_token')).toBeUndefined();
+    expect(findSetCookie(clearAllCookies, 'nt_session_meta')).toBeUndefined();
+  });
+});
+
+describe('fail-closed Customer token validation', () => {
+  it('detects mock-keycloak-* tokens regardless of case and strips email from prefix', () => {
+    expect(isMockKeycloakToken('mock-keycloak-customer-access-token-user@example.com')).toBe(true);
+    expect(isMockKeycloakToken('  MOCK-KEYCLOAK-xyz ')).toBe(true);
+    expect(isMockKeycloakToken('eyJhbGciOiJSUzI1NiJ9.abc.def')).toBe(false);
+
+    const mockResult = validateCustomerAuthTokenPayload({
+      accessToken: 'mock-keycloak-customer-access-token-secret@example.vn',
+      refreshToken: 'mock-keycloak-customer-refresh-token-secret@example.vn',
+      userId: 'user-1',
+    });
+
+    expect(mockResult).toEqual({
+      ok: false,
+      reason: 'mock_token',
+      tokenPrefix: 'mock-keycloak-',
+    });
+  });
+
+  it('rejects missing accessToken, mock refreshToken, and missing userId', () => {
+    expect(
+      validateCustomerAuthTokenPayload({
+        accessToken: 'eyJhbGciOiJSUzI1NiJ9.real',
+        refreshToken: 'mock-keycloak-customer-refresh-token-a@b.vn',
+        userId: 'user-1',
+      })
+    ).toEqual({
+      ok: false,
+      reason: 'mock_token',
+      tokenPrefix: 'mock-keycloak-',
+    });
+
+    expect(
+      validateCustomerAuthTokenPayload({
+        accessToken: 'eyJhbGciOiJSUzI1NiJ9.real',
+        userId: '   ',
+      })
+    ).toEqual({
+      ok: false,
+      reason: 'missing_user_id',
+      tokenPrefix: 'eyJhbGci...',
+    });
+
+    expect(validateCustomerAuthTokenPayload(null)).toEqual({
+      ok: false,
+      reason: 'missing_access_token',
+      tokenPrefix: 'none',
+    });
+  });
+
+  it('accepts real tokens with non-empty userId', () => {
+    expect(
+      validateCustomerAuthTokenPayload({
+        accessToken: 'eyJhbGciOiJSUzI1NiJ9.valid',
+        refreshToken: 'refresh-valid',
+        userId: 'c4f9f1c2-1111-2222-3333-444455556666',
+      })
+    ).toEqual({
+      ok: true,
+      userId: 'c4f9f1c2-1111-2222-3333-444455556666',
+      accessToken: 'eyJhbGciOiJSUzI1NiJ9.valid',
+      refreshToken: 'refresh-valid',
+    });
+  });
+});
