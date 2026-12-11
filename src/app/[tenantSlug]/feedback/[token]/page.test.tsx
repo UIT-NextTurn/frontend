@@ -1,0 +1,34 @@
+import { render, screen } from '@testing-library/react';
+
+import FeedbackPage, { metadata } from './page';
+
+describe('/[tenantSlug]/feedback/[token]', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('opts the token route out of the Referer header', () => {
+    expect(metadata.referrer).toBe('no-referrer');
+    expect(metadata.title).toBe('Đánh giá trải nghiệm — NextTurn');
+  });
+
+  it('renders the survey for the route parameters', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { ticketCode: 'A-042', serviceName: 'Khám tổng quát' },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const ui = await FeedbackPage({
+      params: Promise.resolve({ tenantSlug: 'pk-alpha', token: 'tok-1' }),
+    });
+    render(ui);
+
+    expect(await screen.findByText('A-042')).toBeInTheDocument();
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('/api/tenants/pk-alpha/feedback/tok-1');
+  });
+});
