@@ -1,0 +1,512 @@
+'use client';
+
+import { Clock, Mail, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { type FormEvent, useEffect, useId, useState } from 'react';
+
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  CustomerAuthApiError,
+  type EmailOtpSendPayload,
+  type EmailOtpSendResult,
+  type EmailOtpVerifyPayload,
+  sendCustomerOtp,
+  verifyCustomerOtp,
+} from '@/features/customer-auth/customer-otp-client';
+import {
+  CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
+  CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS,
+  CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS,
+  CUSTOMER_OTP_MAX_ATTEMPTS,
+  customerEmailSchema,
+  customerOtpCodeSchema,
+  type CustomerSessionPublic,
+} from '@/features/customer-auth/customer-otp.schema';
+import { cn } from '@/lib/utils';
+
+export type EmailOtpSheetPurpose =
+  'session' | 'delegated' | 'qr_reveal' | 'delegated_manage' | 'account';
+
+export type EmailOtpSheetPresentation = 'modal' | 'inline';
+
+export interface EmailOtpSheetProps {
+  open: boolean;
+  tenantCode: string;
+  purpose?: EmailOtpSheetPurpose;
+  presentation?: EmailOtpSheetPresentation;
+  initialEmail?: string;
+  emailLocked?: boolean;
+  disallowedEmail?: string;
+  title?: string;
+  description?: string;
+  onClose?: () => void;
+  onVerified: (session: CustomerSessionPublic, verifiedOtpCode?: string) => void | Promise<void>;
+  onSendOtp?: (payload: EmailOtpSendPayload) => Promise<EmailOtpSendResult>;
+  onVerifyOtp?: (payload: EmailOtpVerifyPayload) => Promise<CustomerSessionPublic>;
+}
+
+const PURPOSE_COPY: Record<EmailOtpSheetPurpose, { title: string; description: string }> = {
+  session: {
+    title: 'Xác minh email để giữ chỗ',
+    description: 'Nhập mã xác minh 6 chữ số được gửi tới email của bạn.',
+  },
+  delegated: {
+    title: 'Xác minh email người nhận',
+    description: 'Nhập mã xác minh 6 chữ số gửi tới email của người nhận lịch hẹn.',
+  },
+  qr_reveal: {
+    title: 'Xác minh để hiện mã QR',
+    description: 'Nhập mã xác minh 6 chữ số được gửi tới email đã đặt lịch.',
+  },
+  delegated_manage: {
+    title: 'Cần xác minh từ người nhận',
+    description:
+      'Lịch hẹn này thuộc người nhận. Nhập mã 6 chữ số gửi tới email người nhận để thay đổi.',
+  },
+  account: {
+    title: 'Xác minh email để tiếp tục',
+    description:
+      'Nhập mã xác minh 6 chữ số được gửi tới email của bạn để xem lịch hẹn trên thiết bị này.',
+  },
+};
+
+function formatCountdown(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const minutes = String(Math.floor(safeSeconds / 60)).padStart(2, '0');
+  const seconds = String(safeSeconds % 60).padStart(2, '0');
+  return `${minutes}:${seconds}`;
+}
+
+interface EmailOtpSheetContentProps {
+  tenantCode: string;
+  purpose: EmailOtpSheetPurpose;
+  presentation: EmailOtpSheetPresentation;
+  initialEmail: string;
+  emailLocked: boolean;
+  disallowedEmail?: string;
+  title?: string;
+  description?: string;
+  onClose?: () => void;
+  onVerified: (session: CustomerSessionPublic, verifiedOtpCode?: string) => void | Promise<void>;
+  onSendOtp: (payload: EmailOtpSendPayload) => Promise<EmailOtpSendResult>;
+  onVerifyOtp: (payload: EmailOtpVerifyPayload) => Promise<CustomerSessionPublic>;
+}
+
+function EmailOtpSheetContent({
+  tenantCode,
+  purpose,
+  presentation,
+  initialEmail,
+  emailLocked,
+  disallowedEmail,
+  title,
+  description,
+  onClose,
+  onVerified,
+  onSendOtp,
+  onVerifyOtp,
+}: EmailOtpSheetContentProps) {
+  const titleId = useId();
+  const emailInputId = useId();
+  const otpInputId = useId();
+
+  const [step, setStep] = useState<'email' | 'verify'>('email');
+  const [email, setEmail] = useState<string>(initialEmail);
+  const [lastSentEmail, setLastSentEmail] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState<string>('');
+  const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
+  const [expirySeconds, setExpirySeconds] = useState<number>(CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS);
+  const [attemptsRemaining, setAttemptsRemaining] = useState<number>(CUSTOMER_OTP_MAX_ATTEMPTS);
+  const [lockedEmail24h, setLockedEmail24h] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState<boolean>(false);
+  const [isVerifying, setIsVerifying] = useState<boolean>(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) {
+      return undefined;
+    }
+
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
+
+  useEffect(() => {
+    if (step !== 'verify' || expirySeconds <= 0) {
+      return undefined;
+    }
+
+    const timer = window.setInterval(() => {
+      setExpirySeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [step, expirySeconds]);
+
+  useEffect(() => {
+    if (presentation !== 'modal' || !onClose) {
+      return undefined;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [presentation, onClose]);
+
+  const copy = PURPOSE_COPY[purpose];
+  const resolvedTitle = title ?? copy.title;
+  const resolvedDescription = description ?? copy.description;
+  const normalizedDraftEmail = email.trim().toLowerCase();
+  const isCurrentEmailLocked24h =
+    lockedEmail24h !== null && lockedEmail24h === normalizedDraftEmail;
+  const activeCooldownSeconds =
+    lastSentEmail !== null && lastSentEmail === normalizedDraftEmail ? cooldownSeconds : 0;
+  const codeExpired = step === 'verify' && expirySeconds <= 0;
+  const expiryAlertText =
+    codeExpired && !isCurrentEmailLocked24h && attemptsRemaining > 0
+      ? 'Mã xác minh đã hết hiệu lực sau 5 phút. Vui lòng yêu cầu gửi mã mới.'
+      : null;
+  const displayedError = errorText ?? expiryAlertText;
+
+  async function requestOtp(): Promise<void> {
+    if (isSending || isCurrentEmailLocked24h || activeCooldownSeconds > 0) {
+      return;
+    }
+
+    const parsedEmail = customerEmailSchema.safeParse(email);
+    if (!parsedEmail.success) {
+      setErrorText(parsedEmail.error.issues[0]?.message ?? 'Email không đúng định dạng.');
+      return;
+    }
+
+    const normalizedEmail = parsedEmail.data;
+    const normalizedDisallowed = disallowedEmail?.trim().toLowerCase();
+    if (normalizedDisallowed && normalizedEmail === normalizedDisallowed) {
+      setErrorText('Email người nhận phải khác email phiên hiện tại.');
+      return;
+    }
+
+    setEmail(normalizedEmail);
+    setErrorText(null);
+    setIsSending(true);
+
+    try {
+      const result = await onSendOtp({ tenantCode, email: normalizedEmail });
+      setLastSentEmail(normalizedEmail);
+      setStep('verify');
+      setOtpCode('');
+      setExpirySeconds(result.expiresInSeconds || CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS);
+      setCooldownSeconds(result.resendCooldownSeconds || CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS);
+      setAttemptsRemaining(CUSTOMER_OTP_MAX_ATTEMPTS);
+    } catch (error) {
+      if (error instanceof CustomerAuthApiError) {
+        if (error.errorCode === 'AUTH_018') {
+          setLockedEmail24h(normalizedEmail);
+        } else if (error.status === 429 && error.retryAfterSeconds !== undefined) {
+          setLastSentEmail(normalizedEmail);
+          setCooldownSeconds(Math.max(1, error.retryAfterSeconds));
+        }
+        setErrorText(error.fieldErrors?.email ?? error.message);
+      } else {
+        setErrorText('Không thể gửi mã xác minh lúc này. Vui lòng thử lại sau.');
+      }
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  async function handleSendSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    await requestOtp();
+  }
+
+  async function handleVerifySubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (isVerifying || codeExpired || attemptsRemaining <= 0) {
+      return;
+    }
+
+    const parsedEmail = customerEmailSchema.safeParse(email);
+    if (!parsedEmail.success) {
+      setErrorText(parsedEmail.error.issues[0]?.message ?? 'Email không đúng định dạng.');
+      return;
+    }
+
+    const parsedOtp = customerOtpCodeSchema.safeParse(otpCode);
+    if (!parsedOtp.success) {
+      setErrorText(parsedOtp.error.issues[0]?.message ?? 'Mã xác minh phải gồm đúng 6 chữ số.');
+      return;
+    }
+
+    setErrorText(null);
+    setIsVerifying(true);
+
+    try {
+      const session = await onVerifyOtp({
+        tenantCode,
+        email: parsedEmail.data,
+        otp: parsedOtp.data,
+      });
+      await onVerified(session, parsedOtp.data);
+    } catch (error) {
+      if (error instanceof CustomerAuthApiError) {
+        if (error.status === 503) {
+          setErrorText(error.message || CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE);
+        } else if (error.errorCode === 'AUTH_014') {
+          setExpirySeconds(0);
+          setErrorText(error.message);
+        } else if (error.errorCode === 'AUTH_015') {
+          setAttemptsRemaining(0);
+          setErrorText(error.message);
+        } else if (error.errorCode === 'AUTH_013') {
+          setAttemptsRemaining((prev) =>
+            error.remainingAttempts !== undefined ? error.remainingAttempts : Math.max(0, prev - 1)
+          );
+          setErrorText(error.message);
+        } else {
+          setErrorText(error.fieldErrors?.otp ?? error.message);
+        }
+      } else {
+        setErrorText(CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE);
+      }
+    } finally {
+      setIsVerifying(false);
+    }
+  }
+
+  function handleChangeEmail(): void {
+    if (emailLocked || isSending || isVerifying) {
+      return;
+    }
+    setStep('email');
+    setOtpCode('');
+    setErrorText(null);
+  }
+
+  const resendLabel = isCurrentEmailLocked24h
+    ? 'Đã đạt giới hạn 5 lần/24 giờ'
+    : activeCooldownSeconds > 0
+      ? `Gửi lại mã sau ${activeCooldownSeconds} giây`
+      : 'Gửi lại mã xác minh';
+
+  const sheetBody = (
+    <div
+      role={presentation === 'modal' ? 'dialog' : 'region'}
+      aria-modal={presentation === 'modal' ? 'true' : undefined}
+      aria-labelledby={titleId}
+      className={cn(
+        'w-full rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-5 text-nt-ink',
+        presentation === 'modal' ? 'max-w-md shadow-nt-modal' : ''
+      )}
+    >
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 shrink-0 text-nt-tenant-brand" strokeWidth={1.5} />
+            <h2 id={titleId} className="text-base font-bold leading-snug text-nt-ink">
+              {resolvedTitle}
+            </h2>
+          </div>
+          <p className="text-sm text-nt-ink-muted">{resolvedDescription}</p>
+        </div>
+        {onClose ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Đóng"
+            onClick={onClose}
+            className="h-11 w-11 shrink-0"
+          >
+            <X className="h-5 w-5" strokeWidth={1.5} />
+          </Button>
+        ) : null}
+      </div>
+
+      {displayedError ? (
+        <Alert variant="destructive" className="mb-4">
+          <AlertDescription>{displayedError}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {step === 'email' ? (
+        <form onSubmit={handleSendSubmit} noValidate className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor={emailInputId}>Email nhận mã</Label>
+            <div className="relative">
+              <Mail
+                className="pointer-events-none absolute top-3.5 left-3.5 h-5 w-5 text-nt-ink-subtle"
+                strokeWidth={1.5}
+              />
+              <Input
+                id={emailInputId}
+                type="email"
+                autoComplete="email"
+                placeholder="khachhang@example.com"
+                value={email}
+                readOnly={emailLocked}
+                disabled={isSending}
+                onChange={(event) => setEmail(event.target.value)}
+                className="min-h-[48px] pl-10"
+              />
+            </div>
+            <p className="text-xs text-nt-ink-subtle">
+              Mã xác minh 6 chữ số sẽ được gửi qua email và có hiệu lực trong 5 phút.
+            </p>
+          </div>
+
+          <Button
+            type="submit"
+            size="lg"
+            disabled={isSending || isCurrentEmailLocked24h || activeCooldownSeconds > 0}
+            className="w-full min-h-[48px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+          >
+            {isSending
+              ? 'Đang gửi mã...'
+              : activeCooldownSeconds > 0
+                ? `Gửi lại mã sau ${activeCooldownSeconds} giây`
+                : isCurrentEmailLocked24h
+                  ? 'Đã đạt giới hạn 5 lần/24 giờ'
+                  : 'Gửi mã xác minh'}
+          </Button>
+        </form>
+      ) : (
+        <form onSubmit={handleVerifySubmit} noValidate className="space-y-4">
+          <div className="flex items-center justify-between gap-2 rounded-nt-control border border-nt-rule bg-nt-well px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-xs text-nt-ink-subtle">Mã đã gửi tới email</p>
+              <p className="truncate text-sm font-semibold text-nt-ink">{email}</p>
+            </div>
+            {!emailLocked ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleChangeEmail}
+                className="min-h-[44px] shrink-0 px-3 text-nt-tenant-brand"
+              >
+                Đổi email
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor={otpInputId}>Mã xác minh (6 chữ số)</Label>
+              <span className="inline-flex items-center gap-1 font-tabular text-xs font-semibold text-nt-ink-muted">
+                <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>{formatCountdown(expirySeconds)}</span>
+              </span>
+            </div>
+            <Input
+              id={otpInputId}
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="123456"
+              value={otpCode}
+              disabled={isVerifying}
+              onChange={(event) => {
+                const digitsOnly = event.target.value.replace(/\D/g, '').slice(0, 6);
+                setOtpCode(digitsOnly);
+              }}
+              className="min-h-[48px] font-tabular text-center text-lg font-semibold tracking-[0.28em]"
+            />
+            <p className="text-xs text-nt-ink-subtle">
+              {attemptsRemaining > 0
+                ? `Hiệu lực 5 phút. Còn ${attemptsRemaining} lần thử.`
+                : 'Bạn đã nhập sai mã xác minh 3 lần. Vui lòng yêu cầu mã mới.'}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Button
+              type="submit"
+              size="lg"
+              disabled={isVerifying || codeExpired || attemptsRemaining <= 0}
+              className="w-full min-h-[48px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+            >
+              {isVerifying ? 'Đang xác nhận...' : 'Xác nhận mã'}
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="default"
+              disabled={isSending || activeCooldownSeconds > 0 || isCurrentEmailLocked24h}
+              onClick={() => {
+                void requestOtp();
+              }}
+              className="w-full min-h-[44px]"
+            >
+              <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
+              <span>{resendLabel}</span>
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+
+  if (presentation === 'inline') {
+    return sheetBody;
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-nt-ink/40 p-4 sm:items-center">
+      {sheetBody}
+    </div>
+  );
+}
+
+/**
+ * Reusable, Widget-ready 6-digit Email OTP verification sheet enforcing
+ * 60-second resend cooldown, 300-second expiry, 3 verification attempts,
+ * 5-sends-per-24-hours backend cap, and fail-closed 503 recovery.
+ */
+export function EmailOtpSheet({
+  open,
+  tenantCode,
+  purpose = 'session',
+  presentation = 'modal',
+  initialEmail = '',
+  emailLocked = false,
+  disallowedEmail,
+  title,
+  description,
+  onClose,
+  onVerified,
+  onSendOtp = sendCustomerOtp,
+  onVerifyOtp = verifyCustomerOtp,
+}: EmailOtpSheetProps) {
+  if (!open) {
+    return null;
+  }
+
+  const contentKey = `${tenantCode}:${purpose}:${initialEmail}`;
+  return (
+    <EmailOtpSheetContent
+      key={contentKey}
+      tenantCode={tenantCode}
+      purpose={purpose}
+      presentation={presentation}
+      initialEmail={initialEmail}
+      emailLocked={emailLocked}
+      disallowedEmail={disallowedEmail}
+      title={title}
+      description={description}
+      onClose={onClose}
+      onVerified={onVerified}
+      onSendOtp={onSendOtp}
+      onVerifyOtp={onVerifyOtp}
+    />
+  );
+}

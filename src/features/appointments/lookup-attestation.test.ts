@@ -1,0 +1,123 @@
+/** @jest-environment node */
+
+import { NextResponse } from 'next/server';
+
+import {
+  LOOKUP_ATTESTATION_COOKIE_NAME,
+  LOOKUP_ATTESTATION_TTL_SECONDS,
+  clearLookupAttestation,
+  issueLookupAttestation,
+  readLookupAttestation,
+  signLookupAttestation,
+} from './lookup-attestation';
+
+const SECRET = 'v1:11111111111111111111111111111111';
+const NOW = new Date('2026-12-11T09:00:00.000Z');
+
+const baseInput = {
+  tenantCode: 'pk-alpha',
+  appointmentCode: 'APT-20261211-0007',
+  customerPhone: '0912345678',
+  now: NOW,
+};
+
+describe('lookup attestation', () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv, CUSTOMER_SESSION_SECRET: SECRET };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it('signs and verifies a tenant-scoped attestation for 15 minutes', () => {
+    const raw = signLookupAttestation(baseInput);
+    const verified = readLookupAttestation(raw, {
+      tenantCode: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+      now: new Date(NOW.getTime() + 60_000),
+    });
+
+    expect(LOOKUP_ATTESTATION_TTL_SECONDS).toBe(900);
+    expect(verified).toMatchObject({
+      tenantCode: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+      customerPhone: '0912345678',
+      issuedAt: NOW.toISOString(),
+      expiresAt: new Date(NOW.getTime() + 900_000).toISOString(),
+    });
+  });
+
+  it('rejects tampered, expired, and cross-appointment attestations', () => {
+    const raw = signLookupAttestation(baseInput);
+    const [keyId, payload, signature] = raw.split('.');
+    const tampered = `${keyId}.${payload}.${signature?.slice(0, -2)}xx`;
+
+    expect(
+      readLookupAttestation(tampered, {
+        tenantCode: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0007',
+        now: NOW,
+      })
+    ).toBeNull();
+
+    expect(
+      readLookupAttestation(raw, {
+        tenantCode: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0007',
+        now: new Date(NOW.getTime() + 900_001),
+      })
+    ).toBeNull();
+
+    expect(
+      readLookupAttestation(raw, {
+        tenantCode: 'pk-beta',
+        appointmentCode: 'APT-20261211-0007',
+        now: NOW,
+      })
+    ).toBeNull();
+
+    expect(
+      readLookupAttestation(raw, {
+        tenantCode: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0008',
+        now: NOW,
+      })
+    ).toBeNull();
+  });
+
+  it('writes an httpOnly, short-lived cookie and can clear it', () => {
+    const response = NextResponse.json({ success: true });
+
+    const attestation = issueLookupAttestation(response, baseInput);
+    expect(attestation.appointmentCode).toBe('APT-20261211-0007');
+
+    const setCookie = response.headers.getSetCookie().find((header) => {
+      return header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`);
+    });
+    expect(setCookie).toBeDefined();
+    expect(setCookie).toContain('Max-Age=900');
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('SameSite=lax');
+
+    clearLookupAttestation(response);
+    const cleared = response.headers.getSetCookie().find((header) => {
+      return header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`);
+    });
+    expect(cleared).toContain('Max-Age=0');
+  });
+
+  it('returns null when cookies are empty or the secret is unavailable', () => {
+    expect(
+      readLookupAttestation(undefined, {
+        tenantCode: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0007',
+      })
+    ).toBeNull();
+
+    process.env = { ...originalEnv, CUSTOMER_SESSION_SECRET: '' };
+    expect(() => signLookupAttestation(baseInput)).toThrow();
+  });
+});

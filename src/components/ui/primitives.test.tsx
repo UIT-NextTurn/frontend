@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import Link from 'next/link';
 import { createRef } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from './alert';
@@ -13,7 +14,7 @@ describe('UI primitives', () => {
       <>
         <Button size="lg">Tiếp tục</Button>
         <Button asChild variant="secondary">
-          <a href="/login">Quay lại</a>
+          <Link href="/login">Quay lại</Link>
         </Button>
       </>
     );

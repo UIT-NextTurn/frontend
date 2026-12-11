@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+
+import { AppointmentBookingScreen } from '@/features/booking/appointment-booking-screen';
+import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
+import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
+
+export const metadata: Metadata = {
+  title: 'Đặt lịch hẹn — NextTurn',
+};
+
+export interface TenantBookingPageProps {
+  params: Promise<{ tenantSlug: string }>;
+  searchParams: Promise<{ serviceId?: string | string[] }>;
+}
+
+/**
+ * Customer Appointment booking route (`/<tenantSlug>/book`). Resolves the
+ * verified Tenant name server-side and mounts the reusable three-step flow.
+ */
+export default async function TenantBookingPage({ params, searchParams }: TenantBookingPageProps) {
+  const { tenantSlug } = await params;
+  const resolvedSearchParams = await searchParams;
+  const rawServiceId = resolvedSearchParams.serviceId;
+  const initialServiceId =
+    typeof rawServiceId === 'string'
+      ? rawServiceId.trim() || undefined
+      : Array.isArray(rawServiceId)
+        ? rawServiceId[0]?.trim() || undefined
+        : undefined;
+
+  const profileResult = await fetchTenantProfile(tenantSlug);
+  if (!profileResult.ok) {
+    return <DiscoveryUnavailable message={profileResult.message} />;
+  }
+
+  return (
+    <AppointmentBookingScreen
+      tenantSlug={tenantSlug}
+      tenantName={profileResult.profile.tenantName}
+      initialServiceId={initialServiceId}
+    />
+  );
+}

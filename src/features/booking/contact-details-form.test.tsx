@@ -1,0 +1,119 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { ContactDetailsForm } from './contact-details-form';
+
+describe('ContactDetailsForm', () => {
+  it('enforces double-entry phone and explicit attestation on first Appointment without claiming phone is verified', async () => {
+    const user = userEvent.setup();
+    const onSubmit = jest.fn();
+
+    render(
+      <ContactDetailsForm
+        verifiedEmail="an@example.vn"
+        claimedPhone={undefined}
+        selectedServicePointName="Để cơ sở sắp xếp"
+        isSubmitting={false}
+        onSubmit={onSubmit}
+      />
+    );
+
+    const emailInput = screen.getByLabelText('Email xác nhận');
+    expect(emailInput).toHaveAttribute('readonly');
+    expect(emailInput).toHaveValue('an@example.vn');
+
+    expect(document.body.textContent).not.toMatch(/số điện thoại đã xác thực/i);
+
+    await user.type(screen.getByLabelText('Họ và tên'), 'Nguyễn Văn An');
+    await user.type(screen.getByLabelText('Số điện thoại liên hệ'), '0901234567');
+    await user.type(screen.getByLabelText('Nhập lại số điện thoại'), '0901234568');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    expect(await screen.findByText('Số điện thoại nhập lại chưa khớp.')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText('Nhập lại số điện thoại'));
+    await user.type(screen.getByLabelText('Nhập lại số điện thoại'), '0901234567');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    expect(
+      await screen.findByText('Vui lòng xác nhận số điện thoại liên hệ và tra cứu.')
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: /Tôi xác nhận số điện thoại này dùng để liên hệ và tra cứu lịch hẹn/i,
+      })
+    );
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        customerName: 'Nguyễn Văn An',
+        customerPhone: '0901234567',
+        customerEmail: 'an@example.vn',
+        notes: undefined,
+      });
+    });
+  });
+
+  it('pre-fills claimedPhone on returning session and maps SYS_002 field errors', async () => {
+    const { rerender } = render(
+      <ContactDetailsForm
+        verifiedEmail="an@example.vn"
+        claimedPhone="0901234567"
+        selectedServicePointName="Bác sĩ Lan"
+        isSubmitting={false}
+        fieldErrors={{ customerEmail: 'Email đặt lịch phải trùng với email đã xác minh.' }}
+        onSubmit={jest.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText('Số điện thoại liên hệ')).toHaveValue('0901234567');
+    expect(screen.queryByLabelText('Nhập lại số điện thoại')).not.toBeInTheDocument();
+    expect(
+      await screen.findByText('Email đặt lịch phải trùng với email đã xác minh.')
+    ).toBeInTheDocument();
+
+    rerender(
+      <ContactDetailsForm
+        verifiedEmail="an@example.vn"
+        claimedPhone="0901234567"
+        selectedServicePointName="Bác sĩ Lan"
+        isSubmitting={false}
+        appt017Recovery={{
+          message: 'Điểm phục vụ bạn chọn hiện không khả dụng cho khung giờ này.',
+          alternativeSpecialists: [
+            { id: 'sp-2', staffCode: 'STF-2', fullName: 'Bác sĩ Minh', availableDates: [] },
+          ],
+          onChooseReplacement: jest.fn(),
+          onChoosePooled: jest.fn(),
+        }}
+        onSubmit={jest.fn()}
+      />
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Điểm phục vụ bạn chọn hiện không khả dụng'
+    );
+    expect(screen.getByRole('button', { name: /Bác sĩ Minh/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Để cơ sở sắp xếp' })).toBeInTheDocument();
+  });
+
+  it('locks customerPhone as readOnly when claimedPhone is already bound', () => {
+    render(
+      <ContactDetailsForm
+        verifiedEmail="khach@example.vn"
+        claimedPhone="0901234567"
+        selectedServicePointName="Để cơ sở sắp xếp"
+        isSubmitting={false}
+        onSubmit={jest.fn()}
+      />
+    );
+
+    const phoneInput = screen.getByLabelText('Số điện thoại liên hệ');
+    expect(phoneInput).toHaveAttribute('readonly');
+    expect(phoneInput).toHaveValue('0901234567');
+  });
+});

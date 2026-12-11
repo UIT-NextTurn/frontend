@@ -119,6 +119,25 @@ describe('literal hex guardrail', () => {
     expect(messages.filter((message) => message.ruleId === 'local/no-literal-hex')).toEqual([]);
   });
 
+  it('rejects raw hex colors inside TRK-03 Customer app, BFF, feature, and lib surfaces', () => {
+    for (const filePath of [
+      'src/app/[tenantSlug]/book/page.tsx',
+      'src/app/api/public/[tenantSlug]/feedback/[token]/route.ts',
+      'src/features/account/example-card.tsx',
+      'src/features/appointments/example-card.tsx',
+      'src/features/booking/example-step.tsx',
+      'src/features/discovery/example-card.tsx',
+      'src/features/feedback/example-form.tsx',
+      'src/lib/auth/booking-contact-assertion.ts',
+      'src/lib/ledger/example-ledger.ts',
+      'src/lib/format/example-format.ts',
+    ]) {
+      const messages = lintSource(filePath, "export const legacyColor = 'bg-[#f8fafc]';");
+
+      expect(messages.map((message) => message.ruleId)).toContain('local/no-literal-hex');
+    }
+  });
+
   it('rejects literal hex colors inside the @theme token bridge', () => {
     const messages = lintSource(
       'src/app/globals.css',

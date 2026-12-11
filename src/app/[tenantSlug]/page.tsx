@@ -1,0 +1,30 @@
+import type { Metadata } from 'next';
+
+import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
+import { ServiceDiscoveryScreen } from '@/features/discovery/service-discovery-screen';
+import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
+
+export const metadata: Metadata = {
+  title: 'Đặt lịch hẹn — NextTurn',
+};
+
+export interface TenantDiscoveryPageProps {
+  params: Promise<{ tenantSlug: string }>;
+}
+
+/**
+ * Customer Service discovery route. The Tenant name is resolved server-side so
+ * the page only renders bookable Services for a verified, active Tenant.
+ */
+export default async function TenantDiscoveryPage({ params }: TenantDiscoveryPageProps) {
+  const { tenantSlug } = await params;
+  const profileResult = await fetchTenantProfile(tenantSlug);
+
+  if (!profileResult.ok) {
+    return <DiscoveryUnavailable message={profileResult.message} />;
+  }
+
+  return (
+    <ServiceDiscoveryScreen tenantSlug={tenantSlug} tenantName={profileResult.profile.tenantName} />
+  );
+}
