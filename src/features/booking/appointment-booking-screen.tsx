@@ -1,0 +1,824 @@
+'use client';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, ArrowLeft, RefreshCw, UserPlus } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  type EmailOtpSendPayload,
+  type EmailOtpSendResult,
+  type EmailOtpVerifyPayload,
+  inspectCustomerSession,
+} from '@/features/customer-auth/customer-otp-client';
+import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
+import { EmailOtpSheet } from '@/features/customer-auth/email-otp-sheet';
+import {
+  fetchPublicServices,
+  resolveDiscoveryErrorMessage,
+} from '@/features/discovery/discovery-api';
+import type { PublicService } from '@/features/discovery/discovery.schemas';
+import { formatVnd } from '@/lib/format/vnd';
+import {
+  type BookedForMode,
+  type CustomerLedgerEntry,
+  recordLedgerEntry,
+} from '@/lib/ledger/customer-ledger';
+import { cn } from '@/lib/utils';
+
+import {
+  BookingApiError,
+  createBookingAppointment,
+  fetchAvailableSlots,
+  fetchSpecialistDirectory,
+  holdBookingSlot,
+  releaseBookingSlot,
+} from './booking-client';
+import { BookingDatePicker } from './booking-date-picker';
+import { type BookingStepNumber, BookingStepper } from './booking-stepper';
+import type {
+  BookingConfirmationBannerState,
+  CreatedAppointmentSummary,
+  SlotHolding,
+  TimeSlot,
+} from './booking.schema';
+import {
+  type Appt017RecoveryState,
+  ContactDetailsForm,
+  type ContactDetailsFormValues,
+} from './contact-details-form';
+import { HoldCountdownBanner } from './hold-countdown-banner';
+import { POOLED_SERVICE_POINT_LABEL, ServicePointDirectoryPicker } from './service-point-picker';
+import { SlotConflictRecovery } from './slot-conflict-recovery';
+import { findNearestAlternativeSlots, formatSlotTimeRange } from './slot-filtering';
+import { TimeSlotGrid } from './time-slot-grid';
+
+export const BOOKING_BANNER_STORAGE_PREFIX = 'nt.booking.banner.';
+
+export type BookingPresentation = 'web' | 'widget';
+
+export interface BookingCompletionResult {
+  appointment: CreatedAppointmentSummary;
+  ledgerEntry: CustomerLedgerEntry;
+  ledgerScope: string;
+}
+
+export interface DelegatedBookingControlContext {
+  enabled: boolean;
+  disabled: boolean;
+  onToggle: (next: boolean) => void;
+}
+
+export interface AppointmentBookingScreenProps {
+  tenantSlug: string;
+  tenantName: string;
+  initialServiceId?: string;
+  presentation?: BookingPresentation;
+  onBookingCompleted?: (result: BookingCompletionResult) => void;
+  delegatedBookingEnabled?: boolean;
+  onDelegatedBookingChange?: (enabled: boolean) => void;
+  renderDelegatedBookingSlot?: (context: DelegatedBookingControlContext) => ReactNode;
+  delegatedRecipientSession?: CustomerSessionPublic | null;
+  onSendDelegatedOtp?: (payload: EmailOtpSendPayload) => Promise<EmailOtpSendResult>;
+  onVerifyDelegatedOtp?: (payload: EmailOtpVerifyPayload) => Promise<CustomerSessionPublic>;
+}
+
+interface ActiveHoldState {
+  slot: TimeSlot;
+  holding: SlotHolding;
+}
+
+interface ConflictRecoveryState {
+  message: string;
+  alternatives: TimeSlot[];
+}
+
+function persistOneTimeConfirmationBanner(state: BookingConfirmationBannerState): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  try {
+    window.sessionStorage.setItem(
+      `${BOOKING_BANNER_STORAGE_PREFIX}${state.appointmentCode}`,
+      JSON.stringify(state)
+    );
+  } catch {
+    // Ignore storage failures in restricted iframe contexts.
+  }
+}
+
+/**
+ * Three-step Service Point-first Customer Appointment booking flow (`/<tenantSlug>/book`).
+ * Factored without web-only chrome so `/<tenantSlug>/widget` and Wave 3 slices reuse it cleanly.
+ */
+export function AppointmentBookingScreen({
+  tenantSlug,
+  tenantName,
+  initialServiceId,
+  presentation = 'web',
+  onBookingCompleted,
+  delegatedBookingEnabled,
+  onDelegatedBookingChange,
+  renderDelegatedBookingSlot,
+  delegatedRecipientSession,
+  onSendDelegatedOtp,
+  onVerifyDelegatedOtp,
+}: AppointmentBookingScreenProps) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const isWidget = presentation === 'widget';
+
+  const [explicitServiceId, setExplicitServiceId] = useState<string | null>(
+    initialServiceId?.trim() || null
+  );
+  const [selectedServicePointId, setSelectedServicePointId] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [currentStep, setCurrentStep] = useState<BookingStepNumber>(1);
+
+  const [internalDelegatedEnabled, setInternalDelegatedEnabled] = useState<boolean>(false);
+  const isDelegatedEnabled = delegatedBookingEnabled ?? internalDelegatedEnabled;
+
+  const [selfSessionOverride, setSelfSessionOverride] = useState<CustomerSessionPublic | null>(
+    null
+  );
+  const [internalDelegatedSession, setInternalDelegatedSession] =
+    useState<CustomerSessionPublic | null>(null);
+  const activeDelegatedSession = delegatedRecipientSession ?? internalDelegatedSession;
+
+  const [pendingOtpSlot, setPendingOtpSlot] = useState<TimeSlot | null>(null);
+  const [isHoldingSlot, setIsHoldingSlot] = useState<boolean>(false);
+  const [isReleasingHold, setIsReleasingHold] = useState<boolean>(false);
+  const [activeHold, setActiveHold] = useState<ActiveHoldState | null>(null);
+
+  const [conflictState, setConflictState] = useState<ConflictRecoveryState | null>(null);
+  const [step2AlertMessage, setStep2AlertMessage] = useState<string | null>(null);
+
+  const [contactDraft, setContactDraft] = useState<{ customerName: string; notes: string }>({
+    customerName: '',
+    notes: '',
+  });
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submitErrorMessage, setSubmitErrorMessage] = useState<string | null>(null);
+  const [submitFieldErrors, setSubmitFieldErrors] = useState<Record<string, string> | undefined>(
+    undefined
+  );
+  const [appt017Message, setAppt017Message] = useState<string | null>(null);
+
+  const servicesQuery = useQuery({
+    queryKey: ['booking', tenantSlug, 'services'],
+    queryFn: () => fetchPublicServices(tenantSlug),
+  });
+
+  const sessionQuery = useQuery({
+    queryKey: ['booking', tenantSlug, 'customer-session'],
+    queryFn: () => inspectCustomerSession(tenantSlug),
+  });
+
+  const activeServices = useMemo(() => servicesQuery.data ?? [], [servicesQuery.data]);
+  const selectedService: PublicService | null = useMemo(() => {
+    if (explicitServiceId) {
+      return activeServices.find((item) => item.id === explicitServiceId) ?? null;
+    }
+    return activeServices.length === 1 ? activeServices[0] : null;
+  }, [activeServices, explicitServiceId]);
+
+  const selectedServiceId = selectedService?.id ?? null;
+
+  const directoryQuery = useQuery({
+    queryKey: ['booking', tenantSlug, 'specialists', selectedServiceId],
+    queryFn: () => fetchSpecialistDirectory(tenantSlug, selectedServiceId ?? ''),
+    enabled: Boolean(selectedServiceId),
+  });
+
+  const slotsQuery = useQuery({
+    queryKey: ['booking', tenantSlug, 'slots', selectedServiceId, selectedDate],
+    queryFn: () => fetchAvailableSlots(tenantSlug, selectedServiceId ?? '', selectedDate ?? ''),
+    enabled: Boolean(selectedServiceId && selectedDate),
+    retry: false,
+  });
+
+  const selfSession =
+    selfSessionOverride ??
+    (sessionQuery.data?.status === 'authenticated' ? sessionQuery.data.session : null);
+
+  const directory = directoryQuery.data ?? null;
+  const selectedSpecialist = useMemo(() => {
+    if (!directory || !selectedServicePointId) {
+      return null;
+    }
+    return directory.specialists.find((item) => item.id === selectedServicePointId) ?? null;
+  }, [directory, selectedServicePointId]);
+
+  const selectedServicePointName = selectedSpecialist?.fullName ?? POOLED_SERVICE_POINT_LABEL;
+
+  const enabledDates = useMemo<ReadonlySet<string> | null>(() => {
+    if (!selectedSpecialist) {
+      return null;
+    }
+    return new Set(selectedSpecialist.availableDates);
+  }, [selectedSpecialist]);
+
+  function handleDelegatedToggle(next: boolean): void {
+    if (onDelegatedBookingChange) {
+      onDelegatedBookingChange(next);
+    } else {
+      setInternalDelegatedEnabled(next);
+    }
+  }
+
+  async function releaseCurrentHoldIfAny(clearState = true): Promise<void> {
+    if (!activeHold) {
+      return;
+    }
+    const { slot, holding } = activeHold;
+    if (clearState) {
+      setActiveHold(null);
+    }
+    try {
+      await releaseBookingSlot(tenantSlug, slot.id, holding.holdingToken);
+    } catch {
+      // Best-effort release when switching selection; backend lease also expires automatically.
+    }
+  }
+
+  function handleSelectService(serviceId: string): void {
+    void releaseCurrentHoldIfAny(true);
+    setExplicitServiceId(serviceId);
+    setSelectedServicePointId(null);
+    setSelectedDate(null);
+    setConflictState(null);
+    setStep2AlertMessage(null);
+    setAppt017Message(null);
+    setCurrentStep(1);
+  }
+
+  function handleSelectServicePoint(servicePointId: string | null): void {
+    void releaseCurrentHoldIfAny(true);
+    setSelectedServicePointId(servicePointId);
+    setSelectedDate(null);
+    setConflictState(null);
+    setStep2AlertMessage(null);
+    setAppt017Message(null);
+    setCurrentStep(1);
+  }
+
+  function handleSelectDate(dateIso: string): void {
+    void releaseCurrentHoldIfAny(true);
+    setSelectedDate(dateIso);
+    setConflictState(null);
+    setStep2AlertMessage(null);
+    setAppt017Message(null);
+    setCurrentStep(2);
+  }
+
+  const refreshSlotsForConflict = useCallback(
+    async (failedSlot: TimeSlot, conflictMessage: string) => {
+      const refetchResult = await slotsQuery.refetch();
+      const freshSlots = refetchResult.data ?? [];
+      const alternatives = findNearestAlternativeSlots(freshSlots, failedSlot, {
+        selectedServicePointId,
+        minLeadTimeHours: directory?.minLeadTimeHours ?? 0,
+      });
+
+      setConflictState({
+        message: conflictMessage,
+        alternatives,
+      });
+    },
+    [slotsQuery, selectedServicePointId, directory?.minLeadTimeHours]
+  );
+
+  const acquireHoldForSlot = useCallback(
+    async (slot: TimeSlot) => {
+      setIsHoldingSlot(true);
+      setConflictState(null);
+      setStep2AlertMessage(null);
+      setSubmitErrorMessage(null);
+      setSubmitFieldErrors(undefined);
+      setAppt017Message(null);
+
+      try {
+        const holding = await holdBookingSlot(tenantSlug, slot.id);
+        setActiveHold({ slot, holding });
+        setCurrentStep(3);
+      } catch (error) {
+        if (
+          error instanceof BookingApiError &&
+          (error.status === 409 || error.errorCode === 'APPT_002' || error.errorCode === 'CAL_014')
+        ) {
+          await refreshSlotsForConflict(slot, error.message);
+        } else if (error instanceof BookingApiError) {
+          setStep2AlertMessage(error.message);
+        } else {
+          setStep2AlertMessage('Không thể giữ chỗ khung giờ lúc này. Vui lòng thử lại.');
+        }
+      } finally {
+        setIsHoldingSlot(false);
+      }
+    },
+    [tenantSlug, refreshSlotsForConflict]
+  );
+
+  function handleSelectSlot(slot: TimeSlot): void {
+    if (isHoldingSlot || pendingOtpSlot) {
+      return;
+    }
+
+    if (isDelegatedEnabled || !selfSession) {
+      setPendingOtpSlot(slot);
+      return;
+    }
+
+    void acquireHoldForSlot(slot);
+  }
+
+  async function handleOtpVerified(verifiedSession: CustomerSessionPublic): Promise<void> {
+    const targetSlot = pendingOtpSlot;
+    setPendingOtpSlot(null);
+
+    if (isDelegatedEnabled) {
+      setInternalDelegatedSession(verifiedSession);
+    } else {
+      setSelfSessionOverride(verifiedSession);
+      void queryClient.invalidateQueries({
+        queryKey: ['booking', tenantSlug, 'customer-session'],
+      });
+    }
+
+    if (targetSlot) {
+      await acquireHoldForSlot(targetSlot);
+    }
+  }
+
+  async function handleReleaseActiveHold(): Promise<void> {
+    if (!activeHold || isReleasingHold) {
+      return;
+    }
+
+    setIsReleasingHold(true);
+    try {
+      await releaseBookingSlot(tenantSlug, activeHold.slot.id, activeHold.holding.holdingToken);
+      setActiveHold(null);
+      setAppt017Message(null);
+      setSubmitErrorMessage(null);
+      setSubmitFieldErrors(undefined);
+      setCurrentStep(2);
+      void slotsQuery.refetch();
+    } catch (error) {
+      setSubmitErrorMessage(
+        error instanceof BookingApiError
+          ? error.message
+          : 'Không thể hủy giữ chỗ lúc này. Vui lòng thử lại.'
+      );
+    } finally {
+      setIsReleasingHold(false);
+    }
+  }
+
+  const handleHoldExpired = useCallback(() => {
+    setActiveHold(null);
+    setAppt017Message(null);
+    setSubmitErrorMessage(null);
+    setSubmitFieldErrors(undefined);
+    setStep2AlertMessage('Thời gian giữ chỗ đã hết hạn. Vui lòng chọn lại khung giờ để tiếp tục.');
+    setCurrentStep(2);
+    void slotsQuery.refetch();
+  }, [slotsQuery]);
+
+  async function handleStep3Submit(values: ContactDetailsFormValues): Promise<void> {
+    if (!activeHold || isSubmitting) {
+      return;
+    }
+
+    setContactDraft({
+      customerName: values.customerName,
+      notes: values.notes ?? '',
+    });
+    setIsSubmitting(true);
+    setSubmitErrorMessage(null);
+    setSubmitFieldErrors(undefined);
+    setAppt017Message(null);
+
+    const effectiveProviderId =
+      directory?.specialistSelectionMode === 'OPTIONAL' && selectedServicePointId
+        ? selectedServicePointId
+        : undefined;
+
+    try {
+      const result = await createBookingAppointment(tenantSlug, {
+        slotId: activeHold.slot.id,
+        holdingToken: activeHold.holding.holdingToken,
+        customerName: values.customerName,
+        customerPhone: values.customerPhone,
+        customerEmail: values.customerEmail,
+        ...(values.notes ? { notes: values.notes } : {}),
+        ...(effectiveProviderId ? { requestedProviderId: effectiveProviderId } : {}),
+      });
+
+      const bookedFor: BookedForMode = isDelegatedEnabled ? 'other' : 'self';
+      if (!isDelegatedEnabled) {
+        setSelfSessionOverride(result.session);
+      }
+
+      const targetLedgerScope = isDelegatedEnabled
+        ? (activeDelegatedSession?.ledgerScope ?? '')
+        : result.session.ledgerScope;
+
+      const ledgerEntry: CustomerLedgerEntry = {
+        appointmentCode: result.appointment.appointmentCode,
+        tenantCode: result.appointment.tenantCode,
+        serviceName: result.appointment.serviceName,
+        workDate: result.appointment.workDate,
+        slotStart: result.appointment.slotStart,
+        slotEnd: result.appointment.slotEnd,
+        createdAt: result.appointment.createdAt,
+        bookedFor,
+      };
+
+      if (targetLedgerScope) {
+        recordLedgerEntry(targetLedgerScope, ledgerEntry);
+      }
+
+      persistOneTimeConfirmationBanner({
+        appointmentCode: result.appointment.appointmentCode,
+        serviceName: result.appointment.serviceName,
+        workDate: result.appointment.workDate,
+        slotStart: result.appointment.slotStart,
+        slotEnd: result.appointment.slotEnd,
+        requestedProviderName: result.appointment.requestedProviderName ?? null,
+        bookedFor,
+      });
+
+      setActiveHold(null);
+
+      if (onBookingCompleted) {
+        onBookingCompleted({
+          appointment: result.appointment,
+          ledgerEntry,
+          ledgerScope: targetLedgerScope,
+        });
+      } else {
+        router.push(
+          `/${encodeURIComponent(tenantSlug)}/appointments/${encodeURIComponent(
+            result.appointment.appointmentCode
+          )}`
+        );
+      }
+    } catch (error) {
+      if (!(error instanceof BookingApiError)) {
+        setSubmitErrorMessage('Không thể xác nhận đặt hẹn lúc này. Vui lòng thử lại.');
+        return;
+      }
+
+      if (error.errorCode === 'APPT_017') {
+        setAppt017Message(error.message);
+        return;
+      }
+
+      if (error.status === 409 || error.errorCode === 'APPT_002' || error.errorCode === 'CAL_014') {
+        const lostSlot = activeHold.slot;
+        setActiveHold(null);
+        setCurrentStep(2);
+        await refreshSlotsForConflict(lostSlot, error.message);
+        return;
+      }
+
+      if (error.errorCode === 'APPT_010' || error.errorCode === 'CAL_016') {
+        setActiveHold(null);
+        setStep2AlertMessage(error.message);
+        setCurrentStep(2);
+        void slotsQuery.refetch();
+        return;
+      }
+
+      if (error.errorCode === 'SYS_002' && error.fieldErrors) {
+        setSubmitFieldErrors(error.fieldErrors);
+      }
+      setSubmitErrorMessage(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  const appt017Recovery: Appt017RecoveryState | null = useMemo(() => {
+    if (!appt017Message || !activeHold || !directory) {
+      return null;
+    }
+
+    const slotProviderIds = activeHold.slot.availableServicePointIds;
+    const alternativeSpecialists = directory.specialists.filter((sp) => {
+      if (sp.id === selectedServicePointId) {
+        return false;
+      }
+      if (Array.isArray(slotProviderIds)) {
+        return slotProviderIds.includes(sp.id);
+      }
+      return true;
+    });
+
+    return {
+      message: appt017Message,
+      alternativeSpecialists,
+      onChooseReplacement: (specialistId: string) => {
+        setSelectedServicePointId(specialistId);
+        setAppt017Message(null);
+        setSubmitErrorMessage(null);
+      },
+      onChoosePooled: () => {
+        setSelectedServicePointId(null);
+        setAppt017Message(null);
+        setSubmitErrorMessage(null);
+      },
+    };
+  }, [appt017Message, activeHold, directory, selectedServicePointId]);
+
+  const activeBookingContact = isDelegatedEnabled ? activeDelegatedSession : selfSession;
+
+  const isSlotsAppt009 =
+    slotsQuery.error instanceof BookingApiError && slotsQuery.error.errorCode === 'APPT_009';
+  const slotsErrorMessage =
+    slotsQuery.isError && !isSlotsAppt009
+      ? slotsQuery.error instanceof BookingApiError
+        ? slotsQuery.error.message
+        : 'Không thể tải danh sách khung giờ. Vui lòng thử lại.'
+      : null;
+
+  return (
+    <main
+      data-presentation={presentation}
+      className={cn(
+        'bg-nt-customer-canvas',
+        isWidget ? 'px-3 py-4' : 'min-h-screen px-4 py-6 sm:px-6'
+      )}
+    >
+      <div className="mx-auto w-full max-w-[640px] space-y-5">
+        <header className="space-y-1">
+          <p className="text-sm font-semibold text-nt-tenant-brand">{tenantName}</p>
+          <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">Đặt lịch hẹn</h1>
+          <p className="text-sm text-nt-ink-muted">
+            Chọn dịch vụ, điểm phục vụ, khung giờ và hoàn tất thông tin đặt hẹn.
+          </p>
+        </header>
+
+        <BookingStepper currentStep={currentStep} hasHold={Boolean(activeHold)} />
+
+        {activeHold ? (
+          <HoldCountdownBanner
+            holdingExpiresAt={activeHold.holding.holdingExpiresAt}
+            slotLabel={formatSlotTimeRange(activeHold.slot.slotStart, activeHold.slot.slotEnd)}
+            isReleasing={isReleasingHold}
+            onRelease={handleReleaseActiveHold}
+            onExpired={handleHoldExpired}
+          />
+        ) : null}
+
+        {currentStep === 1 ? (
+          <div className="space-y-5 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-4 sm:p-5">
+            <section className="space-y-2.5" aria-label="Chọn dịch vụ">
+              <h2 className="text-sm font-semibold text-nt-ink">Dịch vụ</h2>
+              {servicesQuery.isPending ? (
+                <p role="status" className="text-sm text-nt-ink-muted">
+                  Đang tải danh mục dịch vụ...
+                </p>
+              ) : servicesQuery.isError ? (
+                <Alert variant="destructive" className="space-y-2">
+                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                  <AlertDescription className="space-y-2">
+                    <p>{resolveDiscoveryErrorMessage(servicesQuery.error)}</p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void servicesQuery.refetch()}
+                    >
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      Thử lại
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : activeServices.length === 0 ? (
+                <p className="rounded-nt-pane border border-nt-rule bg-nt-well px-3.5 py-3 text-sm text-nt-ink-muted">
+                  Cơ sở hiện chưa có dịch vụ nào mở đặt lịch.
+                </p>
+              ) : (
+                <div role="radiogroup" aria-label="Dịch vụ" className="grid gap-2">
+                  {activeServices.map((service) => {
+                    const isSelected = selectedServiceId === service.id;
+                    return (
+                      <button
+                        key={service.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => handleSelectService(service.id)}
+                        className={cn(
+                          'flex min-h-[48px] w-full items-center justify-between gap-3 rounded-nt-control border px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25',
+                          isSelected
+                            ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
+                            : 'border-nt-rule bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
+                        )}
+                      >
+                        <div>
+                          <p className="text-sm font-semibold">{service.serviceName}</p>
+                          <p className="font-tabular text-xs text-nt-ink-muted">
+                            {service.standardDuration} phút
+                          </p>
+                        </div>
+                        <span className="font-tabular text-sm font-bold text-nt-ink">
+                          {formatVnd(service.price)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {selectedService ? (
+              directoryQuery.isPending ? (
+                <p role="status" className="text-sm text-nt-ink-muted">
+                  Đang tải lịch phục vụ...
+                </p>
+              ) : directoryQuery.isError ? (
+                <Alert variant="destructive" className="space-y-2">
+                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                  <AlertTitle>Không thể tải lịch phục vụ</AlertTitle>
+                  <AlertDescription className="space-y-2">
+                    <p>
+                      {directoryQuery.error instanceof BookingApiError
+                        ? directoryQuery.error.message
+                        : 'Không thể tải danh sách điểm phục vụ. Vui lòng thử lại.'}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void directoryQuery.refetch()}
+                    >
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      Thử lại
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : directory ? (
+                <div className="space-y-5 border-t border-nt-rule pt-4">
+                  <ServicePointDirectoryPicker
+                    specialistSelectionMode={directory.specialistSelectionMode}
+                    specialists={directory.specialists}
+                    selectedServicePointId={selectedServicePointId}
+                    onSelectServicePoint={handleSelectServicePoint}
+                  />
+
+                  <BookingDatePicker
+                    windowDates={directory.windowDates}
+                    enabledDates={enabledDates}
+                    selectedDate={selectedDate}
+                    onSelectDate={handleSelectDate}
+                  />
+                </div>
+              ) : null
+            ) : null}
+          </div>
+        ) : null}
+
+        {currentStep === 2 && selectedService && selectedDate ? (
+          <div className="space-y-4 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-pane border border-nt-rule bg-nt-well px-3.5 py-2.5">
+              <div className="space-y-0.5 text-sm">
+                <p className="font-semibold text-nt-ink">{selectedService.serviceName}</p>
+                <p className="text-xs text-nt-ink-muted">
+                  {selectedServicePointName} · Ngày{' '}
+                  <span className="font-tabular font-semibold">{selectedDate}</span>
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setCurrentStep(1)}
+                className="min-h-[44px]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Thay đổi
+              </Button>
+            </div>
+
+            {step2AlertMessage ? (
+              <Alert variant="warning">
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                <AlertDescription>{step2AlertMessage}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            {conflictState ? (
+              <SlotConflictRecovery
+                message={conflictState.message}
+                alternatives={conflictState.alternatives}
+                isDisabled={isHoldingSlot}
+                onSelectAlternative={handleSelectSlot}
+              />
+            ) : null}
+
+            {renderDelegatedBookingSlot ? (
+              renderDelegatedBookingSlot({
+                enabled: isDelegatedEnabled,
+                disabled: Boolean(pendingOtpSlot || isHoldingSlot),
+                onToggle: handleDelegatedToggle,
+              })
+            ) : (
+              <div className="flex items-center justify-between gap-3 rounded-nt-pane border border-nt-rule bg-nt-well/60 px-3.5 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <UserPlus
+                    className="h-4 w-4 shrink-0 text-nt-tenant-brand"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p id="delegated-booking-label" className="text-sm font-semibold text-nt-ink">
+                      Đặt cho người khác
+                    </p>
+                    <p className="text-xs text-nt-ink-muted">
+                      Người nhận sẽ xác minh email trước khi giữ chỗ khung giờ.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isDelegatedEnabled}
+                  aria-labelledby="delegated-booking-label"
+                  disabled={Boolean(pendingOtpSlot || isHoldingSlot)}
+                  onClick={() => handleDelegatedToggle(!isDelegatedEnabled)}
+                  className={cn(
+                    'relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60',
+                    isDelegatedEnabled
+                      ? 'border-nt-tenant-brand bg-nt-tenant-brand'
+                      : 'border-nt-rule-strong bg-nt-well'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'inline-block h-5 w-5 transform rounded-full bg-nt-customer-card transition-transform',
+                      isDelegatedEnabled ? 'translate-x-6' : 'translate-x-1'
+                    )}
+                  />
+                </button>
+              </div>
+            )}
+
+            <TimeSlotGrid
+              slots={slotsQuery.data ?? []}
+              selectedServicePointId={selectedServicePointId}
+              minLeadTimeHours={directory?.minLeadTimeHours ?? 0}
+              isLoading={slotsQuery.isPending || isHoldingSlot}
+              isDisabled={Boolean(pendingOtpSlot || isHoldingSlot)}
+              emptyMessage={
+                isSlotsAppt009 && slotsQuery.error instanceof BookingApiError
+                  ? slotsQuery.error.message
+                  : 'Không còn khung giờ trống phù hợp cho lựa chọn hiện tại.'
+              }
+              errorMessage={slotsErrorMessage}
+              onRetry={() => void slotsQuery.refetch()}
+              onSelectSlot={handleSelectSlot}
+            />
+          </div>
+        ) : null}
+
+        {currentStep === 3 && activeHold && activeBookingContact ? (
+          <div className="space-y-4 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-4 sm:p-5">
+            <ContactDetailsForm
+              verifiedEmail={activeBookingContact.verifiedEmail}
+              claimedPhone={activeBookingContact.claimedPhone}
+              initialCustomerName={contactDraft.customerName}
+              initialNotes={contactDraft.notes}
+              selectedServicePointName={selectedServicePointName}
+              isSubmitting={isSubmitting}
+              submitErrorMessage={submitErrorMessage}
+              fieldErrors={submitFieldErrors}
+              appt017Recovery={appt017Recovery}
+              onDraftChange={setContactDraft}
+              onBackToSlots={() => {
+                void handleReleaseActiveHold();
+              }}
+              onSubmit={handleStep3Submit}
+            />
+          </div>
+        ) : null}
+
+        <EmailOtpSheet
+          open={Boolean(pendingOtpSlot)}
+          tenantCode={tenantSlug}
+          purpose={isDelegatedEnabled ? 'delegated' : 'session'}
+          disallowedEmail={isDelegatedEnabled ? selfSession?.verifiedEmail : undefined}
+          onSendOtp={isDelegatedEnabled ? onSendDelegatedOtp : undefined}
+          onVerifyOtp={isDelegatedEnabled ? onVerifyDelegatedOtp : undefined}
+          onClose={() => setPendingOtpSlot(null)}
+          onVerified={handleOtpVerified}
+        />
+      </div>
+    </main>
+  );
+}

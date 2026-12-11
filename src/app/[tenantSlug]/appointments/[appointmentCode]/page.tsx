@@ -1,0 +1,46 @@
+import type { Metadata } from 'next';
+
+import { AppointmentConfirmationExperience } from '@/features/appointments/appointment-confirmation-experience';
+import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
+
+export const metadata: Metadata = {
+  title: 'Lịch hẹn — NextTurn',
+  referrer: 'no-referrer',
+};
+
+export interface AppointmentConfirmationPageProps {
+  params: Promise<{ tenantSlug: string; appointmentCode: string }>;
+  searchParams?: Promise<{ created?: string | string[] }>;
+}
+
+function resolveCreatedFlag(created: string | string[] | undefined): boolean {
+  if (Array.isArray(created)) {
+    return created.includes('1');
+  }
+  return created === '1';
+}
+
+/**
+ * Appointment confirmation route. The code lives in the URL path, so the page
+ * opts out of the Referer header and resolves only the Tenant display name
+ * server-side; every other field arrives through the BFF for the current
+ * session or lookup attestation.
+ */
+export default async function AppointmentConfirmationPage({
+  params,
+  searchParams,
+}: AppointmentConfirmationPageProps) {
+  const { tenantSlug, appointmentCode } = await params;
+  const resolvedSearchParams = await searchParams;
+  const profileResult = await fetchTenantProfile(tenantSlug);
+  const tenantName = profileResult.ok ? profileResult.profile.tenantName : tenantSlug;
+
+  return (
+    <AppointmentConfirmationExperience
+      tenantSlug={tenantSlug}
+      appointmentCode={appointmentCode}
+      tenantName={tenantName}
+      showCreatedBanner={resolveCreatedFlag(resolvedSearchParams?.created)}
+    />
+  );
+}
