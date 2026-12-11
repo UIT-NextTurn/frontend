@@ -33,7 +33,7 @@ Notes for Windows / `pnpm` v12+:
 Browser-native `EventSource` needs an unbuffered same-origin connection (ADR-0002). Two local topologies provide it:
 
 - **Daily development** — `next dev` forwards `/api/v1/*` to `NEXTTURN_BACKEND_URL` through a development-only rewrite with `compress: false`. The rewrite is emitted only when `NODE_ENV=development`; `next start` plus rewrites is **not** a supported SSE topology, so no production build carries it.
-- **Acceptance and Playwright E2E** — [caddy/local.Caddyfile](./caddy/local.Caddyfile) mirrors the production single-host layout. It routes `/api/*` to the backend except the Next.js BFF paths under `/api/auth/*` and `/api/dashboard/*`, excludes all four SSE stream routes from `encode zstd gzip`, and proxies backend responses with `flush_interval -1`.
+- **Acceptance and Playwright E2E** — [caddy/local.Caddyfile](./caddy/local.Caddyfile) mirrors the production single-host layout. It routes `/api/*` to the backend except the Next.js BFF paths under `/api/auth/*`, `/api/dashboard/*`, and `/api/public/*`, excludes all four SSE stream routes from `encode zstd gzip`, and proxies backend responses with `flush_interval -1`.
 
 Run the local acceptance profile and the skip-guarded SSE smoke:
 
@@ -48,5 +48,5 @@ pnpm smoke:lobby
 
 The same command also runs the Tenant Dashboard smoke when staff credentials are supplied. Set `NEXTTURN_SMOKE_STAFF_ACCESS_TOKEN` to a live staff Bearer access token and optionally `NEXTTURN_SMOKE_STAFF_TENANT_CODE` (defaults to `NEXTTURN_SMOKE_TENANT_CODE`), `NEXTTURN_SMOKE_STAFF_ROLE` (default `TENANT_ADMIN`), and the `NEXTTURN_SMOKE_STAFF_USER_ID`, `NEXTTURN_SMOKE_STAFF_EMAIL`, `NEXTTURN_SMOKE_STAFF_FULL_NAME` session metadata overrides. Without the token the test skips. The run also requires the backend `cors.allowed-origin-patterns` to include `NEXTTURN_LOCAL_ORIGIN`, and a backend build at `5a9c615` or later for the JSON-body `stream-session` exchange.
 
-`/api/auth/*` and `/api/dashboard/*` are served by the Next.js BFF through the local Caddy profile; every other `/api/*` path goes to the Java backend.
+`/api/auth/*`, `/api/dashboard/*`, and `/api/public/*` are served by the Next.js BFF through the local Caddy profile; every other `/api/*` path goes to the Java backend.
 

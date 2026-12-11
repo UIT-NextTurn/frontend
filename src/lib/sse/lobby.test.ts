@@ -172,6 +172,19 @@ describe('readLobbyDisplay', () => {
     expect(readLobbyDisplay('display')).toBeNull();
     expect(readLobbyDisplay([])).toBeNull();
   });
+
+  it('keeps only known Queue Ticket statuses on a card', () => {
+    const display = readLobbyDisplay({
+      callingTickets: [
+        { ticketCode: 'A001', serviceName: 'Khám tổng quát', status: 'CALLING' },
+        { ticketCode: 'A002', serviceName: 'Khám tổng quát', status: 'HOLD' },
+      ],
+      servingTickets: [{ ticketCode: 'A003', serviceName: 'Khám tổng quát', status: 'SERVING' }],
+    });
+
+    expect(display?.callingTickets.map((ticket) => ticket.status)).toEqual(['CALLING', null]);
+    expect(display?.servingTickets[0]?.status).toBe('SERVING');
+  });
 });
 
 describe('readLobbyDisplayFromPayload', () => {

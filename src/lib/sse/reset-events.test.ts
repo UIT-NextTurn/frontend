@@ -63,5 +63,6 @@ describe('resolveSseResetReason', () => {
     ).toBeNull();
     expect(resolveSseResetReason('TICKET_RECALLED', 'not-an-object')).toBeNull();
     expect(resolveSseResetReason('TICKET_SERVING', null)).toBeNull();
+    expect(resolveSseResetReason('lobby-update', [])).toBeNull();
   });
 });

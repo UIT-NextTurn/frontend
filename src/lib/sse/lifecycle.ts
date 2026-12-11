@@ -3,7 +3,7 @@ import { resolveSseResetReason, type SseResetEventType } from './reset-events';
 import type { SseConnectionSnapshot, SseConnectionState, SseStatusLabel } from './types';
 
 export type { SseConnectionSnapshot, SseConnectionState, SseStatusLabel } from './types';
-export { INITIAL_SSE_CONNECTION_SNAPSHOT } from './types';
+export { INITIAL_SSE_CONNECTION_SNAPSHOT, LOST_SSE_CONNECTION_SNAPSHOT } from './types';
 
 /** Five-second grace before a transient error may render the disconnected badge. */
 export const SSE_GRACE_PERIOD_MS = 5_000;
@@ -154,9 +154,11 @@ export class SseLifecycle {
   /**
    * Manual recovery: resets retry bookkeeping, cancels pending timers, and
    * opens a fresh connection. Async recovery decisions from the old connection
-   * are invalidated by the generation guard.
+   * are invalidated by the generation guard. The badge keeps its prior label
+   * until the fresh source opens; only `onopen` may announce `Đang đồng bộ`.
+   * Surfaces whose lost state lives outside the engine pass that prior label.
    */
-  refresh(): void {
+  refresh(priorLabel: SseStatusLabel = this.label): void {
     if (this.destroyed) {
       return;
     }
@@ -168,7 +170,7 @@ export class SseLifecycle {
     this.closedCount = 0;
     this.graceElapsed = false;
     this.recoveryPending = false;
-    this.label = 'syncing';
+    this.label = priorLabel;
     this.closeSource();
     this.setState('reconnecting');
     this.connect(this.url);

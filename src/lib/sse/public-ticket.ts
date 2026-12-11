@@ -1,7 +1,11 @@
 import type { SseRecoveryPolicy } from './lifecycle';
+import { isRecord, readBoolean, readNumber, readString } from './projection';
 
 /** Same-origin Public Queue Ticket stream path (ADR-0002). */
 export const PUBLIC_TICKET_STREAM_PATH = '/api/v1/public/tickets';
+
+/** Same-origin BFF path for the one Public Queue Ticket REST snapshot. */
+export const PUBLIC_TICKET_SNAPSHOT_PATH = '/api/public/tickets';
 
 /** Named frames the Public Queue Ticket stream can deliver, including the fallback name. */
 export const PUBLIC_TICKET_STREAM_EVENT_NAMES = [
@@ -63,14 +67,19 @@ export interface PublicTicketSnapshot {
   timestamp: string | null;
 }
 
+/** The Tenant and Queue Ticket identity used by every public ticket URL. */
+export interface PublicTicketContext {
+  tenantCode: string;
+  ticketCode: string;
+}
+
 /**
  * Builds the unauthenticated Public Queue Ticket stream URL on the current
  * origin. The ticket code is the bearer credential and the tenant code
  * selects the Tenant.
  */
 export function buildPublicTicketStreamUrl(
-  tenantCode: string,
-  ticketCode: string,
+  { tenantCode, ticketCode }: PublicTicketContext,
   cursor: string | null = null
 ): string {
   const search = new URLSearchParams({ tenantCode });
@@ -82,9 +91,12 @@ export function buildPublicTicketStreamUrl(
 }
 
 /** Builds the single REST snapshot URL used to disambiguate an unexpected CLOSED. */
-export function buildPublicTicketSnapshotUrl(tenantCode: string, ticketCode: string): string {
+export function buildPublicTicketSnapshotUrl({
+  tenantCode,
+  ticketCode,
+}: PublicTicketContext): string {
   const search = new URLSearchParams({ tenantCode });
-  return `${PUBLIC_TICKET_STREAM_PATH}/${encodeURIComponent(ticketCode)}?${search.toString()}`;
+  return `${PUBLIC_TICKET_SNAPSHOT_PATH}/${encodeURIComponent(ticketCode)}?${search.toString()}`;
 }
 
 /**
@@ -103,23 +115,8 @@ export function withPublicTicketCursor(url: string, cursor: string | null): stri
     : parsed.toString();
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function readString(record: Record<string, unknown>, key: string): string | null {
-  const value = record[key];
-  return typeof value === 'string' ? value : null;
-}
-
-function readNumber(record: Record<string, unknown>, key: string): number | null {
-  const value = record[key];
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function readBoolean(record: Record<string, unknown>, key: string): boolean | null {
-  const value = record[key];
-  return typeof value === 'boolean' ? value : null;
+function readPublicTicketStatus(value: unknown): PublicTicketStatus | null {
+  return isPublicTicketStatus(value) ? value : null;
 }
 
 /**
@@ -132,8 +129,8 @@ export function readPublicTicketSnapshot(value: unknown): PublicTicketSnapshot |
   }
 
   const ticketCode = readString(value, 'ticketCode');
-  const status = value.status;
-  if (!ticketCode || ticketCode.trim().length === 0 || !isPublicTicketStatus(status)) {
+  const status = readPublicTicketStatus(value.status);
+  if (!ticketCode || ticketCode.trim().length === 0 || !status) {
     return null;
   }
 
@@ -166,27 +163,45 @@ export function readPublicTicketSnapshotFromRestPayload(
   return readPublicTicketSnapshot(value);
 }
 
-export interface PublicTicketSnapshotContext {
-  tenantCode: string;
-  ticketCode: string;
+export interface PublicTicketStreamUpdate {
+  isReset: boolean;
+  payload: unknown;
+}
+
+/**
+ * Applies one stream frame to the Public Queue Ticket surface. A frame with a
+ * valid projection replaces the card; a reset or changed boot epoch without one
+ * clears the card instead of retaining the pre-reset ticket.
+ */
+export function applyPublicTicketStreamUpdate(
+  previous: PublicTicketSnapshot | null,
+  update: PublicTicketStreamUpdate
+): PublicTicketSnapshot | null {
+  const ticket = readPublicTicketSnapshot(update.payload);
+  if (ticket) {
+    return ticket;
+  }
+
+  return update.isReset ? null : previous;
 }
 
 export type PublicTicketSnapshotFetcher = (
-  context: PublicTicketSnapshotContext
+  context: PublicTicketContext
 ) => Promise<PublicTicketSnapshot>;
 
 /**
  * Fetches the one REST snapshot used to tell a terminal `204` apart from a
- * transport failure. The same-origin public endpoint needs no credentials, and
- * the response is projected before it reaches component state.
+ * transport failure. The same-origin BFF Route Handler needs no credentials,
+ * and the response is projected before it reaches component state.
  */
 export async function fetchPublicTicketSnapshot({
   tenantCode,
   ticketCode,
-}: PublicTicketSnapshotContext): Promise<PublicTicketSnapshot> {
-  const response = await fetch(buildPublicTicketSnapshotUrl(tenantCode, ticketCode), {
+}: PublicTicketContext): Promise<PublicTicketSnapshot> {
+  const response = await fetch(buildPublicTicketSnapshotUrl({ tenantCode, ticketCode }), {
     method: 'GET',
     cache: 'no-store',
+    credentials: 'omit',
     headers: {
       Accept: 'application/json',
     },
