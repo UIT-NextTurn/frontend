@@ -31,6 +31,17 @@ describe('local Caddy acceptance profile', () => {
     expect(profile).toMatch(/reverse_proxy\s+\{\$NEXTTURN_BACKEND_UPSTREAM:[^}]+\}/);
   });
 
+  it('routes Next.js BFF paths to the frontend before the backend catch-all', () => {
+    const bffMatcher = profile.split(/\r?\n/).find((line) => /^\s*@bff\s+path\s+/.test(line));
+    expect(bffMatcher).toBeDefined();
+    expect(bffMatcher).toContain('/api/auth/*');
+    expect(bffMatcher).toContain('/api/dashboard/*');
+    expect(profile.indexOf('handle @bff')).toBeLessThan(profile.indexOf('handle @backend'));
+    expect(profile).toMatch(
+      /handle\s+@bff\s*\{[\s\S]*?reverse_proxy\s+\{\$NEXTTURN_FRONTEND_UPSTREAM:[^}]+\}/
+    );
+  });
+
   it('flushes backend responses immediately with flush_interval -1', () => {
     expect(profile).toMatch(
       /handle\s+@backend\s*\{[\s\S]*?reverse_proxy\s+\{\$NEXTTURN_BACKEND_UPSTREAM:[^}]+\}\s*\{[\s\S]*?flush_interval\s+-1/
