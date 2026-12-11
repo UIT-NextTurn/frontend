@@ -42,6 +42,62 @@ export const appointmentQrRevealRequestSchema = z
 
 export type AppointmentQrRevealRequest = z.infer<typeof appointmentQrRevealRequestSchema>;
 
+export const appointmentCancelRequestSchema = z
+  .object({
+    cancellationReason: z.string().max(500, 'Lý do hủy tối đa 500 ký tự.').optional(),
+    reason: z.string().max(500, 'Lý do hủy tối đa 500 ký tự.').optional(),
+    customerPhone: customerPhoneSchema.optional(),
+  })
+  .strict();
+
+export type AppointmentCancelRequest = z.infer<typeof appointmentCancelRequestSchema>;
+
+export const appointmentRescheduleRequestSchema = z
+  .object({
+    newSlotId: z.string().trim().min(1, 'Vui lòng chọn khung giờ mới.'),
+    requestedProviderId: z
+      .string()
+      .trim()
+      .min(1, 'Mã điểm phục vụ không hợp lệ.')
+      .max(36, 'Mã điểm phục vụ không hợp lệ.')
+      .nullable()
+      .optional(),
+    clearRequestedProvider: z.boolean().optional(),
+    customerPhone: customerPhoneSchema.optional(),
+  })
+  .strict()
+  .superRefine((values, ctx) => {
+    if (values.clearRequestedProvider === true && typeof values.requestedProviderId === 'string') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['requestedProviderId'],
+        message: 'Không thể vừa chọn điểm phục vụ mới vừa chọn để cơ sở sắp xếp.',
+      });
+    }
+  });
+
+export type AppointmentRescheduleRequest = z.infer<typeof appointmentRescheduleRequestSchema>;
+
+export type RescheduleProviderChange =
+  { kind: 'preserve' } | { kind: 'replace'; requestedProviderId: string } | { kind: 'clear' };
+
+/**
+ * Resolves whether a Reschedule request preserves the existing appointed
+ * Service Point, explicitly replaces it, or explicitly clears it for pooled
+ * assignment (`Để cơ sở sắp xếp`).
+ */
+export function resolveRescheduleProviderChange(
+  input: Pick<AppointmentRescheduleRequest, 'requestedProviderId' | 'clearRequestedProvider'>
+): RescheduleProviderChange {
+  if (input.clearRequestedProvider === true || input.requestedProviderId === null) {
+    return { kind: 'clear' };
+  }
+  if (typeof input.requestedProviderId === 'string') {
+    return { kind: 'replace', requestedProviderId: input.requestedProviderId };
+  }
+  return { kind: 'preserve' };
+}
+
 export const appointmentCheckInWindowSchema = z.object({
   opensAt: z.string().min(1),
   closesAt: z.string().min(1),
@@ -88,6 +144,13 @@ export const appointmentQrEnvelopeSchema = z.object({
   success: z.literal(true),
   data: z.object({
     qrToken: z.string().min(1),
+  }),
+});
+
+export const appointmentMutationEnvelopeSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    appointment: appointmentPublicSchema,
   }),
 });
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -17,6 +17,7 @@ import {
   AppointmentConfirmationCard,
   type AppointmentActionContext,
 } from './appointment-confirmation-card';
+import { AppointmentManagementActions } from './appointment-management-actions';
 import { AppointmentQrReveal } from './appointment-qr-reveal';
 import type { AppointmentConfirmationData, AppointmentPresentation } from './appointment.schema';
 import { AppointmentVerificationPanel } from './appointment-verification-panel';
@@ -38,13 +39,15 @@ export interface AppointmentConfirmationExperienceProps {
   renderActions?: (context: AppointmentActionContext) => ReactNode;
   onSendOtp?: EmailOtpSheetProps['onSendOtp'];
   onVerifyOtp?: EmailOtpSheetProps['onVerifyOtp'];
+  onSendDelegatedOtp?: EmailOtpSheetProps['onSendOtp'];
+  onVerifyDelegatedOtp?: EmailOtpSheetProps['onVerifyOtp'];
 }
 
 /**
  * Customer-facing Appointment confirmation surface. It renders the safe card,
- * the memory-only QR reveal, and a verification gate for direct links, while
- * leaving cancel and reschedule controls to the `actions` / `renderActions`
- * slots so `TRK-04` Widget and `TRK-03` ticket 07 can mount them unchanged.
+ * the memory-only QR reveal, a verification gate for direct links, and
+ * Widget-ready Cancel and Reschedule controls when `canModify === true`, while
+ * still honoring custom `actions` / `renderActions` overrides.
  */
 export function AppointmentConfirmationExperience({
   tenantSlug,
@@ -56,10 +59,13 @@ export function AppointmentConfirmationExperience({
   renderActions,
   onSendOtp,
   onVerifyOtp,
+  onSendDelegatedOtp,
+  onVerifyDelegatedOtp,
 }: AppointmentConfirmationExperienceProps) {
   const [view, setView] = useState<ConfirmationView>({ kind: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [mutationNotice, setMutationNotice] = useState<'cancelled' | 'rescheduled' | null>(null);
   const isWidget = presentation === 'widget';
 
   useEffect(() => {
@@ -183,9 +189,37 @@ export function AppointmentConfirmationExperience({
   }
 
   const { appointment } = view.data;
+  const resolvedRenderActions =
+    renderActions ??
+    (actions === undefined
+      ? () => (
+          <AppointmentManagementActions
+            tenantSlug={tenantSlug}
+            appointment={appointment}
+            presentation={presentation}
+            onSendDelegatedOtp={onSendDelegatedOtp}
+            onVerifyDelegatedOtp={onVerifyDelegatedOtp}
+            onAppointmentUpdated={(updated, action) => {
+              setView({ kind: 'ready', data: { ...view.data, appointment: updated } });
+              setMutationNotice(action === 'cancel' ? 'cancelled' : 'rescheduled');
+            }}
+          />
+        )
+      : undefined);
 
   return (
     <Shell presentation={presentation}>
+      {mutationNotice ? (
+        <Alert variant="success" role="status" className="mb-4">
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription>
+            {mutationNotice === 'cancelled'
+              ? 'Đã hủy lịch hẹn thành công.'
+              : 'Đổi lịch hẹn thành công.'}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <AppointmentConfirmationCard
         tenantSlug={tenantSlug}
         appointmentCode={appointment.appointmentCode}
@@ -208,7 +242,7 @@ export function AppointmentConfirmationExperience({
           />
         }
         actions={actions}
-        renderActions={renderActions}
+        renderActions={resolvedRenderActions}
       />
       {isWidget ? null : (
         <Link

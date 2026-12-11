@@ -1,0 +1,460 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import {
+  fetchAvailableSlots,
+  fetchSpecialistDirectory,
+  holdBookingSlot,
+} from '@/features/booking/booking-client';
+import type { SpecialistDirectoryData, TimeSlot } from '@/features/booking/booking.schema';
+
+import { AppointmentApiError, rescheduleAppointment } from './appointment-api';
+import type { AppointmentPublic } from './appointment.schema';
+import { RescheduleSlotPicker } from './reschedule-slot-picker';
+
+jest.mock('@/features/booking/booking-client', () => {
+  const actual = jest.requireActual('@/features/booking/booking-client');
+  return {
+    ...actual,
+    fetchSpecialistDirectory: jest.fn(),
+    fetchAvailableSlots: jest.fn(),
+    holdBookingSlot: jest.fn(),
+  };
+});
+
+jest.mock('./appointment-api', () => {
+  const actual = jest.requireActual('./appointment-api');
+  return {
+    ...actual,
+    rescheduleAppointment: jest.fn(),
+  };
+});
+
+jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
+  EmailOtpSheet: ({
+    open,
+    purpose,
+    onVerified,
+  }: {
+    open: boolean;
+    purpose?: string;
+    onVerified: (session: unknown) => void | Promise<void>;
+  }) =>
+    open ? (
+      <div data-testid={`otp-sheet-${purpose ?? 'session'}`}>
+        <button
+          type="button"
+          onClick={() => {
+            void onVerified({
+              tenantCode: 'pk-alpha',
+              ledgerScope: 'scope-recipient',
+              verifiedEmail: 'recipient@example.vn',
+              source: 'otp',
+              issuedAt: '2026-12-01T10:00:00.000Z',
+              expiresAt: '2099-01-15T10:00:00.000Z',
+            });
+          }}
+        >
+          Xác nhận OTP người nhận
+        </button>
+      </div>
+    ) : null,
+}));
+
+const mockFetchDirectory = jest.mocked(fetchSpecialistDirectory);
+const mockFetchSlots = jest.mocked(fetchAvailableSlots);
+const mockHoldSlot = jest.mocked(holdBookingSlot);
+const mockReschedule = jest.mocked(rescheduleAppointment);
+
+const baseDirectory: SpecialistDirectoryData = {
+  specialistSelectionMode: 'OPTIONAL',
+  minLeadTimeHours: 0,
+  maxAdvanceBookingDays: 7,
+  cancellationDeadlineHours: 4,
+  windowDates: ['2099-01-12', '2099-01-13', '2099-01-14'],
+  specialists: [
+    {
+      id: 'staff-lan',
+      staffCode: 'SP-01',
+      fullName: 'BS. Nguyễn Thị Lan',
+      availableDates: ['2099-01-13'],
+    },
+    {
+      id: 'staff-minh',
+      staffCode: 'SP-02',
+      fullName: 'BS. Trần Minh',
+      availableDates: ['2099-01-12', '2099-01-13', '2099-01-14'],
+    },
+  ],
+};
+
+const slotsDay13: TimeSlot[] = [
+  {
+    id: 'slot-lan-0900',
+    serviceId: 'svc-1',
+    serviceName: 'Khám tổng quát',
+    workDate: '2099-01-13',
+    slotStart: '09:00:00',
+    slotEnd: '09:30:00',
+    capacityPerSlot: 2,
+    bookedCount: 0,
+    availableCount: 2,
+    status: 'AVAILABLE',
+    availableServicePointIds: ['staff-lan', 'staff-minh'],
+  },
+  {
+    id: 'slot-minh-only',
+    serviceId: 'svc-1',
+    serviceName: 'Khám tổng quát',
+    workDate: '2099-01-13',
+    slotStart: '10:00:00',
+    slotEnd: '10:30:00',
+    capacityPerSlot: 1,
+    bookedCount: 0,
+    availableCount: 1,
+    status: 'AVAILABLE',
+    availableServicePointIds: ['staff-minh'],
+  },
+];
+
+function buildAppointment(overrides: Partial<AppointmentPublic> = {}): AppointmentPublic {
+  return {
+    appointmentCode: 'APT-20261211-0007',
+    status: 'CONFIRMED',
+    tenantName: 'Phòng khám Alpha',
+    serviceId: 'svc-1',
+    serviceName: 'Khám tổng quát',
+    workDate: '2099-01-12',
+    slotStart: '08:15',
+    slotEnd: '08:45',
+    requestedProviderId: 'staff-lan',
+    requestedProviderName: 'BS. Nguyễn Thị Lan',
+    customerPhoneMasked: '**** 5678',
+    hasCustomerEmail: true,
+    canModify: true,
+    checkInWindow: { opensAt: '08:00', closesAt: '08:25' },
+    ...overrides,
+  };
+}
+
+describe('RescheduleSlotPicker', () => {
+  beforeEach(() => {
+    mockFetchDirectory.mockReset();
+    mockFetchSlots.mockReset();
+    mockHoldSlot.mockReset();
+    mockReschedule.mockReset();
+  });
+
+  it('preserves appointed Service Point by default, shows no-hold notice, performs no hold, and requires two-tap confirmation', async () => {
+    const user = userEvent.setup();
+    const onRescheduled = jest.fn();
+    mockFetchDirectory.mockResolvedValueOnce(baseDirectory);
+    mockFetchSlots.mockResolvedValueOnce(slotsDay13);
+    const updatedAppointment = buildAppointment({
+      workDate: '2099-01-13',
+      slotStart: '09:00',
+      slotEnd: '09:30',
+    });
+    mockReschedule.mockResolvedValueOnce(updatedAppointment);
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment()}
+        presentation="widget"
+        onClose={jest.fn()}
+        onRescheduled={onRescheduled}
+      />
+    );
+
+    expect(
+      await screen.findByText('Khung giờ mới chỉ được giữ sau khi bạn nhấn xác nhận đổi lịch.')
+    ).toBeInTheDocument();
+
+    // Only 2099-01-13 is enabled for BS. Nguyễn Thị Lan; 2099-01-12 & 2099-01-14 are disabled
+    const day12Btn = await screen.findByRole('radio', { name: /12\/01/ });
+    const day13Btn = screen.getByRole('radio', { name: /13\/01/ });
+    const day14Btn = screen.getByRole('radio', { name: /14\/01/ });
+    expect(day12Btn).toBeDisabled();
+    expect(day13Btn).toBeEnabled();
+    expect(day14Btn).toBeDisabled();
+
+    // Only slots containing staff-lan are shown (09:00 - 09:30 shown, 10:00 - 10:30 filtered out)
+    const slot0900 = await screen.findByRole('button', { name: /09:00 - 09:30/ });
+    expect(screen.queryByRole('button', { name: /10:00 - 10:30/ })).not.toBeInTheDocument();
+
+    // Confirm button disabled before Tap 1
+    const confirmButton = screen.getByRole('button', { name: 'Xác nhận đổi lịch' });
+    expect(confirmButton).toBeDisabled();
+
+    // Tap 1: selects candidate slot without calling reschedule or hold
+    await user.click(slot0900);
+    expect(mockHoldSlot).not.toHaveBeenCalled();
+    expect(mockReschedule).not.toHaveBeenCalled();
+    expect(confirmButton).toBeEnabled();
+
+    // Tap 2: confirms reschedule preserving existing requestedProviderId (omits override keys)
+    await user.click(confirmButton);
+    await waitFor(() => {
+      expect(mockReschedule).toHaveBeenCalledWith({
+        tenantSlug: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0007',
+        newSlotId: 'slot-lan-0900',
+      });
+    });
+    expect(mockHoldSlot).not.toHaveBeenCalled();
+    expect(onRescheduled).toHaveBeenCalledWith(updatedAppointment);
+  });
+
+  it('requires explicit replacement or Để cơ sở sắp xếp when appointed Service Point has no eligible dates (never auto-substitutes)', async () => {
+    const user = userEvent.setup();
+    const onRescheduled = jest.fn();
+    mockFetchDirectory.mockResolvedValueOnce({
+      ...baseDirectory,
+      specialists: [
+        {
+          id: 'staff-minh',
+          staffCode: 'SP-02',
+          fullName: 'BS. Trần Minh',
+          availableDates: ['2099-01-13'],
+        },
+      ],
+    });
+    mockFetchSlots.mockResolvedValue(slotsDay13);
+    mockReschedule.mockResolvedValueOnce(
+      buildAppointment({
+        workDate: '2099-01-13',
+        slotStart: '10:00',
+        slotEnd: '10:30',
+        requestedProviderId: undefined,
+        requestedProviderName: undefined,
+      })
+    );
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment()}
+        onClose={jest.fn()}
+        onRescheduled={onRescheduled}
+      />
+    );
+
+    expect(
+      await screen.findByText(/không có lịch trực phù hợp trong thời gian mở đặt/i)
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/BS. Nguyễn Thị Lan/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Xác nhận đổi lịch' })).toBeDisabled();
+
+    // Customer explicitly chooses Để cơ sở sắp xếp
+    await user.click(screen.getByRole('radio', { name: /Để cơ sở sắp xếp/ }));
+
+    const slot1000 = await screen.findByRole('button', { name: /10:00 - 10:30/ });
+    await user.click(slot1000);
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
+
+    await waitFor(() => {
+      expect(mockReschedule).toHaveBeenCalledWith({
+        tenantSlug: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0007',
+        newSlotId: 'slot-minh-only',
+        clearRequestedProvider: true,
+        requestedProviderId: null,
+      });
+    });
+    expect(onRescheduled).toHaveBeenCalled();
+  });
+
+  it('refreshes slots on 409 APPT_002, preserves appointment & demands explicit choice on APPT_017, and formats APPT_007 dynamically', async () => {
+    const user = userEvent.setup();
+    const onRescheduled = jest.fn();
+    mockFetchDirectory.mockResolvedValueOnce(baseDirectory);
+    mockFetchSlots.mockResolvedValueOnce(slotsDay13).mockResolvedValueOnce([
+      {
+        ...slotsDay13[0],
+        id: 'slot-lan-1100',
+        slotStart: '11:00:00',
+        slotEnd: '11:30:00',
+      },
+    ]);
+
+    mockReschedule
+      .mockRejectedValueOnce(
+        new AppointmentApiError({
+          status: 409,
+          errorCode: 'APPT_002',
+          message: 'Khung giờ này vừa được giữ chỗ bởi khách khác.',
+        })
+      )
+      .mockRejectedValueOnce(
+        new AppointmentApiError({
+          status: 400,
+          errorCode: 'APPT_017',
+          message:
+            'Điểm phục vụ bạn chọn hiện không khả dụng cho khung giờ này. Vui lòng chọn điểm phục vụ khác hoặc chọn Để cơ sở sắp xếp.',
+        })
+      )
+      .mockResolvedValueOnce(
+        buildAppointment({
+          workDate: '2099-01-13',
+          slotStart: '11:00',
+          slotEnd: '11:30',
+          requestedProviderId: 'staff-minh',
+          requestedProviderName: 'BS. Trần Minh',
+        })
+      );
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment()}
+        onClose={jest.fn()}
+        onRescheduled={onRescheduled}
+      />
+    );
+
+    const firstSlot = await screen.findByRole('button', { name: /09:00 - 09:30/ });
+    await user.click(firstSlot);
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
+
+    // 409 refreshes slots automatically
+    expect(
+      await screen.findByText('Khung giờ này vừa được giữ chỗ bởi khách khác.')
+    ).toBeInTheDocument();
+    const refreshedSlot = await screen.findByRole('button', { name: /11:00 - 11:30/ });
+    expect(mockFetchSlots).toHaveBeenCalledTimes(2);
+
+    // Select refreshed slot -> APPT_017
+    await user.click(refreshedSlot);
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
+
+    expect(await screen.findByText('Cần chọn lại điểm phục vụ')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác nhận đổi lịch' })).toBeDisabled();
+
+    // Explicitly pick replacement BS. Trần Minh
+    await user.click(screen.getByRole('button', { name: 'BS. Trần Minh' }));
+    const confirmBtn = screen.getByRole('button', { name: 'Xác nhận đổi lịch' });
+    expect(confirmBtn).toBeEnabled();
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(mockReschedule).toHaveBeenLastCalledWith({
+        tenantSlug: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0007',
+        newSlotId: 'slot-lan-1100',
+        requestedProviderId: 'staff-minh',
+      });
+    });
+    expect(onRescheduled).toHaveBeenCalled();
+  });
+
+  it('triggers delegated_manage OTP on 401 and displays dynamic cancellationDeadlineHours on APPT_007', async () => {
+    const user = userEvent.setup();
+    const onRescheduled = jest.fn();
+    mockFetchDirectory.mockResolvedValueOnce(baseDirectory);
+    mockFetchSlots.mockResolvedValueOnce(slotsDay13);
+    mockReschedule
+      .mockRejectedValueOnce(
+        new AppointmentApiError({
+          status: 401,
+          errorCode: 'SYS_001',
+          message: 'Cần xác minh từ người nhận.',
+          requiresVerification: true,
+          verificationPurpose: 'delegated_manage',
+        })
+      )
+      .mockRejectedValueOnce(
+        new AppointmentApiError({
+          status: 400,
+          errorCode: 'APPT_007',
+          message: 'Đã quá thời hạn.',
+        })
+      );
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment()}
+        onClose={jest.fn()}
+        onRescheduled={onRescheduled}
+      />
+    );
+
+    const slot = await screen.findByRole('button', { name: /09:00 - 09:30/ });
+    await user.click(slot);
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
+
+    expect(await screen.findByTestId('otp-sheet-delegated_manage')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xác nhận OTP người nhận' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('4 giờ');
+    expect(alert.textContent).not.toContain('APPT_007');
+  });
+
+  it('retries directory and slot loading on failure and supports explicit Để cơ sở sắp xếp on APPT_017', async () => {
+    const user = userEvent.setup();
+    const onRescheduled = jest.fn();
+    mockFetchDirectory
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(baseDirectory);
+    mockFetchSlots.mockRejectedValueOnce(new Error('slots-down')).mockResolvedValueOnce(slotsDay13);
+    mockReschedule
+      .mockRejectedValueOnce(
+        new AppointmentApiError({
+          status: 400,
+          errorCode: 'APPT_017',
+          message: 'Điểm phục vụ không khả dụng.',
+        })
+      )
+      .mockResolvedValueOnce(
+        buildAppointment({
+          workDate: '2099-01-13',
+          slotStart: '09:00',
+          slotEnd: '09:30',
+          requestedProviderId: undefined,
+          requestedProviderName: undefined,
+        })
+      );
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment()}
+        onClose={jest.fn()}
+        onRescheduled={onRescheduled}
+      />
+    );
+
+    expect(await screen.findByText('Không thể tải lịch phục vụ')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Không thể tải khung giờ')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    const slot = await screen.findByRole('button', { name: /09:00 - 09:30/ });
+    await user.click(slot);
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
+
+    expect(await screen.findByText('Cần chọn lại điểm phục vụ')).toBeInTheDocument();
+    const pooledButtons = screen.getAllByRole('button', { name: 'Để cơ sở sắp xếp' });
+    await user.click(pooledButtons[pooledButtons.length - 1]!);
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
+
+    await waitFor(() => {
+      expect(mockReschedule).toHaveBeenLastCalledWith({
+        tenantSlug: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0007',
+        newSlotId: 'slot-lan-0900',
+        clearRequestedProvider: true,
+        requestedProviderId: null,
+      });
+    });
+    expect(onRescheduled).toHaveBeenCalled();
+  });
+});

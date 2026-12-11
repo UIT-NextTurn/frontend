@@ -7,16 +7,19 @@ const INTERNAL_CODE_PATTERN =
 
 describe('booking-bff-errors', () => {
   it.each([
+    ['APPT_001', 404, 'không tìm thấy'],
     ['APPT_009', 404, 'không còn khung giờ'],
     ['APPT_002', 409, 'giữ chỗ bởi khách khác'],
     ['CAL_014', 409, 'giữ chỗ bởi khách khác'],
     ['APPT_003', 400, 'ngoài phạm vi'],
+    ['APPT_007', 400, 'quá thời hạn'],
     ['APPT_008', 409, 'đã có lịch hẹn'],
     ['APPT_010', 400, 'hết hạn'],
     ['CAL_016', 400, 'hết hạn'],
     ['APPT_011', 400, 'giữ chỗ'],
     ['CAL_015', 400, 'giữ chỗ'],
     ['APPT_012', 400, 'đặt trước tối thiểu'],
+    ['APPT_013', 400, 'trạng thái cho phép'],
     ['APPT_014', 400, 'chưa hợp lệ'],
     ['APPT_016', 400, 'Để cơ sở sắp xếp'],
     ['APPT_017', 400, 'Điểm phục vụ'],

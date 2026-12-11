@@ -1,10 +1,13 @@
 import {
+  appointmentCancelRequestSchema,
   appointmentCodeSchema,
+  appointmentRescheduleRequestSchema,
   computeCheckInWindow,
   customerPhoneSchema,
   formatAppointmentDate,
   formatSlotRange,
   maskCustomerPhone,
+  resolveRescheduleProviderChange,
 } from './appointment.schema';
 
 describe('appointment schema', () => {
@@ -52,5 +55,52 @@ describe('appointment schema', () => {
 
   it('formats the slot range and trims backend seconds', () => {
     expect(formatSlotRange('08:00:00', '08:30:00')).toBe('08:00 - 08:30');
+  });
+
+  it('validates cancel payloads and preserves optional blank reason without exposing fallback text', () => {
+    expect(appointmentCancelRequestSchema.safeParse({}).success).toBe(true);
+    expect(appointmentCancelRequestSchema.safeParse({ cancellationReason: '   ' }).success).toBe(
+      true
+    );
+    expect(
+      appointmentCancelRequestSchema.safeParse({
+        cancellationReason: 'x'.repeat(501),
+      }).success
+    ).toBe(false);
+    expect(appointmentCancelRequestSchema.safeParse({ unknownField: 'abc' }).success).toBe(false);
+  });
+
+  it('distinguishes preserve, explicit replacement, and explicit pooled clearing in reschedule payloads', () => {
+    const preserve = appointmentRescheduleRequestSchema.parse({ newSlotId: 'slot-2' });
+    expect(resolveRescheduleProviderChange(preserve)).toEqual({ kind: 'preserve' });
+
+    const replace = appointmentRescheduleRequestSchema.parse({
+      newSlotId: 'slot-2',
+      requestedProviderId: 'sp-minh',
+    });
+    expect(resolveRescheduleProviderChange(replace)).toEqual({
+      kind: 'replace',
+      requestedProviderId: 'sp-minh',
+    });
+
+    const clearViaFlag = appointmentRescheduleRequestSchema.parse({
+      newSlotId: 'slot-2',
+      clearRequestedProvider: true,
+    });
+    expect(resolveRescheduleProviderChange(clearViaFlag)).toEqual({ kind: 'clear' });
+
+    const clearViaNull = appointmentRescheduleRequestSchema.parse({
+      newSlotId: 'slot-2',
+      requestedProviderId: null,
+    });
+    expect(resolveRescheduleProviderChange(clearViaNull)).toEqual({ kind: 'clear' });
+
+    expect(
+      appointmentRescheduleRequestSchema.safeParse({
+        newSlotId: 'slot-2',
+        clearRequestedProvider: true,
+        requestedProviderId: 'sp-minh',
+      }).success
+    ).toBe(false);
   });
 });
