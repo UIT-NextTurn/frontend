@@ -7,6 +7,7 @@ const SSE_CLIENT_SOURCES = [
   'src/lib/sse/reset-events.ts',
   'src/lib/sse/types.ts',
   'src/features/lobby/use-lobby-stream.ts',
+  'src/features/tickets/use-public-ticket-stream.ts',
 ];
 
 const REST_PROBE_PATTERN = /\bfetch\s*\(|XMLHttpRequest/;
@@ -24,6 +25,14 @@ describe('SSE client transport contract', () => {
     const source = readProjectSource('src/lib/sse/lifecycle.ts');
 
     expect(source).toMatch(/new EventSource\(url, \{ withCredentials \}\)/);
+  });
+
+  it('permits exactly one REST snapshot in Public Queue Ticket recovery and never polls', () => {
+    const source = readProjectSource('src/lib/sse/public-ticket.ts');
+
+    expect(source).not.toMatch(POLLING_PATTERN);
+    expect(source.match(REST_PROBE_PATTERN) ?? []).toHaveLength(1);
+    expect(source).toMatch(/fetch\(buildPublicTicketSnapshotUrl/);
   });
 
   it('keeps manual refresh out of the Lobby surface', () => {
