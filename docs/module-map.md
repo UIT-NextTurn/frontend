@@ -1,6 +1,6 @@
 # NextTurn Frontend Module Map
 
-Architecture overview of the Next.js App Router BFF and authentication scaffold landed in track `scaffold_tenant_auth_20261114`. See [ADR-0001](./adr/0001-nextjs-bff-proxy.md) for the BFF security boundary.
+Architecture overview of the Next.js App Router BFF and authentication scaffold landed in track `scaffold_tenant_auth_20261114`. See [ADR-0001](./adr/0001-nextjs-bff-proxy.md) for the BFF security boundary and [ADR-0005](./adr/0005-customer-bff-session-and-booking-ownership.md) for the Customer session and booking ownership model.
 
 ## App Router Pages (`src/app/`)
 
@@ -9,6 +9,7 @@ Architecture overview of the Next.js App Router BFF and authentication scaffold 
 | `/login` | `src/app/login/page.tsx` | Checks server cookies; redirects active sessions to their portal or renders the split entry viewport: a 420px Deep Pine orientation rail linking to `/register` and `/admin/login`, plus `TenantSelectionForm` (`TENANT_ADMIN` / `COUNTER_STAFF` Tenant Selection) in the Alabaster Mist form pane. |
 | `/auth/callback` | `src/app/auth/callback/page.tsx` | Wraps `OidcCallbackClient` in `<Suspense>` with a StrictMode single-exchange guard; forwards `?code` to `POST /api/auth/token`, handles `?error` / missing `?code` / `AUTH_010` (`END_USER`) recovery UI, and routes strictly by server-verified `role`. |
 | `/[tenantSlug]` | `src/app/[tenantSlug]/layout.tsx` | Shared Tenant route wrapper; resolves `TENANT_BRANDING` server-side and injects `--nt-tenant-brand` and `--nt-tenant-brand-contrast` as inline custom properties on the wrapper element. |
+| `/[tenantSlug]` | `src/app/[tenantSlug]/page.tsx` | Customer Service discovery; resolves the verified Tenant name server-side through `GET /api/v1/auth/tenant/{tenantCode}` and renders `ServiceDiscoveryScreen`, or `DiscoveryUnavailable` when the Tenant is unknown or inactive. |
 | `/[tenantSlug]/tenant` | `src/app/[tenantSlug]/tenant/page.tsx` | Server-guarded Tenant Administrator portal (`TENANT_ADMIN`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` on mismatch or `TenantPortalShell` when authorized. |
 | `/[tenantSlug]/counter` | `src/app/[tenantSlug]/counter/page.tsx` | Server-guarded Counter Staff portal (`COUNTER_STAFF`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` or `TenantPortalShell`. |
 | `/admin` | `src/app/admin/page.tsx` | `force-dynamic` Platform Administrator entry (`SUPERADMIN`); calls `admin-entry-service.ts` (`GET /api/v1/auth/superadmin/login-url` without `X-Tenant-Code`), renders the dark-mode placeholder (`#0B0F19` / `#111827` / `#6366F1`) with `LogoutButton`, returns `403` access-denied UI for Tenant roles, or renders `AdminRetryButton` (`Thử lại`) on upstream failure. |
@@ -22,8 +23,14 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `src/app/api/auth/token/route.ts`: Exchanges an OIDC authorization code through `src/lib/bff/auth-token-proxy.ts`, normalizes auth domain errors (`AUTH_003`, `AUTH_004`, `AUTH_005`, `AUTH_007`, `AUTH_008`, `AUTH_010`, `AUTH_011`), writes `httpOnly` (`SameSite=Lax`, `Path=/`, `Secure` in production) auth cookies, and clears stale cookies on terminal auth errors.
 - `src/app/api/auth/refresh/route.ts`: Exchanges the refresh cookie through `src/lib/bff/auth-token-proxy.ts` and rotates or clears auth cookies.
 - `src/app/api/auth/logout/route.ts`: Forwards server-side `accessToken` and `refreshToken` to backend `POST /api/v1/auth/logout` and always clears `httpOnly` session cookies.
+- `src/app/api/auth/customer/otp/send/route.ts`: Enforces CSRF, strict Email OTP input, and per-IP and per-email rate limits before proxying `POST /api/v1/auth/customer/otp/send` with `X-Tenant-Code` and stripping `existingUser`.
+- `src/app/api/auth/customer/otp/verify/route.ts`: Enforces CSRF and rate limits, fails closed (`503`) on `mock-keycloak-*` tokens or missing `userId`, and writes a Tenant-partitioned `nt_customer_session_meta` session isolated from Staff cookies.
+- `src/app/api/auth/customer/session/route.ts`: Inspects the active Customer session (`ledgerScope`, `verifiedEmail`, `claimedPhone`, timestamps) for `?tenantCode=` without leaking tokens and slides its 400-day TTL.
+- `src/app/api/auth/customer/logout/route.ts`: Signs out one Tenant (`{ tenantCode }`) or all Tenants (`{ clearAll: true }` or empty body) and clears `nt_customer_*` cookies without touching Staff cookies.
 - `src/app/api/dashboard/overview/bootstrap/route.ts`: Tenant Dashboard SSE bootstrap; requires a same-origin `Origin` and Tenant Staff session, derives `X-Tenant-Code` from the session, mints the 30-second `streamToken`, exchanges it through the JSON-body `stream-session` endpoint, forwards only the `nt_stream_session` `Set-Cookie`, and returns `204 no-store`. The browser never receives the token; Platform Dashboard bootstrap is intentionally absent (`ISS-009`).
 - `src/app/api/public/tickets/[ticketCode]/route.ts`: Public Queue Ticket snapshot proxy used by the single-restore recovery path; validates the query `tenantCode`, calls the backend without browser or staff credentials, and returns the JSON snapshot `no-store`.
+- `src/app/api/public/[tenantSlug]/services/route.ts`: Public Service catalog proxy for `/<tenantSlug>`; derives `X-Tenant-Code` from the route segment, requests page `0` with `size=100` sorted by `serviceCode`, filters `INACTIVE` Services and non-catalog fields, and returns `no-store`.
+- `src/app/api/public/[tenantSlug]/calendar-settings/route.ts`: Public booking policy proxy for `/<tenantSlug>`; derives `X-Tenant-Code` from the route segment and forwards only `minLeadTimeHours`, `maxAdvanceBookingDays`, and `cancellationDeadlineHours` with `no-store`.
 
 ## Feature Modules (`src/features/auth/`)
 
@@ -32,19 +39,37 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `portal-guard-view.tsx`, `tenant-portal-shell.tsx`, `logout-button.tsx`: Shared `PortalAccessDenied`, Tenant Administrator and Counter Staff portal shell, and `Đăng xuất` button calling `POST /api/auth/logout`.
 - `admin-entry-service.ts`, `admin-retry-button.tsx`: Platform Administrator OIDC entry URL lookup helper and client retry button without Tenant switching chrome.
 
+## Feature Modules (`src/features/customer-auth/`)
+
+- `customer-otp.schema.ts`: Client-safe Zod validation schemas and constants for strict Email OTP requests, session inspection payloads, and fail-closed Vietnamese copy.
+- `customer-otp-client.ts`: Same-origin client fetch wrappers (`sendCustomerOtp`, `verifyCustomerOtp`, `inspectCustomerSession`, `logoutCustomerSession`) and typed `CustomerAuthApiError`.
+- `email-otp-sheet.tsx`: Reusable, Widget-ready `EmailOtpSheet` enforcing 60-second resend cooldown, 300-second expiry, 3 verification attempts, 5-sends-per-24-hours backend cap, fail-closed `503` recovery, and `>= 44x44px` touch targets.
+
 ## Feature Modules (`src/features/dashboard/`)
 
 - `tenant-dashboard-stream.ts`: Browser-side BFF bootstrap client (`POST /api/dashboard/overview/bootstrap`, `204` means ready), stream path and event names, and the shared-engine recovery policy (`2XX` cold restart, `401` to configurable `loginPath` default `/login`, `403` and other non-`429` `4XX` to `lost` without retry).
 - `use-tenant-dashboard-stream.ts`: React hook that bootstraps the `nt_stream_session` cookie before opening one `withCredentials: true` same-origin Tenant Dashboard `EventSource` through `src/lib/sse/lifecycle.ts`.
 
+## Feature Modules (`src/features/discovery/`)
+
+- `tenant-profile.ts`: Server-only Tenant resolution used by `/[tenantSlug]`; validates the slug, injects `X-Tenant-Code`, keeps only `tenantCode` and `tenantName`, and maps unknown or inactive Tenants to Vietnamese recovery states.
+- `discovery.schemas.ts`, `discovery-api.ts`, `use-service-discovery.ts`: Browser adapters for the two public BFF routes; the API layer re-filters `ACTIVE` Services and exposes Vietnamese-safe error messages.
+- `policy.ts`, `booking-policy-banner.tsx`: Booking policy summary formatting and banner used by web and Widget presentations.
+- `service-filter.ts`, `service-catalog.ts`, `service-card.tsx`, `service-discovery-list.tsx`: `nuqs` (`q`) keyword filtering, `Đặt lịch hẹn` cards with `>= 48px` primary actions, and Vietnamese empty, loading, and error states.
+- `service-discovery-screen.tsx`, `discovery-unavailable.tsx`: Chrome-free discovery surface with `web` and `widget` presentation modes plus an injected `onSelectService` callback, and the full-surface Tenant recovery state.
+
 ## Shared Infrastructure (`src/lib/` & `src/components/ui/`)
 
-- `src/lib/env.ts`: Validated runtime environment configuration for BFF and public settings.
+- `src/lib/env.ts`: Validated runtime environment configuration for BFF and public settings, including versioned `CUSTOMER_SESSION_SECRET` key rotation parsing.
 - `src/lib/tenant/branding.ts`: Server-only `TENANT_BRANDING` parser; validates `brand` and `contrast` as one hex pair, validates `logo` independently through `isSafeHttpUrl`, and falls back to the default pair without failing a request.
-- `src/lib/auth/session-cookies.ts`: Cookie setters/clearers and server session helpers (`getServerAuthCookies`, `getServerSession`).
+- `src/lib/auth/session-cookies.ts`: Staff OIDC cookie setters and clearers and server session helpers (`getServerAuthCookies`, `getServerSession`).
+- `src/lib/auth/customer-session.ts`: HMAC-signed multi-Tenant Customer session codec (`sessionsByTenant`), `ledgerScope` derivation, fail-closed `mock-keycloak-*` guard, 400-day sliding TTL, and `nt_customer_*` cookie helpers strictly isolated from Staff OIDC cookies.
+- `src/lib/bff/csrf.ts`: Reusable same-origin `Origin` and `Sec-Fetch-Site` validation helpers (`validateCsrfHeaders`, `enforceCsrfProtection`) for state-changing BFF routes.
+- `src/lib/bff/rate-limit.ts`: Reusable bounded sliding-window rate limiter (`InMemoryRateLimitStore`, `checkRateLimits`, `enforceCustomerRateLimits`, `CUSTOMER_RATE_LIMIT_POLICIES`) enforcing per-IP, per-phone, per-code, and per-email limits with dynamic `Retry-After` responses.
 - `src/lib/bff/envelope.ts`: Normalized backend `{ success, errorCode, message, data, pagination? }` envelope handling and auth error catalog mapping.
 - `src/lib/bff/auth-token-proxy.ts`: Shared upstream token/refresh exchange proxy used by `/api/auth/token` and `/api/auth/refresh`.
 - `src/lib/utils.ts`: Tailwind class merge utility (`cn`).
+- `src/lib/format/vnd.ts`: Vietnamese Dong formatter (`150.000 đ`, `Miễn phí`) shared by Customer-facing Service surfaces.
 - `src/components/ui/`: Reusable accessible UI primitives (`alert.tsx`, `button.tsx`, `card.tsx`).
 
 ## End-to-End Smoke Suite (`e2e/`)
