@@ -22,6 +22,7 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `src/app/api/auth/token/route.ts`: Exchanges an OIDC authorization code through `src/lib/bff/auth-token-proxy.ts`, normalizes auth domain errors (`AUTH_003`, `AUTH_004`, `AUTH_005`, `AUTH_007`, `AUTH_008`, `AUTH_010`, `AUTH_011`), writes `httpOnly` (`SameSite=Lax`, `Path=/`, `Secure` in production) auth cookies, and clears stale cookies on terminal auth errors.
 - `src/app/api/auth/refresh/route.ts`: Exchanges the refresh cookie through `src/lib/bff/auth-token-proxy.ts` and rotates or clears auth cookies.
 - `src/app/api/auth/logout/route.ts`: Forwards server-side `accessToken` and `refreshToken` to backend `POST /api/v1/auth/logout` and always clears `httpOnly` session cookies.
+- `src/app/api/dashboard/overview/bootstrap/route.ts`: Tenant Dashboard SSE bootstrap; requires a same-origin `Origin` and Tenant Staff session, derives `X-Tenant-Code` from the session, mints the 30-second `streamToken`, exchanges it through the JSON-body `stream-session` endpoint, forwards only the `nt_stream_session` `Set-Cookie`, and returns `204 no-store`. The browser never receives the token; Platform Dashboard bootstrap is intentionally absent (`ISS-009`).
 
 ## Feature Modules (`src/features/auth/`)
 
@@ -29,6 +30,11 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `auth-session.schema.ts`, `oidc-callback-client.tsx`: Token-exchange schemas and callback client state machine (XSS-safe error rendering, recovery actions, role-based redirect).
 - `portal-guard-view.tsx`, `tenant-portal-shell.tsx`, `logout-button.tsx`: Shared `PortalAccessDenied`, Tenant Administrator and Counter Staff portal shell, and `Đăng xuất` button calling `POST /api/auth/logout`.
 - `admin-entry-service.ts`, `admin-retry-button.tsx`: Platform Administrator OIDC entry URL lookup helper and client retry button without Tenant switching chrome.
+
+## Feature Modules (`src/features/dashboard/`)
+
+- `tenant-dashboard-stream.ts`: Browser-side BFF bootstrap client (`POST /api/dashboard/overview/bootstrap`, `204` means ready), stream path and event names, and the shared-engine recovery policy (`2XX` cold restart, `401` to configurable `loginPath` default `/login`, `403` and other non-`429` `4XX` to `lost` without retry).
+- `use-tenant-dashboard-stream.ts`: React hook that bootstraps the `nt_stream_session` cookie before opening one `withCredentials: true` same-origin Tenant Dashboard `EventSource` through `src/lib/sse/lifecycle.ts`.
 
 ## Shared Infrastructure (`src/lib/` & `src/components/ui/`)
 
