@@ -64,6 +64,17 @@ const slotsSuccessSchema = z.object({
   data: z.array(timeSlotSchema),
 });
 
+const monthSlotAvailabilitySuccessSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    month: z.string(),
+    checkedDates: z.array(z.string()),
+    availableDates: z.array(z.string()),
+  }),
+});
+
+export type MonthSlotAvailability = z.infer<typeof monthSlotAvailabilitySuccessSchema>['data'];
+
 const holdSuccessSchema = z.object({
   success: z.literal(true),
   data: slotHoldingSchema,
@@ -212,6 +223,59 @@ export async function fetchSpecialistDirectory(
       status: 502,
       errorCode: 'SYS_001',
       message: 'Dữ liệu điểm phục vụ không hợp lệ. Vui lòng thử lại sau.',
+    });
+  }
+
+  return parsed.data.data;
+}
+
+/**
+ * Loads per-date Time Slot availability for a single `YYYY-MM` month page so
+ * Step 1 can disable unavailable dates without over-fetching.
+ */
+export async function fetchMonthSlotAvailability(
+  tenantSlug: string,
+  serviceId: string,
+  month: string
+): Promise<MonthSlotAvailability> {
+  const params = new URLSearchParams({ serviceId, month });
+  let response: Response;
+  try {
+    response = await fetch(
+      `/api/public/${encodeURIComponent(tenantSlug)}/slot-availability?${params.toString()}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      }
+    );
+  } catch {
+    throw new BookingApiError({
+      status: 503,
+      errorCode: 'SYS_001',
+      message: 'Không thể kiểm tra ngày còn trống. Vui lòng thử lại sau.',
+    });
+  }
+
+  const body = await parseJsonOrThrow(
+    response,
+    'Không thể kiểm tra ngày còn trống. Vui lòng thử lại sau.'
+  );
+
+  if (!response.ok) {
+    throw buildErrorFromPayload(
+      response,
+      body,
+      'Không thể kiểm tra ngày còn trống. Vui lòng thử lại sau.'
+    );
+  }
+
+  const parsed = monthSlotAvailabilitySuccessSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new BookingApiError({
+      status: 502,
+      errorCode: 'SYS_001',
+      message: 'Dữ liệu lịch trống không hợp lệ. Vui lòng thử lại sau.',
     });
   }
 

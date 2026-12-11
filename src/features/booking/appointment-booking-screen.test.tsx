@@ -12,6 +12,7 @@ import {
   BookingApiError,
   createBookingAppointment,
   fetchAvailableSlots,
+  fetchMonthSlotAvailability,
   fetchSpecialistDirectory,
   holdBookingSlot,
   releaseBookingSlot,
@@ -48,6 +49,7 @@ jest.mock('./booking-client', () => {
   return {
     ...actual,
     fetchSpecialistDirectory: jest.fn(),
+    fetchMonthSlotAvailability: jest.fn(),
     fetchAvailableSlots: jest.fn(),
     holdBookingSlot: jest.fn(),
     releaseBookingSlot: jest.fn(),
@@ -60,6 +62,7 @@ jest.mock('./booking-client', () => {
 const mockFetchServices = jest.mocked(fetchPublicServices);
 const mockInspectSession = jest.mocked(inspectCustomerSession);
 const mockFetchDirectory = jest.mocked(fetchSpecialistDirectory);
+const mockFetchMonthAvailability = jest.mocked(fetchMonthSlotAvailability);
 const mockFetchSlots = jest.mocked(fetchAvailableSlots);
 const mockHoldSlot = jest.mocked(holdBookingSlot);
 const mockReleaseSlot = jest.mocked(releaseBookingSlot);
@@ -163,6 +166,7 @@ describe('AppointmentBookingScreen', () => {
     mockPush.mockReset();
     mockFetchServices.mockReset();
     mockFetchDirectory.mockReset();
+    mockFetchMonthAvailability.mockReset();
     mockFetchSlots.mockReset();
     mockInspectSession.mockReset();
     mockHoldSlot.mockReset();
@@ -170,6 +174,15 @@ describe('AppointmentBookingScreen', () => {
     mockCreateAppointment.mockReset();
     mockFetchServices.mockResolvedValue(sampleServices);
     mockFetchDirectory.mockResolvedValue(optionalDirectory);
+    mockFetchMonthAvailability.mockImplementation(async (slug, serviceId, month) => {
+      void slug;
+      void serviceId;
+      return {
+        month,
+        checkedDates: optionalDirectory.windowDates,
+        availableDates: optionalDirectory.windowDates,
+      };
+    });
     mockFetchSlots.mockResolvedValue(sampleSlots);
     mockInspectSession.mockResolvedValue({
       status: 'authenticated',
@@ -860,5 +873,31 @@ describe('AppointmentBookingScreen', () => {
     expect(within(alert).queryByRole('button', { name: 'Bác sĩ Minh' })).not.toBeInTheDocument();
     expect(within(alert).queryByRole('button', { name: 'Bác sĩ Lan' })).not.toBeInTheDocument();
     expect(within(alert).getByRole('button', { name: 'Để cơ sở sắp xếp' })).toBeInTheDocument();
+  });
+
+  it('prefetches visible month slot availability and disables unavailable dates', async () => {
+    mockFetchMonthAvailability.mockResolvedValueOnce({
+      month: '2026-12',
+      checkedDates: ['2026-12-12', '2026-12-13', '2026-12-14'],
+      availableDates: ['2026-12-13'],
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await waitFor(() => {
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2026-12');
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeDisabled();
+      expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeEnabled();
+      expect(screen.getByRole('radio', { name: /2026-12-14/ })).toBeDisabled();
+    });
   });
 });

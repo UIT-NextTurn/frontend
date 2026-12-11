@@ -32,6 +32,7 @@ import {
   BookingApiError,
   createBookingAppointment,
   fetchAvailableSlots,
+  fetchMonthSlotAvailability,
   fetchSpecialistDirectory,
   holdBookingSlot,
   releaseBookingSlot,
@@ -202,6 +203,7 @@ export function AppointmentBookingScreen({
   );
   const [selectedServicePointId, setSelectedServicePointId] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [visibleMonthOverride, setVisibleMonthOverride] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<BookingStepNumber>(1);
 
   const [internalDelegatedEnabled, setInternalDelegatedEnabled] = useState<boolean>(false);
@@ -274,6 +276,28 @@ export function AppointmentBookingScreen({
     (sessionQuery.data?.status === 'authenticated' ? sessionQuery.data.session : null);
 
   const directory = directoryQuery.data ?? null;
+  const firstWindowMonth = directory?.windowDates[0]?.slice(0, 7) ?? null;
+  const activeVisibleMonth = useMemo(() => {
+    if (!directory || directory.windowDates.length === 0) {
+      return null;
+    }
+    if (
+      visibleMonthOverride &&
+      directory.windowDates.some((dateIso) => dateIso.startsWith(`${visibleMonthOverride}-`))
+    ) {
+      return visibleMonthOverride;
+    }
+    return firstWindowMonth;
+  }, [directory, visibleMonthOverride, firstWindowMonth]);
+
+  const availabilityQuery = useQuery({
+    queryKey: ['booking', tenantSlug, 'slot-availability', selectedServiceId, activeVisibleMonth],
+    queryFn: () =>
+      fetchMonthSlotAvailability(tenantSlug, selectedServiceId ?? '', activeVisibleMonth ?? ''),
+    enabled: Boolean(selectedServiceId && activeVisibleMonth),
+    retry: false,
+  });
+
   const selectedSpecialist = useMemo(() => {
     if (!directory || !selectedServicePointId) {
       return null;
@@ -284,11 +308,27 @@ export function AppointmentBookingScreen({
   const selectedServicePointName = selectedSpecialist?.fullName ?? POOLED_SERVICE_POINT_LABEL;
 
   const enabledDates = useMemo<ReadonlySet<string> | null>(() => {
+    const monthAvailable = availabilityQuery.data
+      ? new Set(availabilityQuery.data.availableDates)
+      : null;
+
     if (!selectedSpecialist) {
-      return null;
+      return monthAvailable;
     }
-    return new Set(selectedSpecialist.availableDates);
-  }, [selectedSpecialist]);
+
+    const specialistDates = new Set(selectedSpecialist.availableDates);
+    if (!monthAvailable) {
+      return specialistDates;
+    }
+
+    const intersection = new Set<string>();
+    for (const dateIso of specialistDates) {
+      if (monthAvailable.has(dateIso)) {
+        intersection.add(dateIso);
+      }
+    }
+    return intersection;
+  }, [selectedSpecialist, availabilityQuery.data]);
 
   function handleDelegatedToggle(next: boolean): void {
     if (onDelegatedBookingChange) {
@@ -788,6 +828,15 @@ export function AppointmentBookingScreen({
                     windowDates={directory.windowDates}
                     enabledDates={enabledDates}
                     selectedDate={selectedDate}
+                    isLoadingAvailability={
+                      Boolean(activeVisibleMonth) && availabilityQuery.isPending
+                    }
+                    emptyMessage={
+                      selectedSpecialist
+                        ? undefined
+                        : 'Chưa có khung giờ trống trong tháng này. Vui lòng chọn tháng khác hoặc thử lại sau.'
+                    }
+                    onVisibleMonthChange={setVisibleMonthOverride}
                     onSelectDate={handleSelectDate}
                   />
                 </div>
