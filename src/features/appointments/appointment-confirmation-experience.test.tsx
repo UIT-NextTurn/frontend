@@ -1,0 +1,222 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
+
+import {
+  AppointmentApiError,
+  fetchAppointmentConfirmation,
+  lookupAppointment,
+} from './appointment-api';
+import { AppointmentConfirmationExperience } from './appointment-confirmation-experience';
+import type { AppointmentConfirmationData } from './appointment.schema';
+
+jest.mock('./appointment-api', () => {
+  const actual = jest.requireActual('./appointment-api');
+  return {
+    ...actual,
+    fetchAppointmentConfirmation: jest.fn(),
+    lookupAppointment: jest.fn(),
+  };
+});
+
+interface OtpStubProps {
+  open: boolean;
+  onVerified: (session: CustomerSessionPublic) => void | Promise<void>;
+}
+
+jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
+  EmailOtpSheet: ({ open, onVerified }: OtpStubProps) =>
+    open ? (
+      <div data-testid="email-otp-stub">
+        <button
+          type="button"
+          onClick={() => {
+            void onVerified({
+              tenantCode: 'pk-alpha',
+              ledgerScope: 'scope-1',
+              verifiedEmail: 'guest@example.vn',
+              source: 'otp',
+              issuedAt: '2026-12-01T10:00:00.000Z',
+              expiresAt: '2099-01-15T10:00:00.000Z',
+            });
+          }}
+        >
+          OTP verified
+        </button>
+      </div>
+    ) : null,
+}));
+
+const mockFetchConfirmation = jest.mocked(fetchAppointmentConfirmation);
+const mockLookup = jest.mocked(lookupAppointment);
+
+const confirmationData: AppointmentConfirmationData = {
+  appointment: {
+    appointmentCode: 'APT-20261211-0007',
+    status: 'CONFIRMED',
+    tenantName: 'Phòng khám Alpha',
+    serviceId: 'svc-1',
+    serviceName: 'Khám tổng quát',
+    workDate: '2026-01-12',
+    slotStart: '08:15',
+    slotEnd: '08:45',
+    requestedProviderId: 'staff-lan',
+    requestedProviderName: 'BS. Nguyễn Thị Lan',
+    customerPhoneMasked: '**** 5678',
+    hasCustomerEmail: true,
+    canModify: true,
+    checkInWindow: { opensAt: '08:00', closesAt: '08:25' },
+  },
+  qrReveal: { immediate: true },
+};
+
+function renderExperience(
+  overrides: Partial<Parameters<typeof AppointmentConfirmationExperience>[0]> = {}
+) {
+  return render(
+    <AppointmentConfirmationExperience
+      tenantSlug="pk-alpha"
+      appointmentCode="APT-20261211-0007"
+      tenantName="Phòng khám Alpha"
+      onSendOtp={jest.fn()}
+      onVerifyOtp={jest.fn()}
+      {...overrides}
+    />
+  );
+}
+
+describe('AppointmentConfirmationExperience', () => {
+  beforeEach(() => {
+    mockFetchConfirmation.mockReset();
+    mockLookup.mockReset();
+  });
+
+  it('loads the confirmation card with mounted actions and Widget-safe chrome', async () => {
+    mockFetchConfirmation.mockResolvedValue(confirmationData);
+    renderExperience({
+      presentation: 'widget',
+      actions: <button type="button">Hủy lịch hẹn</button>,
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Đang tải thông tin lịch hẹn...');
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    expect(screen.getByText('BS. Nguyễn Thị Lan')).toBeInTheDocument();
+    expect(screen.getByText('Hủy lịch hẹn')).toBeInTheDocument();
+    expect(screen.queryByText('Tra cứu lịch hẹn khác')).not.toBeInTheDocument();
+    expect(mockFetchConfirmation).toHaveBeenCalledWith({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+    });
+  });
+
+  it('shows a one-time post-create banner and lets the Customer dismiss it', async () => {
+    const user = userEvent.setup();
+    mockFetchConfirmation.mockResolvedValue(confirmationData);
+    renderExperience({ showCreatedBanner: true });
+
+    expect(await screen.findByText('Đặt lịch thành công')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đóng thông báo đặt lịch thành công' }));
+    expect(screen.queryByText('Đặt lịch thành công')).not.toBeInTheDocument();
+  });
+
+  it('verifies a direct link through Email OTP and reveals the card without a phone prompt', async () => {
+    const user = userEvent.setup();
+    mockFetchConfirmation
+      .mockRejectedValueOnce(
+        new AppointmentApiError({
+          status: 401,
+          errorCode: 'SYS_001',
+          message: 'Vui lòng xác minh để xem thông tin lịch hẹn.',
+          requiresVerification: true,
+        })
+      )
+      .mockResolvedValueOnce(confirmationData);
+
+    renderExperience();
+
+    expect(await screen.findByTestId('email-otp-stub')).toBeInTheDocument();
+    expect(screen.getByText('Xác minh để xem chi tiết lịch hẹn.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'OTP verified' }));
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    expect(mockFetchConfirmation).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to code-and-phone verification for email-less or expired-session links', async () => {
+    const user = userEvent.setup();
+    mockFetchConfirmation.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 401,
+        errorCode: 'SYS_001',
+        message: 'Vui lòng xác minh để xem thông tin lịch hẹn.',
+        requiresVerification: true,
+      })
+    );
+    mockLookup.mockResolvedValueOnce(confirmationData);
+
+    renderExperience();
+
+    await screen.findByTestId('email-otp-stub');
+    await user.click(
+      screen.getByRole('button', { name: 'Xác minh bằng mã lịch hẹn và số điện thoại' })
+    );
+
+    expect(screen.queryByTestId('email-otp-stub')).not.toBeInTheDocument();
+    expect(screen.getAllByText('APT-20261211-0007').length).toBeGreaterThan(0);
+
+    await user.type(screen.getByLabelText('Số điện thoại'), '0912345678');
+    await user.click(screen.getByRole('button', { name: 'Xem lịch hẹn' }));
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    expect(mockLookup).toHaveBeenCalledWith({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+      customerPhone: '0912345678',
+    });
+  });
+
+  it('renders a generic not-found state with a lookup link', async () => {
+    mockFetchConfirmation.mockRejectedValue(
+      new AppointmentApiError({
+        status: 404,
+        errorCode: 'SYS_001',
+        message:
+          'Không tìm thấy lịch hẹn phù hợp. Vui lòng kiểm tra lại mã lịch hẹn và số điện thoại.',
+      })
+    );
+
+    renderExperience();
+
+    expect(await screen.findByText('Không tìm thấy lịch hẹn')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Tra cứu lịch hẹn khác' });
+    expect(link).toHaveAttribute('href', '/pk-alpha/appointments/lookup');
+  });
+
+  it('surfaces dynamic 429 seconds and retries on demand', async () => {
+    const user = userEvent.setup();
+    mockFetchConfirmation
+      .mockRejectedValueOnce(
+        new AppointmentApiError({
+          status: 429,
+          errorCode: 'SYS_001',
+          message: 'Bạn đã thực hiện quá nhiều yêu cầu. Vui lòng thử lại sau 18 giây.',
+          retryAfterSeconds: 18,
+        })
+      )
+      .mockResolvedValueOnce(confirmationData);
+
+    renderExperience();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Vui lòng thử lại sau 18 giây.');
+    expect(alert.textContent).not.toMatch(/SYS_\d{3}/);
+
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => {
+      expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
+    });
+    expect(mockFetchConfirmation).toHaveBeenCalledTimes(2);
+  });
+});
