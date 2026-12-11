@@ -3,7 +3,7 @@
 # ==============================================================================
 # Mirrors the production single-host topology for Server-Sent Events:
 #   local origin -> Caddy
-#     /api/auth/* and /api/dashboard/* -> Next.js BFF (httpOnly cookies)
+#     /api/auth/*, /api/dashboard/*, and /api/public/* -> Next.js BFF (httpOnly cookies)
 #     /api/* -> Java backend (unbuffered, compression excluded for SSE)
 #     everything else -> Next.js frontend
 #
@@ -38,9 +38,10 @@ http://{$NEXTTURN_CADDY_ADDR:127.0.0.1:8090} {
 	@compressible not path /api/v1/public/queue/display/stream /api/v1/public/tickets/*/stream /api/v1/dashboard/overview/stream /api/v1/central/dashboard/overview/stream
 	encode @compressible zstd gzip
 
-	# Next.js BFF Route Handlers (httpOnly session cookies, SSE bootstrap) live
-	# on the frontend origin, not the Java backend.
-	@bff path /api/auth/* /api/dashboard/*
+	# Next.js BFF Route Handlers (httpOnly session cookies, SSE bootstrap, and
+	# the public Queue Ticket snapshot) live on the frontend origin, not the
+	# Java backend.
+	@bff path /api/auth/* /api/dashboard/* /api/public/*
 	handle @bff {
 		reverse_proxy {$NEXTTURN_FRONTEND_UPSTREAM:127.0.0.1:3000}
 	}

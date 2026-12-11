@@ -4,6 +4,9 @@ import { isRecord, readBoolean, readNumber, readString } from './projection';
 /** Same-origin Public Queue Ticket stream path (ADR-0002). */
 export const PUBLIC_TICKET_STREAM_PATH = '/api/v1/public/tickets';
 
+/** Same-origin BFF path for the one Public Queue Ticket REST snapshot. */
+export const PUBLIC_TICKET_SNAPSHOT_PATH = '/api/public/tickets';
+
 /** Named frames the Public Queue Ticket stream can deliver, including the fallback name. */
 export const PUBLIC_TICKET_STREAM_EVENT_NAMES = [
   'INITIAL_SNAPSHOT',
@@ -93,7 +96,7 @@ export function buildPublicTicketSnapshotUrl({
   ticketCode,
 }: PublicTicketContext): string {
   const search = new URLSearchParams({ tenantCode });
-  return `${PUBLIC_TICKET_STREAM_PATH}/${encodeURIComponent(ticketCode)}?${search.toString()}`;
+  return `${PUBLIC_TICKET_SNAPSHOT_PATH}/${encodeURIComponent(ticketCode)}?${search.toString()}`;
 }
 
 /**

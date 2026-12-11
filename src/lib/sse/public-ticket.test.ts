@@ -1,4 +1,5 @@
 import {
+  PUBLIC_TICKET_SNAPSHOT_PATH,
   PUBLIC_TICKET_STREAM_EVENT_NAMES,
   PUBLIC_TICKET_STREAM_PATH,
   applyPublicTicketStreamUpdate,
@@ -62,10 +63,15 @@ describe('buildPublicTicketStreamUrl', () => {
 });
 
 describe('buildPublicTicketSnapshotUrl', () => {
-  it('builds the same-origin REST snapshot URL used for one recovery fetch', () => {
+  it('builds the same-origin BFF snapshot URL used for one recovery fetch', () => {
+    expect(PUBLIC_TICKET_SNAPSHOT_PATH).toBe('/api/public/tickets');
     expect(buildPublicTicketSnapshotUrl({ tenantCode: TENANT_CODE, ticketCode: TICKET_CODE })).toBe(
-      `/api/v1/public/tickets/${TICKET_CODE}?tenantCode=${TENANT_CODE}`
+      `/api/public/tickets/${TICKET_CODE}?tenantCode=${TENANT_CODE}`
     );
+  });
+
+  it('keeps the stream on the browser-native backend path', () => {
+    expect(PUBLIC_TICKET_STREAM_PATH).toBe('/api/v1/public/tickets');
   });
 });
 
@@ -294,7 +300,7 @@ describe('fetchPublicTicketSnapshot', () => {
     });
 
     expect(fetchSpy).toHaveBeenCalledWith(
-      `/api/v1/public/tickets/${TICKET_CODE}?tenantCode=${TENANT_CODE}`,
+      `/api/public/tickets/${TICKET_CODE}?tenantCode=${TENANT_CODE}`,
       expect.objectContaining({ method: 'GET', cache: 'no-store', credentials: 'omit' })
     );
     expect(snapshot).toMatchObject({

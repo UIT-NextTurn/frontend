@@ -16,11 +16,11 @@ function routeContext(ticketCode: string): { params: Promise<{ ticketCode: strin
 function snapshotRequest(ticketCode: string, tenantCode: string | null = 'shop-b'): Request {
   const search = tenantCode === null ? '' : `?tenantCode=${encodeURIComponent(tenantCode)}`;
   return new Request(
-    `${LOCAL_ORIGIN}/api/v1/public/tickets/${encodeURIComponent(ticketCode)}${search}`
+    `${LOCAL_ORIGIN}/api/public/tickets/${encodeURIComponent(ticketCode)}${search}`
   );
 }
 
-describe('GET /api/v1/public/tickets/[ticketCode]', () => {
+describe('GET /api/public/tickets/[ticketCode]', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
