@@ -1,0 +1,573 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+
+import { clearWidgetClosureToken, getWidgetClosureToken } from './widget-session-closure';
+import { WidgetShell, type WidgetShellProps } from './widget-shell';
+
+const HOST_ORIGIN = 'https://portal.business.vn';
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function renderWidgetShell(overrides: Partial<WidgetShellProps> = {}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <NuqsTestingAdapter hasMemory>
+        <WidgetShell
+          tenantSlug="pk-alpha"
+          tenantName="Phòng khám Alpha"
+          allowedOrigins={[HOST_ORIGIN, 'https://app.business.vn:8443']}
+          configured={true}
+          {...overrides}
+        />
+      </NuqsTestingAdapter>
+    </QueryClientProvider>
+  );
+}
+
+describe('WidgetShell', () => {
+  const originalReferrer = Object.getOwnPropertyDescriptor(document, 'referrer');
+
+  function setDocumentReferrer(value: string) {
+    Object.defineProperty(document, 'referrer', {
+      configurable: true,
+      get: () => value,
+    });
+  }
+
+  beforeEach(() => {
+    clearWidgetClosureToken('pk-alpha');
+    setDocumentReferrer(`${HOST_ORIGIN}/member/book`);
+  });
+
+  afterEach(() => {
+    clearWidgetClosureToken('pk-alpha');
+    if (originalReferrer) {
+      Object.defineProperty(document, 'referrer', originalReferrer);
+    }
+    jest.restoreAllMocks();
+  });
+
+  it('emits NEXTTURN_WIDGET_READY to exact origin, completes cookie-mode SSO + session probe, clears closure, emits NEXTTURN_WIDGET_AUTH_RESULT, and renders widget Service discovery', async () => {
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        expect(init?.credentials).toBe('include');
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: {
+              session: {
+                tenantCode: 'pk-alpha',
+                userId: 'usr-123',
+                externalMemberId: 'MEM-998877',
+                fullName: 'Nguyen Van Khach',
+                email: 'khach@example.com',
+                phoneNumber: '0901234567',
+                originDomain: HOST_ORIGIN,
+                expiresAt: 1_796_472_000,
+              },
+              ephemeralToken: 'v1.ephemeral.token',
+            },
+          })
+        );
+      }
+
+      if (url === '/api/widget/pk-alpha/session') {
+        expect(init?.credentials).toBe('include');
+        expect(new Headers(init?.headers).get('X-NextTurn-Widget-Session')).toBeNull();
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: {
+              active: true,
+              cookieActive: true,
+              transport: 'cookie',
+              session: {
+                tenantCode: 'pk-alpha',
+                userId: 'usr-123',
+                externalMemberId: 'MEM-998877',
+                fullName: 'Nguyen Van Khach',
+                email: 'khach@example.com',
+                phoneNumber: '0901234567',
+                originDomain: HOST_ORIGIN,
+                expiresAt: 1_796_472_000,
+              },
+            },
+          })
+        );
+      }
+
+      if (url.endsWith('/services')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: [
+              {
+                id: 'svc-1',
+                serviceCode: 'SVC-0001',
+                serviceName: 'Khám tổng quát',
+                standardDuration: 30,
+                price: 200000,
+                status: 'ACTIVE',
+              },
+            ],
+          })
+        );
+      }
+
+      if (url.endsWith('/calendar-settings')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: {
+              minLeadTimeHours: 2,
+              maxAdvanceBookingDays: 30,
+              cancellationDeadlineHours: 12,
+            },
+          })
+        );
+      }
+
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    const { container } = renderWidgetShell();
+
+    expect(postMessageSpy).toHaveBeenCalledTimes(1);
+    const [readyMsg, readyTargetOrigin] = postMessageSpy.mock.calls[0] ?? [];
+    expect(readyTargetOrigin).toBe(HOST_ORIGIN);
+    expect(readyMsg).toMatchObject({
+      protocol: 'nextturn.widget.v1',
+      type: 'NEXTTURN_WIDGET_READY',
+      tenantSlug: 'pk-alpha',
+      handshakeId: expect.any(String),
+      ts: expect.any(Number),
+    });
+
+    const handshakeId = (readyMsg as { handshakeId: string }).handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId,
+            payload: {
+              widgetApiKey: 'nt_pub_alpha',
+              externalMemberId: 'MEM-998877',
+              email: 'khach@example.com',
+              phoneNumber: '0901234567',
+              fullName: 'Nguyen Van Khach',
+              timestamp: 1_796_470_000,
+              originDomain: HOST_ORIGIN,
+              nonce: 'nonce_1234567890abcdef',
+              signature: 'a'.repeat(64),
+            },
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
+    });
+
+    expect(container.querySelector('[data-presentation="widget"]')).not.toBeNull();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+
+    expect(postMessageSpy).toHaveBeenCalledTimes(2);
+    const [authMsg, authTargetOrigin] = postMessageSpy.mock.calls[1] ?? [];
+    expect(authTargetOrigin).toBe(HOST_ORIGIN);
+    expect(authMsg).toEqual({
+      protocol: 'nextturn.widget.v1',
+      type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+      handshakeId,
+      ok: true,
+      sessionMode: 'cookie',
+      errorCode: null,
+      retryable: false,
+    });
+
+    // Cookie mode clears ephemeralToken from JS memory immediately
+    expect(getWidgetClosureToken('pk-alpha')).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledWith('/api/widget/pk-alpha/sso', expect.any(Object));
+    expect(fetchSpy).toHaveBeenCalledWith('/api/widget/pk-alpha/session', expect.any(Object));
+  });
+
+  it('retains closure token in memory mode when GET /session probe returns 401', async () => {
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: {
+              session: {
+                tenantCode: 'pk-alpha',
+                userId: 'usr-123',
+                externalMemberId: 'MEM-998877',
+                fullName: 'Nguyen Van Khach',
+                email: '',
+                phoneNumber: '0901234567',
+                originDomain: HOST_ORIGIN,
+                expiresAt: 1_796_472_000,
+              },
+              ephemeralToken: 'v1.ephemeral.memory.only',
+            },
+          })
+        );
+      }
+      if (url === '/api/widget/pk-alpha/session') {
+        return Promise.resolve(
+          jsonResponse(
+            { success: false, errorCode: 'WIDGET_SESSION_EXPIRED', message: 'Expired' },
+            401
+          )
+        );
+      }
+      if (url.endsWith('/services')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [] }));
+      }
+      if (url.endsWith('/calendar-settings')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 1, maxAdvanceBookingDays: 14, cancellationDeadlineHours: 6 },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    renderWidgetShell();
+    const handshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string }).handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(postMessageSpy).toHaveBeenCalledTimes(2);
+    });
+
+    expect(postMessageSpy.mock.calls[1]).toEqual([
+      {
+        protocol: 'nextturn.widget.v1',
+        type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+        handshakeId,
+        ok: true,
+        sessionMode: 'memory',
+        errorCode: null,
+        retryable: false,
+      },
+      HOST_ORIGIN,
+    ]);
+    expect(getWidgetClosureToken('pk-alpha')).toBe('v1.ephemeral.memory.only');
+  });
+
+  it('blocks untrusted document.referrer without emitting NEXTTURN_WIDGET_READY or mounting discovery', () => {
+    setDocumentReferrer('https://evil.example/embed');
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    renderWidgetShell();
+
+    expect(postMessageSpy).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(
+        'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('fails closed on 503 WIDGET_BACKEND_UNAVAILABLE from BFF SSO and emits failure AUTH_RESULT', async () => {
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      jsonResponse(
+        {
+          success: false,
+          errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+          message: 'Không thể kết nối phiên tài khoản lúc này. Vui lòng thử lại sau.',
+        },
+        503
+      )
+    );
+
+    renderWidgetShell();
+    const handshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string }).handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(postMessageSpy).toHaveBeenCalledTimes(2);
+    });
+
+    expect(postMessageSpy.mock.calls[1]).toEqual([
+      {
+        protocol: 'nextturn.widget.v1',
+        type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+        handshakeId,
+        ok: false,
+        sessionMode: null,
+        errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+        retryable: true,
+      },
+      HOST_ORIGIN,
+    ]);
+    expect(getWidgetClosureToken('pk-alpha')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Chọn dịch vụ đặt hẹn' })).not.toBeInTheDocument();
+  });
+
+  it('broadcasts NEXTTURN_WIDGET_READY to each normalized allowedOrigin (never *) when referrer is empty, blocks untrusted SSO_INIT origin, and retries with a new handshakeId', async () => {
+    setDocumentReferrer('');
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    const { rerender } = renderWidgetShell({ configured: false });
+    expect(postMessageSpy).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(
+        'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.'
+      )
+    ).toBeInTheDocument();
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <NuqsTestingAdapter hasMemory>
+          <WidgetShell
+            tenantSlug="pk-alpha"
+            tenantName="Phòng khám Alpha"
+            allowedOrigins={[HOST_ORIGIN, 'https://app.business.vn:8443']}
+            configured={true}
+          />
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    );
+
+    expect(postMessageSpy).toHaveBeenCalledTimes(2);
+    expect(postMessageSpy.mock.calls[0]?.[1]).toBe(HOST_ORIGIN);
+    expect(postMessageSpy.mock.calls[1]?.[1]).toBe('https://app.business.vn:8443');
+
+    const firstHandshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string })
+      .handshakeId;
+
+    // Network failure triggers retryable error state
+    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Network down'));
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId: firstHandshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    const retryButton = await screen.findByRole('button', { name: 'Thử kết nối lại' });
+    await act(async () => {
+      retryButton.click();
+    });
+
+    expect(postMessageSpy.mock.calls.length).toBeGreaterThanOrEqual(5);
+    const retriedReady = postMessageSpy.mock.calls[3]?.[0] as { handshakeId: string };
+    expect(retriedReady.handshakeId).not.toBe(firstHandshakeId);
+
+    // Untrusted event.origin on SSO_INIT transitions to blocked state
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://evil.example',
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId: retriedReady.handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    expect(
+      await screen.findByText(
+        'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('ignores non-matching handshakeId/protocol, falls back to memory on session probe error, and blocks on WIDGET_ORIGIN_UNTRUSTED', async () => {
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { ephemeralToken: 'v1.probe.error.token' },
+          })
+        );
+      }
+      if (url === '/api/widget/pk-alpha/session') {
+        return Promise.reject(new Error('Probe network failure'));
+      }
+      if (url.endsWith('/services')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [] }));
+      }
+      if (url.endsWith('/calendar-settings')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 1, maxAdvanceBookingDays: 14, cancellationDeadlineHours: 6 },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    renderWidgetShell();
+    const handshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string }).handshakeId;
+
+    // Ignored messages: wrong protocol, wrong handshakeId
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', { origin: HOST_ORIGIN, data: { foo: 'bar' } })
+      );
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId: 'other-id',
+            payload: {},
+          },
+        })
+      );
+    });
+    expect(postMessageSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(postMessageSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(postMessageSpy.mock.calls[1]?.[0]).toMatchObject({
+      ok: true,
+      sessionMode: 'memory',
+    });
+    expect(getWidgetClosureToken('pk-alpha')).toBe('v1.probe.error.token');
+  });
+
+  it('transitions to blocked when POST /sso rejects with 403 WIDGET_ORIGIN_UNTRUSTED', async () => {
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      jsonResponse(
+        {
+          success: false,
+          errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
+          message: 'Blocked',
+        },
+        403
+      )
+    );
+
+    renderWidgetShell();
+    const handshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string }).handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    expect(
+      await screen.findByText(
+        'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.'
+      )
+    ).toBeInTheDocument();
+    expect(postMessageSpy.mock.calls[1]?.[0]).toMatchObject({
+      ok: false,
+      errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
+      retryable: false,
+    });
+  });
+});
