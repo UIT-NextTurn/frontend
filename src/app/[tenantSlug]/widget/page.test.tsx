@@ -78,8 +78,9 @@ describe('TenantWidgetPage', () => {
     const shellSource = readProjectSource('src/features/widget/widget-shell.tsx');
     const closureSource = readProjectSource('src/features/widget/widget-session-closure.ts');
     const protocolSource = readProjectSource('src/features/widget/widget-protocol.ts');
+    const bffClientSource = readProjectSource('src/features/widget/widget-bff-client.ts');
 
-    for (const source of [shellSource, closureSource, protocolSource]) {
+    for (const source of [shellSource, closureSource, protocolSource, bffClientSource]) {
       expect(source).not.toContain('widgetSecretKey');
       expect(source).not.toContain('WIDGET_TENANTS_CONFIG');
       expect(source).not.toContain('localStorage');

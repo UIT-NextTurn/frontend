@@ -6,6 +6,8 @@ export const WIDGET_PROTOCOL_VERSION = 'nextturn.widget.v1' as const;
 
 export type WidgetSessionMode = 'cookie' | 'memory';
 
+export type WidgetReauthReason = 'session_expired' | 'cookie_missing';
+
 export interface WidgetReadyMessage {
   protocol: typeof WIDGET_PROTOCOL_VERSION;
   type: 'NEXTTURN_WIDGET_READY';
@@ -24,7 +26,15 @@ export interface WidgetAuthResultMessage {
   retryable: boolean;
 }
 
-export type WidgetOutboundMessage = WidgetReadyMessage | WidgetAuthResultMessage;
+export interface WidgetReauthRequiredMessage {
+  protocol: typeof WIDGET_PROTOCOL_VERSION;
+  type: 'NEXTTURN_WIDGET_REAUTH_REQUIRED';
+  reason: WidgetReauthReason;
+  handshakeId: string;
+}
+
+export type WidgetOutboundMessage =
+  WidgetReadyMessage | WidgetAuthResultMessage | WidgetReauthRequiredMessage;
 
 const widgetSsoInitMessageSchema = z.object({
   protocol: z.literal(WIDGET_PROTOCOL_VERSION),
@@ -34,6 +44,13 @@ const widgetSsoInitMessageSchema = z.object({
 });
 
 export type WidgetSsoInitMessage = z.infer<typeof widgetSsoInitMessageSchema>;
+
+const widgetLogoutMessageSchema = z.object({
+  protocol: z.literal(WIDGET_PROTOCOL_VERSION),
+  type: z.literal('NEXTTURN_WIDGET_LOGOUT'),
+});
+
+export type WidgetLogoutMessage = z.infer<typeof widgetLogoutMessageSchema>;
 
 export type ReadyTargetResolution =
   | { ok: true; targetOrigins: string[] }
@@ -94,6 +111,14 @@ export function resolveReadyTargetOrigins(
  */
 export function parseWidgetSsoInitMessage(rawData: unknown): WidgetSsoInitMessage | null {
   const parsed = widgetSsoInitMessageSchema.safeParse(rawData);
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Parses an incoming `NEXTTURN_WIDGET_LOGOUT` `postMessage` payload safely.
+ */
+export function parseWidgetLogoutMessage(rawData: unknown): WidgetLogoutMessage | null {
+  const parsed = widgetLogoutMessageSchema.safeParse(rawData);
   return parsed.success ? parsed.data : null;
 }
 

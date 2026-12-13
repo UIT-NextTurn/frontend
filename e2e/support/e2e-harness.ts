@@ -1,12 +1,19 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import { createHmac, randomBytes } from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import net from 'node:net';
+
+export const E2E_CUSTOMER_SESSION_SECRET = 'v1:11111111111111111111111111111111';
+export const E2E_WIDGET_API_KEY = 'nt_pub_pk_alpha_e2e';
+export const E2E_WIDGET_SECRET_KEY = 'nt_sec_pk_alpha_e2e_secret_0123456789';
+export const E2E_WIDGET_HOST_ORIGIN = 'https://portal.business.vn';
 
 export interface MockBackendState {
   platformAdminOutage: boolean;
   tokenExchangeCalls: number;
   refreshCalls: number;
   logoutCalls: number;
+  widgetSsoCalls: number;
 }
 
 export interface E2eServerHandle {
@@ -253,6 +260,56 @@ async function waitForHealth(
 }
 
 /**
+ * Signs an 8-field Business Widget SSO payload using the E2E Widget Secret Key.
+ */
+export function signE2eWidgetSsoPayload(
+  options: {
+    originDomain?: string;
+    externalMemberId?: string;
+    email?: string;
+    phoneNumber?: string;
+    fullName?: string;
+    timestamp?: number;
+    nonce?: string;
+  } = {}
+): Record<string, unknown> {
+  const email = (options.email ?? 'khach.widget@example.com').trim().toLowerCase();
+  const phoneNumber = (options.phoneNumber ?? '0901234567').trim();
+  const fullName = (options.fullName ?? 'Nguyễn Văn Khách').trim();
+  const externalMemberId = (options.externalMemberId ?? 'MEM-E2E-1').trim();
+  const originDomain = options.originDomain ?? E2E_WIDGET_HOST_ORIGIN;
+  const timestamp = options.timestamp ?? Math.floor(Date.now() / 1000);
+  const nonce = options.nonce ?? randomBytes(16).toString('hex');
+
+  const canonical = [
+    E2E_WIDGET_API_KEY,
+    externalMemberId,
+    email,
+    phoneNumber,
+    fullName,
+    String(timestamp),
+    originDomain,
+    nonce,
+  ].join('|');
+
+  const signature = createHmac('sha256', Buffer.from(E2E_WIDGET_SECRET_KEY, 'utf8'))
+    .update(canonical, 'utf8')
+    .digest('hex');
+
+  return {
+    widgetApiKey: E2E_WIDGET_API_KEY,
+    externalMemberId,
+    email,
+    phoneNumber,
+    fullName,
+    timestamp,
+    originDomain,
+    nonce,
+    signature,
+  };
+}
+
+/**
  * Starts isolated mock backend HTTP server and production Next.js server for a Playwright worker.
  */
 export async function startE2eServers(): Promise<E2eServerHandle> {
@@ -261,6 +318,7 @@ export async function startE2eServers(): Promise<E2eServerHandle> {
     tokenExchangeCalls: 0,
     refreshCalls: 0,
     logoutCalls: 0,
+    widgetSsoCalls: 0,
   };
 
   let mockUrl = '';
@@ -275,6 +333,78 @@ export async function startE2eServers(): Promise<E2eServerHandle> {
           status: 'UP',
           system: 'nextturn-mock',
           version: '1.0.0',
+        },
+      });
+      return;
+    }
+
+    if (request.method === 'GET' && pathName === '/api/v1/auth/tenant/pk-alpha') {
+      writeJson(response, 200, {
+        success: true,
+        data: {
+          tenantCode: 'pk-alpha',
+          tenantName: 'Phòng khám Alpha',
+        },
+      });
+      return;
+    }
+
+    if (request.method === 'GET' && pathName === '/api/v1/public/services') {
+      writeJson(response, 200, {
+        success: true,
+        data: [
+          {
+            id: 'svc-1',
+            serviceCode: 'SVC-0001',
+            serviceName: 'Khám tổng quát',
+            standardDuration: 30,
+            price: 200000,
+            status: 'ACTIVE',
+          },
+        ],
+      });
+      return;
+    }
+
+    if (request.method === 'GET' && pathName === '/api/v1/public/calendar/settings') {
+      writeJson(response, 200, {
+        success: true,
+        data: {
+          minLeadTimeHours: 2,
+          maxAdvanceBookingDays: 30,
+          cancellationDeadlineHours: 12,
+        },
+      });
+      return;
+    }
+
+    if (request.method === 'POST' && pathName === '/api/v1/auth/customer/widget/sso') {
+      state.widgetSsoCalls += 1;
+      const widgetKeyHeader = request.headers['x-widget-key'];
+      const body = await readJsonBody(request);
+      if (widgetKeyHeader !== E2E_WIDGET_API_KEY || typeof body.originDomain !== 'string') {
+        writeJson(response, 401, {
+          success: false,
+          errorCode: 'AUTH_019',
+          message: 'Invalid widget key',
+        });
+        return;
+      }
+
+      writeJson(response, 200, {
+        success: true,
+        data: {
+          accessToken: 'jwt-widget-customer-access',
+          refreshToken: 'jwt-widget-customer-refresh',
+          tokenType: 'Bearer',
+          expiresIn: 1800,
+          refreshExpiresIn: 1800,
+          userId: 'usr-widget-1',
+          email: typeof body.email === 'string' ? body.email : '',
+          fullName: typeof body.fullName === 'string' ? body.fullName : 'Nguyễn Văn Khách',
+          roles: ['END_USER'],
+          primaryRole: 'END_USER',
+          tenantCode: 'pk-alpha',
         },
       });
       return;
@@ -371,6 +501,16 @@ export async function startE2eServers(): Promise<E2eServerHandle> {
       env: {
         ...process.env,
         NEXTTURN_BACKEND_URL: mockUrl,
+        CUSTOMER_SESSION_SECRET: process.env.CUSTOMER_SESSION_SECRET ?? E2E_CUSTOMER_SESSION_SECRET,
+        WIDGET_TENANTS_CONFIG:
+          process.env.WIDGET_TENANTS_CONFIG ??
+          JSON.stringify({
+            'pk-alpha': {
+              widgetApiKey: E2E_WIDGET_API_KEY,
+              widgetSecretKey: E2E_WIDGET_SECRET_KEY,
+              allowedOrigins: [E2E_WIDGET_HOST_ORIGIN],
+            },
+          }),
       },
       stdio: 'pipe',
     }
@@ -403,6 +543,7 @@ export async function startE2eServers(): Promise<E2eServerHandle> {
       state.tokenExchangeCalls = 0;
       state.refreshCalls = 0;
       state.logoutCalls = 0;
+      state.widgetSsoCalls = 0;
     },
     stop: async () => {
       if (!nextProcess.killed) {

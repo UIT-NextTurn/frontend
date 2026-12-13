@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
+import { widgetFetch } from './widget-bff-client';
 import { clearWidgetClosureToken, getWidgetClosureToken } from './widget-session-closure';
 import { WidgetShell, type WidgetShellProps } from './widget-shell';
 
@@ -569,5 +570,452 @@ describe('WidgetShell', () => {
       errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
       retryable: false,
     });
+    expect(screen.queryByRole('button', { name: 'Xác thực bằng email' })).not.toBeInTheDocument();
+  });
+
+  it('retries NEXTTURN_WIDGET_READY once at 2500 ms with the same handshakeId and cancels timeout when SSO_INIT arrives', async () => {
+    jest.useFakeTimers();
+    try {
+      const postMessageSpy = jest
+        .spyOn(window.parent, 'postMessage')
+        .mockImplementation(() => undefined);
+
+      jest.spyOn(global, 'fetch').mockImplementation((input) => {
+        const url = String(input);
+        if (url === '/api/widget/pk-alpha/sso') {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: { ephemeralToken: 'v1.retry.token' },
+            })
+          );
+        }
+        if (url === '/api/widget/pk-alpha/session') {
+          return Promise.resolve(
+            jsonResponse(
+              { success: false, errorCode: 'WIDGET_SESSION_EXPIRED', message: 'No cookie' },
+              401
+            )
+          );
+        }
+        if (url.endsWith('/services')) {
+          return Promise.resolve(jsonResponse({ success: true, data: [] }));
+        }
+        if (url.endsWith('/calendar-settings')) {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                minLeadTimeHours: 2,
+                maxAdvanceBookingDays: 30,
+                cancellationDeadlineHours: 12,
+              },
+            })
+          );
+        }
+        return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+      });
+
+      renderWidgetShell();
+
+      expect(postMessageSpy).toHaveBeenCalledTimes(1);
+      const initialReady = postMessageSpy.mock.calls[0]?.[0] as {
+        type: string;
+        handshakeId: string;
+      };
+      expect(initialReady.type).toBe('NEXTTURN_WIDGET_READY');
+
+      // Before 2500 ms, no retry has fired
+      act(() => {
+        jest.advanceTimersByTime(2499);
+      });
+      expect(postMessageSpy).toHaveBeenCalledTimes(1);
+
+      // At 2500 ms, exactly one retry with the same handshakeId fires
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(postMessageSpy).toHaveBeenCalledTimes(2);
+      expect(postMessageSpy.mock.calls[1]).toEqual([
+        expect.objectContaining({
+          protocol: 'nextturn.widget.v1',
+          type: 'NEXTTURN_WIDGET_READY',
+          tenantSlug: 'pk-alpha',
+          handshakeId: initialReady.handshakeId,
+        }),
+        HOST_ORIGIN,
+      ]);
+
+      // Host responds at 4000 ms (before 8000 ms timeout)
+      await act(async () => {
+        jest.advanceTimersByTime(1500);
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: HOST_ORIGIN,
+            data: {
+              protocol: 'nextturn.widget.v1',
+              type: 'NEXTTURN_WIDGET_SSO_INIT',
+              handshakeId: initialReady.handshakeId,
+              payload: { widgetApiKey: 'nt_pub_alpha' },
+            },
+          })
+        );
+      });
+
+      await waitFor(() => {
+        expect(postMessageSpy).toHaveBeenCalledTimes(3);
+      });
+      expect(postMessageSpy.mock.calls[2]?.[0]).toMatchObject({
+        type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+        ok: true,
+        sessionMode: 'memory',
+      });
+
+      // Advancing past 8000 ms must not trigger timeout once SSO_INIT arrived
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+      expect(
+        screen.queryByText('Không thể kết nối phiên tài khoản từ trang chủ.')
+      ).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('enters WIDGET_HANDSHAKE_TIMEOUT at 8000 ms on trusted origin with retry and inline Email OTP fallback', async () => {
+    jest.useFakeTimers();
+    try {
+      const postMessageSpy = jest
+        .spyOn(window.parent, 'postMessage')
+        .mockImplementation(() => undefined);
+
+      renderWidgetShell();
+      const firstHandshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string })
+        .handshakeId;
+
+      act(() => {
+        jest.advanceTimersByTime(2500);
+      });
+      expect(postMessageSpy).toHaveBeenCalledTimes(2);
+
+      act(() => {
+        jest.advanceTimersByTime(5499);
+      });
+      expect(
+        screen.queryByText('Không thể kết nối phiên tài khoản từ trang chủ.')
+      ).not.toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+
+      expect(
+        screen.getByText('Không thể kết nối phiên tài khoản từ trang chủ.')
+      ).toBeInTheDocument();
+      expect(postMessageSpy).toHaveBeenCalledTimes(3);
+      expect(postMessageSpy.mock.calls[2]).toEqual([
+        {
+          protocol: 'nextturn.widget.v1',
+          type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+          handshakeId: firstHandshakeId,
+          ok: false,
+          sessionMode: null,
+          errorCode: 'WIDGET_HANDSHAKE_TIMEOUT',
+          retryable: true,
+        },
+        HOST_ORIGIN,
+      ]);
+
+      const retryBtn = screen.getByRole('button', { name: 'Thử kết nối lại' });
+      const otpTrigger = screen.getByRole('button', { name: 'Xác thực bằng email' });
+      expect(retryBtn).toBeInTheDocument();
+      expect(otpTrigger).toBeInTheDocument();
+
+      // Secondary Email OTP trigger opens inline EmailOtpSheet
+      fireEvent.click(otpTrigger);
+      expect(screen.getByRole('region', { name: 'Xác minh email để giữ chỗ' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Email nhận mã')).toBeInTheDocument();
+
+      // Primary retry re-emits NEXTTURN_WIDGET_READY with a new handshakeId
+      fireEvent.click(retryBtn);
+      expect(postMessageSpy).toHaveBeenCalledTimes(4);
+      const retriedMsg = postMessageSpy.mock.calls[3]?.[0] as {
+        type: string;
+        handshakeId: string;
+      };
+      expect(retriedMsg.type).toBe('NEXTTURN_WIDGET_READY');
+      expect(retriedMsg.handshakeId).not.toBe(firstHandshakeId);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('never enables Email OTP fallback on untrusted origins even after 8000 ms', () => {
+    jest.useFakeTimers();
+    try {
+      setDocumentReferrer('https://evil.example/embed');
+      renderWidgetShell();
+
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+
+      expect(
+        screen.getByText(
+          'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.'
+        )
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Xác thực bằng email' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Thử kết nối lại' })).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('handles NEXTTURN_WIDGET_LOGOUT by calling POST /logout with closure token, clearing token, and leaving discovery', async () => {
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { ephemeralToken: 'v1.logout.closure.token' },
+          })
+        );
+      }
+      if (url === '/api/widget/pk-alpha/session') {
+        return Promise.resolve(
+          jsonResponse(
+            { success: false, errorCode: 'WIDGET_SESSION_EXPIRED', message: 'No cookie' },
+            401
+          )
+        );
+      }
+      if (url === '/api/widget/pk-alpha/logout') {
+        return Promise.resolve(
+          jsonResponse({ success: true, data: { loggedOut: true, tenantCode: 'pk-alpha' } })
+        );
+      }
+      if (url.endsWith('/services')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [] }));
+      }
+      if (url.endsWith('/calendar-settings')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 2, maxAdvanceBookingDays: 30, cancellationDeadlineHours: 12 },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    renderWidgetShell();
+    const handshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string }).handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(getWidgetClosureToken('pk-alpha')).toBe('v1.logout.closure.token');
+    });
+
+    // Untrusted logout message must be ignored
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://evil.example',
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_LOGOUT',
+          },
+        })
+      );
+    });
+    expect(getWidgetClosureToken('pk-alpha')).toBe('v1.logout.closure.token');
+
+    // Trusted logout revokes session, clears closure token, and exits authenticated view
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_LOGOUT',
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Đã đăng xuất phiên đặt lịch')).toBeInTheDocument();
+    });
+    expect(getWidgetClosureToken('pk-alpha')).toBeNull();
+
+    const logoutCall = fetchSpy.mock.calls.find(
+      ([url]) => String(url) === '/api/widget/pk-alpha/logout'
+    );
+    expect(logoutCall).toBeDefined();
+    expect(logoutCall?.[1]?.method).toBe('POST');
+    expect(logoutCall?.[1]?.credentials).toBe('include');
+    expect(new Headers(logoutCall?.[1]?.headers).get('X-NextTurn-Widget-Session')).toBe(
+      'v1.logout.closure.token'
+    );
+  });
+
+  it('triggers silent re-handshake via NEXTTURN_WIDGET_REAUTH_REQUIRED on 401 WIDGET_SESSION_EXPIRED and supports reload in memory mode', async () => {
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    let ssoCallCount = 0;
+    let sessionCallCount = 0;
+
+    jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        ssoCallCount += 1;
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { ephemeralToken: `v1.memory.token.${ssoCallCount}` },
+          })
+        );
+      }
+      if (url === '/api/widget/pk-alpha/session') {
+        sessionCallCount += 1;
+        return Promise.resolve(
+          jsonResponse(
+            { success: false, errorCode: 'WIDGET_SESSION_EXPIRED', message: 'Expired' },
+            401
+          )
+        );
+      }
+      if (url.endsWith('/services')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [] }));
+      }
+      if (url.endsWith('/calendar-settings')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 2, maxAdvanceBookingDays: 30, cancellationDeadlineHours: 12 },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    const firstRender = renderWidgetShell();
+    const firstHandshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string })
+      .handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId: firstHandshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(getWidgetClosureToken('pk-alpha')).toBe('v1.memory.token.1');
+    });
+
+    // Subsequent Widget BFF call observes 401 WIDGET_SESSION_EXPIRED
+    await act(async () => {
+      await widgetFetch('pk-alpha', '/api/widget/pk-alpha/session');
+    });
+
+    expect(getWidgetClosureToken('pk-alpha')).toBeNull();
+    const reauthCall = postMessageSpy.mock.calls.find(
+      ([msg]) => (msg as { type?: string }).type === 'NEXTTURN_WIDGET_REAUTH_REQUIRED'
+    );
+    expect(reauthCall).toBeDefined();
+    expect(reauthCall?.[1]).toBe(HOST_ORIGIN);
+    const reauthMsg = reauthCall?.[0] as {
+      protocol: string;
+      type: string;
+      reason: string;
+      handshakeId: string;
+    };
+    expect(reauthMsg).toEqual({
+      protocol: 'nextturn.widget.v1',
+      type: 'NEXTTURN_WIDGET_REAUTH_REQUIRED',
+      reason: 'session_expired',
+      handshakeId: expect.any(String),
+    });
+
+    // Host responds silently to REAUTH_REQUIRED with a fresh SSO_INIT
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId: reauthMsg.handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(getWidgetClosureToken('pk-alpha')).toBe('v1.memory.token.2');
+    });
+
+    // Simulate iframe reload while cookies remain blocked (closure wiped on unmount/remount)
+    firstRender.unmount();
+    clearWidgetClosureToken('pk-alpha');
+    postMessageSpy.mockClear();
+
+    renderWidgetShell();
+    expect(postMessageSpy).toHaveBeenCalledTimes(1);
+    const reloadReady = postMessageSpy.mock.calls[0]?.[0] as {
+      type: string;
+      handshakeId: string;
+    };
+    expect(reloadReady.type).toBe('NEXTTURN_WIDGET_READY');
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId: reloadReady.handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(getWidgetClosureToken('pk-alpha')).toBe('v1.memory.token.3');
+    });
+    expect(sessionCallCount).toBeGreaterThanOrEqual(4);
   });
 });

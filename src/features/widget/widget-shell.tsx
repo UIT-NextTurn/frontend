@@ -1,20 +1,26 @@
 'use client';
 
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Mail, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EmailOtpSheet } from '@/features/customer-auth/email-otp-sheet';
 import { ServiceDiscoveryScreen } from '@/features/discovery/service-discovery-screen';
 import { normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
 
+import { logoutWidgetSession, subscribeWidgetSessionExpired } from './widget-bff-client';
 import {
   createWidgetHandshakeId,
+  parseWidgetLogoutMessage,
   parseWidgetSsoInitMessage,
   postWidgetHostMessage,
   resolveReadyTargetOrigins,
   WIDGET_PROTOCOL_VERSION,
+  type WidgetOutboundMessage,
+  type WidgetReauthReason,
   type WidgetSessionMode,
 } from './widget-protocol';
 import { clearWidgetClosureToken, setWidgetClosureToken } from './widget-session-closure';
@@ -29,11 +35,17 @@ export interface WidgetShellProps {
 type WidgetHandshakeState =
   | { phase: 'connecting' }
   | { phase: 'authenticated'; sessionMode: WidgetSessionMode }
+  | { phase: 'timeout' }
+  | { phase: 'logged_out' }
   | { phase: 'blocked' }
   | { phase: 'error'; message: string; retryable: boolean };
 
+export const WIDGET_READY_RETRY_MS = 2500;
+export const WIDGET_HANDSHAKE_TIMEOUT_MS = 8000;
+
 const UNTRUSTED_ORIGIN_COPY =
   'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.';
+const HANDSHAKE_TIMEOUT_COPY = 'Không thể kết nối phiên tài khoản từ trang chủ.';
 const DEFAULT_CONNECT_ERROR_COPY =
   'Không thể kết nối phiên tài khoản lúc này. Vui lòng thử lại sau.';
 
@@ -75,7 +87,7 @@ function getClientFrameContext(): string {
 }
 
 function getServerFrameContext(): string {
-  return '\n';
+  return '';
 }
 
 function isRetryableWidgetError(errorCode: string): boolean {
@@ -84,9 +96,11 @@ function isRetryableWidgetError(errorCode: string): boolean {
 
 /**
  * Interactive Widget entry shell mounted at `/<tenantSlug>/widget`.
- * Performs the `nextturn.widget.v1` `postMessage` SSO handshake, verifies cookie
- * continuity via `GET /api/widget/[tenantSlug]/session`, falls back cleanly to
- * the module-private closure when third-party cookies are blocked, and mounts
+ * Performs the `nextturn.widget.v1` `postMessage` SSO handshake with `2500 ms`
+ * retry and `8000 ms` timeout timers, verifies cookie continuity via
+ * `GET /api/widget/[tenantSlug]/session`, falls back strictly to the
+ * module-private closure when third-party cookies are blocked, handles host
+ * logout and `401 WIDGET_SESSION_EXPIRED` silent re-handshake, and mounts
  * `TRK-03` Service discovery in `widget` presentation without web chrome.
  */
 export function WidgetShell({
@@ -96,9 +110,20 @@ export function WidgetShell({
   configured,
 }: WidgetShellProps) {
   const [state, setState] = useState<WidgetHandshakeState>({ phase: 'connecting' });
+  const [showOtpFallback, setShowOtpFallback] = useState(false);
   const [handshakeAttempt, setHandshakeAttempt] = useState(0);
+
   const activeHandshakeIdRef = useRef<string | null>(null);
   const inFlightHandshakeRef = useRef<string | null>(null);
+  const verifiedHostOriginRef = useRef<string | null>(null);
+  const pendingReauthReasonRef = useRef<WidgetReauthReason | null>(null);
+  const phaseRef = useRef<WidgetHandshakeState['phase']>('connecting');
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timeoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    phaseRef.current = state.phase;
+  }, [state.phase]);
 
   const frameContext = useSyncExternalStore(
     subscribeNoop,
@@ -110,16 +135,46 @@ export function WidgetShell({
     if (!configured || allowedOrigins.length === 0) {
       return { ok: false as const, reason: 'no_allowed_origins' as const };
     }
+    if (frameContext === '') {
+      return { ok: false as const, reason: 'hydrating' as const };
+    }
     const separatorIndex = frameContext.indexOf('\n');
     const referrer = separatorIndex >= 0 ? frameContext.slice(0, separatorIndex) : '';
     const selfOrigin = separatorIndex >= 0 ? frameContext.slice(separatorIndex + 1) : '';
     return resolveReadyTargetOrigins(referrer, selfOrigin, allowedOrigins);
   }, [allowedOrigins, configured, frameContext]);
 
+  const clearHandshakeTimers = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    if (timeoutTimerRef.current !== null) {
+      clearTimeout(timeoutTimerRef.current);
+      timeoutTimerRef.current = null;
+    }
+  }, []);
+
   const handleRetryHandshake = useCallback(() => {
+    clearHandshakeTimers();
     clearWidgetClosureToken(tenantSlug);
+    verifiedHostOriginRef.current = null;
+    pendingReauthReasonRef.current = null;
+    setShowOtpFallback(false);
     setState({ phase: 'connecting' });
     setHandshakeAttempt((attempt) => attempt + 1);
+  }, [clearHandshakeTimers, tenantSlug]);
+
+  useEffect(() => {
+    return subscribeWidgetSessionExpired(tenantSlug, (reason) => {
+      if (phaseRef.current !== 'authenticated') {
+        return;
+      }
+      pendingReauthReasonRef.current = reason;
+      setShowOtpFallback(false);
+      setState({ phase: 'connecting' });
+      setHandshakeAttempt((attempt) => attempt + 1);
+    });
   }, [tenantSlug]);
 
   useEffect(() => {
@@ -127,11 +182,23 @@ export function WidgetShell({
       return;
     }
 
+    const resolvedTargets = targetResolution.targetOrigins;
     const handshakeId = createWidgetHandshakeId();
     activeHandshakeIdRef.current = handshakeId;
     inFlightHandshakeRef.current = null;
 
     let cancelled = false;
+
+    function postToHostTargets(message: WidgetOutboundMessage) {
+      const verifiedOrigin = verifiedHostOriginRef.current;
+      if (verifiedOrigin) {
+        postWidgetHostMessage(verifiedOrigin, message);
+        return;
+      }
+      for (const targetOrigin of resolvedTargets) {
+        postWidgetHostMessage(targetOrigin, message);
+      }
+    }
 
     async function completeSsoHandshake(
       hostOrigin: string,
@@ -202,6 +269,8 @@ export function WidgetShell({
         });
 
         if (errorCode === 'WIDGET_ORIGIN_UNTRUSTED') {
+          verifiedHostOriginRef.current = null;
+          setShowOtpFallback(false);
           setState({ phase: 'blocked' });
           return;
         }
@@ -232,6 +301,7 @@ export function WidgetShell({
 
       setWidgetClosureToken(tenantSlug, parsedSuccess.data.data.ephemeralToken);
 
+      // Probe cookie continuity strictly without X-NextTurn-Widget-Session.
       let sessionMode: WidgetSessionMode = 'memory';
       try {
         const probeResponse = await fetch(`/api/widget/${encodeURIComponent(tenantSlug)}/session`, {
@@ -263,11 +333,35 @@ export function WidgetShell({
         retryable: false,
       });
 
+      setShowOtpFallback(false);
       setState({ phase: 'authenticated', sessionMode });
     }
 
     function handleMessage(event: MessageEvent) {
       if (event.source !== null && event.source !== window.parent) {
+        return;
+      }
+
+      const logoutMessage = parseWidgetLogoutMessage(event.data);
+      if (logoutMessage) {
+        const normalizedOrigin = normalizeWidgetOrigin(event.origin);
+        const verifiedOrigin = verifiedHostOriginRef.current;
+        if (
+          !normalizedOrigin ||
+          !allowedOrigins.includes(normalizedOrigin) ||
+          (verifiedOrigin !== null && normalizedOrigin !== verifiedOrigin)
+        ) {
+          return;
+        }
+
+        clearHandshakeTimers();
+        activeHandshakeIdRef.current = null;
+        inFlightHandshakeRef.current = null;
+        verifiedHostOriginRef.current = null;
+        pendingReauthReasonRef.current = null;
+        setShowOtpFallback(false);
+        void logoutWidgetSession(tenantSlug);
+        setState({ phase: 'logged_out' });
         return;
       }
 
@@ -278,7 +372,10 @@ export function WidgetShell({
 
       const normalizedOrigin = normalizeWidgetOrigin(event.origin);
       if (!normalizedOrigin || !allowedOrigins.includes(normalizedOrigin)) {
+        clearHandshakeTimers();
         clearWidgetClosureToken(tenantSlug);
+        verifiedHostOriginRef.current = null;
+        setShowOtpFallback(false);
         setState({ phase: 'blocked' });
         return;
       }
@@ -290,39 +387,98 @@ export function WidgetShell({
       if (inFlightHandshakeRef.current === initMessage.handshakeId) {
         return;
       }
+
       inFlightHandshakeRef.current = initMessage.handshakeId;
+      verifiedHostOriginRef.current = normalizedOrigin;
+      clearHandshakeTimers();
 
       void completeSsoHandshake(normalizedOrigin, initMessage.payload, initMessage.handshakeId);
     }
 
     window.addEventListener('message', handleMessage);
 
-    const readyPayload = {
-      protocol: WIDGET_PROTOCOL_VERSION,
-      type: 'NEXTTURN_WIDGET_READY' as const,
-      tenantSlug,
-      handshakeId,
-      ts: Math.floor(Date.now() / 1000),
-    };
-    for (const targetOrigin of targetResolution.targetOrigins) {
-      postWidgetHostMessage(targetOrigin, readyPayload);
+    const reauthReason = pendingReauthReasonRef.current;
+    pendingReauthReasonRef.current = null;
+
+    if (reauthReason) {
+      postToHostTargets({
+        protocol: WIDGET_PROTOCOL_VERSION,
+        type: 'NEXTTURN_WIDGET_REAUTH_REQUIRED',
+        reason: reauthReason,
+        handshakeId,
+      });
+    } else {
+      postToHostTargets({
+        protocol: WIDGET_PROTOCOL_VERSION,
+        type: 'NEXTTURN_WIDGET_READY',
+        tenantSlug,
+        handshakeId,
+        ts: Math.floor(Date.now() / 1000),
+      });
     }
+
+    retryTimerRef.current = setTimeout(() => {
+      if (
+        cancelled ||
+        activeHandshakeIdRef.current !== handshakeId ||
+        inFlightHandshakeRef.current !== null
+      ) {
+        return;
+      }
+      postToHostTargets({
+        protocol: WIDGET_PROTOCOL_VERSION,
+        type: 'NEXTTURN_WIDGET_READY',
+        tenantSlug,
+        handshakeId,
+        ts: Math.floor(Date.now() / 1000),
+      });
+    }, WIDGET_READY_RETRY_MS);
+
+    timeoutTimerRef.current = setTimeout(() => {
+      if (
+        cancelled ||
+        activeHandshakeIdRef.current !== handshakeId ||
+        inFlightHandshakeRef.current !== null
+      ) {
+        return;
+      }
+      activeHandshakeIdRef.current = null;
+      retryTimerRef.current = null;
+      timeoutTimerRef.current = null;
+
+      postToHostTargets({
+        protocol: WIDGET_PROTOCOL_VERSION,
+        type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+        handshakeId,
+        ok: false,
+        sessionMode: null,
+        errorCode: 'WIDGET_HANDSHAKE_TIMEOUT',
+        retryable: true,
+      });
+      setState({ phase: 'timeout' });
+    }, WIDGET_HANDSHAKE_TIMEOUT_MS);
 
     return () => {
       cancelled = true;
+      clearHandshakeTimers();
       window.removeEventListener('message', handleMessage);
     };
-  }, [allowedOrigins, handshakeAttempt, targetResolution, tenantSlug]);
+  }, [allowedOrigins, clearHandshakeTimers, handshakeAttempt, targetResolution, tenantSlug]);
 
-  if (!targetResolution.ok || state.phase === 'blocked') {
+  if (
+    (!targetResolution.ok && targetResolution.reason !== 'hydrating') ||
+    state.phase === 'blocked'
+  ) {
     return (
       <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
         <div className="mx-auto w-full max-w-[640px]">
-          <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle>Không thể nhúng tiện ích đặt lịch</AlertTitle>
-            <AlertDescription>{UNTRUSTED_ORIGIN_COPY}</AlertDescription>
-          </Alert>
+          <Card className="border-nt-crimson-border bg-nt-customer-card p-5">
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <AlertTitle>Không thể nhúng tiện ích đặt lịch</AlertTitle>
+              <AlertDescription>{UNTRUSTED_ORIGIN_COPY}</AlertDescription>
+            </Alert>
+          </Card>
         </div>
       </main>
     );
@@ -335,6 +491,84 @@ export function WidgetShell({
         tenantName={tenantName}
         presentation="widget"
       />
+    );
+  }
+
+  if (state.phase === 'timeout') {
+    return (
+      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
+        <div className="mx-auto w-full max-w-[640px] space-y-4">
+          <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <AlertTitle>Không thể kết nối phiên tài khoản</AlertTitle>
+              <AlertDescription>{HANDSHAKE_TIMEOUT_COPY}</AlertDescription>
+            </Alert>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="default"
+                size="default"
+                className="min-h-[44px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
+                onClick={handleRetryHandshake}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                Thử kết nối lại
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="default"
+                className="min-h-[44px]"
+                onClick={() => setShowOtpFallback(true)}
+              >
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                Xác thực bằng email
+              </Button>
+            </div>
+          </Card>
+
+          {showOtpFallback ? (
+            <EmailOtpSheet
+              open={true}
+              tenantCode={tenantSlug}
+              purpose="session"
+              presentation="inline"
+              onClose={() => setShowOtpFallback(false)}
+              onVerified={() => {
+                setShowOtpFallback(false);
+                setState({ phase: 'authenticated', sessionMode: 'cookie' });
+              }}
+            />
+          ) : null}
+        </div>
+      </main>
+    );
+  }
+
+  if (state.phase === 'logged_out') {
+    return (
+      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
+        <div className="mx-auto w-full max-w-[640px]">
+          <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
+            <Alert>
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <AlertTitle>Đã đăng xuất phiên đặt lịch</AlertTitle>
+              <AlertDescription>Phiên tài khoản từ trang chủ đã được đăng xuất.</AlertDescription>
+            </Alert>
+            <Button
+              type="button"
+              variant="secondary"
+              size="default"
+              className="min-h-[44px]"
+              onClick={handleRetryHandshake}
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Thử kết nối lại
+            </Button>
+          </Card>
+        </div>
+      </main>
     );
   }
 
@@ -352,6 +586,7 @@ export function WidgetShell({
                   type="button"
                   variant="secondary"
                   size="default"
+                  className="min-h-[44px]"
                   onClick={handleRetryHandshake}
                 >
                   <RefreshCw className="h-4 w-4" aria-hidden="true" />
