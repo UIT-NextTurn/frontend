@@ -1,5 +1,17 @@
 /** @jest-environment node */
 
+import { NextResponse } from 'next/server';
+
+import { CUSTOMER_COOKIE_NAMES, upsertCustomerTenantSession } from '@/lib/auth/customer-session';
+import { parseCustomerSessionSecret } from '@/lib/env';
+import {
+  resetWidgetRevokedSessionStore,
+  revokeWidgetSession,
+  signWidgetSessionToken,
+  WIDGET_SESSION_COOKIE_NAME,
+  WIDGET_SESSION_HEADER_NAME,
+} from '@/lib/widget/widget-session';
+
 import {
   authorizeAppointmentMutation,
   buildAppointmentLookupFailureResponse,
@@ -8,7 +20,11 @@ import {
   readServerLookupCredentials,
 } from './appointment-bff';
 import type { BackendAppointment } from './appointment-lookup-service';
-import type { LookupAttestation } from './lookup-attestation';
+import {
+  LOOKUP_ATTESTATION_COOKIE_NAME,
+  signLookupAttestation,
+  type LookupAttestation,
+} from './lookup-attestation';
 
 const mockCookieGet = jest.fn();
 
@@ -151,5 +167,145 @@ describe('appointment BFF helpers', () => {
       attestation,
     });
     expect(withAttestation).toEqual({ ok: true, assertionToConsume: null });
+  });
+
+  it('isolates cross-Tenant nt_widget_session cookies and only sets widgetExpired when no web/guest proof exists or explicit header fails', async () => {
+    const secret = 'v1:11111111111111111111111111111111';
+    process.env.CUSTOMER_SESSION_SECRET = secret;
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(secret);
+
+    const seedRes = NextResponse.json({ ok: true });
+    upsertCustomerTenantSession(seedRes, {
+      tenantCode: 'pk-beta',
+      userId: 'user-beta-1',
+      verifiedEmail: 'beta@example.vn',
+      claimedPhone: '0912345678',
+      accessToken: 'eyJ.beta.token',
+      secretConfig: config,
+    });
+    const metaHeader =
+      seedRes.headers
+        .getSetCookie()
+        .find((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`)) ?? '';
+    const eqIndex = metaHeader.indexOf('=');
+    const semiIndex = metaHeader.indexOf(';');
+    const rawBetaMeta = decodeURIComponent(
+      semiIndex >= 0 ? metaHeader.slice(eqIndex + 1, semiIndex) : metaHeader.slice(eqIndex + 1)
+    );
+
+    const attestation = signLookupAttestation(
+      {
+        tenantCode: 'pk-beta',
+        appointmentCode: 'APT-20261211-0007',
+        customerPhone: '0912345678',
+      },
+      config
+    );
+
+    const { token: alphaToken } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-a',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    const { token: expiredBetaToken, session: expiredBetaSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-beta',
+        userId: 'usr-b',
+        externalMemberId: 'MEM-B',
+        fullName: 'Khach Beta',
+        email: 'beta@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: 1_000,
+      },
+      config
+    );
+    revokeWidgetSession(expiredBetaSession.sessionId, expiredBetaSession.expiresAt);
+
+    // 1. Tenant A widget cookie on Tenant B request -> ignored (widgetExpired: false)
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: alphaToken } : undefined
+    );
+    const crossTenantRes = await readServerLookupCredentials(
+      'pk-beta',
+      'APT-20261211-0007',
+      new Request('http://localhost:3000/api/public/pk-beta/appointments/APT-20261211-0007')
+    );
+    expect(crossTenantRes.widgetSession).toBeNull();
+    expect(crossTenantRes.widgetExpired).toBe(false);
+
+    // 2. Expired same-Tenant widget cookie + valid web OTP -> web OTP wins (widgetExpired: false)
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === WIDGET_SESSION_COOKIE_NAME) return { name, value: expiredBetaToken };
+      if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) return { name, value: rawBetaMeta };
+      return undefined;
+    });
+    const staleCookieWithOtp = await readServerLookupCredentials(
+      'pk-beta',
+      'APT-20261211-0007',
+      new Request('http://localhost:3000/api/public/pk-beta/appointments/APT-20261211-0007')
+    );
+    expect(staleCookieWithOtp.widgetExpired).toBe(false);
+    expect(staleCookieWithOtp.session?.verifiedEmail).toBe('beta@example.vn');
+
+    // 3. Expired same-Tenant widget cookie + attestation OR explicitCustomerPhone -> widgetExpired: false
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === WIDGET_SESSION_COOKIE_NAME) return { name, value: expiredBetaToken };
+      if (name === LOOKUP_ATTESTATION_COOKIE_NAME) return { name, value: attestation };
+      return undefined;
+    });
+    const staleCookieWithAttestation = await readServerLookupCredentials(
+      'pk-beta',
+      'APT-20261211-0007',
+      new Request('http://localhost:3000/api/public/pk-beta/appointments/APT-20261211-0007')
+    );
+    expect(staleCookieWithAttestation.widgetExpired).toBe(false);
+    expect(staleCookieWithAttestation.attestation?.customerPhone).toBe('0912345678');
+
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: expiredBetaToken } : undefined
+    );
+    const staleCookieWithExplicitPhone = await readServerLookupCredentials(
+      'pk-beta',
+      'APT-20261211-0007',
+      new Request('http://localhost:3000/api/public/pk-beta/appointments/APT-20261211-0007/qr'),
+      '0912345678'
+    );
+    expect(staleCookieWithExplicitPhone.widgetExpired).toBe(false);
+
+    // 4. Expired same-Tenant widget cookie with NO web/guest proof -> widgetExpired: true
+    const staleCookieAlone = await readServerLookupCredentials(
+      'pk-beta',
+      'APT-20261211-0007',
+      new Request('http://localhost:3000/api/public/pk-beta/appointments/APT-20261211-0007')
+    );
+    expect(staleCookieAlone.widgetExpired).toBe(true);
+
+    // 5. Explicit X-NextTurn-Widget-Session header failure -> ALWAYS widgetExpired: true
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) return { name, value: rawBetaMeta };
+      if (name === LOOKUP_ATTESTATION_COOKIE_NAME) return { name, value: attestation };
+      return undefined;
+    });
+    const failedHeader = await readServerLookupCredentials(
+      'pk-beta',
+      'APT-20261211-0007',
+      new Request('http://localhost:3000/api/public/pk-beta/appointments/APT-20261211-0007', {
+        headers: { [WIDGET_SESSION_HEADER_NAME]: expiredBetaToken },
+      }),
+      '0912345678'
+    );
+    expect(failedHeader.widgetExpired).toBe(true);
+    expect(failedHeader.session).toBeNull();
+    resetWidgetRevokedSessionStore();
   });
 });

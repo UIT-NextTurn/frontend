@@ -78,7 +78,12 @@ export async function POST(request: Request, { params }: AppointmentQrRouteConte
   const tenantCode = parsedTenantCode.data;
   const appointmentCode = parsedAppointmentCode.data;
 
-  const credentials = await readServerLookupCredentials(tenantCode, appointmentCode, request);
+  const credentials = await readServerLookupCredentials(
+    tenantCode,
+    appointmentCode,
+    request,
+    parsedBody.data.customerPhone
+  );
   if (credentials.widgetExpired) {
     return buildWidgetSessionExpiredResponse();
   }

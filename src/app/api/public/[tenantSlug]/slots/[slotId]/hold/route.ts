@@ -103,11 +103,10 @@ export async function POST(
     const widgetLookup = await resolveServerWidgetSessionForTenant(request, parsedTenant.data, {
       secretConfig,
     });
-    if (widgetLookup.status !== 'absent') {
-      if (widgetLookup.status !== 'authenticated') {
+    if (widgetLookup.status !== 'authenticated') {
+      if (widgetLookup.status !== 'absent' && widgetLookup.transport === 'memory') {
         return buildWidgetSessionExpiredResponse();
       }
-    } else {
       const sessionLookup = await getServerCustomerSessionForTenant(parsedTenant.data, {
         secretConfig,
       });
@@ -117,6 +116,9 @@ export async function POST(
           secretConfig,
         });
         if (!assertionResult.ok) {
+          if (widgetLookup.status !== 'absent') {
+            return buildWidgetSessionExpiredResponse();
+          }
           return buildBffErrorResponse(
             401,
             'AUTH_008',

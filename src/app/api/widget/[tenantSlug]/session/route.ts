@@ -7,26 +7,15 @@ import { getCustomerSessionSecretConfig } from '@/lib/env';
 import { resolveWidgetTenantConfig } from '@/lib/widget/widget-config';
 import { isWidgetOriginAllowed } from '@/lib/widget/widget-origin';
 import {
+  buildWidgetSessionExpiredResponse,
   toPublicWidgetSession,
   verifyWidgetSessionToken,
   WIDGET_SESSION_COOKIE_NAME,
   WIDGET_SESSION_HEADER_NAME,
 } from '@/lib/widget/widget-session';
 
-const WIDGET_SESSION_EXPIRED_MESSAGE = 'Phiên tiện ích đặt lịch đã hết hạn. Vui lòng kết nối lại.';
-
 export interface WidgetSessionRouteContext {
   params: Promise<{ tenantSlug: string }>;
-}
-
-function expiredSessionResponse() {
-  const response = buildBffErrorResponse(
-    401,
-    'WIDGET_SESSION_EXPIRED',
-    WIDGET_SESSION_EXPIRED_MESSAGE
-  );
-  response.headers.set('Cache-Control', 'no-store');
-  return response;
 }
 
 /**
@@ -59,7 +48,7 @@ export async function GET(request: Request, context: WidgetSessionRouteContext) 
 
   const configResult = resolveWidgetTenantConfig(tenantCode);
   if (!configResult.ok) {
-    return expiredSessionResponse();
+    return buildWidgetSessionExpiredResponse();
   }
 
   const cookieStore = await cookies();
@@ -70,7 +59,7 @@ export async function GET(request: Request, context: WidgetSessionRouteContext) 
   const hasCookie = Boolean(cookieToken);
   const rawToken = hasCookie ? cookieToken : headerToken;
   if (!rawToken) {
-    return expiredSessionResponse();
+    return buildWidgetSessionExpiredResponse();
   }
 
   const verification = verifyWidgetSessionToken(rawToken, {
@@ -78,13 +67,13 @@ export async function GET(request: Request, context: WidgetSessionRouteContext) 
     secretConfig,
   });
   if (!verification.ok) {
-    return expiredSessionResponse();
+    return buildWidgetSessionExpiredResponse();
   }
 
   if (
     !isWidgetOriginAllowed(verification.session.originDomain, configResult.config.allowedOrigins)
   ) {
-    return expiredSessionResponse();
+    return buildWidgetSessionExpiredResponse();
   }
 
   const requestedOrigin = new URL(request.url).searchParams.get('originDomain');
@@ -92,7 +81,7 @@ export async function GET(request: Request, context: WidgetSessionRouteContext) 
     requestedOrigin !== null &&
     !isWidgetOriginAllowed(requestedOrigin, [verification.session.originDomain])
   ) {
-    return expiredSessionResponse();
+    return buildWidgetSessionExpiredResponse();
   }
 
   return NextResponse.json(

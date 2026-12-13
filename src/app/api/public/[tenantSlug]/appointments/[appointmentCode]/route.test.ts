@@ -315,4 +315,80 @@ describe('GET /api/public/[tenantSlug]/appointments/[appointmentCode]', () => {
     });
     resetWidgetRevokedSessionStore();
   });
+
+  it('allows cross-Tenant web OTP / attestation and lets expired Widget cookies fall through when web OTP or attestation exists', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET);
+
+    const { token: alphaToken } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-a',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+    const { token: expiredAlphaToken, session: expiredAlphaSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-a-old',
+        externalMemberId: 'MEM-A-OLD',
+        fullName: 'Khach Alpha Old',
+        email: 'old@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: 1_000,
+      },
+      config
+    );
+    revokeWidgetSession(expiredAlphaSession.sessionId, expiredAlphaSession.expiresAt);
+
+    // 1. Tenant A cookie does not break Tenant B code+phone attestation confirmation
+    const betaAttestation = signLookupAttestation(
+      {
+        tenantCode: 'pk-beta',
+        appointmentCode: APPOINTMENT_CODE,
+        customerPhone: '0912345678',
+      },
+      config
+    );
+    setCookieState({
+      [WIDGET_SESSION_COOKIE_NAME]: alphaToken,
+      [LOOKUP_ATTESTATION_COOKIE_NAME]: betaAttestation,
+    });
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { ...backendAppointment, tenantCode: 'pk-beta' },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    const crossTenantRes = await GET(
+      confirmationRequest('pk-beta', APPOINTMENT_CODE),
+      routeContext('pk-beta', APPOINTMENT_CODE)
+    );
+    expect(crossTenantRes.status).toBe(200);
+
+    // 2. Expired same-Tenant cookie does not break valid web OTP session
+    setCookieState({
+      [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken,
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+    });
+    mockBackendSuccess();
+    const staleWithOtpRes = await GET(confirmationRequest(), routeContext());
+    expect(staleWithOtpRes.status).toBe(200);
+
+    // 3. Expired same-Tenant cookie with no web OTP or attestation still returns 401 WIDGET_SESSION_EXPIRED
+    setCookieState({ [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken });
+    const staleNoCredsRes = await GET(confirmationRequest(), routeContext());
+    expect(staleNoCredsRes.status).toBe(401);
+    expect(await staleNoCredsRes.json()).toMatchObject({ errorCode: 'WIDGET_SESSION_EXPIRED' });
+    resetWidgetRevokedSessionStore();
+  });
 });

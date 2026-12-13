@@ -322,4 +322,125 @@ describe('GET /api/auth/customer/session', () => {
     });
     resetWidgetRevokedSessionStore();
   });
+
+  it('isolates cross-Tenant nt_widget_session cookies and lets expired/revoked Widget cookies fall through to valid web OTP sessions', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET_V1);
+
+    // Seed web OTP session for pk-beta
+    const seedRes = NextResponse.json({ ok: true });
+    const seedBeta = upsertCustomerTenantSession(seedRes, {
+      tenantCode: 'pk-beta',
+      userId: 'user-beta-1',
+      verifiedEmail: 'beta@example.vn',
+      claimedPhone: '0912345678',
+      accessToken: 'eyJ.betaAccess',
+      secretConfig: config,
+    });
+    const rawBetaMeta = extractCookieValue(
+      findSetCookie(seedRes.headers.getSetCookie(), CUSTOMER_COOKIE_NAMES.sessionMeta) ?? ''
+    );
+
+    // 1. Active Tenant A nt_widget_session cookie must not break Tenant B web OTP or unauthenticated inspect
+    const { token: alphaToken } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-a',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: alphaToken } : undefined
+    );
+    const unauthBetaRes = await GET(makeInspectRequest('pk-beta'));
+    expect(unauthBetaRes.status).toBe(200);
+    expect(await unauthBetaRes.json()).toEqual({
+      success: true,
+      data: { status: 'unauthenticated', tenantCode: 'pk-beta', session: null },
+    });
+
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === WIDGET_SESSION_COOKIE_NAME) return { name, value: alphaToken };
+      if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) return { name, value: rawBetaMeta };
+      return undefined;
+    });
+    const webBetaRes = await GET(makeInspectRequest('pk-beta'));
+    expect(webBetaRes.status).toBe(200);
+    expect(await webBetaRes.json()).toMatchObject({
+      success: true,
+      data: {
+        status: 'authenticated',
+        tenantCode: 'pk-beta',
+        session: {
+          verifiedEmail: 'beta@example.vn',
+          ledgerScope: seedBeta.session.ledgerScope,
+          source: 'otp',
+        },
+      },
+    });
+
+    // 2. Expired/revoked same-Tenant nt_widget_session cookie must not block valid web OTP session
+    const { token: expiredBetaWidgetToken, session: expiredBetaWidgetSession } =
+      signWidgetSessionToken(
+        {
+          tenantCode: 'pk-beta',
+          userId: 'usr-widget-b',
+          externalMemberId: 'MEM-B',
+          fullName: 'Khach Beta',
+          email: 'widget@example.com',
+          phoneNumber: '',
+          originDomain: 'https://portal.business.vn',
+          nowSec: 1_000,
+        },
+        config
+      );
+    revokeWidgetSession(expiredBetaWidgetSession.sessionId, expiredBetaWidgetSession.expiresAt);
+
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === WIDGET_SESSION_COOKIE_NAME) return { name, value: expiredBetaWidgetToken };
+      if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) return { name, value: rawBetaMeta };
+      return undefined;
+    });
+    const staleWidgetWithOtpRes = await GET(makeInspectRequest('pk-beta'));
+    expect(staleWidgetWithOtpRes.status).toBe(200);
+    expect(await staleWidgetWithOtpRes.json()).toMatchObject({
+      success: true,
+      data: {
+        status: 'authenticated',
+        tenantCode: 'pk-beta',
+        session: { verifiedEmail: 'beta@example.vn', source: 'otp' },
+      },
+    });
+
+    // 3. Expired same-Tenant cookie with NO web OTP session still returns 401 WIDGET_SESSION_EXPIRED
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: expiredBetaWidgetToken } : undefined
+    );
+    const staleWidgetNoOtpRes = await GET(makeInspectRequest('pk-beta'));
+    expect(staleWidgetNoOtpRes.status).toBe(401);
+    expect(await staleWidgetNoOtpRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+
+    // 4. Explicit X-NextTurn-Widget-Session header failure returns 401 even if web OTP session exists
+    mockCookieGet.mockImplementation((name: string) =>
+      name === CUSTOMER_COOKIE_NAMES.sessionMeta ? { name, value: rawBetaMeta } : undefined
+    );
+    const expiredHeaderWithOtpRes = await GET(
+      makeInspectRequest('pk-beta', { [WIDGET_SESSION_HEADER_NAME]: expiredBetaWidgetToken })
+    );
+    expect(expiredHeaderWithOtpRes.status).toBe(401);
+    expect(await expiredHeaderWithOtpRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
+  });
 });

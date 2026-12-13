@@ -17,6 +17,7 @@ import {
   resetWidgetRevokedSessionStore,
   revokeWidgetSession,
   signWidgetSessionToken,
+  WIDGET_SESSION_COOKIE_NAME,
   WIDGET_SESSION_HEADER_NAME,
 } from '@/lib/widget/widget-session';
 
@@ -341,6 +342,74 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
     expect(revokedRes.status).toBe(401);
     expect(await revokedRes.json()).toMatchObject({
       success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
+  });
+
+  it('allows code+phone and web OTP QR reveal despite cross-Tenant or expired nt_widget_session cookie', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET);
+
+    const { token: betaWidgetToken } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-beta',
+        userId: 'usr-b',
+        externalMemberId: 'MEM-B',
+        fullName: 'Khach Beta',
+        email: 'beta@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+    const { token: expiredAlphaToken, session: expiredAlphaSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-a',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: 1_000,
+      },
+      config
+    );
+    revokeWidgetSession(expiredAlphaSession.sessionId, expiredAlphaSession.expiresAt);
+
+    // 1. Tenant B widget cookie + unauthenticated code+phone QR reveal on Tenant A -> 200
+    setCookieState({ [WIDGET_SESSION_COOKIE_NAME]: betaWidgetToken });
+    mockBackendSuccess();
+    const crossTenantPhoneRes = await POST(
+      revealRequest({ customerPhone: '0912345678' }),
+      routeContext()
+    );
+    expect(crossTenantPhoneRes.status).toBe(200);
+
+    // 2. Expired same-Tenant widget cookie + explicit code+phone -> 200
+    setCookieState({ [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken });
+    mockBackendSuccess();
+    const staleCookiePhoneRes = await POST(
+      revealRequest({ customerPhone: '0912345678' }),
+      routeContext()
+    );
+    expect(staleCookiePhoneRes.status).toBe(200);
+
+    // 3. Expired same-Tenant widget cookie + valid web OTP -> 200
+    setCookieState({
+      [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken,
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+    });
+    mockBackendSuccess();
+    const staleCookieOtpRes = await POST(revealRequest({}), routeContext());
+    expect(staleCookieOtpRes.status).toBe(200);
+
+    // 4. Expired same-Tenant widget cookie with NO credentials -> 401 WIDGET_SESSION_EXPIRED
+    setCookieState({ [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken });
+    const staleCookieNoCredsRes = await POST(revealRequest({}), routeContext());
+    expect(staleCookieNoCredsRes.status).toBe(401);
+    expect(await staleCookieNoCredsRes.json()).toMatchObject({
       errorCode: 'WIDGET_SESSION_EXPIRED',
     });
     resetWidgetRevokedSessionStore();

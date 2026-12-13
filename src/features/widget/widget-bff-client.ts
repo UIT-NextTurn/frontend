@@ -20,6 +20,47 @@ const widgetErrorEnvelopeSchema = z.object({
   errorCode: z.string().optional(),
 });
 
+const sessionProbeResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    active: z.literal(true),
+    cookieActive: z.boolean(),
+  }),
+});
+
+/**
+ * Probes `GET /api/widget/[tenantSlug]/session` strictly with `credentials: 'include'`
+ * and without `X-NextTurn-Widget-Session` (binding `?originDomain=` when provided).
+ * Clears the closure token immediately when the cookie probe succeeds (`cookieActive: true`).
+ */
+export async function probeWidgetSessionCookie(
+  tenantSlug: string,
+  originDomain?: string
+): Promise<'cookie' | 'memory'> {
+  const query = originDomain ? `?originDomain=${encodeURIComponent(originDomain)}` : '';
+  try {
+    const probeResponse = await fetch(
+      `/api/widget/${encodeURIComponent(tenantSlug)}/session${query}`,
+      {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+      }
+    );
+    if (probeResponse.ok) {
+      const probeJson: unknown = await probeResponse.json();
+      const parsedProbe = sessionProbeResponseSchema.safeParse(probeJson);
+      if (parsedProbe.success && parsedProbe.data.data.cookieActive) {
+        clearWidgetClosureToken(tenantSlug);
+        return 'cookie';
+      }
+    }
+  } catch {
+    return 'memory';
+  }
+  return 'memory';
+}
+
 /**
  * Builds request headers for Widget BFF calls, attaching
  * `X-NextTurn-Widget-Session` and optional `X-NextTurn-Lookup-Attestation`

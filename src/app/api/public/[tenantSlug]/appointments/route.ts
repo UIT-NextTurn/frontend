@@ -121,7 +121,11 @@ export async function POST(
   const widgetLookup = await resolveServerWidgetSessionForTenant(request, tenantCode, {
     secretConfig,
   });
-  if (widgetLookup.status !== 'absent' && widgetLookup.status !== 'authenticated') {
+  if (
+    widgetLookup.status !== 'absent' &&
+    widgetLookup.status !== 'authenticated' &&
+    widgetLookup.transport === 'memory'
+  ) {
     return buildWidgetSessionExpiredResponse();
   }
 
@@ -161,6 +165,10 @@ export async function POST(
         });
       }
 
+      if (sessionLookup.status !== 'authenticated' && widgetLookup.status !== 'absent') {
+        return buildWidgetSessionExpiredResponse();
+      }
+
       const errorMessage =
         assertionResult.reason === 'replayed'
           ? 'Phiên xác minh người nhận đã được sử dụng. Vui lòng xác minh lại email người nhận.'
@@ -189,6 +197,9 @@ export async function POST(
     }
   } else {
     if (sessionLookup.status !== 'authenticated') {
+      if (widgetLookup.status !== 'absent') {
+        return buildWidgetSessionExpiredResponse();
+      }
       return buildBffErrorResponse(
         401,
         'AUTH_008',

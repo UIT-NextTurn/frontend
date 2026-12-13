@@ -280,7 +280,7 @@ describe('widget-session', () => {
       'pk-alpha',
       { secretConfig }
     );
-    expect(cookiePrecedenceResult).toEqual({ status: 'invalid' });
+    expect(cookiePrecedenceResult).toEqual({ status: 'invalid', transport: 'cookie' });
 
     // Revoked token returns revoked
     mockCookieGet.mockReset();
@@ -292,6 +292,72 @@ describe('widget-session', () => {
       'pk-alpha',
       { secretConfig }
     );
-    expect(revokedResult).toEqual({ status: 'revoked' });
+    expect(revokedResult).toEqual({ status: 'revoked', transport: 'memory' });
+  });
+
+  it('treats cross-Tenant nt_widget_session cookies as absent for other Tenants while keeping explicit header tenant_mismatch invalid', async () => {
+    const currentNowSec = Math.floor(Date.now() / 1000);
+    const { token: alphaToken } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-alpha',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: currentNowSec,
+      },
+      secretConfig
+    );
+    const { token: betaToken, session: betaSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-beta',
+        userId: 'usr-beta',
+        externalMemberId: 'MEM-B',
+        fullName: 'Khach Beta',
+        email: 'beta@example.com',
+        phoneNumber: '',
+        originDomain: 'https://beta.business.vn',
+        nowSec: currentNowSec,
+      },
+      secretConfig
+    );
+
+    // Tenant A cookie on Tenant B route without header -> absent
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: alphaToken } : undefined
+    );
+    const crossTenantNoHeader = await resolveServerWidgetSessionForTenant(
+      new Request('https://nextturn.example/api/auth/customer/session?tenantCode=pk-beta'),
+      'pk-beta',
+      { secretConfig }
+    );
+    expect(crossTenantNoHeader).toEqual({ status: 'absent' });
+
+    // Tenant A cookie on Tenant B route WITH Tenant B header -> resolves Tenant B header
+    const crossTenantWithBetaHeader = await resolveServerWidgetSessionForTenant(
+      new Request('https://nextturn.example/api/auth/customer/session?tenantCode=pk-beta', {
+        headers: { [WIDGET_SESSION_HEADER_NAME]: betaToken },
+      }),
+      'pk-beta',
+      { secretConfig }
+    );
+    expect(crossTenantWithBetaHeader).toEqual({
+      status: 'authenticated',
+      session: betaSession,
+      transport: 'memory',
+    });
+
+    // Explicit Tenant A header on Tenant B route -> invalid (memory)
+    mockCookieGet.mockReset();
+    const explicitHeaderMismatch = await resolveServerWidgetSessionForTenant(
+      new Request('https://nextturn.example/api/auth/customer/session?tenantCode=pk-beta', {
+        headers: { [WIDGET_SESSION_HEADER_NAME]: alphaToken },
+      }),
+      'pk-beta',
+      { secretConfig }
+    );
+    expect(explicitHeaderMismatch).toEqual({ status: 'invalid', transport: 'memory' });
   });
 });

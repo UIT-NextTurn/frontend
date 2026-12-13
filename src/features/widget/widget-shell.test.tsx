@@ -157,7 +157,7 @@ describe('WidgetShell', () => {
         );
       }
 
-      if (url === '/api/widget/pk-alpha/session') {
+      if (url === `/api/widget/pk-alpha/session?originDomain=${encodeURIComponent(HOST_ORIGIN)}`) {
         expect(init?.credentials).toBe('include');
         expect(new Headers(init?.headers).get('X-NextTurn-Widget-Session')).toBeNull();
         return Promise.resolve(
@@ -279,7 +279,10 @@ describe('WidgetShell', () => {
     // Cookie mode clears ephemeralToken from JS memory immediately
     expect(getWidgetClosureToken('pk-alpha')).toBeNull();
     expect(fetchSpy).toHaveBeenCalledWith('/api/widget/pk-alpha/sso', expect.any(Object));
-    expect(fetchSpy).toHaveBeenCalledWith('/api/widget/pk-alpha/session', expect.any(Object));
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `/api/widget/pk-alpha/session?originDomain=${encodeURIComponent(HOST_ORIGIN)}`,
+      expect.any(Object)
+    );
   });
 
   it('retains closure token in memory mode when GET /session probe returns 401', async () => {
@@ -309,7 +312,10 @@ describe('WidgetShell', () => {
           })
         );
       }
-      if (url === '/api/widget/pk-alpha/session') {
+      if (url.startsWith('/api/widget/pk-alpha/session')) {
+        expect(url).toBe(
+          `/api/widget/pk-alpha/session?originDomain=${encodeURIComponent(HOST_ORIGIN)}`
+        );
         return Promise.resolve(
           jsonResponse(
             { success: false, errorCode: 'WIDGET_SESSION_EXPIRED', message: 'Expired' },
@@ -534,7 +540,7 @@ describe('WidgetShell', () => {
           })
         );
       }
-      if (url === '/api/widget/pk-alpha/session') {
+      if (url.startsWith('/api/widget/pk-alpha/session')) {
         return Promise.reject(new Error('Probe network failure'));
       }
       if (url.endsWith('/services')) {
@@ -660,7 +666,7 @@ describe('WidgetShell', () => {
             })
           );
         }
-        if (url === '/api/widget/pk-alpha/session') {
+        if (url.startsWith('/api/widget/pk-alpha/session')) {
           return Promise.resolve(
             jsonResponse(
               { success: false, errorCode: 'WIDGET_SESSION_EXPIRED', message: 'No cookie' },
@@ -858,7 +864,10 @@ describe('WidgetShell', () => {
           })
         );
       }
-      if (url === '/api/widget/pk-alpha/session') {
+      if (url.startsWith('/api/widget/pk-alpha/session')) {
+        expect(url).toBe(
+          `/api/widget/pk-alpha/session?originDomain=${encodeURIComponent(HOST_ORIGIN)}`
+        );
         return Promise.resolve(
           jsonResponse(
             { success: false, errorCode: 'WIDGET_SESSION_EXPIRED', message: 'No cookie' },
@@ -968,7 +977,7 @@ describe('WidgetShell', () => {
           })
         );
       }
-      if (url === '/api/widget/pk-alpha/session') {
+      if (url.startsWith('/api/widget/pk-alpha/session')) {
         sessionCallCount += 1;
         return Promise.resolve(
           jsonResponse(
@@ -1104,7 +1113,10 @@ describe('WidgetShell', () => {
           })
         );
       }
-      if (url === '/api/widget/pk-alpha/session') {
+      if (url.startsWith('/api/widget/pk-alpha/session')) {
+        expect(url).toBe(
+          `/api/widget/pk-alpha/session?originDomain=${encodeURIComponent(HOST_ORIGIN)}`
+        );
         return Promise.resolve(
           jsonResponse(
             { success: false, errorCode: 'WIDGET_SESSION_EXPIRED', message: 'Blocked' },

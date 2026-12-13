@@ -8,6 +8,7 @@ import {
 import {
   buildWidgetBffHeaders,
   logoutWidgetSession,
+  probeWidgetSessionCookie,
   subscribeWidgetSessionExpired,
   widgetFetch,
 } from './widget-bff-client';
@@ -125,5 +126,34 @@ describe('widget-bff-client', () => {
 
     clearWidgetClosureToken('pk-alpha');
     expect(getWidgetLookupAttestation('pk-alpha', 'APT-20261220-0001')).toBeNull();
+  });
+
+  it('probes GET /api/widget/[tenantSlug]/session?originDomain=... without token header and clears closure token only on 200 cookieActive', async () => {
+    setWidgetClosureToken('pk-alpha', 'v1.probe.token');
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({ success: false, errorCode: 'WIDGET_SESSION_EXPIRED' }, 401)
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, data: { active: true, cookieActive: true } }, 200)
+      );
+
+    const blockedMode = await probeWidgetSessionCookie('pk-alpha', 'https://portal.business.vn');
+    expect(blockedMode).toBe('memory');
+    expect(getWidgetClosureToken('pk-alpha')).toBe('v1.probe.token');
+
+    const cookieMode = await probeWidgetSessionCookie('pk-alpha', 'https://portal.business.vn');
+    expect(cookieMode).toBe('cookie');
+    expect(getWidgetClosureToken('pk-alpha')).toBeNull();
+
+    for (const [url, init] of fetchSpy.mock.calls) {
+      expect(url).toBe(
+        '/api/widget/pk-alpha/session?originDomain=https%3A%2F%2Fportal.business.vn'
+      );
+      expect(init?.credentials).toBe('include');
+      expect(new Headers(init?.headers).get('X-NextTurn-Widget-Session')).toBeNull();
+    }
   });
 });

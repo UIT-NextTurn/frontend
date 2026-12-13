@@ -201,7 +201,8 @@ export async function executeAppointmentMutation<TBody extends { customerPhone?:
   const credentials = await readServerLookupCredentials(
     tenantCode,
     appointmentCode,
-    options.request
+    options.request,
+    parsedInput.data.customerPhone
   );
   if (credentials.widgetExpired) {
     return buildWidgetSessionExpiredResponse();

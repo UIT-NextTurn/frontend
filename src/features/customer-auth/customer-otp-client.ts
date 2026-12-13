@@ -9,7 +9,7 @@ import {
   customerSessionInspectResponseSchema,
   customerSessionPublicSchema,
 } from '@/features/customer-auth/customer-otp.schema';
-import { widgetFetch } from '@/features/widget/widget-bff-client';
+import { probeWidgetSessionCookie, widgetFetch } from '@/features/widget/widget-bff-client';
 import { setWidgetClosureToken } from '@/features/widget/widget-session-closure';
 
 export interface EmailOtpSendPayload {
@@ -271,6 +271,7 @@ export async function verifyCustomerOtp(
 
   if (parsed.data.data.ephemeralToken) {
     setWidgetClosureToken(payload.tenantCode, parsed.data.data.ephemeralToken);
+    await probeWidgetSessionCookie(payload.tenantCode, options.widgetHostOrigin);
   }
 
   return parsed.data.data.session;

@@ -333,17 +333,30 @@ export function toPublicWidgetCustomerSession(
 export type ServerWidgetSessionLookupResult =
   | { status: 'absent' }
   | { status: 'authenticated'; session: WidgetSessionPayload; transport: 'cookie' | 'memory' }
-  | { status: 'invalid' | 'expired' | 'revoked' };
+  | { status: 'invalid' | 'expired' | 'revoked'; transport: 'cookie' | 'memory' };
 
 export interface ResolveServerWidgetSessionOptions {
   secretConfig?: CustomerSessionSecretConfig;
   nowSec?: number;
 }
 
+function mapWidgetFailureStatus(
+  reason: Exclude<WidgetSessionFailureReason, 'missing'>
+): 'invalid' | 'expired' | 'revoked' {
+  if (reason === 'revoked') {
+    return 'revoked';
+  }
+  if (reason === 'expired') {
+    return 'expired';
+  }
+  return 'invalid';
+}
+
 /**
  * Resolves a Widget session on shared Customer BFF endpoints using cookie-first
- * precedence (`nt_widget_session`), falling back to `X-NextTurn-Widget-Session`
- * only when no cookie is present, and enforcing expiration + non-revocation.
+ * precedence (`nt_widget_session`), treating cross-Tenant cookies as absent for
+ * `tenantCode` (`Path=/` isolation), falling back to `X-NextTurn-Widget-Session`
+ * when no same-Tenant cookie is present, and enforcing expiration and revocation.
  */
 export async function resolveServerWidgetSessionForTenant(
   request: Request,
@@ -354,32 +367,54 @@ export async function resolveServerWidgetSessionForTenant(
   const cookieToken = cookieStore.get(WIDGET_SESSION_COOKIE_NAME)?.value?.trim();
   const headerToken = request.headers.get(WIDGET_SESSION_HEADER_NAME)?.trim();
 
-  const hasCookie = Boolean(cookieToken);
-  const rawToken = hasCookie ? cookieToken : headerToken;
-  if (!rawToken) {
+  if (cookieToken) {
+    const cookieVerification = verifyWidgetSessionToken(cookieToken, {
+      tenantCode,
+      nowSec: options.nowSec,
+      secretConfig: options.secretConfig,
+    });
+
+    if (cookieVerification.ok) {
+      return {
+        status: 'authenticated',
+        session: cookieVerification.session,
+        transport: 'cookie',
+      };
+    }
+
+    if (cookieVerification.reason !== 'tenant_mismatch') {
+      return {
+        status: mapWidgetFailureStatus(
+          cookieVerification.reason as Exclude<WidgetSessionFailureReason, 'missing'>
+        ),
+        transport: 'cookie',
+      };
+    }
+  }
+
+  if (!headerToken) {
     return { status: 'absent' };
   }
 
-  const verification = verifyWidgetSessionToken(rawToken, {
+  const headerVerification = verifyWidgetSessionToken(headerToken, {
     tenantCode,
     nowSec: options.nowSec,
     secretConfig: options.secretConfig,
   });
 
-  if (!verification.ok) {
-    if (verification.reason === 'revoked') {
-      return { status: 'revoked' };
-    }
-    if (verification.reason === 'expired') {
-      return { status: 'expired' };
-    }
-    return { status: 'invalid' };
+  if (!headerVerification.ok) {
+    return {
+      status: mapWidgetFailureStatus(
+        headerVerification.reason as Exclude<WidgetSessionFailureReason, 'missing'>
+      ),
+      transport: 'memory',
+    };
   }
 
   return {
     status: 'authenticated',
-    session: verification.session,
-    transport: hasCookie ? 'cookie' : 'memory',
+    session: headerVerification.session,
+    transport: 'memory',
   };
 }
 

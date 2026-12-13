@@ -47,13 +47,17 @@ export interface ServerLookupCredentials {
  * Reads the Tenant-scoped Customer session, optional Widget session
  * (`nt_widget_session` or `X-NextTurn-Widget-Session`), and any short-lived
  * lookup attestation bound to this specific Appointment. Missing or invalid
- * cookies degrade to no credential instead of failing the page, while an
- * expired or revoked Widget session is flagged so callers return `401 WIDGET_SESSION_EXPIRED`.
+ * cookies degrade to no credential instead of failing the page; an invalid,
+ * expired, or revoked `X-NextTurn-Widget-Session` header always sets
+ * `widgetExpired`, whereas an expired or revoked same-Tenant `nt_widget_session`
+ * cookie sets `widgetExpired` only when no valid web OTP session, lookup
+ * attestation, or explicit code-and-phone proof is present.
  */
 export async function readServerLookupCredentials(
   tenantCode: string,
   appointmentCode: string,
-  request?: Request
+  request?: Request,
+  explicitCustomerPhone?: string
 ): Promise<ServerLookupCredentials> {
   const cookieStore = await cookies();
   const rawAttestationCookie = cookieStore.get(LOOKUP_ATTESTATION_COOKIE_NAME)?.value?.trim();
@@ -68,14 +72,19 @@ export async function readServerLookupCredentials(
   }
 
   let widgetSession: WidgetSessionPayload | null = null;
-  let widgetExpired = false;
+  let widgetHeaderFailed = false;
+  let widgetCookieFailed = false;
   if (request) {
     try {
       const widgetLookup = await resolveServerWidgetSessionForTenant(request, tenantCode);
       if (widgetLookup.status === 'authenticated') {
         widgetSession = widgetLookup.session;
       } else if (widgetLookup.status !== 'absent') {
-        widgetExpired = true;
+        if (widgetLookup.transport === 'memory') {
+          widgetHeaderFailed = true;
+        } else {
+          widgetCookieFailed = true;
+        }
       }
     } catch {
       widgetSession = null;
@@ -83,7 +92,7 @@ export async function readServerLookupCredentials(
   }
 
   let session: CustomerTenantSession | null = null;
-  if (!widgetSession && !widgetExpired) {
+  if (!widgetSession && !widgetHeaderFailed) {
     try {
       const lookup = await getServerCustomerSessionForTenant(tenantCode);
       session = lookup.status === 'authenticated' ? lookup.session : null;
@@ -91,6 +100,9 @@ export async function readServerLookupCredentials(
       session = null;
     }
   }
+
+  const hasWebOrGuestProof = Boolean(session || attestation || explicitCustomerPhone?.trim());
+  const widgetExpired = widgetHeaderFailed || (widgetCookieFailed && !hasWebOrGuestProof);
 
   return { session, widgetSession, widgetExpired, attestation };
 }

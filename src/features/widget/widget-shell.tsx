@@ -18,7 +18,11 @@ import { EmailOtpSheet } from '@/features/customer-auth/email-otp-sheet';
 import { ServiceDiscoveryScreen } from '@/features/discovery/service-discovery-screen';
 import { normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
 
-import { logoutWidgetSession, subscribeWidgetSessionExpired } from './widget-bff-client';
+import {
+  logoutWidgetSession,
+  probeWidgetSessionCookie,
+  subscribeWidgetSessionExpired,
+} from './widget-bff-client';
 import {
   buildWidgetBookingCompletedMessage,
   createWidgetHandshakeId,
@@ -76,14 +80,6 @@ const ssoErrorResponseSchema = z.object({
   success: z.literal(false).optional(),
   errorCode: z.string().optional(),
   message: z.string().optional(),
-});
-
-const sessionProbeResponseSchema = z.object({
-  success: z.literal(true),
-  data: z.object({
-    active: z.literal(true),
-    cookieActive: z.boolean(),
-  }),
 });
 
 function subscribeNoop(): () => void {
@@ -382,24 +378,7 @@ export function WidgetShell({
       setWidgetClosureToken(tenantSlug, parsedSuccess.data.data.ephemeralToken);
 
       // Probe cookie continuity strictly without X-NextTurn-Widget-Session.
-      let sessionMode: WidgetSessionMode = 'memory';
-      try {
-        const probeResponse = await fetch(`/api/widget/${encodeURIComponent(tenantSlug)}/session`, {
-          method: 'GET',
-          credentials: 'include',
-          cache: 'no-store',
-        });
-        if (probeResponse.ok) {
-          const probeJson: unknown = await probeResponse.json();
-          const parsedProbe = sessionProbeResponseSchema.safeParse(probeJson);
-          if (parsedProbe.success && parsedProbe.data.data.cookieActive) {
-            clearWidgetClosureToken(tenantSlug);
-            sessionMode = 'cookie';
-          }
-        }
-      } catch {
-        sessionMode = 'memory';
-      }
+      const sessionMode: WidgetSessionMode = await probeWidgetSessionCookie(tenantSlug, hostOrigin);
 
       if (cancelled) return;
 

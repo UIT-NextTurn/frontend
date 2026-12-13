@@ -22,6 +22,7 @@ import {
   resetWidgetRevokedSessionStore,
   revokeWidgetSession,
   signWidgetSessionToken,
+  WIDGET_SESSION_COOKIE_NAME,
   WIDGET_SESSION_HEADER_NAME,
 } from '@/lib/widget/widget-session';
 
@@ -574,6 +575,140 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
       success: false,
       errorCode: 'WIDGET_SESSION_EXPIRED',
     });
+    resetWidgetRevokedSessionStore();
+  });
+
+  it('isolates cross-Tenant nt_widget_session cookies and lets expired/revoked Widget cookies fall through to web OTP sessions', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET_V1);
+
+    const seedRes = NextResponse.json({ ok: true });
+    upsertCustomerTenantSession(seedRes, {
+      tenantCode: 'pk-beta',
+      userId: 'user-beta-1',
+      verifiedEmail: 'guest@example.vn',
+      accessToken: 'eyJ.beta.token',
+      secretConfig: config,
+    });
+    const betaMetaHeader = seedRes.headers
+      .getSetCookie()
+      .find((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`));
+    const betaMetaValue = extractCookieValue(betaMetaHeader ?? '');
+
+    const { token: alphaWidgetToken } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-a',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              id: 'appt-uuid-beta',
+              appointmentCode: 'APT-20261220-0002',
+              tenantCode: 'pk-beta',
+              tenantName: 'Phòng khám Beta',
+              serviceId: 'svc-1',
+              serviceCode: 'SVC-01',
+              serviceName: 'Khám tổng quát',
+              slotId: 'slot-1',
+              workDate: '2026-12-20',
+              slotStart: '09:00:00',
+              slotEnd: '09:30:00',
+              customerName: 'Nguyễn Văn An',
+              customerPhone: '0901234567',
+              customerEmail: 'guest@example.vn',
+              qrToken: 'qr-secret-beta',
+              status: 'CONFIRMED',
+              canModify: true,
+              createdAt: '2026-12-13T10:00:00.000Z',
+            },
+          }),
+          { status: 201, headers: { 'content-type': 'application/json' } }
+        )
+    );
+
+    // Tenant A cookie with no Tenant B OTP -> 401 AUTH_008
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: alphaWidgetToken } : undefined
+    );
+    const crossTenantUnauthRes = await POST(
+      makeCreateRequest(validPayload),
+      routeContext('pk-beta')
+    );
+    expect(crossTenantUnauthRes.status).toBe(401);
+    expect(await crossTenantUnauthRes.json()).toMatchObject({ errorCode: 'AUTH_008' });
+
+    // Tenant A cookie with Tenant B web OTP -> 201
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === WIDGET_SESSION_COOKIE_NAME) return { name, value: alphaWidgetToken };
+      if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) return { name, value: betaMetaValue };
+      return undefined;
+    });
+    const crossTenantWebRes = await POST(makeCreateRequest(validPayload), routeContext('pk-beta'));
+    expect(crossTenantWebRes.status).toBe(201);
+
+    // Expired/revoked same-Tenant widget cookie with valid web OTP -> 201
+    const { token: expiredBetaToken, session: expiredBetaSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-beta',
+        userId: 'usr-widget-b',
+        externalMemberId: 'MEM-B',
+        fullName: 'Khach Beta',
+        email: 'widget@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: 1_000,
+      },
+      config
+    );
+    revokeWidgetSession(expiredBetaSession.sessionId, expiredBetaSession.expiresAt);
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === WIDGET_SESSION_COOKIE_NAME) return { name, value: expiredBetaToken };
+      if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) return { name, value: betaMetaValue };
+      return undefined;
+    });
+    const staleCookieWithOtpRes = await POST(
+      makeCreateRequest(validPayload),
+      routeContext('pk-beta')
+    );
+    expect(staleCookieWithOtpRes.status).toBe(201);
+
+    // Expired same-Tenant cookie with no web OTP -> 401 WIDGET_SESSION_EXPIRED
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: expiredBetaToken } : undefined
+    );
+    const staleCookieNoOtpRes = await POST(
+      makeCreateRequest(validPayload),
+      routeContext('pk-beta')
+    );
+    expect(staleCookieNoOtpRes.status).toBe(401);
+    expect(await staleCookieNoOtpRes.json()).toMatchObject({ errorCode: 'WIDGET_SESSION_EXPIRED' });
+
+    // Explicit header failure even with web OTP -> 401 WIDGET_SESSION_EXPIRED
+    mockCookieGet.mockImplementation((name: string) =>
+      name === CUSTOMER_COOKIE_NAMES.sessionMeta ? { name, value: betaMetaValue } : undefined
+    );
+    const expiredHeaderWithOtpRes = await POST(
+      makeCreateRequest(validPayload, { [WIDGET_SESSION_HEADER_NAME]: expiredBetaToken }),
+      routeContext('pk-beta')
+    );
+    expect(expiredHeaderWithOtpRes.status).toBe(401);
+    expect(await expiredHeaderWithOtpRes.json()).toMatchObject({
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
     resetWidgetRevokedSessionStore();
   });
 });

@@ -60,12 +60,15 @@ export async function GET(request: Request) {
       }
     );
   }
-  if (widgetLookup.status !== 'absent') {
+  if (widgetLookup.status !== 'absent' && widgetLookup.transport === 'memory') {
     return buildWidgetSessionExpiredResponse();
   }
 
   const lookup = await getServerCustomerSessionForTenant(tenantCode, { secretConfig });
   if (lookup.status !== 'authenticated') {
+    if (widgetLookup.status !== 'absent') {
+      return buildWidgetSessionExpiredResponse();
+    }
     return NextResponse.json(
       {
         success: true,
