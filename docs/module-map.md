@@ -15,7 +15,9 @@ Architecture overview of the Next.js App Router BFF and authentication scaffold 
 | `/[tenantSlug]/appointments/[appointmentCode]` | `src/app/[tenantSlug]/appointments/[appointmentCode]/page.tsx` | Appointment confirmation, memory-only QR reveal, verification gate, and Cancel / Reschedule controls (`AppointmentConfirmationExperience`). |
 | `/[tenantSlug]/account` | `src/app/[tenantSlug]/account/page.tsx` | Customer device-ledger account view (`AccountScreen`) listing locally recorded Appointments for the active Tenant session with live revalidation and inline lookup. |
 | `/[tenantSlug]/feedback/[token]` | `src/app/[tenantSlug]/feedback/[token]/page.tsx` | Single-use Customer Feedback page (`FeedbackExperience`) with `referrer: 'no-referrer'` metadata. |
+| `/[tenantSlug]/widget` | `src/app/[tenantSlug]/widget/page.tsx` | Embeddable Widget entry route; verifies Tenant status server-side, passes only public `allowedOrigins` metadata to `WidgetShell`, and receives per-Tenant `frame-ancestors` CSP headers from `src/proxy.ts`. |
 | `/[tenantSlug]/tenant` | `src/app/[tenantSlug]/tenant/page.tsx` | Server-guarded Tenant Administrator portal (`TENANT_ADMIN`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` on mismatch or `TenantPortalShell` when authorized. |
+| `/[tenantSlug]/tenant/widget` | `src/app/[tenantSlug]/tenant/widget/page.tsx` | Server-guarded read-only Tenant Administrator Widget setup route (`TENANT_ADMIN`); renders `TenantWidgetSetupScreen` with `Widget Key`, normalized `allowedOrigins`, secret status, and pre-filled `<iframe>` embed markup without exposing `widgetSecretKey`. |
 | `/[tenantSlug]/counter` | `src/app/[tenantSlug]/counter/page.tsx` | Server-guarded Counter Staff portal (`COUNTER_STAFF`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` or `TenantPortalShell`. |
 | `/admin` | `src/app/admin/page.tsx` | `force-dynamic` Platform Administrator entry (`SUPERADMIN`); calls `admin-entry-service.ts` (`GET /api/v1/auth/superadmin/login-url` without `X-Tenant-Code`), renders the dark-mode placeholder (`#0B0F19` / `#111827` / `#6366F1`) with `LogoutButton`, returns `403` access-denied UI for Tenant roles, or renders `AdminRetryButton` (`Thử lại`) on upstream failure. |
 
@@ -49,6 +51,9 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `src/app/api/public/[tenantSlug]/appointments/[appointmentCode]/cancel/route.ts`: Appointment cancellation (`POST`) with delegated ownership enforcement and dynamic `APPT_007` deadline copy.
 - `src/app/api/public/[tenantSlug]/appointments/[appointmentCode]/reschedule/route.ts`: Two-tap Appointment reschedule (`PUT`) supporting preserved, replaced, or cleared Service Point selection and dynamic `APPT_007` deadline copy.
 - `src/app/api/public/[tenantSlug]/feedback/[token]/route.ts`: Public Customer Feedback BFF route (`GET` form load, `POST` CSRF- and rate-limit-guarded rating submission) with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+- `src/app/api/widget/[tenantSlug]/sso/route.ts`: Verifies the 8-field Business HMAC SSO payload, enforces `allowedOrigins` and 360-second single-use `(tenantCode, nonce)` replay protection, bridges the re-signed 6-field request to `POST /api/v1/auth/customer/widget/sso`, fails closed on `mock-keycloak-*` or missing `userId`, and mints `nt_widget_session` plus `ephemeralToken`.
+- `src/app/api/widget/[tenantSlug]/session/route.ts`: Verifies Widget session continuity for `[tenantSlug]` using cookie-first precedence (`nt_widget_session`), falling back to `X-NextTurn-Widget-Session` only when no cookie is present, and enforcing `allowedOrigins` and `?originDomain=` binding.
+- `src/app/api/widget/[tenantSlug]/logout/route.ts`: Revokes the active Widget session (`nt_widget_session` or `X-NextTurn-Widget-Session`) until natural expiration and clears `nt_widget_session` without modifying Customer OTP or Tenant Staff cookies.
 
 ## Feature Modules (`src/features/auth/`)
 
@@ -97,8 +102,17 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 
 - `feedback.schema.ts`, `feedback-errors.ts`, `feedback-ticket-summary.tsx`, `star-rating.tsx`, `criteria-tags.tsx`, `comment-field.tsx`, `feedback-confirmation-card.tsx`, `feedback-state-card.tsx`, `feedback-experience.tsx`: Single-use Customer Feedback flow with 1-5 star rating, criteria tags, optional comment, and terminal confirmation state.
 
-## Shared Infrastructure (`src/lib/` & `src/components/ui/`)
+## Feature Modules (`src/features/widget/`)
 
+- `widget-protocol.ts`: Typed `nextturn.widget.v1` `postMessage` outbound and inbound contracts, target origin resolution, and booking-completion summary builder.
+- `widget-session-closure.ts`: Module-private in-memory JavaScript `Map` storing `ephemeralToken` and `(tenantSlug, appointmentCode)` lookup attestation tokens when third-party cookies are blocked.
+- `widget-bff-client.ts`: Credentialed Widget BFF fetch wrapper (`widgetFetch`), cookie continuity probe (`probeWidgetSessionCookie`), `401 WIDGET_SESSION_EXPIRED` silent re-handshake event bus, and `logoutWidgetSession`.
+- `widget-shell.tsx`: Interactive Widget shell at `/<tenantSlug>/widget` managing the `2500 ms` retry and `8000 ms` timeout `postMessage` SSO handshake, cookie probe, inline Email OTP fallback, host logout handling, `ResizeObserver` height reporting, and in-iframe `TRK-03` discovery and booking.
+- `tenant-widget-setup-screen.tsx`: Read-only Tenant Administrator Widget integration screen displaying `Widget Key`, `allowedOrigins`, secret configuration state, and copyable `<iframe>` snippet.
+
+## Shared Infrastructure (`src/lib/`, `src/proxy.ts`, & `src/components/ui/`)
+
+- `src/proxy.ts`: Next.js Proxy emitting per-Tenant `Content-Security-Policy: frame-ancestors` headers on `/<tenantSlug>/widget` and `/<tenantSlug>/appointments/[appointmentCode]` and rejecting explicit untrusted framing requests with `403 WIDGET_ORIGIN_UNTRUSTED`.
 - `src/lib/env.ts`: Validated runtime environment configuration for BFF and public settings, including versioned `CUSTOMER_SESSION_SECRET` key rotation parsing.
 - `src/lib/tenant/branding.ts`: Server-only `TENANT_BRANDING` parser; validates `brand` and `contrast` as one hex pair, validates `logo` independently through `isSafeHttpUrl`, and falls back to the default pair without failing a request.
 - `src/lib/auth/session-cookies.ts`: Staff OIDC cookie setters and clearers and server session helpers (`getServerAuthCookies`, `getServerSession`).
@@ -111,9 +125,17 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `src/lib/bff/auth-token-proxy.ts`: Shared upstream token/refresh exchange proxy used by `/api/auth/token` and `/api/auth/refresh`.
 - `src/lib/utils.ts`: Tailwind class merge utility (`cn`).
 - `src/lib/format/vnd.ts`: Vietnamese Dong formatter (`150.000 đ`, `Miễn phí`) shared by Customer-facing Service surfaces.
+- `src/lib/widget/widget-config.ts`: Server-only `WIDGET_TENANTS_CONFIG` parser and public projection (`getWidgetTenantPublicConfig`, exposing `hasSecret` only).
+- `src/lib/widget/widget-origin.ts`: Strict origin normalizer, allowlist matcher, and `frame-ancestors` CSP header formatter.
+- `src/lib/widget/widget-signature.ts`: 8-field Business HMAC-SHA256 verification (`300 s` skew window) and 6-field backend bridge payload builder.
+- `src/lib/widget/widget-nonce-store.ts`: Bounded in-memory `(tenantCode, nonce)` single-use replay store with a `360 s` TTL.
+- `src/lib/widget/widget-session.ts`: Domain-separated `nt_widget_session` (`SameSite=None; Secure; Partitioned; Path=/`, `1800 s` TTL) and `X-NextTurn-Widget-Session` signer, verifier, revocation store, and cross-Tenant-isolated server resolver (`resolveServerWidgetSessionForTenant`).
+- `src/lib/widget/widget-setup.ts`: Server-only loader building non-secret Widget setup metadata and `<iframe>` snippets for `/<tenantSlug>/tenant/widget`.
 - `src/components/ui/`: Reusable accessible UI primitives (`alert.tsx`, `button.tsx`, `card.tsx`).
 
 ## End-to-End Smoke Suite (`e2e/`)
 
 - `e2e/support/e2e-harness.ts`: Test harness utilities and BFF route mocking helpers.
 - `e2e/auth-smoke.spec.ts`: Playwright verification covering `desktop-chromium` and `mobile-chromium` (`375x812`) auth entry, callback, portal guards, and `/admin`.
+- `e2e/widget-sso.spec.ts`: Playwright verification covering cookie-blocked Widget SSO memory fallback, reload re-handshake, `2500 ms` retry and `8000 ms` timeout timers, `NEXTTURN_WIDGET_LOGOUT`, and proxy `403`/CSP origin blocking.
+- `e2e/widget-booking.spec.ts`: Playwright verification covering in-iframe booking, phone-only/email-only contact locking, `localStorage` `SecurityError` resilience, memory-mode QR reveal and cancel, `NEXTTURN_WIDGET_BOOKING_COMPLETED`, and Email OTP fallback.
