@@ -1,9 +1,13 @@
 import 'server-only';
 
 import { redirect } from 'next/navigation';
+import type { ReactNode } from 'react';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { computePortalDestination } from '@/features/auth/auth-session.schema';
+import {
+  type AuthUserSummary,
+  computePortalDestination,
+} from '@/features/auth/auth-session.schema';
 import { LogoutButton } from '@/features/auth/logout-button';
 import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
 import { getServerSession } from '@/lib/auth/session-cookies';
@@ -12,6 +16,9 @@ export interface TenantPortalOptions {
   tenantSlug: string;
   requiredRole: 'TENANT_ADMIN' | 'COUNTER_STAFF';
 }
+
+export type TenantPortalAuthorizationResult =
+  { authorized: true; session: AuthUserSummary } | { authorized: false; deniedView: ReactNode };
 
 const portalRoleCopy: Record<
   TenantPortalOptions['requiredRole'],
@@ -32,9 +39,13 @@ const portalRoleCopy: Record<
 };
 
 /**
- * Enforces authenticated Tenant-scoped role access and renders the Operational placeholder view.
+ * Enforces authenticated Tenant-scoped role access, redirecting unauthenticated
+ * requests to `/login` and returning a Vietnamese denial view on role or tenant mismatch.
  */
-export async function renderTenantPortal({ tenantSlug, requiredRole }: TenantPortalOptions) {
+export async function authorizeTenantPortal({
+  tenantSlug,
+  requiredRole,
+}: TenantPortalOptions): Promise<TenantPortalAuthorizationResult> {
   const session = await getServerSession();
   if (!session) {
     redirect('/login');
@@ -47,15 +58,31 @@ export async function renderTenantPortal({ tenantSlug, requiredRole }: TenantPor
         ? 'Tài khoản này thuộc cơ sở khác và không có quyền truy cập mã cơ sở đang chọn.'
         : 'Vai trò hiện tại không có quyền mở cổng làm việc này.';
 
-    return (
-      <PortalAccessDenied
-        authorizedPortal={authorizedPortal}
-        message={denialMessage}
-        theme="operational"
-      />
-    );
+    return {
+      authorized: false,
+      deniedView: (
+        <PortalAccessDenied
+          authorizedPortal={authorizedPortal}
+          message={denialMessage}
+          theme="operational"
+        />
+      ),
+    };
   }
 
+  return { authorized: true, session };
+}
+
+/**
+ * Enforces authenticated Tenant-scoped role access and renders the Operational placeholder view.
+ */
+export async function renderTenantPortal({ tenantSlug, requiredRole }: TenantPortalOptions) {
+  const authorization = await authorizeTenantPortal({ tenantSlug, requiredRole });
+  if (!authorization.authorized) {
+    return authorization.deniedView;
+  }
+
+  const { session } = authorization;
   const copy = portalRoleCopy[requiredRole];
 
   return (
