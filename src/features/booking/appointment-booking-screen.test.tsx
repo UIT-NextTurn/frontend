@@ -161,6 +161,21 @@ const authenticatedSession: CustomerSessionPublic = {
 
 describe('AppointmentBookingScreen', () => {
   beforeEach(() => {
+    jest.useFakeTimers({
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'queueMicrotask',
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+      ],
+      now: new Date('2026-12-12T07:00:00.000Z'),
+    });
     window.localStorage.clear();
     window.sessionStorage.clear();
     mockPush.mockReset();
@@ -899,5 +914,114 @@ describe('AppointmentBookingScreen', () => {
       expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeEnabled();
       expect(screen.getByRole('radio', { name: /2026-12-14/ })).toBeDisabled();
     });
+  });
+
+  it('supports phone-only Widget SSO in presentation="widget" and degrades safely when localStorage/sessionStorage throw SecurityError', async () => {
+    const user = userEvent.setup();
+    const onBookingCompleted = jest.fn();
+
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: {
+        tenantCode: 'pk-alpha',
+        ledgerScope: 'scope-widget-phone',
+        verifiedEmail: '',
+        claimedPhone: '0901234567',
+        assertedFullName: 'Nguyễn Văn Khách',
+        source: 'widget',
+        issuedAt: '2026-12-12T06:50:00.000Z',
+        expiresAt: '2026-12-12T07:20:00.000Z',
+      },
+    });
+    mockHoldSlot.mockResolvedValueOnce({
+      slotId: 'slot-1',
+      holdingToken: 'hold-widget-1',
+      holdingExpiresAt: '2026-12-12 09:10:00',
+      status: 'HOLDING',
+    });
+    mockCreateAppointment.mockResolvedValueOnce({
+      appointment: {
+        appointmentCode: 'APT-20261212-0099',
+        tenantCode: 'pk-alpha',
+        tenantName: 'Phòng khám Alpha',
+        serviceId: 'svc-1',
+        serviceCode: 'SVC-001',
+        serviceName: 'Khám tổng quát',
+        slotId: 'slot-1',
+        workDate: '2026-12-12',
+        slotStart: '09:00',
+        slotEnd: '09:30',
+        customerName: 'Nguyễn Văn Khách',
+        customerPhoneMasked: '090****567',
+        requestedProviderId: null,
+        requestedProviderCode: null,
+        requestedProviderName: null,
+        status: 'CONFIRMED',
+        canModify: true,
+        createdAt: '2026-12-12T07:02:00.000Z',
+        bookedFor: 'self',
+      },
+      session: {
+        tenantCode: 'pk-alpha',
+        ledgerScope: 'scope-widget-phone',
+        verifiedEmail: 'khach.moi@example.vn',
+        claimedPhone: '0901234567',
+        assertedFullName: 'Nguyễn Văn Khách',
+        source: 'widget',
+        issuedAt: '2026-12-12T06:50:00.000Z',
+        expiresAt: '2026-12-12T07:20:00.000Z',
+      },
+    });
+
+    const securityError = new DOMException(
+      'Storage access is denied in third-party iframe',
+      'SecurityError'
+    );
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw securityError;
+    });
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw securityError;
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+        presentation="widget"
+        onBookingCompleted={onBookingCompleted}
+      />
+    );
+
+    const mainEl = document.querySelector('main[data-presentation="widget"]');
+    expect(mainEl).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    expect(mockHoldSlot).toHaveBeenCalledTimes(1);
+    const phoneInput = await screen.findByLabelText('Số điện thoại liên hệ');
+    expect(phoneInput).toHaveAttribute('readonly');
+    expect(phoneInput).toHaveValue('0901234567');
+
+    const nameInput = screen.getByLabelText('Họ và tên');
+    expect(nameInput).toHaveValue('Nguyễn Văn Khách');
+
+    const emailInput = screen.getByLabelText('Email xác nhận');
+    expect(emailInput).not.toHaveAttribute('readonly');
+    expect(emailInput).toHaveValue('');
+
+    await user.type(emailInput, 'khach.moi@example.vn');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    await waitFor(() => {
+      expect(onBookingCompleted).toHaveBeenCalledTimes(1);
+    });
+    expect(onBookingCompleted.mock.calls[0]?.[0]?.appointment.appointmentCode).toBe(
+      'APT-20261212-0099'
+    );
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });

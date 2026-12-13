@@ -13,6 +13,8 @@ import {
   type CustomerSessionPublic,
   customerSessionPublicSchema,
 } from '@/features/customer-auth/customer-otp.schema';
+import { widgetFetch } from '@/features/widget/widget-bff-client';
+import { setWidgetLookupAttestation } from '@/features/widget/widget-session-closure';
 
 import {
   bookingErrorEnvelopeSchema,
@@ -90,6 +92,7 @@ const createAppointmentSuccessSchema = z.object({
   data: z.object({
     appointment: createdAppointmentSummarySchema,
     session: customerSessionPublicSchema,
+    lookupAttestationToken: z.string().min(1).optional(),
   }),
 });
 
@@ -350,7 +353,8 @@ export async function holdBookingSlot(
   const requestBody = options.bookingMode === 'delegated' ? { bookingMode: 'delegated' } : {};
   let response: Response;
   try {
-    response = await fetch(
+    response = await widgetFetch(
+      tenantSlug,
       `/api/public/${encodeURIComponent(tenantSlug)}/slots/${encodeURIComponent(slotId)}/hold`,
       {
         method: 'POST',
@@ -398,7 +402,8 @@ export async function releaseBookingSlot(
 ): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(
+    response = await widgetFetch(
+      tenantSlug,
       `/api/public/${encodeURIComponent(tenantSlug)}/slots/${encodeURIComponent(slotId)}/release`,
       {
         method: 'POST',
@@ -448,16 +453,20 @@ export async function createBookingAppointment(
 ): Promise<CreateBookingAppointmentResult> {
   let response: Response;
   try {
-    response = await fetch(`/api/public/${encodeURIComponent(tenantSlug)}/appointments`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
+    response = await widgetFetch(
+      tenantSlug,
+      `/api/public/${encodeURIComponent(tenantSlug)}/appointments`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
+      }
+    );
   } catch {
     throw new BookingApiError({
       status: 503,
@@ -487,7 +496,18 @@ export async function createBookingAppointment(
     });
   }
 
-  return parsed.data.data;
+  if (parsed.data.data.lookupAttestationToken) {
+    setWidgetLookupAttestation(
+      tenantSlug,
+      parsed.data.data.appointment.appointmentCode,
+      parsed.data.data.lookupAttestationToken
+    );
+  }
+
+  return {
+    appointment: parsed.data.data.appointment,
+    session: parsed.data.data.session,
+  };
 }
 
 function buildDelegatedOtpError(

@@ -10,8 +10,15 @@ import { parseCustomerSessionSecret } from '@/lib/env';
 
 import {
   LOOKUP_ATTESTATION_COOKIE_NAME,
+  LOOKUP_ATTESTATION_HEADER_NAME,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
+import {
+  resetWidgetRevokedSessionStore,
+  revokeWidgetSession,
+  signWidgetSessionToken,
+  WIDGET_SESSION_HEADER_NAME,
+} from '@/lib/widget/widget-session';
 
 import { POST } from './route';
 
@@ -285,5 +292,57 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
     expect(injected.status).toBe(400);
 
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('reveals qrToken via X-NextTurn-Widget-Session and rejects revoked Widget tokens', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET);
+    const { token, session } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-1',
+        externalMemberId: 'MEM-1',
+        fullName: 'Nguyễn Văn Khách',
+        email: 'guest@example.vn',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    mockBackendSuccess();
+    const okRes = await POST(
+      revealRequest(
+        {},
+        {
+          [WIDGET_SESSION_HEADER_NAME]: token,
+          [LOOKUP_ATTESTATION_HEADER_NAME]: attestationCookieValue(),
+        }
+      ),
+      routeContext()
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({
+      success: true,
+      data: { qrToken: 'qr-secret-token' },
+    });
+
+    revokeWidgetSession(session.sessionId, session.expiresAt);
+    const revokedRes = await POST(
+      revealRequest(
+        {},
+        {
+          [WIDGET_SESSION_HEADER_NAME]: token,
+          [LOOKUP_ATTESTATION_HEADER_NAME]: attestationCookieValue(),
+        }
+      ),
+      routeContext()
+    );
+    expect(revokedRes.status).toBe(401);
+    expect(await revokedRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
   });
 });

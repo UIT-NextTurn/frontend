@@ -11,14 +11,25 @@ import { parseCustomerSessionSecret } from '@/lib/env';
 
 import {
   resetWidgetRevokedSessionStore,
+  resolveServerWidgetSessionForTenant,
   revokeWidgetSession,
   setWidgetSessionCookie,
   signWidgetSessionToken,
+  toPublicWidgetCustomerSession,
   toPublicWidgetSession,
   verifyWidgetSessionToken,
   WIDGET_SESSION_COOKIE_NAME,
+  WIDGET_SESSION_HEADER_NAME,
   WIDGET_SESSION_TTL_SECONDS,
 } from './widget-session';
+
+const mockCookieGet = jest.fn();
+
+jest.mock('next/headers', () => ({
+  cookies: jest.fn(async () => ({
+    get: mockCookieGet,
+  })),
+}));
 
 describe('widget-session', () => {
   const secretConfig = parseCustomerSessionSecret('v1:11111111111111111111111111111111');
@@ -26,10 +37,12 @@ describe('widget-session', () => {
 
   beforeEach(() => {
     resetWidgetRevokedSessionStore();
+    mockCookieGet.mockReset();
   });
 
   afterEach(() => {
     resetWidgetRevokedSessionStore();
+    mockCookieGet.mockReset();
   });
 
   it('signs and verifies a 1800s domain-separated Widget session token and matching ledgerScope', () => {
@@ -165,5 +178,120 @@ describe('widget-session', () => {
     expect(cookieHeader).toContain('Secure');
     expect(cookieHeader).toContain('Partitioned');
     expect(cookieHeader).toContain('Max-Age=1800');
+  });
+
+  it('projects WidgetSessionPayload into CustomerSessionPublic for email-only and phone-only Widget assertions', () => {
+    const { session: emailOnlySession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-1',
+        externalMemberId: 'MEM-1',
+        fullName: 'Nguyễn Văn Khách',
+        email: 'khach@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec,
+      },
+      secretConfig
+    );
+
+    expect(toPublicWidgetCustomerSession(emailOnlySession)).toEqual({
+      tenantCode: 'pk-alpha',
+      ledgerScope: emailOnlySession.ledgerScope,
+      verifiedEmail: 'khach@example.com',
+      assertedFullName: 'Nguyễn Văn Khách',
+      source: 'widget',
+      issuedAt: new Date(nowSec * 1000).toISOString(),
+      expiresAt: new Date((nowSec + WIDGET_SESSION_TTL_SECONDS) * 1000).toISOString(),
+    });
+
+    const { session: phoneOnlySession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-2',
+        externalMemberId: 'MEM-2',
+        fullName: 'Trần Thị B',
+        email: '',
+        phoneNumber: '0901234567',
+        originDomain: 'https://portal.business.vn',
+        nowSec,
+      },
+      secretConfig
+    );
+
+    expect(toPublicWidgetCustomerSession(phoneOnlySession)).toEqual({
+      tenantCode: 'pk-alpha',
+      ledgerScope: phoneOnlySession.ledgerScope,
+      verifiedEmail: '',
+      claimedPhone: '0901234567',
+      assertedFullName: 'Trần Thị B',
+      source: 'widget',
+      issuedAt: new Date(nowSec * 1000).toISOString(),
+      expiresAt: new Date((nowSec + WIDGET_SESSION_TTL_SECONDS) * 1000).toISOString(),
+    });
+  });
+
+  it('resolves Widget session cookie-first, header-when-absent, and rejects revoked tokens', async () => {
+    const currentNowSec = Math.floor(Date.now() / 1000);
+    const { token, session } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-123',
+        externalMemberId: 'MEM-1',
+        fullName: 'Nguyen Van Khach',
+        email: 'khach@example.com',
+        phoneNumber: '0901234567',
+        originDomain: 'https://portal.business.vn',
+        nowSec: currentNowSec,
+      },
+      secretConfig
+    );
+
+    // Absent when neither cookie nor header exists
+    const absent = await resolveServerWidgetSessionForTenant(
+      new Request('https://nextturn.example/api/auth/customer/session?tenantCode=pk-alpha'),
+      'pk-alpha',
+      { secretConfig }
+    );
+    expect(absent).toEqual({ status: 'absent' });
+
+    // Memory mode via header when cookie absent
+    const memoryResult = await resolveServerWidgetSessionForTenant(
+      new Request('https://nextturn.example/api/auth/customer/session?tenantCode=pk-alpha', {
+        headers: { [WIDGET_SESSION_HEADER_NAME]: token },
+      }),
+      'pk-alpha',
+      { secretConfig }
+    );
+    expect(memoryResult).toEqual({
+      status: 'authenticated',
+      session,
+      transport: 'memory',
+    });
+
+    // Cookie takes strict precedence: invalid cookie must not fall back to valid header
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: 'tampered.cookie.token' } : undefined
+    );
+    const cookiePrecedenceResult = await resolveServerWidgetSessionForTenant(
+      new Request('https://nextturn.example/api/auth/customer/session?tenantCode=pk-alpha', {
+        headers: { [WIDGET_SESSION_HEADER_NAME]: token },
+      }),
+      'pk-alpha',
+      { secretConfig }
+    );
+    expect(cookiePrecedenceResult).toEqual({ status: 'invalid' });
+
+    // Revoked token returns revoked
+    mockCookieGet.mockReset();
+    revokeWidgetSession(session.sessionId, session.expiresAt, currentNowSec * 1000);
+    const revokedResult = await resolveServerWidgetSessionForTenant(
+      new Request('https://nextturn.example/api/auth/customer/session?tenantCode=pk-alpha', {
+        headers: { [WIDGET_SESSION_HEADER_NAME]: token },
+      }),
+      'pk-alpha',
+      { secretConfig }
+    );
+    expect(revokedResult).toEqual({ status: 'revoked' });
   });
 });

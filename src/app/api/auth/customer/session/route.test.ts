@@ -9,6 +9,13 @@ import {
   verifyCustomerSessionStore,
 } from '@/lib/auth/customer-session';
 import { parseCustomerSessionSecret } from '@/lib/env';
+import {
+  resetWidgetRevokedSessionStore,
+  revokeWidgetSession,
+  signWidgetSessionToken,
+  WIDGET_SESSION_COOKIE_NAME,
+  WIDGET_SESSION_HEADER_NAME,
+} from '@/lib/widget/widget-session';
 
 import { GET } from './route';
 
@@ -36,12 +43,15 @@ function extractCookieValue(setCookieHeader: string): string {
   return decodeURIComponent(rawValue);
 }
 
-function makeInspectRequest(tenantCode?: string): Request {
+function makeInspectRequest(
+  tenantCode?: string,
+  headers: Readonly<Record<string, string>> = {}
+): Request {
   const url =
     tenantCode === undefined
       ? 'http://localhost:3000/api/auth/customer/session'
       : `http://localhost:3000/api/auth/customer/session?tenantCode=${encodeURIComponent(tenantCode)}`;
-  return new Request(url, { method: 'GET' });
+  return new Request(url, { method: 'GET', headers });
 }
 
 describe('GET /api/auth/customer/session', () => {
@@ -226,5 +236,90 @@ describe('GET /api/auth/customer/session', () => {
         session: null,
       },
     });
+  });
+
+  it('accepts nt_widget_session cookie and X-NextTurn-Widget-Session without writing customer cookies, and rejects revoked tokens with 401 WIDGET_SESSION_EXPIRED', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET_V1);
+    const { token: cookieToken, session: cookieSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-1',
+        externalMemberId: 'MEM-1',
+        fullName: 'Nguyễn Văn Khách',
+        email: '',
+        phoneNumber: '0901234567',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: cookieToken } : undefined
+    );
+
+    const cookieRes = await GET(makeInspectRequest('pk-alpha'));
+    expect(cookieRes.status).toBe(200);
+    expect(cookieRes.headers.getSetCookie()).toEqual([]);
+    expect(await cookieRes.json()).toEqual({
+      success: true,
+      data: {
+        status: 'authenticated',
+        tenantCode: 'pk-alpha',
+        session: {
+          tenantCode: 'pk-alpha',
+          ledgerScope: cookieSession.ledgerScope,
+          verifiedEmail: '',
+          claimedPhone: '0901234567',
+          assertedFullName: 'Nguyễn Văn Khách',
+          source: 'widget',
+          issuedAt: expect.any(String),
+          expiresAt: expect.any(String),
+        },
+      },
+    });
+
+    mockCookieGet.mockReturnValue(undefined);
+    const { token: headerToken, session: headerSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-2',
+        externalMemberId: 'MEM-2',
+        fullName: 'Trần Thị B',
+        email: 'b@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    const headerRes = await GET(
+      makeInspectRequest('pk-alpha', { [WIDGET_SESSION_HEADER_NAME]: headerToken })
+    );
+    expect(headerRes.status).toBe(200);
+    expect(headerRes.headers.getSetCookie()).toEqual([]);
+    expect(await headerRes.json()).toMatchObject({
+      success: true,
+      data: {
+        status: 'authenticated',
+        tenantCode: 'pk-alpha',
+        session: {
+          verifiedEmail: 'b@example.com',
+          source: 'widget',
+          ledgerScope: headerSession.ledgerScope,
+        },
+      },
+    });
+
+    revokeWidgetSession(headerSession.sessionId, headerSession.expiresAt);
+    const revokedRes = await GET(
+      makeInspectRequest('pk-alpha', { [WIDGET_SESSION_HEADER_NAME]: headerToken })
+    );
+    expect(revokedRes.status).toBe(401);
+    expect(await revokedRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
   });
 });

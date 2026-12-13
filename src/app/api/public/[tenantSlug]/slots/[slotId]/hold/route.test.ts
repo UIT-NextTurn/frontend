@@ -11,6 +11,13 @@ import {
 import { CUSTOMER_COOKIE_NAMES, upsertCustomerTenantSession } from '@/lib/auth/customer-session';
 import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
 import { parseCustomerSessionSecret } from '@/lib/env';
+import {
+  resetWidgetRevokedSessionStore,
+  revokeWidgetSession,
+  signWidgetSessionToken,
+  WIDGET_SESSION_COOKIE_NAME,
+  WIDGET_SESSION_HEADER_NAME,
+} from '@/lib/widget/widget-session';
 
 import { POST } from './route';
 
@@ -226,5 +233,65 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
         secretConfig: config,
       }).ok
     ).toBe(true);
+  });
+
+  it('accepts nt_widget_session cookie and X-NextTurn-Widget-Session for Slot Holding and rejects revoked Widget tokens', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET_V1);
+    const { token, session } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-1',
+        externalMemberId: 'MEM-1',
+        fullName: 'Nguyễn Văn Khách',
+        email: 'khach@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              slotId: 'slot-1',
+              holdingToken: 'hold-tok-widget',
+              holdingExpiresAt: '2026-12-20 09:10:00',
+              status: 'HOLDING',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+    );
+
+    const headerRes = await POST(
+      makeHoldRequest({ [WIDGET_SESSION_HEADER_NAME]: token }),
+      routeContext('pk-alpha', 'slot-1')
+    );
+    expect(headerRes.status).toBe(200);
+    expect(headerRes.headers.getSetCookie()).toHaveLength(0);
+
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: token } : undefined
+    );
+    const cookieRes = await POST(makeHoldRequest(), routeContext('pk-alpha', 'slot-1'));
+    expect(cookieRes.status).toBe(200);
+
+    mockCookieGet.mockReset();
+    revokeWidgetSession(session.sessionId, session.expiresAt);
+    const revokedRes = await POST(
+      makeHoldRequest({ [WIDGET_SESSION_HEADER_NAME]: token }),
+      routeContext('pk-alpha', 'slot-1')
+    );
+    expect(revokedRes.status).toBe(401);
+    expect(await revokedRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    resetWidgetRevokedSessionStore();
   });
 });

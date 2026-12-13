@@ -4,8 +4,15 @@ import { NextResponse } from 'next/server';
 
 import {
   LOOKUP_ATTESTATION_COOKIE_NAME,
+  LOOKUP_ATTESTATION_HEADER_NAME,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
+import {
+  resetWidgetRevokedSessionStore,
+  revokeWidgetSession,
+  signWidgetSessionToken,
+  WIDGET_SESSION_HEADER_NAME,
+} from '@/lib/widget/widget-session';
 import {
   BOOKING_CONTACT_COOKIE_NAME,
   resetConsumedBookingContactStore,
@@ -432,5 +439,70 @@ describe('PUT /api/public/[tenantSlug]/appointments/[appointmentCode]/reschedule
     );
     const replay = await PUT(rescheduleRequest({ newSlotId: 'slot-2' }), routeContext());
     expect(replay.status).toBe(401);
+  });
+
+  it('allows reschedule via X-NextTurn-Widget-Session and rejects revoked Widget tokens', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET);
+    const { token, session } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-1',
+        externalMemberId: 'MEM-1',
+        fullName: 'Nguyễn Văn Khách',
+        email: 'guest@example.vn',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: backendAppointment }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: { ...backendAppointment, slotId: 'slot-2' },
+        })
+      );
+
+    const okRes = await PUT(
+      rescheduleRequest(
+        { newSlotId: 'slot-2' },
+        {
+          [WIDGET_SESSION_HEADER_NAME]: token,
+          [LOOKUP_ATTESTATION_HEADER_NAME]: signLookupAttestation({
+            tenantCode: 'pk-alpha',
+            appointmentCode: APPOINTMENT_CODE,
+            customerPhone: '0912345678',
+          }),
+        }
+      ),
+      routeContext()
+    );
+    expect(okRes.status).toBe(200);
+
+    revokeWidgetSession(session.sessionId, session.expiresAt);
+    const revokedRes = await PUT(
+      rescheduleRequest(
+        { newSlotId: 'slot-2' },
+        {
+          [WIDGET_SESSION_HEADER_NAME]: token,
+          [LOOKUP_ATTESTATION_HEADER_NAME]: signLookupAttestation({
+            tenantCode: 'pk-alpha',
+            appointmentCode: APPOINTMENT_CODE,
+            customerPhone: '0912345678',
+          }),
+        }
+      ),
+      routeContext()
+    );
+    expect(revokedRes.status).toBe(401);
+    expect(await revokedRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
   });
 });

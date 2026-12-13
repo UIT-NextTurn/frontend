@@ -116,4 +116,47 @@ describe('ContactDetailsForm', () => {
     expect(phoneInput).toHaveAttribute('readonly');
     expect(phoneInput).toHaveValue('0901234567');
   });
+
+  it('locks asserted phone and keeps customerEmail editable and required for phone-only Widget SSO', async () => {
+    const user = userEvent.setup();
+    const onSubmit = jest.fn();
+
+    render(
+      <ContactDetailsForm
+        verifiedEmail=""
+        emailLocked={false}
+        claimedPhone="0901234567"
+        initialCustomerName="Nguyễn Văn Khách"
+        selectedServicePointName="Để cơ sở sắp xếp"
+        isSubmitting={false}
+        onSubmit={onSubmit}
+      />
+    );
+
+    const phoneInput = screen.getByLabelText('Số điện thoại liên hệ');
+    expect(phoneInput).toHaveAttribute('readonly');
+    expect(phoneInput).toHaveValue('0901234567');
+    expect(screen.queryByLabelText('Nhập lại số điện thoại')).not.toBeInTheDocument();
+
+    const emailInput = screen.getByLabelText('Email xác nhận');
+    expect(emailInput).not.toHaveAttribute('readonly');
+    expect(emailInput).toHaveValue('');
+    expect(screen.queryByText('Đã khóa theo email đã xác minh')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+    expect(await screen.findByText('Vui lòng nhập email.')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.type(emailInput, 'khach.moi@example.vn');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        customerName: 'Nguyễn Văn Khách',
+        customerPhone: '0901234567',
+        customerEmail: 'khach.moi@example.vn',
+        notes: undefined,
+      });
+    });
+  });
 });

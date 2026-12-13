@@ -97,6 +97,8 @@ describe('appointment BFF helpers', () => {
     await expect(readServerLookupCredentials('pk-alpha', 'APT-20261211-0007')).resolves.toEqual({
       session: null,
       attestation: null,
+      widgetSession: null,
+      widgetExpired: false,
     });
   });
 

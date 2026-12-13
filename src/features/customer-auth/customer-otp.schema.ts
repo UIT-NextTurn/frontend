@@ -57,7 +57,7 @@ export const backendCustomerOtpSendDataSchema = z.object({
   existingUser: z.boolean().optional(),
 });
 
-export const customerSessionPublicSchema = z.object({
+const otpCustomerSessionPublicSchema = z.object({
   tenantCode: tenantCodeSchema,
   ledgerScope: z.string().min(1),
   verifiedEmail: customerEmailSchema,
@@ -69,6 +69,32 @@ export const customerSessionPublicSchema = z.object({
   issuedAt: z.string().min(1),
   expiresAt: z.string().min(1),
 });
+
+const widgetCustomerSessionPublicSchema = z.object({
+  tenantCode: tenantCodeSchema,
+  ledgerScope: z.string().min(1),
+  verifiedEmail: z.union([customerEmailSchema, z.literal('')]),
+  claimedPhone: z
+    .string()
+    .regex(/^\d{10}$/)
+    .optional(),
+  assertedFullName: z.string().trim().min(1).optional(),
+  source: z.literal('widget'),
+  issuedAt: z.string().min(1),
+  expiresAt: z.string().min(1),
+});
+
+export const customerSessionPublicSchema = z
+  .discriminatedUnion('source', [otpCustomerSessionPublicSchema, widgetCustomerSessionPublicSchema])
+  .superRefine((value, ctx) => {
+    if (value.source === 'widget' && value.verifiedEmail === '' && !value.claimedPhone) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['verifiedEmail'],
+        message: 'Phiên tiện ích đặt lịch phải có email hoặc số điện thoại hợp lệ.',
+      });
+    }
+  });
 
 export type CustomerSessionPublic = z.infer<typeof customerSessionPublicSchema>;
 

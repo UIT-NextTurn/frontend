@@ -13,15 +13,18 @@ jest.mock('@/features/appointments/appointment-confirmation-experience', () => (
     tenantSlug,
     appointmentCode,
     tenantName,
+    presentation,
     showCreatedBanner,
   }: {
     tenantSlug: string;
     appointmentCode: string;
     tenantName: string;
+    presentation?: string;
     showCreatedBanner: boolean;
   }) => (
     <div data-testid="confirmation-experience">
-      {tenantSlug}:{appointmentCode}:{tenantName}:{String(showCreatedBanner)}
+      {tenantSlug}:{appointmentCode}:{tenantName}:{presentation ?? 'web'}:
+      {String(showCreatedBanner)}
     </div>
   ),
 }));
@@ -55,7 +58,27 @@ describe('/[tenantSlug]/appointments/[appointmentCode]', () => {
 
     expect(mockFetchTenantProfile).toHaveBeenCalledWith('pk-alpha');
     expect(screen.getByTestId('confirmation-experience')).toHaveTextContent(
-      'pk-alpha:APT-20261211-0007:Phòng khám Alpha:true'
+      'pk-alpha:APT-20261211-0007:Phòng khám Alpha:web:true'
+    );
+  });
+
+  it('passes presentation="widget" when requested in searchParams', async () => {
+    mockFetchTenantProfile.mockResolvedValue({
+      ok: true,
+      profile: { tenantCode: 'pk-alpha', tenantName: 'Phòng khám Alpha' },
+    });
+
+    const ui = await AppointmentConfirmationPage({
+      params: Promise.resolve({
+        tenantSlug: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0007',
+      }),
+      searchParams: Promise.resolve({ created: '1', presentation: 'widget' }),
+    });
+    render(ui);
+
+    expect(screen.getByTestId('confirmation-experience')).toHaveTextContent(
+      'pk-alpha:APT-20261211-0007:Phòng khám Alpha:widget:true'
     );
   });
 
@@ -72,7 +95,7 @@ describe('/[tenantSlug]/appointments/[appointmentCode]', () => {
     render(ui);
 
     expect(screen.getByTestId('confirmation-experience')).toHaveTextContent(
-      'pk-unknown:APT-20261211-0007:pk-unknown:false'
+      'pk-unknown:APT-20261211-0007:pk-unknown:web:false'
     );
   });
 });

@@ -9,6 +9,8 @@ import {
   customerSessionInspectResponseSchema,
   customerSessionPublicSchema,
 } from '@/features/customer-auth/customer-otp.schema';
+import { widgetFetch } from '@/features/widget/widget-bff-client';
+import { setWidgetClosureToken } from '@/features/widget/widget-session-closure';
 
 export interface EmailOtpSendPayload {
   tenantCode: string;
@@ -96,6 +98,7 @@ const verifySuccessSchema = z.object({
   data: z.object({
     status: z.literal('authenticated'),
     session: customerSessionPublicSchema,
+    ephemeralToken: z.string().min(1).optional(),
   }),
 });
 
@@ -215,8 +218,18 @@ export async function sendCustomerOtp(payload: EmailOtpSendPayload): Promise<Ema
 /**
  * Verifies a 6-digit Email OTP code and establishes a Tenant-partitioned Customer session.
  */
+export interface VerifyCustomerOtpOptions {
+  widgetHostOrigin?: string;
+}
+
+/**
+ * Verifies the 6-digit Customer Email OTP and establishes a Tenant-partitioned session.
+ * When invoked from the Widget fallback flow with a verified `widgetHostOrigin`,
+ * stores any returned `ephemeralToken` strictly in the in-memory closure.
+ */
 export async function verifyCustomerOtp(
-  payload: EmailOtpVerifyPayload
+  payload: EmailOtpVerifyPayload,
+  options: VerifyCustomerOtpOptions = {}
 ): Promise<CustomerSessionPublic> {
   let response: Response;
   try {
@@ -227,6 +240,9 @@ export async function verifyCustomerOtp(
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        ...(options.widgetHostOrigin
+          ? { 'X-NextTurn-Widget-Origin': options.widgetHostOrigin }
+          : {}),
       },
       body: JSON.stringify(payload),
     });
@@ -253,6 +269,10 @@ export async function verifyCustomerOtp(
     });
   }
 
+  if (parsed.data.data.ephemeralToken) {
+    setWidgetClosureToken(payload.tenantCode, parsed.data.data.ephemeralToken);
+  }
+
   return parsed.data.data.session;
 }
 
@@ -264,7 +284,8 @@ export async function inspectCustomerSession(
 ): Promise<CustomerSessionInspectData> {
   let response: Response;
   try {
-    response = await fetch(
+    response = await widgetFetch(
+      tenantCode,
       `/api/auth/customer/session?tenantCode=${encodeURIComponent(tenantCode)}`,
       {
         method: 'GET',

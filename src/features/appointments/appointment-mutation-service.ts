@@ -14,6 +14,7 @@ import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { backendErrorEnvelopeSchema, buildBffErrorResponse } from '@/lib/bff/envelope';
 import { CUSTOMER_RATE_LIMIT_POLICIES, enforceCustomerRateLimits } from '@/lib/bff/rate-limit';
 import { getCustomerSessionSecretConfig, getServerEnv } from '@/lib/env';
+import { buildWidgetSessionExpiredResponse } from '@/lib/widget/widget-session';
 
 import {
   authorizeAppointmentMutation,
@@ -21,6 +22,7 @@ import {
   buildVerificationRequiredResponse,
   collectFieldErrors,
   readServerLookupCredentials,
+  resolveCustomerPhoneFromCredentials,
 } from './appointment-bff';
 import {
   APPOINTMENT_LOOKUP_UNAVAILABLE_MESSAGE,
@@ -196,9 +198,19 @@ export async function executeAppointmentMutation<TBody extends { customerPhone?:
     return buildBffErrorResponse(503, 'SYS_001', APPOINTMENT_LOOKUP_UNAVAILABLE_MESSAGE);
   }
 
-  const { session, attestation } = await readServerLookupCredentials(tenantCode, appointmentCode);
-  const customerPhone =
-    parsedInput.data.customerPhone ?? attestation?.customerPhone ?? session?.claimedPhone;
+  const credentials = await readServerLookupCredentials(
+    tenantCode,
+    appointmentCode,
+    options.request
+  );
+  if (credentials.widgetExpired) {
+    return buildWidgetSessionExpiredResponse();
+  }
+
+  const customerPhone = resolveCustomerPhoneFromCredentials(
+    credentials,
+    parsedInput.data.customerPhone
+  );
   if (!customerPhone) {
     return buildVerificationRequiredResponse({
       message: APPOINTMENT_VERIFICATION_REQUIRED_MESSAGE,
@@ -228,8 +240,9 @@ export async function executeAppointmentMutation<TBody extends { customerPhone?:
   const authResult = await authorizeAppointmentMutation({
     tenantCode,
     appointment: lookupResult.appointment,
-    session,
-    attestation,
+    session: credentials.session,
+    widgetSession: credentials.widgetSession,
+    attestation: credentials.attestation,
     explicitCustomerPhone: parsedInput.data.customerPhone,
     secretConfig,
   });

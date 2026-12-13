@@ -5,17 +5,19 @@ import {
   buildAppointmentLookupFailureResponse,
   buildAppointmentNotFoundResponse,
   buildVerificationRequiredResponse,
+  doesServerCredentialsMatchAppointment,
   readServerLookupCredentials,
+  resolveCustomerPhoneFromCredentials,
 } from '@/features/appointments/appointment-bff';
 import {
   APPOINTMENT_VERIFICATION_REQUIRED_MESSAGE,
   fetchAppointmentByCodeAndPhone,
-  sessionMatchesAppointment,
   toPublicAppointment,
 } from '@/features/appointments/appointment-lookup-service';
 import { appointmentCodeSchema } from '@/features/appointments/appointment.schema';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { CUSTOMER_RATE_LIMIT_POLICIES, enforceCustomerRateLimits } from '@/lib/bff/rate-limit';
+import { buildWidgetSessionExpiredResponse } from '@/lib/widget/widget-session';
 
 export interface AppointmentConfirmationRouteContext {
   params: Promise<{ tenantSlug: string; appointmentCode: string }>;
@@ -42,8 +44,12 @@ export async function GET(request: Request, { params }: AppointmentConfirmationR
   const tenantCode = parsedTenantCode.data;
   const appointmentCode = parsedAppointmentCode.data;
 
-  const { session, attestation } = await readServerLookupCredentials(tenantCode, appointmentCode);
-  const customerPhone = attestation?.customerPhone ?? session?.claimedPhone;
+  const credentials = await readServerLookupCredentials(tenantCode, appointmentCode, request);
+  if (credentials.widgetExpired) {
+    return buildWidgetSessionExpiredResponse();
+  }
+
+  const customerPhone = resolveCustomerPhoneFromCredentials(credentials);
   if (!customerPhone) {
     return buildVerificationRequiredResponse({
       message: APPOINTMENT_VERIFICATION_REQUIRED_MESSAGE,
@@ -67,9 +73,13 @@ export async function GET(request: Request, { params }: AppointmentConfirmationR
   }
 
   const hasAttestationProof = Boolean(
-    attestation && attestation.customerPhone === result.appointment.customerPhone
+    credentials.attestation &&
+    credentials.attestation.customerPhone === result.appointment.customerPhone
   );
-  if (!hasAttestationProof && session && !sessionMatchesAppointment(result.appointment, session)) {
+  if (
+    !hasAttestationProof &&
+    !doesServerCredentialsMatchAppointment(result.appointment, credentials)
+  ) {
     return buildAppointmentNotFoundResponse();
   }
 

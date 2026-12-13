@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { CreatedAppointmentSummary } from '@/features/booking/booking.schema';
 import { normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
 
 export const WIDGET_PROTOCOL_VERSION = 'nextturn.widget.v1' as const;
@@ -33,8 +34,52 @@ export interface WidgetReauthRequiredMessage {
   handshakeId: string;
 }
 
+export interface WidgetBookingCompletedMessage {
+  protocol: typeof WIDGET_PROTOCOL_VERSION;
+  type: 'NEXTTURN_WIDGET_BOOKING_COMPLETED';
+  tenantSlug: string;
+  appointmentCode: string;
+  serviceName: string;
+  workDate: string;
+  slotStart: string;
+  slotEnd: string;
+  status: 'CONFIRMED';
+}
+
+export interface WidgetResizeMessage {
+  protocol: typeof WIDGET_PROTOCOL_VERSION;
+  type: 'NEXTTURN_WIDGET_RESIZE';
+  height: number;
+}
+
 export type WidgetOutboundMessage =
-  WidgetReadyMessage | WidgetAuthResultMessage | WidgetReauthRequiredMessage;
+  | WidgetReadyMessage
+  | WidgetAuthResultMessage
+  | WidgetReauthRequiredMessage
+  | WidgetBookingCompletedMessage
+  | WidgetResizeMessage;
+
+/**
+ * Projects a newly confirmed Appointment onto the strictly public
+ * `NEXTTURN_WIDGET_BOOKING_COMPLETED` host event payload (never emitting
+ * `appointmentId`, `qrToken`, phone, email, or masked contact fields).
+ */
+export function buildWidgetBookingCompletedMessage(
+  tenantSlug: string,
+  appointment: CreatedAppointmentSummary
+): WidgetBookingCompletedMessage {
+  return {
+    protocol: WIDGET_PROTOCOL_VERSION,
+    type: 'NEXTTURN_WIDGET_BOOKING_COMPLETED',
+    tenantSlug,
+    appointmentCode: appointment.appointmentCode,
+    serviceName: appointment.serviceName,
+    workDate: appointment.workDate,
+    slotStart: appointment.slotStart,
+    slotEnd: appointment.slotEnd,
+    status: 'CONFIRMED',
+  };
+}
 
 const widgetSsoInitMessageSchema = z.object({
   protocol: z.literal(WIDGET_PROTOCOL_VERSION),

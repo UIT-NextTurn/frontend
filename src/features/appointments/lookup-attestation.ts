@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
 
 export const LOOKUP_ATTESTATION_COOKIE_NAME = 'nt_appointment_lookup_attestation';
+export const LOOKUP_ATTESTATION_HEADER_NAME = 'x-nextturn-lookup-attestation';
 export const LOOKUP_ATTESTATION_TTL_SECONDS = 15 * 60;
 
 const LOOKUP_ATTESTATION_VERSION = 1 as const;

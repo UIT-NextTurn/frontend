@@ -79,6 +79,7 @@ export interface AppointmentBookingScreenProps {
   tenantName: string;
   initialServiceId?: string;
   presentation?: BookingPresentation;
+  initialSelfSession?: CustomerSessionPublic | null;
   onBookingCompleted?: (result: BookingCompletionResult) => void;
   delegatedBookingEnabled?: boolean;
   onDelegatedBookingChange?: (enabled: boolean) => void;
@@ -186,6 +187,7 @@ export function AppointmentBookingScreen({
   tenantName,
   initialServiceId,
   presentation = 'web',
+  initialSelfSession = null,
   onBookingCompleted,
   delegatedBookingEnabled,
   onDelegatedBookingChange,
@@ -210,7 +212,7 @@ export function AppointmentBookingScreen({
   const isDelegatedEnabled = delegatedBookingEnabled ?? internalDelegatedEnabled;
 
   const [selfSessionOverride, setSelfSessionOverride] = useState<CustomerSessionPublic | null>(
-    null
+    initialSelfSession
   );
   const [internalDelegatedSession, setInternalDelegatedSession] =
     useState<CustomerSessionPublic | null>(null);
@@ -935,10 +937,20 @@ export function AppointmentBookingScreen({
               />
             )}
             <ContactDetailsForm
-              key={`${isDelegatedEnabled ? 'delegated' : 'self'}:${activeBookingContact.verifiedEmail}`}
+              key={`${isDelegatedEnabled ? 'delegated' : 'self'}:${activeBookingContact.verifiedEmail}:${activeBookingContact.claimedPhone ?? ''}`}
               verifiedEmail={activeBookingContact.verifiedEmail}
+              emailLocked={
+                isDelegatedEnabled ||
+                activeBookingContact.source !== 'widget' ||
+                activeBookingContact.verifiedEmail !== ''
+              }
               claimedPhone={activeBookingContact.claimedPhone}
-              initialCustomerName={contactDraft.customerName}
+              initialCustomerName={
+                contactDraft.customerName ||
+                (activeBookingContact.source === 'widget'
+                  ? (activeBookingContact.assertedFullName ?? '')
+                  : '')
+              }
               initialNotes={contactDraft.notes}
               selectedServicePointName={selectedServicePointName}
               isSubmitting={isSubmitting}

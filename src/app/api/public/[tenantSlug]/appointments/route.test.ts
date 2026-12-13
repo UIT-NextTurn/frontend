@@ -2,7 +2,10 @@
 
 import { NextResponse } from 'next/server';
 
-import { LOOKUP_ATTESTATION_COOKIE_NAME } from '@/features/appointments/lookup-attestation';
+import {
+  LOOKUP_ATTESTATION_COOKIE_NAME,
+  readLookupAttestation,
+} from '@/features/appointments/lookup-attestation';
 import {
   BOOKING_CONTACT_COOKIE_NAME,
   resetConsumedBookingContactStore,
@@ -15,6 +18,12 @@ import {
 } from '@/lib/auth/customer-session';
 import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
 import { parseCustomerSessionSecret } from '@/lib/env';
+import {
+  resetWidgetRevokedSessionStore,
+  revokeWidgetSession,
+  signWidgetSessionToken,
+  WIDGET_SESSION_HEADER_NAME,
+} from '@/lib/widget/widget-session';
 
 import { POST } from './route';
 
@@ -429,5 +438,142 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
       data: { customerPhone: expect.any(String) },
     });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('creates Appointments via X-NextTurn-Widget-Session without nt_customer_* cookies, supports phone-only Widget SSO, and rejects revoked tokens', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET_V1);
+
+    // 1. Phone-only Widget SSO (email: "", phoneNumber: "0901234567"): locks phone, allows customerEmail
+    const { token: phoneOnlyToken, session: phoneOnlySession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-phone',
+        externalMemberId: 'MEM-PHONE',
+        fullName: 'Nguyễn Văn Khách',
+        email: '',
+        phoneNumber: '0901234567',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    const fetchSpy = jest.spyOn(global, 'fetch');
+    // Reject changing phone when Widget SSO asserted phoneNumber
+    const mismatchedPhoneRes = await POST(
+      makeCreateRequest(
+        {
+          ...validPayload,
+          customerPhone: '0999888777',
+          customerEmail: 'customer.provided@example.vn',
+        },
+        { [WIDGET_SESSION_HEADER_NAME]: phoneOnlyToken }
+      ),
+      routeContext()
+    );
+    expect(mismatchedPhoneRes.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            id: 'appt-uuid-widget-1',
+            appointmentCode: 'APT-20261220-0001',
+            tenantCode: 'pk-alpha',
+            tenantName: 'Phòng khám Alpha',
+            serviceId: 'svc-1',
+            serviceCode: 'SVC-01',
+            serviceName: 'Khám tổng quát',
+            slotId: 'slot-1',
+            workDate: '2026-12-20',
+            slotStart: '09:00:00',
+            slotEnd: '09:30:00',
+            customerName: 'Nguyễn Văn Khách',
+            customerPhone: '0901234567',
+            customerEmail: 'customer.provided@example.vn',
+            qrToken: 'qr-secret-widget',
+            status: 'CONFIRMED',
+            canModify: true,
+            createdAt: '2026-12-13T10:00:00.000Z',
+          },
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const okPhoneOnlyRes = await POST(
+      makeCreateRequest(
+        {
+          ...validPayload,
+          customerName: 'Nguyễn Văn Khách',
+          customerPhone: '0901234567',
+          customerEmail: 'customer.provided@example.vn',
+        },
+        { [WIDGET_SESSION_HEADER_NAME]: phoneOnlyToken }
+      ),
+      routeContext()
+    );
+    expect(okPhoneOnlyRes.status).toBe(201);
+    const okCookies = okPhoneOnlyRes.headers.getSetCookie();
+    expect(okCookies.some((c) => c.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`))).toBe(
+      false
+    );
+    expect(okCookies.some((c) => c.startsWith(`${CUSTOMER_COOKIE_NAMES.accessToken}=`))).toBe(
+      false
+    );
+
+    const okBody = await okPhoneOnlyRes.json();
+    expect(okBody.data.session).toMatchObject({
+      source: 'widget',
+      verifiedEmail: 'customer.provided@example.vn',
+      claimedPhone: '0901234567',
+      ledgerScope: phoneOnlySession.ledgerScope,
+    });
+    expect(okBody.data.lookupAttestationToken).toBeTruthy();
+    const decodedAttestation = readLookupAttestation(okBody.data.lookupAttestationToken, {
+      tenantCode: 'pk-alpha',
+      appointmentCode: 'APT-20261220-0001',
+      secretConfig: config,
+    });
+    expect(decodedAttestation?.customerPhone).toBe('0901234567');
+
+    // 2. Email-only Widget SSO: enforces email match and rejects revoked tokens
+    const { token: emailOnlyToken, session: emailOnlySession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-email',
+        externalMemberId: 'MEM-EMAIL',
+        fullName: 'Trần Thị B',
+        email: 'locked@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+    const emailMismatchRes = await POST(
+      makeCreateRequest(
+        { ...validPayload, customerEmail: 'other@example.com' },
+        { [WIDGET_SESSION_HEADER_NAME]: emailOnlyToken }
+      ),
+      routeContext()
+    );
+    expect(emailMismatchRes.status).toBe(400);
+
+    revokeWidgetSession(emailOnlySession.sessionId, emailOnlySession.expiresAt);
+    const revokedRes = await POST(
+      makeCreateRequest(
+        { ...validPayload, customerEmail: 'locked@example.com' },
+        { [WIDGET_SESSION_HEADER_NAME]: emailOnlyToken }
+      ),
+      routeContext()
+    );
+    expect(revokedRes.status).toBe(401);
+    expect(await revokedRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
   });
 });

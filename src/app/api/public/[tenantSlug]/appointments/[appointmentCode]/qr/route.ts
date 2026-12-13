@@ -6,12 +6,13 @@ import {
   buildAppointmentNotFoundResponse,
   buildVerificationRequiredResponse,
   collectFieldErrors,
+  doesServerCredentialsMatchAppointment,
   readServerLookupCredentials,
+  resolveCustomerPhoneFromCredentials,
 } from '@/features/appointments/appointment-bff';
 import {
   APPOINTMENT_QR_VERIFICATION_REQUIRED_MESSAGE,
   fetchAppointmentByCodeAndPhone,
-  sessionMatchesAppointment,
 } from '@/features/appointments/appointment-lookup-service';
 import {
   appointmentCodeSchema,
@@ -20,6 +21,7 @@ import {
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { CUSTOMER_RATE_LIMIT_POLICIES, enforceCustomerRateLimits } from '@/lib/bff/rate-limit';
+import { buildWidgetSessionExpiredResponse } from '@/lib/widget/widget-session';
 
 export interface AppointmentQrRouteContext {
   params: Promise<{ tenantSlug: string; appointmentCode: string }>;
@@ -76,9 +78,15 @@ export async function POST(request: Request, { params }: AppointmentQrRouteConte
   const tenantCode = parsedTenantCode.data;
   const appointmentCode = parsedAppointmentCode.data;
 
-  const { session, attestation } = await readServerLookupCredentials(tenantCode, appointmentCode);
-  const customerPhone =
-    parsedBody.data.customerPhone ?? attestation?.customerPhone ?? session?.claimedPhone;
+  const credentials = await readServerLookupCredentials(tenantCode, appointmentCode, request);
+  if (credentials.widgetExpired) {
+    return buildWidgetSessionExpiredResponse();
+  }
+
+  const customerPhone = resolveCustomerPhoneFromCredentials(
+    credentials,
+    parsedBody.data.customerPhone
+  );
 
   if (!customerPhone) {
     return buildVerificationRequiredResponse({
@@ -103,7 +111,8 @@ export async function POST(request: Request, { params }: AppointmentQrRouteConte
   }
 
   const hasAttestationProof = Boolean(
-    attestation && attestation.customerPhone === result.appointment.customerPhone
+    credentials.attestation &&
+    credentials.attestation.customerPhone === result.appointment.customerPhone
   );
   const hasExplicitPhoneProof = Boolean(
     parsedBody.data.customerPhone &&
@@ -112,8 +121,7 @@ export async function POST(request: Request, { params }: AppointmentQrRouteConte
   if (
     !hasAttestationProof &&
     !hasExplicitPhoneProof &&
-    session &&
-    !sessionMatchesAppointment(result.appointment, session)
+    !doesServerCredentialsMatchAppointment(result.appointment, credentials)
   ) {
     return buildAppointmentNotFoundResponse();
   }

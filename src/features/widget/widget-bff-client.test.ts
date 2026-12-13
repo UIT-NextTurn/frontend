@@ -1,7 +1,9 @@
 import {
   clearWidgetClosureToken,
   getWidgetClosureToken,
+  getWidgetLookupAttestation,
   setWidgetClosureToken,
+  setWidgetLookupAttestation,
 } from './widget-session-closure';
 import {
   buildWidgetBffHeaders,
@@ -105,5 +107,23 @@ describe('widget-bff-client', () => {
     expect(init?.method).toBe('POST');
     expect(init?.credentials).toBe('include');
     expect(new Headers(init?.headers).get('X-NextTurn-Widget-Session')).toBe('v1.logout.token');
+  });
+
+  it('stores and clears lookup attestation tokens strictly in module-private closure and supports buildWidgetBffHeaders with appointmentCode', () => {
+    setWidgetClosureToken('pk-alpha', 'v1.memory.token');
+    setWidgetLookupAttestation('pk-alpha', 'APT-20261220-0001', 'v1.attest.token');
+
+    expect(getWidgetLookupAttestation('pk-alpha', 'APT-20261220-0001')).toBe('v1.attest.token');
+
+    const headers = buildWidgetBffHeaders(
+      'pk-alpha',
+      { Accept: 'application/json' },
+      'APT-20261220-0001'
+    );
+    expect(headers.get('X-NextTurn-Widget-Session')).toBe('v1.memory.token');
+    expect(headers.get('X-NextTurn-Lookup-Attestation')).toBe('v1.attest.token');
+
+    clearWidgetClosureToken('pk-alpha');
+    expect(getWidgetLookupAttestation('pk-alpha', 'APT-20261220-0001')).toBeNull();
   });
 });

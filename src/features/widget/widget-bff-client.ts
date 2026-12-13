@@ -1,8 +1,13 @@
 import { z } from 'zod';
 
-import { clearWidgetClosureToken, getWidgetClosureToken } from './widget-session-closure';
+import {
+  clearWidgetClosureToken,
+  getWidgetClosureToken,
+  getWidgetLookupAttestation,
+} from './widget-session-closure';
 
 export const WIDGET_SESSION_HEADER_NAME = 'X-NextTurn-Widget-Session';
+export const WIDGET_LOOKUP_ATTESTATION_HEADER_NAME = 'X-NextTurn-Lookup-Attestation';
 
 export type WidgetSessionExpiredReason = 'session_expired' | 'cookie_missing';
 
@@ -17,14 +22,24 @@ const widgetErrorEnvelopeSchema = z.object({
 
 /**
  * Builds request headers for Widget BFF calls, attaching
- * `X-NextTurn-Widget-Session` strictly from the module-private closure when
- * third-party cookies are blocked.
+ * `X-NextTurn-Widget-Session` and optional `X-NextTurn-Lookup-Attestation`
+ * strictly from the module-private closure when active.
  */
-export function buildWidgetBffHeaders(tenantSlug: string, existingHeaders?: HeadersInit): Headers {
+export function buildWidgetBffHeaders(
+  tenantSlug: string,
+  existingHeaders?: HeadersInit,
+  appointmentCode?: string
+): Headers {
   const headers = new Headers(existingHeaders);
   const closureToken = getWidgetClosureToken(tenantSlug);
   if (closureToken) {
     headers.set(WIDGET_SESSION_HEADER_NAME, closureToken);
+  }
+  if (appointmentCode) {
+    const attestationToken = getWidgetLookupAttestation(tenantSlug, appointmentCode);
+    if (attestationToken) {
+      headers.set(WIDGET_LOOKUP_ATTESTATION_HEADER_NAME, attestationToken);
+    }
   }
   return headers;
 }
@@ -66,23 +81,29 @@ function notifyWidgetSessionExpired(tenantSlug: string, reason: WidgetSessionExp
   }
 }
 
+export interface WidgetFetchOptions {
+  appointmentCode?: string;
+}
+
 /**
- * Executes a Widget BFF request with `credentials: 'include'`, injects
- * `X-NextTurn-Widget-Session` from the closure when active, and triggers
- * silent re-handshake listeners when the BFF returns `401 WIDGET_SESSION_EXPIRED`.
+ * Executes a Widget BFF request with credentials, injects
+ * `X-NextTurn-Widget-Session` (and optional `X-NextTurn-Lookup-Attestation`)
+ * from the closure when active, and triggers silent re-handshake listeners
+ * when the BFF returns `401 WIDGET_SESSION_EXPIRED`.
  */
 export async function widgetFetch(
   tenantSlug: string,
   input: RequestInfo | URL,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  options: WidgetFetchOptions = {}
 ): Promise<Response> {
   const hadClosureToken = getWidgetClosureToken(tenantSlug) !== null;
-  const headers = buildWidgetBffHeaders(tenantSlug, init.headers);
+  const headers = buildWidgetBffHeaders(tenantSlug, init.headers, options.appointmentCode);
 
   const response = await fetch(input, {
-    ...init,
     credentials: 'include',
     cache: 'no-store',
+    ...init,
     headers,
   });
 

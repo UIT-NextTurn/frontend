@@ -7,6 +7,7 @@ import {
 } from '@/lib/widget/widget-origin';
 
 const WIDGET_ROUTE_PATTERN = /^\/([^/]+)\/widget(?:\/|$)/;
+const APPOINTMENT_CONFIRMATION_ROUTE_PATTERN = /^\/([^/]+)\/appointments\/([^/]+)\/?$/;
 const UNTRUSTED_ORIGIN_MESSAGE =
   'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.';
 
@@ -69,20 +70,36 @@ function hasUntrustedRequestHeader(
 
 /**
  * Emits per-Tenant `Content-Security-Policy: frame-ancestors` headers on
- * `/<tenantSlug>/widget` and rejects explicit untrusted host origins with `403`.
+ * `/<tenantSlug>/widget` and `/<tenantSlug>/appointments/[appointmentCode]`,
+ * and rejects explicit untrusted framing requests with `403`.
  */
 export function proxy(request: NextRequest): NextResponse {
-  const match = WIDGET_ROUTE_PATTERN.exec(request.nextUrl.pathname);
-  if (!match?.[1]) {
+  const widgetMatch = WIDGET_ROUTE_PATTERN.exec(request.nextUrl.pathname);
+  const appointmentMatch = widgetMatch
+    ? null
+    : APPOINTMENT_CONFIRMATION_ROUTE_PATTERN.exec(request.nextUrl.pathname);
+  const rawTenantSlug = widgetMatch?.[1] ?? appointmentMatch?.[1];
+
+  if (!rawTenantSlug) {
     return NextResponse.next();
   }
 
-  const tenantSlug = decodeURIComponent(match[1]);
+  // Keep `/appointments/lookup` unrestricted for web use; match only `[appointmentCode]`.
+  if (appointmentMatch && appointmentMatch[2] === 'lookup') {
+    return NextResponse.next();
+  }
+
+  const tenantSlug = decodeURIComponent(rawTenantSlug);
   const allowedOrigins = resolveWidgetAllowedOriginsForCsp(tenantSlug);
   const csp = buildWidgetFrameAncestorsCsp(allowedOrigins);
   const selfOrigin = resolveSelfOrigin(request);
 
-  if (hasUntrustedRequestHeader(request, selfOrigin, allowedOrigins)) {
+  const shouldEnforceOriginHeader =
+    Boolean(widgetMatch) ||
+    request.nextUrl.searchParams.get('presentation') === 'widget' ||
+    request.headers.get('sec-fetch-dest') === 'iframe';
+
+  if (shouldEnforceOriginHeader && hasUntrustedRequestHeader(request, selfOrigin, allowedOrigins)) {
     return NextResponse.json(
       {
         success: false,
@@ -105,5 +122,9 @@ export function proxy(request: NextRequest): NextResponse {
 }
 
 export const config = {
-  matcher: ['/:tenantSlug/widget', '/:tenantSlug/widget/:path*'],
+  matcher: [
+    '/:tenantSlug/widget',
+    '/:tenantSlug/widget/:path*',
+    '/:tenantSlug/appointments/:appointmentCode',
+  ],
 };

@@ -10,6 +10,10 @@ import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
 import { getCustomerSessionSecretConfig, getServerEnv } from '@/lib/env';
+import {
+  buildWidgetSessionExpiredResponse,
+  resolveServerWidgetSessionForTenant,
+} from '@/lib/widget/widget-session';
 
 const DEFAULT_HOLDING_MINUTES = 10;
 
@@ -96,16 +100,29 @@ export async function POST(
       );
     }
   } else {
-    const sessionLookup = await getServerCustomerSessionForTenant(parsedTenant.data, {
+    const widgetLookup = await resolveServerWidgetSessionForTenant(request, parsedTenant.data, {
       secretConfig,
     });
-    if (sessionLookup.status !== 'authenticated') {
-      const assertionResult = await getServerBookingContactAssertion({
-        tenantCode: parsedTenant.data,
+    if (widgetLookup.status !== 'absent') {
+      if (widgetLookup.status !== 'authenticated') {
+        return buildWidgetSessionExpiredResponse();
+      }
+    } else {
+      const sessionLookup = await getServerCustomerSessionForTenant(parsedTenant.data, {
         secretConfig,
       });
-      if (!assertionResult.ok) {
-        return buildBffErrorResponse(401, 'AUTH_008', 'Vui lòng xác minh email trước khi giữ chỗ.');
+      if (sessionLookup.status !== 'authenticated') {
+        const assertionResult = await getServerBookingContactAssertion({
+          tenantCode: parsedTenant.data,
+          secretConfig,
+        });
+        if (!assertionResult.ok) {
+          return buildBffErrorResponse(
+            401,
+            'AUTH_008',
+            'Vui lòng xác minh email trước khi giữ chỗ.'
+          );
+        }
       }
     }
   }

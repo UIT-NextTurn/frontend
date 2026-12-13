@@ -5,8 +5,15 @@ import { NextResponse } from 'next/server';
 import { DEFAULT_CANCEL_REASON_FALLBACK } from '@/features/appointments/appointment-mutation-service';
 import {
   LOOKUP_ATTESTATION_COOKIE_NAME,
+  LOOKUP_ATTESTATION_HEADER_NAME,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
+import {
+  resetWidgetRevokedSessionStore,
+  revokeWidgetSession,
+  signWidgetSessionToken,
+  WIDGET_SESSION_HEADER_NAME,
+} from '@/lib/widget/widget-session';
 import {
   BOOKING_CONTACT_COOKIE_NAME,
   resetConsumedBookingContactStore,
@@ -465,5 +472,55 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
       );
     const appt001 = await POST(cancelRequest({}), routeContext());
     expect(appt001.status).toBe(404);
+  });
+
+  it('allows cancel via X-NextTurn-Widget-Session and rejects revoked Widget tokens', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET);
+    const { token, session } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-1',
+        externalMemberId: 'MEM-1',
+        fullName: 'Nguyễn Văn Khách',
+        email: '',
+        phoneNumber: '0912345678',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: backendAppointment }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: cancelledAppointment }));
+
+    const okRes = await POST(
+      cancelRequest({}, { [WIDGET_SESSION_HEADER_NAME]: token }),
+      routeContext()
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toMatchObject({
+      success: true,
+      data: { appointment: { status: 'CANCELLED' } },
+    });
+
+    revokeWidgetSession(session.sessionId, session.expiresAt);
+    const revokedRes = await POST(
+      cancelRequest(
+        {},
+        {
+          [WIDGET_SESSION_HEADER_NAME]: token,
+          [LOOKUP_ATTESTATION_HEADER_NAME]: attestationCookieValue(),
+        }
+      ),
+      routeContext()
+    );
+    expect(revokedRes.status).toBe(401);
+    expect(await revokedRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
   });
 });

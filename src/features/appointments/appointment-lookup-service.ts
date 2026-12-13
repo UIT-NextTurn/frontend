@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import type { CustomerTenantSession } from '@/lib/auth/customer-session';
 import { getServerEnv } from '@/lib/env';
+import type { WidgetSessionPayload } from '@/lib/widget/widget-session';
 
 import {
   appointmentPublicSchema,
@@ -202,4 +203,33 @@ export function sessionMatchesAppointment(
   }
 
   return appointmentEmail === session.verifiedEmail.trim().toLowerCase();
+}
+
+/**
+ * Enforces that an authenticated Widget SSO session owns the resolved
+ * Appointment across email-asserted, phone-only (`email: ""`), and dual-asserted
+ * Business identities.
+ */
+export function widgetSessionMatchesAppointment(
+  appointment: BackendAppointment,
+  widgetSession: Pick<WidgetSessionPayload, 'email' | 'phoneNumber'>
+): boolean {
+  const assertedPhone = widgetSession.phoneNumber.trim();
+  const assertedEmail = widgetSession.email.trim().toLowerCase();
+  if (!assertedPhone && !assertedEmail) {
+    return false;
+  }
+
+  if (assertedPhone && appointment.customerPhone !== assertedPhone) {
+    return false;
+  }
+
+  if (assertedEmail) {
+    const appointmentEmail = appointment.customerEmail?.trim().toLowerCase();
+    if (!appointmentEmail || appointmentEmail !== assertedEmail) {
+      return false;
+    }
+  }
+
+  return true;
 }

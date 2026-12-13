@@ -1,11 +1,14 @@
 import 'server-only';
 
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
+import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
 import { computeLedgerScope } from '@/lib/auth/customer-session';
+import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
 
 export const WIDGET_SESSION_COOKIE_NAME = 'nt_widget_session';
@@ -293,4 +296,103 @@ export function toPublicWidgetSession(session: WidgetSessionPayload): WidgetSess
     originDomain: session.originDomain,
     expiresAt: session.expiresAt,
   };
+}
+
+export interface PublicWidgetCustomerSessionOverrides {
+  verifiedEmail?: string;
+  claimedPhone?: string;
+}
+
+/**
+ * Projects a verified Widget SSO session into the shared `CustomerSessionPublic`
+ * contract consumed by Customer booking flows, preserving `ledgerScope` parity
+ * and optional phone-only (`verifiedEmail: ""`) assertions.
+ */
+export function toPublicWidgetCustomerSession(
+  session: WidgetSessionPayload,
+  overrides: PublicWidgetCustomerSessionOverrides = {}
+): CustomerSessionPublic {
+  const verifiedEmail = (overrides.verifiedEmail ?? session.email).trim().toLowerCase();
+  const candidatePhone = (overrides.claimedPhone ?? session.phoneNumber).trim();
+  const claimedPhone = /^\d{10}$/.test(candidatePhone) ? candidatePhone : undefined;
+  const isOtpFallback = session.externalMemberId.startsWith('otp:');
+  const assertedFullName = isOtpFallback ? undefined : session.fullName.trim() || undefined;
+
+  return {
+    tenantCode: session.tenantCode,
+    ledgerScope: session.ledgerScope,
+    verifiedEmail,
+    ...(claimedPhone ? { claimedPhone } : {}),
+    ...(assertedFullName ? { assertedFullName } : {}),
+    source: 'widget',
+    issuedAt: new Date(session.issuedAt * 1000).toISOString(),
+    expiresAt: new Date(session.expiresAt * 1000).toISOString(),
+  };
+}
+
+export type ServerWidgetSessionLookupResult =
+  | { status: 'absent' }
+  | { status: 'authenticated'; session: WidgetSessionPayload; transport: 'cookie' | 'memory' }
+  | { status: 'invalid' | 'expired' | 'revoked' };
+
+export interface ResolveServerWidgetSessionOptions {
+  secretConfig?: CustomerSessionSecretConfig;
+  nowSec?: number;
+}
+
+/**
+ * Resolves a Widget session on shared Customer BFF endpoints using cookie-first
+ * precedence (`nt_widget_session`), falling back to `X-NextTurn-Widget-Session`
+ * only when no cookie is present, and enforcing expiration + non-revocation.
+ */
+export async function resolveServerWidgetSessionForTenant(
+  request: Request,
+  tenantCode: string,
+  options: ResolveServerWidgetSessionOptions = {}
+): Promise<ServerWidgetSessionLookupResult> {
+  const cookieStore = await cookies();
+  const cookieToken = cookieStore.get(WIDGET_SESSION_COOKIE_NAME)?.value?.trim();
+  const headerToken = request.headers.get(WIDGET_SESSION_HEADER_NAME)?.trim();
+
+  const hasCookie = Boolean(cookieToken);
+  const rawToken = hasCookie ? cookieToken : headerToken;
+  if (!rawToken) {
+    return { status: 'absent' };
+  }
+
+  const verification = verifyWidgetSessionToken(rawToken, {
+    tenantCode,
+    nowSec: options.nowSec,
+    secretConfig: options.secretConfig,
+  });
+
+  if (!verification.ok) {
+    if (verification.reason === 'revoked') {
+      return { status: 'revoked' };
+    }
+    if (verification.reason === 'expired') {
+      return { status: 'expired' };
+    }
+    return { status: 'invalid' };
+  }
+
+  return {
+    status: 'authenticated',
+    session: verification.session,
+    transport: hasCookie ? 'cookie' : 'memory',
+  };
+}
+
+/**
+ * Builds the standard `401 WIDGET_SESSION_EXPIRED` BFF response so `widgetFetch`
+ * can trigger silent host re-handshake across shared Customer endpoints.
+ */
+export function buildWidgetSessionExpiredResponse(): NextResponse {
+  const response = buildBffErrorResponse(
+    401,
+    'WIDGET_SESSION_EXPIRED',
+    'Phiên tiện ích đặt lịch đã hết hạn. Vui lòng kết nối lại.'
+  );
+  response.headers.set('Cache-Control', 'no-store');
+  return response;
 }

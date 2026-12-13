@@ -106,4 +106,51 @@ describe('src/proxy.ts', () => {
     expect(nonWidgetRes.status).toBe(200);
     expect(nonWidgetRes.headers.get('Content-Security-Policy')).toBeNull();
   });
+
+  it('emits frame-ancestors CSP on /<tenantSlug>/appointments/[appointmentCode] and allows normal top-level web loads while blocking untrusted iframe embedding', () => {
+    const inIframeReq = new NextRequest(
+      'https://nextturn.example/pk-alpha/appointments/APT-20261220-0001?presentation=widget',
+      {
+        headers: {
+          referer: 'https://portal.business.vn/booking',
+          'sec-fetch-dest': 'iframe',
+        },
+      }
+    );
+    const inIframeRes = proxy(inIframeReq);
+    expect(inIframeRes.status).toBe(200);
+    expect(inIframeRes.headers.get('Content-Security-Policy')).toBe(
+      "frame-ancestors 'self' https://portal.business.vn https://app.business.vn:8443"
+    );
+
+    const evilIframeReq = new NextRequest(
+      'https://nextturn.example/pk-alpha/appointments/APT-20261220-0001?presentation=widget',
+      {
+        headers: {
+          referer: 'https://evil.example/frame.html',
+          'sec-fetch-dest': 'iframe',
+        },
+      }
+    );
+    const evilIframeRes = proxy(evilIframeReq);
+    expect(evilIframeRes.status).toBe(403);
+    expect(evilIframeRes.headers.get('Content-Security-Policy')).toBe(
+      "frame-ancestors 'self' https://portal.business.vn https://app.business.vn:8443"
+    );
+
+    const webEmailLinkReq = new NextRequest(
+      'https://nextturn.example/pk-alpha/appointments/APT-20261220-0001',
+      {
+        headers: {
+          referer: 'https://mail.google.com/',
+          'sec-fetch-dest': 'document',
+        },
+      }
+    );
+    const webEmailLinkRes = proxy(webEmailLinkReq);
+    expect(webEmailLinkRes.status).toBe(200);
+    expect(webEmailLinkRes.headers.get('Content-Security-Policy')).toBe(
+      "frame-ancestors 'self' https://portal.business.vn https://app.business.vn:8443"
+    );
+  });
 });

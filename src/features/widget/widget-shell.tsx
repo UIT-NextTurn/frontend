@@ -1,18 +1,26 @@
 'use client';
 
-import { AlertTriangle, Mail, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Mail, RefreshCw } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import {
+  AppointmentBookingScreen,
+  type BookingCompletionResult,
+} from '@/features/booking/appointment-booking-screen';
+import { verifyCustomerOtp } from '@/features/customer-auth/customer-otp-client';
+import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
 import { EmailOtpSheet } from '@/features/customer-auth/email-otp-sheet';
 import { ServiceDiscoveryScreen } from '@/features/discovery/service-discovery-screen';
 import { normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
 
 import { logoutWidgetSession, subscribeWidgetSessionExpired } from './widget-bff-client';
 import {
+  buildWidgetBookingCompletedMessage,
   createWidgetHandshakeId,
   parseWidgetLogoutMessage,
   parseWidgetSsoInitMessage,
@@ -94,6 +102,19 @@ function isRetryableWidgetError(errorCode: string): boolean {
   return !NON_RETRYABLE_ERROR_CODES.has(errorCode);
 }
 
+function resolveSingleTargetOrigin(
+  verifiedHostOrigin: string | null,
+  targetResolution:
+    ReturnType<typeof resolveReadyTargetOrigins> | { ok: false; reason: 'hydrating' }
+): string | null {
+  if (verifiedHostOrigin) {
+    return verifiedHostOrigin;
+  }
+  return targetResolution.ok && targetResolution.targetOrigins.length === 1
+    ? targetResolution.targetOrigins[0]
+    : null;
+}
+
 /**
  * Interactive Widget entry shell mounted at `/<tenantSlug>/widget`.
  * Performs the `nextturn.widget.v1` `postMessage` SSO handshake with `2500 ms`
@@ -109,10 +130,15 @@ export function WidgetShell({
   allowedOrigins,
   configured,
 }: WidgetShellProps) {
+  const router = useRouter();
   const [state, setState] = useState<WidgetHandshakeState>({ phase: 'connecting' });
   const [showOtpFallback, setShowOtpFallback] = useState(false);
+  const [otpFallbackSession, setOtpFallbackSession] = useState<CustomerSessionPublic | null>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [handshakeAttempt, setHandshakeAttempt] = useState(0);
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const lastPostedHeightRef = useRef<number | null>(null);
   const activeHandshakeIdRef = useRef<string | null>(null);
   const inFlightHandshakeRef = useRef<string | null>(null);
   const verifiedHostOriginRef = useRef<string | null>(null);
@@ -160,10 +186,64 @@ export function WidgetShell({
     clearWidgetClosureToken(tenantSlug);
     verifiedHostOriginRef.current = null;
     pendingReauthReasonRef.current = null;
+    setOtpFallbackSession(null);
+    setSelectedServiceId(null);
     setShowOtpFallback(false);
     setState({ phase: 'connecting' });
     setHandshakeAttempt((attempt) => attempt + 1);
   }, [clearHandshakeTimers, tenantSlug]);
+
+  const handleBookingCompleted = useCallback(
+    (result: BookingCompletionResult) => {
+      const targetOrigin = resolveSingleTargetOrigin(
+        verifiedHostOriginRef.current,
+        targetResolution
+      );
+      if (targetOrigin) {
+        postWidgetHostMessage(
+          targetOrigin,
+          buildWidgetBookingCompletedMessage(tenantSlug, result.appointment)
+        );
+      }
+
+      router.push(
+        `/${encodeURIComponent(tenantSlug)}/appointments/${encodeURIComponent(
+          result.appointment.appointmentCode
+        )}?presentation=widget&created=1`
+      );
+    },
+    [router, targetResolution, tenantSlug]
+  );
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || state.phase !== 'authenticated') {
+      return undefined;
+    }
+
+    const element = containerRef.current;
+    if (!element) {
+      return undefined;
+    }
+
+    const resizeTarget = resolveSingleTargetOrigin(verifiedHostOriginRef.current, targetResolution);
+    if (!resizeTarget) {
+      return undefined;
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const measured = Math.ceil(entries[0]?.contentRect.height ?? element.scrollHeight);
+      if (measured > 0 && measured !== lastPostedHeightRef.current) {
+        lastPostedHeightRef.current = measured;
+        postWidgetHostMessage(resizeTarget, {
+          protocol: WIDGET_PROTOCOL_VERSION,
+          type: 'NEXTTURN_WIDGET_RESIZE',
+          height: measured,
+        });
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [state.phase, targetResolution]);
 
   useEffect(() => {
     return subscribeWidgetSessionExpired(tenantSlug, (reason) => {
@@ -334,6 +414,7 @@ export function WidgetShell({
       });
 
       setShowOtpFallback(false);
+      setOtpFallbackSession(null);
       setState({ phase: 'authenticated', sessionMode });
     }
 
@@ -485,12 +566,44 @@ export function WidgetShell({
   }
 
   if (state.phase === 'authenticated') {
+    if (selectedServiceId) {
+      return (
+        <div ref={containerRef} data-presentation="widget">
+          <div className="bg-nt-customer-canvas px-3 pt-3">
+            <div className="mx-auto w-full max-w-[640px]">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedServiceId(null)}
+                className="min-h-[44px]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Chọn dịch vụ khác
+              </Button>
+            </div>
+          </div>
+          <AppointmentBookingScreen
+            tenantSlug={tenantSlug}
+            tenantName={tenantName}
+            initialServiceId={selectedServiceId}
+            presentation="widget"
+            initialSelfSession={otpFallbackSession}
+            onBookingCompleted={handleBookingCompleted}
+          />
+        </div>
+      );
+    }
+
     return (
-      <ServiceDiscoveryScreen
-        tenantSlug={tenantSlug}
-        tenantName={tenantName}
-        presentation="widget"
-      />
+      <div ref={containerRef} data-presentation="widget">
+        <ServiceDiscoveryScreen
+          tenantSlug={tenantSlug}
+          tenantName={tenantName}
+          presentation="widget"
+          onSelectService={(service) => setSelectedServiceId(service.id)}
+        />
+      </div>
     );
   }
 
@@ -535,8 +648,19 @@ export function WidgetShell({
               purpose="session"
               presentation="inline"
               onClose={() => setShowOtpFallback(false)}
-              onVerified={() => {
+              onVerifyOtp={(payload) => {
+                const fallbackWidgetOrigin =
+                  resolveSingleTargetOrigin(verifiedHostOriginRef.current, targetResolution) ??
+                  (targetResolution.ok ? targetResolution.targetOrigins[0] : null) ??
+                  undefined;
+                return verifyCustomerOtp(
+                  payload,
+                  fallbackWidgetOrigin ? { widgetHostOrigin: fallbackWidgetOrigin } : undefined
+                );
+              }}
+              onVerified={(verifiedSession) => {
                 setShowOtpFallback(false);
+                setOtpFallbackSession(verifiedSession);
                 setState({ phase: 'authenticated', sessionMode: 'cookie' });
               }}
             />
