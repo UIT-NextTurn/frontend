@@ -1,4 +1,10 @@
 import {
+  clearWidgetClosureToken,
+  setWidgetClosureToken,
+  setWidgetLookupAttestation,
+} from '@/features/widget/widget-session-closure';
+
+import {
   APPOINTMENT_CONNECTION_ERROR_MESSAGE,
   APPOINTMENT_RESPONSE_ERROR_MESSAGE,
   AppointmentApiError,
@@ -349,5 +355,49 @@ describe('appointment api client', () => {
     expect(fetchSpy.mock.calls[2]?.[1]?.body).toBe(
       JSON.stringify({ newSlotId: 'slot-4', clearRequestedProvider: true })
     );
+  });
+
+  it('forwards X-NextTurn-Widget-Session and X-NextTurn-Lookup-Attestation across confirmation, QR reveal, cancel, and reschedule', async () => {
+    setWidgetClosureToken('pk-alpha', 'v1.widget.closure');
+    setWidgetLookupAttestation('pk-alpha', 'APT-20261211-0007', 'v1.lookup.attestation');
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: confirmationData }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { qrToken: 'qr-w' } }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: { appointment: { ...confirmationData.appointment, status: 'CANCELLED' } },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, data: { appointment: confirmationData.appointment } })
+      );
+
+    await fetchAppointmentConfirmation({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+    });
+    await revealAppointmentQr({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+    });
+    await cancelAppointment({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+    });
+    await rescheduleAppointment({
+      tenantSlug: 'pk-alpha',
+      appointmentCode: 'APT-20261211-0007',
+      newSlotId: 'slot-2',
+    });
+
+    for (const call of fetchSpy.mock.calls) {
+      const headers = new Headers(call[1]?.headers);
+      expect(headers.get('X-NextTurn-Widget-Session')).toBe('v1.widget.closure');
+      expect(headers.get('X-NextTurn-Lookup-Attestation')).toBe('v1.lookup.attestation');
+    }
+    clearWidgetClosureToken('pk-alpha');
   });
 });

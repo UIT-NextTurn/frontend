@@ -263,4 +263,24 @@ describe('AppointmentConfirmationExperience', () => {
     expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
     expect(screen.queryByText('Đặt lịch thành công')).not.toBeInTheDocument();
   });
+
+  it('degrades safely in presentation="widget" when browser storage throws SecurityError and omits web lookup link', async () => {
+    const securityError = new DOMException('Blocked in third-party iframe', 'SecurityError');
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw securityError;
+    });
+    jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw securityError;
+    });
+    mockFetchConfirmation.mockResolvedValue(confirmationData);
+
+    renderExperience({ presentation: 'widget', showCreatedBanner: true });
+
+    expect(await screen.findByText('Đặt lịch thành công')).toBeInTheDocument();
+    expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
+    expect(document.querySelector('main[data-presentation="widget"]')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Tra cứu lịch hẹn khác' })).not.toBeInTheDocument();
+
+    jest.restoreAllMocks();
+  });
 });

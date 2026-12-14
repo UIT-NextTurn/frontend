@@ -10,8 +10,16 @@ import { parseCustomerSessionSecret } from '@/lib/env';
 
 import {
   LOOKUP_ATTESTATION_COOKIE_NAME,
+  LOOKUP_ATTESTATION_HEADER_NAME,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
+import {
+  resetWidgetRevokedSessionStore,
+  revokeWidgetSession,
+  signWidgetSessionToken,
+  WIDGET_SESSION_COOKIE_NAME,
+  WIDGET_SESSION_HEADER_NAME,
+} from '@/lib/widget/widget-session';
 
 import { GET } from './route';
 
@@ -47,8 +55,12 @@ const backendAppointment = {
   canModify: false,
 };
 
-function confirmationRequest(tenantSlug = 'pk-alpha', code = APPOINTMENT_CODE): Request {
-  return new Request(`${LOCAL_ORIGIN}/api/public/${tenantSlug}/appointments/${code}`);
+function confirmationRequest(
+  tenantSlug = 'pk-alpha',
+  code = APPOINTMENT_CODE,
+  headers: Readonly<Record<string, string>> = {}
+): Request {
+  return new Request(`${LOCAL_ORIGIN}/api/public/${tenantSlug}/appointments/${code}`, { headers });
 }
 
 function routeContext(
@@ -236,5 +248,147 @@ describe('GET /api/public/[tenantSlug]/appointments/[appointmentCode]', () => {
     expect(badCode.status).toBe(400);
 
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('accepts Widget session cookie/header with phone-only SSO or X-NextTurn-Lookup-Attestation and rejects revoked Widget tokens', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET);
+
+    // 1. Phone-only Widget session (email: "") via X-NextTurn-Widget-Session alone
+    const { token: phoneToken, session: phoneSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-1',
+        externalMemberId: 'MEM-1',
+        fullName: 'Nguyễn Văn Khách',
+        email: '',
+        phoneNumber: '0912345678',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+    mockBackendSuccess();
+    const phoneRes = await GET(
+      confirmationRequest('pk-alpha', APPOINTMENT_CODE, {
+        [WIDGET_SESSION_HEADER_NAME]: phoneToken,
+      }),
+      routeContext()
+    );
+    expect(phoneRes.status).toBe(200);
+
+    // 2. Email-only Widget session via cookie + X-NextTurn-Lookup-Attestation header
+    const { token: emailToken } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-2',
+        externalMemberId: 'MEM-2',
+        fullName: 'Trần Thị B',
+        email: 'guest@example.vn',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+    setCookieState({ [WIDGET_SESSION_COOKIE_NAME]: emailToken });
+    mockBackendSuccess();
+    const emailRes = await GET(
+      confirmationRequest('pk-alpha', APPOINTMENT_CODE, {
+        [LOOKUP_ATTESTATION_HEADER_NAME]: attestationCookieValue(),
+      }),
+      routeContext()
+    );
+    expect(emailRes.status).toBe(200);
+
+    // 3. Revoked Widget session returns 401 WIDGET_SESSION_EXPIRED
+    setCookieState({});
+    revokeWidgetSession(phoneSession.sessionId, phoneSession.expiresAt);
+    const revokedRes = await GET(
+      confirmationRequest('pk-alpha', APPOINTMENT_CODE, {
+        [WIDGET_SESSION_HEADER_NAME]: phoneToken,
+      }),
+      routeContext()
+    );
+    expect(revokedRes.status).toBe(401);
+    expect(await revokedRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
+  });
+
+  it('allows cross-Tenant web OTP / attestation and lets expired Widget cookies fall through when web OTP or attestation exists', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET);
+
+    const { token: alphaToken } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-a',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+    const { token: expiredAlphaToken, session: expiredAlphaSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-a-old',
+        externalMemberId: 'MEM-A-OLD',
+        fullName: 'Khach Alpha Old',
+        email: 'old@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: 1_000,
+      },
+      config
+    );
+    revokeWidgetSession(expiredAlphaSession.sessionId, expiredAlphaSession.expiresAt);
+
+    // 1. Tenant A cookie does not break Tenant B code+phone attestation confirmation
+    const betaAttestation = signLookupAttestation(
+      {
+        tenantCode: 'pk-beta',
+        appointmentCode: APPOINTMENT_CODE,
+        customerPhone: '0912345678',
+      },
+      config
+    );
+    setCookieState({
+      [WIDGET_SESSION_COOKIE_NAME]: alphaToken,
+      [LOOKUP_ATTESTATION_COOKIE_NAME]: betaAttestation,
+    });
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { ...backendAppointment, tenantCode: 'pk-beta' },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    const crossTenantRes = await GET(
+      confirmationRequest('pk-beta', APPOINTMENT_CODE),
+      routeContext('pk-beta', APPOINTMENT_CODE)
+    );
+    expect(crossTenantRes.status).toBe(200);
+
+    // 2. Expired same-Tenant cookie does not break valid web OTP session
+    setCookieState({
+      [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken,
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+    });
+    mockBackendSuccess();
+    const staleWithOtpRes = await GET(confirmationRequest(), routeContext());
+    expect(staleWithOtpRes.status).toBe(200);
+
+    // 3. Expired same-Tenant cookie with no web OTP or attestation still returns 401 WIDGET_SESSION_EXPIRED
+    setCookieState({ [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken });
+    const staleNoCredsRes = await GET(confirmationRequest(), routeContext());
+    expect(staleNoCredsRes.status).toBe(401);
+    expect(await staleNoCredsRes.json()).toMatchObject({ errorCode: 'WIDGET_SESSION_EXPIRED' });
+    resetWidgetRevokedSessionStore();
   });
 });

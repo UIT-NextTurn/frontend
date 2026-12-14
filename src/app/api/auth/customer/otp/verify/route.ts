@@ -19,6 +19,9 @@ import {
 } from '@/lib/bff/envelope';
 import { CUSTOMER_RATE_LIMIT_POLICIES, enforceCustomerRateLimits } from '@/lib/bff/rate-limit';
 import { getCustomerSessionSecretConfig, getServerEnv } from '@/lib/env';
+import { resolveWidgetTenantConfig } from '@/lib/widget/widget-config';
+import { isWidgetOriginAllowed, normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
+import { setWidgetSessionCookie, signWidgetSessionToken } from '@/lib/widget/widget-session';
 
 function extractRemainingAttempts(payload: unknown): number | undefined {
   const envelope = backendErrorEnvelopeSchema.safeParse(payload);
@@ -70,6 +73,25 @@ export async function POST(request: Request) {
   }
 
   const { tenantCode, email, otp } = parsedInput.data;
+  const rawWidgetOrigin = request.headers.get('x-nextturn-widget-origin')?.trim() ?? '';
+  let verifiedWidgetOrigin: string | null = null;
+  if (rawWidgetOrigin) {
+    const widgetConfig = resolveWidgetTenantConfig(tenantCode);
+    const normalizedWidgetOrigin = normalizeWidgetOrigin(rawWidgetOrigin);
+    if (
+      !widgetConfig.ok ||
+      !normalizedWidgetOrigin ||
+      !isWidgetOriginAllowed(normalizedWidgetOrigin, widgetConfig.config.allowedOrigins)
+    ) {
+      return buildBffErrorResponse(
+        403,
+        'WIDGET_ORIGIN_UNTRUSTED',
+        'Tên miền trang chủ chưa được cấp quyền nhúng tiện ích.'
+      );
+    }
+    verifiedWidgetOrigin = normalizedWidgetOrigin;
+  }
+
   const rateLimitFailure = enforceCustomerRateLimits(
     CUSTOMER_RATE_LIMIT_POLICIES.otpVerify(request, email, `${tenantCode}:${email}:${otp}`)
   );
@@ -175,12 +197,28 @@ export async function POST(request: Request) {
     secretConfig,
   });
 
+  const widgetToken = verifiedWidgetOrigin
+    ? signWidgetSessionToken(
+        {
+          tenantCode,
+          userId: validation.userId,
+          externalMemberId: `otp:${validation.userId}`,
+          fullName: email,
+          email,
+          phoneNumber: preservedPhone ?? '',
+          originDomain: verifiedWidgetOrigin,
+        },
+        secretConfig
+      ).token
+    : null;
+
   const response = NextResponse.json(
     {
       success: true,
       data: {
         status: 'authenticated',
         session: toPublicCustomerSession(session),
+        ...(widgetToken ? { ephemeralToken: widgetToken } : {}),
       },
     },
     {
@@ -191,6 +229,9 @@ export async function POST(request: Request) {
 
   for (const setCookieHeader of cookieStaging.headers.getSetCookie()) {
     response.headers.append('Set-Cookie', setCookieHeader);
+  }
+  if (widgetToken) {
+    setWidgetSessionCookie(response, widgetToken);
   }
 
   return response;

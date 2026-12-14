@@ -10,6 +10,7 @@ import {
 } from '@/lib/auth/customer-session';
 import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
 import { parseCustomerSessionSecret } from '@/lib/env';
+import { WIDGET_SESSION_COOKIE_NAME, verifyWidgetSessionToken } from '@/lib/widget/widget-session';
 
 import { POST } from './route';
 
@@ -441,5 +442,66 @@ describe('POST /api/auth/customer/otp/verify', () => {
     expect(reauthRes.status).toBe(200);
     const reauthBody = await reauthRes.json();
     expect(reauthBody.data.session.claimedPhone).toBe('0912345678');
+  });
+
+  it('issues partitioned nt_widget_session and ephemeralToken on verified Widget OTP fallback origin', async () => {
+    process.env.WIDGET_TENANTS_CONFIG = JSON.stringify({
+      'pk-alpha': {
+        widgetApiKey: 'key_pk_alpha',
+        widgetSecretKey: 'secret_pk_alpha',
+        allowedOrigins: ['https://portal.business.vn'],
+      },
+    });
+
+    const untrusted = await POST(
+      makeVerifyRequest(
+        { tenantCode: 'pk-alpha', email: 'fallback@example.vn', otp: '123456' },
+        { 'X-NextTurn-Widget-Origin': 'https://evil.example' }
+      )
+    );
+    expect(untrusted.status).toBe(403);
+    expect(await untrusted.json()).toMatchObject({
+      errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
+    });
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            accessToken: 'eyJhbGciOiJSUzI1NiJ9.widget-otp',
+            refreshToken: 'ref-widget-otp',
+            userId: 'user-widget-otp',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const trusted = await POST(
+      makeVerifyRequest(
+        { tenantCode: 'pk-alpha', email: 'fallback@example.vn', otp: '123456' },
+        { 'X-NextTurn-Widget-Origin': 'https://portal.business.vn' }
+      )
+    );
+    expect(trusted.status).toBe(200);
+    const body = await trusted.json();
+    expect(typeof body.data.ephemeralToken).toBe('string');
+
+    const verified = verifyWidgetSessionToken(body.data.ephemeralToken, {
+      tenantCode: 'pk-alpha',
+      secretConfig: parseCustomerSessionSecret(SECRET_V1),
+    });
+    expect(verified.ok).toBe(true);
+    if (verified.ok) {
+      expect(verified.session.email).toBe('fallback@example.vn');
+      expect(verified.session.externalMemberId).toBe('otp:user-widget-otp');
+      expect(verified.session.originDomain).toBe('https://portal.business.vn');
+    }
+
+    const widgetCookie = findSetCookie(trusted.headers.getSetCookie(), WIDGET_SESSION_COOKIE_NAME);
+    expect(widgetCookie).toBeDefined();
+    expect(widgetCookie).toContain('SameSite=none');
+    expect(widgetCookie).toContain('Partitioned');
   });
 });

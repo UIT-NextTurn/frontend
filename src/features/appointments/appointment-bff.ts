@@ -15,6 +15,10 @@ import {
   type CustomerTenantSession,
 } from '@/lib/auth/customer-session';
 import type { CustomerSessionSecretConfig } from '@/lib/env';
+import {
+  resolveServerWidgetSessionForTenant,
+  type WidgetSessionPayload,
+} from '@/lib/widget/widget-session';
 
 import {
   APPOINTMENT_LOOKUP_INVALID_MESSAGE,
@@ -23,29 +27,42 @@ import {
   type AppointmentLookupFetchResult,
   type BackendAppointment,
   sessionMatchesAppointment,
+  widgetSessionMatchesAppointment,
 } from './appointment-lookup-service';
 import {
   LOOKUP_ATTESTATION_COOKIE_NAME,
+  LOOKUP_ATTESTATION_HEADER_NAME,
   readLookupAttestation,
   type LookupAttestation,
 } from './lookup-attestation';
 
 export interface ServerLookupCredentials {
   session: CustomerTenantSession | null;
+  widgetSession: WidgetSessionPayload | null;
+  widgetExpired: boolean;
   attestation: LookupAttestation | null;
 }
 
 /**
- * Reads the Tenant-scoped Customer session and any short-lived lookup
- * attestation bound to this specific Appointment. Missing or invalid cookies
- * degrade to no credential instead of failing the page.
+ * Reads the Tenant-scoped Customer session, optional Widget session
+ * (`nt_widget_session` or `X-NextTurn-Widget-Session`), and any short-lived
+ * lookup attestation bound to this specific Appointment. Missing or invalid
+ * cookies degrade to no credential instead of failing the page; an invalid,
+ * expired, or revoked `X-NextTurn-Widget-Session` header always sets
+ * `widgetExpired`, whereas an expired or revoked same-Tenant `nt_widget_session`
+ * cookie sets `widgetExpired` only when no valid web OTP session, lookup
+ * attestation, or explicit code-and-phone proof is present.
  */
 export async function readServerLookupCredentials(
   tenantCode: string,
-  appointmentCode: string
+  appointmentCode: string,
+  request?: Request,
+  explicitCustomerPhone?: string
 ): Promise<ServerLookupCredentials> {
   const cookieStore = await cookies();
-  const rawAttestation = cookieStore.get(LOOKUP_ATTESTATION_COOKIE_NAME)?.value;
+  const rawAttestationCookie = cookieStore.get(LOOKUP_ATTESTATION_COOKIE_NAME)?.value?.trim();
+  const rawAttestationHeader = request?.headers.get(LOOKUP_ATTESTATION_HEADER_NAME)?.trim();
+  const rawAttestation = rawAttestationCookie || rawAttestationHeader;
 
   let attestation: LookupAttestation | null = null;
   try {
@@ -54,15 +71,73 @@ export async function readServerLookupCredentials(
     attestation = null;
   }
 
-  let session: CustomerTenantSession | null = null;
-  try {
-    const lookup = await getServerCustomerSessionForTenant(tenantCode);
-    session = lookup.status === 'authenticated' ? lookup.session : null;
-  } catch {
-    session = null;
+  let widgetSession: WidgetSessionPayload | null = null;
+  let widgetHeaderFailed = false;
+  let widgetCookieFailed = false;
+  if (request) {
+    try {
+      const widgetLookup = await resolveServerWidgetSessionForTenant(request, tenantCode);
+      if (widgetLookup.status === 'authenticated') {
+        widgetSession = widgetLookup.session;
+      } else if (widgetLookup.status !== 'absent') {
+        if (widgetLookup.transport === 'memory') {
+          widgetHeaderFailed = true;
+        } else {
+          widgetCookieFailed = true;
+        }
+      }
+    } catch {
+      widgetSession = null;
+    }
   }
 
-  return { session, attestation };
+  let session: CustomerTenantSession | null = null;
+  if (!widgetSession && !widgetHeaderFailed) {
+    try {
+      const lookup = await getServerCustomerSessionForTenant(tenantCode);
+      session = lookup.status === 'authenticated' ? lookup.session : null;
+    } catch {
+      session = null;
+    }
+  }
+
+  const hasWebOrGuestProof = Boolean(session || attestation || explicitCustomerPhone?.trim());
+  const widgetExpired = widgetHeaderFailed || (widgetCookieFailed && !hasWebOrGuestProof);
+
+  return { session, widgetSession, widgetExpired, attestation };
+}
+
+/**
+ * Resolves the lookup phone number from explicit phone input, short-lived
+ * lookup attestation, asserted Widget phone, or claimed Customer OTP phone.
+ */
+export function resolveCustomerPhoneFromCredentials(
+  credentials: Pick<ServerLookupCredentials, 'attestation' | 'widgetSession' | 'session'>,
+  explicitCustomerPhone?: string
+): string | undefined {
+  const widgetPhone = credentials.widgetSession?.phoneNumber.trim() || undefined;
+  return (
+    explicitCustomerPhone ??
+    credentials.attestation?.customerPhone ??
+    widgetPhone ??
+    credentials.session?.claimedPhone
+  );
+}
+
+/**
+ * Checks whether an active Widget or Customer OTP session owns the Appointment.
+ */
+export function doesServerCredentialsMatchAppointment(
+  appointment: BackendAppointment,
+  credentials: Pick<ServerLookupCredentials, 'widgetSession' | 'session'>
+): boolean {
+  if (credentials.widgetSession) {
+    return widgetSessionMatchesAppointment(appointment, credentials.widgetSession);
+  }
+  if (credentials.session) {
+    return sessionMatchesAppointment(appointment, credentials.session);
+  }
+  return true;
 }
 
 /**
@@ -102,6 +177,7 @@ export interface AuthorizeAppointmentMutationInput {
   tenantCode: string;
   appointment: BackendAppointment;
   session: CustomerTenantSession | null;
+  widgetSession?: WidgetSessionPayload | null;
   attestation?: LookupAttestation | null;
   explicitCustomerPhone?: string;
   secretConfig?: CustomerSessionSecretConfig;
@@ -109,9 +185,9 @@ export interface AuthorizeAppointmentMutationInput {
 
 /**
  * Enforces booking-contact ownership for Cancel and Reschedule. Initiating
- * sessions cannot mutate a delegated Appointment without a valid, matching,
- * unused `nt_booking_contact` assertion (`purpose="delegated_manage"`), while
- * legacy email-less Appointments require standalone code-and-phone proof.
+ * Customer or Widget sessions cannot mutate a delegated Appointment without a
+ * valid, matching, unused `nt_booking_contact` assertion (`purpose="delegated_manage"`),
+ * while legacy email-less Appointments require standalone code-and-phone proof.
  */
 export async function authorizeAppointmentMutation(
   input: AuthorizeAppointmentMutationInput
@@ -124,8 +200,15 @@ export async function authorizeAppointmentMutation(
     (input.explicitCustomerPhone && input.explicitCustomerPhone === input.appointment.customerPhone)
   );
 
-  if (input.session) {
-    if (sessionMatchesAppointment(input.appointment, input.session)) {
+  const hasInitiatorSession = Boolean(input.widgetSession || input.session);
+  if (hasInitiatorSession) {
+    if (
+      input.widgetSession &&
+      widgetSessionMatchesAppointment(input.appointment, input.widgetSession)
+    ) {
+      return { ok: true, assertionToConsume: null };
+    }
+    if (input.session && sessionMatchesAppointment(input.appointment, input.session)) {
       return { ok: true, assertionToConsume: null };
     }
 
@@ -136,8 +219,10 @@ export async function authorizeAppointmentMutation(
       return { ok: false, response: buildAppointmentNotFoundResponse() };
     }
 
-    const sessionEmail = input.session.verifiedEmail.trim().toLowerCase();
-    if (appointmentEmail === sessionEmail) {
+    const initiatorEmail = input.widgetSession
+      ? input.widgetSession.email.trim().toLowerCase()
+      : (input.session?.verifiedEmail.trim().toLowerCase() ?? '');
+    if (initiatorEmail && appointmentEmail === initiatorEmail) {
       return { ok: false, response: buildAppointmentNotFoundResponse() };
     }
 

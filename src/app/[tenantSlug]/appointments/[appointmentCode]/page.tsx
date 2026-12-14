@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { AppointmentConfirmationExperience } from '@/features/appointments/appointment-confirmation-experience';
+import type { AppointmentPresentation } from '@/features/appointments/appointment.schema';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 
 export const metadata: Metadata = {
@@ -10,7 +11,10 @@ export const metadata: Metadata = {
 
 export interface AppointmentConfirmationPageProps {
   params: Promise<{ tenantSlug: string; appointmentCode: string }>;
-  searchParams?: Promise<{ created?: string | string[] }>;
+  searchParams?: Promise<{
+    created?: string | string[];
+    presentation?: string | string[];
+  }>;
 }
 
 function resolveCreatedFlag(created: string | string[] | undefined): boolean {
@@ -18,6 +22,11 @@ function resolveCreatedFlag(created: string | string[] | undefined): boolean {
     return created.includes('1');
   }
   return created === '1';
+}
+
+function resolvePresentation(presentation: string | string[] | undefined): AppointmentPresentation {
+  const value = Array.isArray(presentation) ? presentation[0] : presentation;
+  return value === 'widget' ? 'widget' : 'web';
 }
 
 /**
@@ -40,6 +49,7 @@ export default async function AppointmentConfirmationPage({
       tenantSlug={tenantSlug}
       appointmentCode={appointmentCode}
       tenantName={tenantName}
+      presentation={resolvePresentation(resolvedSearchParams?.presentation)}
       showCreatedBanner={resolveCreatedFlag(resolvedSearchParams?.created)}
     />
   );

@@ -1,0 +1,205 @@
+import { render, screen } from '@testing-library/react';
+
+import { readProjectSource } from '@/lib/testing/read-project-source';
+
+import TenantWidgetSetupPage from './page';
+
+const mockRedirect = jest.fn((target: string) => {
+  throw new Error(`NEXT_REDIRECT:${target}`);
+});
+const mockReplace = jest.fn();
+const mockRefresh = jest.fn();
+const mockCookieGet = jest.fn();
+const mockHeaders = jest.fn();
+
+jest.mock('next/headers', () => ({
+  cookies: jest.fn(async () => ({
+    get: mockCookieGet,
+  })),
+  headers: () => mockHeaders(),
+}));
+
+jest.mock('next/navigation', () => ({
+  redirect: (target: string) => mockRedirect(target),
+  useRouter: () => ({
+    replace: mockReplace,
+    refresh: mockRefresh,
+  }),
+}));
+
+function stubSessionCookie(session: {
+  userId: string;
+  email: string;
+  fullName: string;
+  primaryRole: 'SUPERADMIN' | 'TENANT_ADMIN' | 'COUNTER_STAFF';
+  roles: string[];
+  tenantCode: string | null;
+}) {
+  mockCookieGet.mockImplementation((name: string) => {
+    if (name === 'nt_access_token') {
+      return { name, value: 'valid-access-jwt' };
+    }
+    if (name === 'nt_session_meta') {
+      return { name, value: JSON.stringify(session) };
+    }
+    return undefined;
+  });
+}
+
+describe('/[tenantSlug]/tenant/widget', () => {
+  const originalConfig = process.env.WIDGET_TENANTS_CONFIG;
+  const secretValue = 'nt_sec_must_never_leak_987654321';
+
+  beforeEach(() => {
+    process.env.WIDGET_TENANTS_CONFIG = JSON.stringify({
+      'pk-alpha': {
+        widgetApiKey: 'nt_pub_alpha_001',
+        widgetSecretKey: secretValue,
+        allowedOrigins: ['https://portal.business.vn'],
+      },
+    });
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        'x-forwarded-host': 'booking.nextturn.vn',
+        'x-forwarded-proto': 'https',
+      })
+    );
+  });
+
+  afterEach(() => {
+    if (originalConfig === undefined) {
+      delete process.env.WIDGET_TENANTS_CONFIG;
+    } else {
+      process.env.WIDGET_TENANTS_CONFIG = originalConfig;
+    }
+    mockCookieGet.mockReset();
+    mockHeaders.mockReset();
+    mockRedirect.mockClear();
+    mockReplace.mockReset();
+    mockRefresh.mockReset();
+    jest.restoreAllMocks();
+  });
+
+  it('redirects unauthenticated visitors to /login', async () => {
+    mockCookieGet.mockReturnValue(undefined);
+
+    await expect(
+      TenantWidgetSetupPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) })
+    ).rejects.toThrow('NEXT_REDIRECT:/login');
+
+    expect(mockRedirect).toHaveBeenCalledWith('/login');
+  });
+
+  it('renders access-denied view linking back to /pk-alpha/counter for COUNTER_STAFF', async () => {
+    stubSessionCookie({
+      userId: 'cs-1',
+      email: 'counter@pk-alpha.vn',
+      fullName: 'Lê Minh',
+      primaryRole: 'COUNTER_STAFF',
+      roles: ['COUNTER_STAFF'],
+      tenantCode: 'pk-alpha',
+    });
+
+    const ui = await TenantWidgetSetupPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
+    render(ui);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Truy cập bị từ chối');
+    expect(screen.getByRole('link', { name: 'Quay lại cổng của bạn' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/counter'
+    );
+  });
+
+  it('renders access-denied view when TENANT_ADMIN visits another tenantSlug', async () => {
+    stubSessionCookie({
+      userId: 'ta-1',
+      email: 'admin@pk-alpha.vn',
+      fullName: 'Nguyễn Văn An',
+      primaryRole: 'TENANT_ADMIN',
+      roles: ['TENANT_ADMIN'],
+      tenantCode: 'pk-alpha',
+    });
+
+    const ui = await TenantWidgetSetupPage({ params: Promise.resolve({ tenantSlug: 'pk-beta' }) });
+    render(ui);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Truy cập bị từ chối');
+    expect(screen.getByRole('link', { name: 'Quay lại cổng của bạn' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant'
+    );
+  });
+
+  it('renders access-denied view linking to /admin when SUPERADMIN visits the tenant widget setup route', async () => {
+    stubSessionCookie({
+      userId: 'sa-1',
+      email: 'super@nextturn.vn',
+      fullName: 'Quản trị nền tảng',
+      primaryRole: 'SUPERADMIN',
+      roles: ['SUPERADMIN'],
+      tenantCode: null,
+    });
+
+    const ui = await TenantWidgetSetupPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
+    render(ui);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Truy cập bị từ chối');
+    expect(screen.getByRole('link', { name: 'Quay lại cổng của bạn' })).toHaveAttribute(
+      'href',
+      '/admin'
+    );
+  });
+
+  it('renders configured widget setup in Operational mode for authorized TENANT_ADMIN without leaking widgetSecretKey', async () => {
+    stubSessionCookie({
+      userId: 'ta-1',
+      email: 'admin@pk-alpha.vn',
+      fullName: 'Nguyễn Văn An',
+      primaryRole: 'TENANT_ADMIN',
+      roles: ['TENANT_ADMIN'],
+      tenantCode: 'pk-alpha',
+    });
+
+    const ui = await TenantWidgetSetupPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
+    const { container } = render(ui);
+
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('data-mode', 'operational');
+    expect(screen.getByText('Quản trị viên cơ sở')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đăng xuất' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Tích hợp Widget đặt lịch' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Đã kích hoạt bởi hỗ trợ nền tảng');
+    expect(screen.getByText('nt_pub_alpha_001')).toBeInTheDocument();
+    expect(screen.getByText('Đã cấp phát - lưu trữ bảo mật phía máy chủ')).toBeInTheDocument();
+    expect(screen.getByText('https://portal.business.vn')).toBeInTheDocument();
+
+    expect(container.innerHTML).not.toContain(secretValue);
+    expect(container.innerHTML).not.toContain('widgetSecretKey');
+  });
+
+  it('renders unconfigured state when the tenant has no WIDGET_TENANTS_CONFIG entry', async () => {
+    stubSessionCookie({
+      userId: 'ta-2',
+      email: 'admin@pk-beta.vn',
+      fullName: 'Trần Thị Bình',
+      primaryRole: 'TENANT_ADMIN',
+      roles: ['TENANT_ADMIN'],
+      tenantCode: 'pk-beta',
+    });
+
+    const ui = await TenantWidgetSetupPage({ params: Promise.resolve({ tenantSlug: 'pk-beta' }) });
+    const { container } = render(ui);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Chưa cấu hình tích hợp nhúng');
+    expect(container.innerHTML).not.toContain(secretValue);
+    expect(container.innerHTML).not.toContain('widgetSecretKey');
+  });
+
+  it('never references widgetSecretKey or WIDGET_TENANTS_CONFIG in client setup screen source', () => {
+    const clientSource = readProjectSource('src/features/widget/tenant-widget-setup-screen.tsx');
+    expect(clientSource).not.toContain('widgetSecretKey');
+    expect(clientSource).not.toContain('WIDGET_TENANTS_CONFIG');
+  });
+});

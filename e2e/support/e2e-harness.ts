@@ -1,12 +1,44 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import { createHmac, randomBytes } from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import net from 'node:net';
+
+export const E2E_CUSTOMER_SESSION_SECRET = 'v1:11111111111111111111111111111111';
+export const E2E_WIDGET_API_KEY = 'nt_pub_pk_alpha_e2e';
+export const E2E_WIDGET_SECRET_KEY = 'nt_sec_pk_alpha_e2e_secret_0123456789';
+export const E2E_WIDGET_HOST_ORIGIN = 'https://portal.business.vn';
+
+export interface MockAppointmentRecord {
+  id: string;
+  appointmentCode: string;
+  tenantCode: string;
+  tenantName: string;
+  serviceId: string;
+  serviceCode: string;
+  serviceName: string;
+  slotId: string;
+  workDate: string;
+  slotStart: string;
+  slotEnd: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string | null;
+  requestedProviderId: string | null;
+  requestedProviderName: string | null;
+  qrToken: string;
+  status: string;
+  canModify: boolean;
+  createdAt: string;
+}
 
 export interface MockBackendState {
   platformAdminOutage: boolean;
   tokenExchangeCalls: number;
   refreshCalls: number;
   logoutCalls: number;
+  widgetSsoCalls: number;
+  appointments: Map<string, MockAppointmentRecord>;
+  appointmentSeq: number;
 }
 
 export interface E2eServerHandle {
@@ -253,6 +285,56 @@ async function waitForHealth(
 }
 
 /**
+ * Signs an 8-field Business Widget SSO payload using the E2E Widget Secret Key.
+ */
+export function signE2eWidgetSsoPayload(
+  options: {
+    originDomain?: string;
+    externalMemberId?: string;
+    email?: string;
+    phoneNumber?: string;
+    fullName?: string;
+    timestamp?: number;
+    nonce?: string;
+  } = {}
+): Record<string, unknown> {
+  const email = (options.email ?? 'khach.widget@example.com').trim().toLowerCase();
+  const phoneNumber = (options.phoneNumber ?? '0901234567').trim();
+  const fullName = (options.fullName ?? 'Nguyễn Văn Khách').trim();
+  const externalMemberId = (options.externalMemberId ?? 'MEM-E2E-1').trim();
+  const originDomain = options.originDomain ?? E2E_WIDGET_HOST_ORIGIN;
+  const timestamp = options.timestamp ?? Math.floor(Date.now() / 1000);
+  const nonce = options.nonce ?? randomBytes(16).toString('hex');
+
+  const canonical = [
+    E2E_WIDGET_API_KEY,
+    externalMemberId,
+    email,
+    phoneNumber,
+    fullName,
+    String(timestamp),
+    originDomain,
+    nonce,
+  ].join('|');
+
+  const signature = createHmac('sha256', Buffer.from(E2E_WIDGET_SECRET_KEY, 'utf8'))
+    .update(canonical, 'utf8')
+    .digest('hex');
+
+  return {
+    widgetApiKey: E2E_WIDGET_API_KEY,
+    externalMemberId,
+    email,
+    phoneNumber,
+    fullName,
+    timestamp,
+    originDomain,
+    nonce,
+    signature,
+  };
+}
+
+/**
  * Starts isolated mock backend HTTP server and production Next.js server for a Playwright worker.
  */
 export async function startE2eServers(): Promise<E2eServerHandle> {
@@ -261,6 +343,9 @@ export async function startE2eServers(): Promise<E2eServerHandle> {
     tokenExchangeCalls: 0,
     refreshCalls: 0,
     logoutCalls: 0,
+    widgetSsoCalls: 0,
+    appointments: new Map(),
+    appointmentSeq: 0,
   };
 
   let mockUrl = '';
@@ -275,6 +360,287 @@ export async function startE2eServers(): Promise<E2eServerHandle> {
           status: 'UP',
           system: 'nextturn-mock',
           version: '1.0.0',
+        },
+      });
+      return;
+    }
+
+    if (request.method === 'GET' && pathName === '/api/v1/auth/tenant/pk-alpha') {
+      writeJson(response, 200, {
+        success: true,
+        data: {
+          tenantCode: 'pk-alpha',
+          tenantName: 'Phòng khám Alpha',
+        },
+      });
+      return;
+    }
+
+    if (request.method === 'GET' && pathName === '/api/v1/public/services') {
+      writeJson(response, 200, {
+        success: true,
+        data: [
+          {
+            id: 'svc-1',
+            serviceCode: 'SVC-0001',
+            serviceName: 'Khám tổng quát',
+            standardDuration: 30,
+            price: 200000,
+            status: 'ACTIVE',
+          },
+        ],
+      });
+      return;
+    }
+
+    if (request.method === 'GET' && pathName === '/api/v1/public/calendar/settings') {
+      writeJson(response, 200, {
+        success: true,
+        data: {
+          minLeadTimeHours: 2,
+          maxAdvanceBookingDays: 14,
+          cancellationDeadlineHours: 12,
+        },
+      });
+      return;
+    }
+
+    if (request.method === 'GET' && pathName === '/api/v1/public/specialists') {
+      writeJson(response, 200, {
+        success: true,
+        data: [],
+      });
+      return;
+    }
+
+    if (request.method === 'GET' && pathName === '/api/v1/public/appointments/slots') {
+      const appointmentDate =
+        requestUrl.searchParams.get('appointmentDate') ??
+        new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const todayIso = new Date().toISOString().slice(0, 10);
+      if (appointmentDate <= todayIso) {
+        writeJson(response, 200, { success: true, data: [] });
+        return;
+      }
+
+      writeJson(response, 200, {
+        success: true,
+        data: [
+          {
+            id: `slot-${appointmentDate}-0900`,
+            serviceId: 'svc-1',
+            serviceName: 'Khám tổng quát',
+            workDate: appointmentDate,
+            slotStart: '09:00:00',
+            slotEnd: '09:30:00',
+            capacityPerSlot: 2,
+            bookedCount: 0,
+            availableCount: 2,
+            status: 'AVAILABLE',
+          },
+          {
+            id: `slot-${appointmentDate}-1000`,
+            serviceId: 'svc-1',
+            serviceName: 'Khám tổng quát',
+            workDate: appointmentDate,
+            slotStart: '10:00:00',
+            slotEnd: '10:30:00',
+            capacityPerSlot: 2,
+            bookedCount: 0,
+            availableCount: 2,
+            status: 'AVAILABLE',
+          },
+        ],
+      });
+      return;
+    }
+
+    const holdMatch = /^\/api\/v1\/public\/appointments\/slots\/([^/]+)\/hold$/.exec(pathName);
+    if (request.method === 'POST' && holdMatch) {
+      const slotId = decodeURIComponent(holdMatch[1] ?? 'slot-1');
+      const expiresAtIso = new Date(Date.now() + 10 * 60 * 1000).toISOString().slice(0, 19);
+      writeJson(response, 200, {
+        success: true,
+        data: {
+          slotId,
+          holdingToken: `hold-${slotId}`,
+          holdingExpiresAt: expiresAtIso,
+          status: 'HOLDING',
+        },
+      });
+      return;
+    }
+
+    const releaseMatch = /^\/api\/v1\/public\/calendar\/slots\/([^/]+)\/release$/.exec(pathName);
+    if (request.method === 'POST' && releaseMatch) {
+      writeJson(response, 200, {
+        success: true,
+        data: { released: true },
+      });
+      return;
+    }
+
+    if (request.method === 'POST' && pathName === '/api/v1/public/appointments') {
+      const body = await readJsonBody(request);
+      state.appointmentSeq += 1;
+      const seq = String(state.appointmentSeq).padStart(4, '0');
+      const slotId = typeof body.slotId === 'string' ? body.slotId : 'slot-1';
+      const slotMatch = /^slot-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})$/.exec(slotId);
+      const workDate =
+        slotMatch?.[1] ?? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const startHour = slotMatch?.[2] ?? '09';
+      const startMin = slotMatch?.[3] ?? '00';
+      const slotStart = `${startHour}:${startMin}:00`;
+      const slotEnd = `${startHour}:30:00`;
+      const appointmentCode = `APT-20261220-${seq}`;
+      const record: MockAppointmentRecord = {
+        id: `appt-uuid-${seq}`,
+        appointmentCode,
+        tenantCode: 'pk-alpha',
+        tenantName: 'Phòng khám Alpha',
+        serviceId: 'svc-1',
+        serviceCode: 'SVC-0001',
+        serviceName: 'Khám tổng quát',
+        slotId,
+        workDate,
+        slotStart,
+        slotEnd,
+        customerName:
+          typeof body.customerName === 'string' ? body.customerName : 'Nguyễn Văn Khách',
+        customerPhone: typeof body.customerPhone === 'string' ? body.customerPhone : '0901234567',
+        customerEmail: typeof body.customerEmail === 'string' ? body.customerEmail : null,
+        requestedProviderId: null,
+        requestedProviderName: null,
+        qrToken: `qr-e2e-${seq}`,
+        status: 'CONFIRMED',
+        canModify: true,
+        createdAt: new Date().toISOString(),
+      };
+      state.appointments.set(appointmentCode, record);
+      writeJson(response, 201, {
+        success: true,
+        data: record,
+      });
+      return;
+    }
+
+    if (request.method === 'GET' && pathName === '/api/v1/public/appointments/lookup') {
+      const code = requestUrl.searchParams.get('appointmentCode') ?? '';
+      const phone = requestUrl.searchParams.get('customerPhone') ?? '';
+      const found = state.appointments.get(code);
+      if (!found || found.customerPhone !== phone) {
+        writeJson(response, 404, {
+          success: false,
+          errorCode: 'APPT_001',
+          message: 'Appointment not found',
+        });
+        return;
+      }
+      writeJson(response, 200, {
+        success: true,
+        data: found,
+      });
+      return;
+    }
+
+    const cancelMatch = /^\/api\/v1\/public\/appointments\/([^/]+)\/cancel$/.exec(pathName);
+    if (request.method === 'POST' && cancelMatch) {
+      const apptId = decodeURIComponent(cancelMatch[1] ?? '');
+      const record = [...state.appointments.values()].find((item) => item.id === apptId);
+      if (!record) {
+        writeJson(response, 404, { success: false, errorCode: 'APPT_001', message: 'Not found' });
+        return;
+      }
+      record.status = 'CANCELLED';
+      record.canModify = false;
+      writeJson(response, 200, { success: true, data: record });
+      return;
+    }
+
+    const rescheduleMatch = /^\/api\/v1\/public\/appointments\/([^/]+)\/reschedule$/.exec(pathName);
+    if (request.method === 'PUT' && rescheduleMatch) {
+      const apptId = decodeURIComponent(rescheduleMatch[1] ?? '');
+      const body = await readJsonBody(request);
+      const record = [...state.appointments.values()].find((item) => item.id === apptId);
+      if (!record) {
+        writeJson(response, 404, { success: false, errorCode: 'APPT_001', message: 'Not found' });
+        return;
+      }
+      if (typeof body.newSlotId === 'string') {
+        record.slotId = body.newSlotId;
+        const slotMatch = /^slot-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})$/.exec(body.newSlotId);
+        if (slotMatch) {
+          record.workDate = slotMatch[1];
+          record.slotStart = `${slotMatch[2]}:${slotMatch[3]}:00`;
+          record.slotEnd = `${slotMatch[2]}:30:00`;
+        }
+      }
+      writeJson(response, 200, { success: true, data: record });
+      return;
+    }
+
+    if (request.method === 'POST' && pathName === '/api/v1/auth/customer/otp/send') {
+      const body = await readJsonBody(request);
+      writeJson(response, 200, {
+        success: true,
+        data: {
+          email: typeof body.email === 'string' ? body.email : '',
+          expiresInSeconds: 300,
+          resendCooldownSeconds: 60,
+        },
+      });
+      return;
+    }
+
+    if (request.method === 'POST' && pathName === '/api/v1/auth/customer/otp/verify') {
+      const body = await readJsonBody(request);
+      const email = typeof body.email === 'string' ? body.email : 'otp@example.vn';
+      writeJson(response, 200, {
+        success: true,
+        data: {
+          accessToken: 'jwt-otp-customer-access',
+          refreshToken: 'jwt-otp-customer-refresh',
+          tokenType: 'Bearer',
+          expiresIn: 300,
+          refreshExpiresIn: 300,
+          userId: 'usr-otp-e2e-1',
+          email,
+          fullName: 'Khách OTP',
+          roles: ['END_USER'],
+          primaryRole: 'END_USER',
+          tenantCode: 'pk-alpha',
+        },
+      });
+      return;
+    }
+
+    if (request.method === 'POST' && pathName === '/api/v1/auth/customer/widget/sso') {
+      state.widgetSsoCalls += 1;
+      const widgetKeyHeader = request.headers['x-widget-key'];
+      const body = await readJsonBody(request);
+      if (widgetKeyHeader !== E2E_WIDGET_API_KEY || typeof body.originDomain !== 'string') {
+        writeJson(response, 401, {
+          success: false,
+          errorCode: 'AUTH_019',
+          message: 'Invalid widget key',
+        });
+        return;
+      }
+
+      writeJson(response, 200, {
+        success: true,
+        data: {
+          accessToken: 'jwt-widget-customer-access',
+          refreshToken: 'jwt-widget-customer-refresh',
+          tokenType: 'Bearer',
+          expiresIn: 1800,
+          refreshExpiresIn: 1800,
+          userId: 'usr-widget-1',
+          email: typeof body.email === 'string' ? body.email : '',
+          fullName: typeof body.fullName === 'string' ? body.fullName : 'Nguyễn Văn Khách',
+          roles: ['END_USER'],
+          primaryRole: 'END_USER',
+          tenantCode: 'pk-alpha',
         },
       });
       return;
@@ -371,6 +737,16 @@ export async function startE2eServers(): Promise<E2eServerHandle> {
       env: {
         ...process.env,
         NEXTTURN_BACKEND_URL: mockUrl,
+        CUSTOMER_SESSION_SECRET: process.env.CUSTOMER_SESSION_SECRET ?? E2E_CUSTOMER_SESSION_SECRET,
+        WIDGET_TENANTS_CONFIG:
+          process.env.WIDGET_TENANTS_CONFIG ??
+          JSON.stringify({
+            'pk-alpha': {
+              widgetApiKey: E2E_WIDGET_API_KEY,
+              widgetSecretKey: E2E_WIDGET_SECRET_KEY,
+              allowedOrigins: [E2E_WIDGET_HOST_ORIGIN],
+            },
+          }),
       },
       stdio: 'pipe',
     }
@@ -403,6 +779,9 @@ export async function startE2eServers(): Promise<E2eServerHandle> {
       state.tokenExchangeCalls = 0;
       state.refreshCalls = 0;
       state.logoutCalls = 0;
+      state.widgetSsoCalls = 0;
+      state.appointments.clear();
+      state.appointmentSeq = 0;
     },
     stop: async () => {
       if (!nextProcess.killed) {

@@ -1,3 +1,5 @@
+import { widgetFetch } from '@/features/widget/widget-bff-client';
+
 import {
   appointmentConfirmationEnvelopeSchema,
   appointmentMutationEnvelopeSchema,
@@ -148,20 +150,27 @@ function buildErrorFromResponse(response: Response, payload: unknown): Appointme
 }
 
 async function performFetch(
+  tenantSlug: string,
   input: string,
   init: RequestInit,
-  unavailableMessage: string
+  unavailableMessage: string,
+  appointmentCode?: string
 ): Promise<Response> {
   try {
-    return await fetch(input, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      ...init,
-      headers: {
-        Accept: 'application/json',
-        ...init.headers,
+    return await widgetFetch(
+      tenantSlug,
+      input,
+      {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        ...init,
+        headers: {
+          Accept: 'application/json',
+          ...init.headers,
+        },
       },
-    });
+      appointmentCode ? { appointmentCode } : undefined
+    );
   } catch {
     throw new AppointmentApiError({
       status: 503,
@@ -179,6 +188,7 @@ export async function lookupAppointment(
   payload: AppointmentLookupPayload
 ): Promise<AppointmentConfirmationData> {
   const response = await performFetch(
+    payload.tenantSlug,
     buildLookupPath(payload.tenantSlug),
     {
       method: 'POST',
@@ -216,9 +226,11 @@ export async function fetchAppointmentConfirmation(
   payload: AppointmentConfirmationPayload
 ): Promise<AppointmentConfirmationData> {
   const response = await performFetch(
+    payload.tenantSlug,
     buildConfirmationPath(payload.tenantSlug, payload.appointmentCode),
     { method: 'GET' },
-    APPOINTMENT_CONNECTION_ERROR_MESSAGE
+    APPOINTMENT_CONNECTION_ERROR_MESSAGE,
+    payload.appointmentCode
   );
 
   const body = await parseJsonOrThrow(response);
@@ -246,13 +258,15 @@ export async function revealAppointmentQr(payload: AppointmentQrRevealPayload): 
   const requestBody =
     payload.customerPhone === undefined ? {} : { customerPhone: payload.customerPhone };
   const response = await performFetch(
+    payload.tenantSlug,
     `${buildConfirmationPath(payload.tenantSlug, payload.appointmentCode)}/qr`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     },
-    APPOINTMENT_CONNECTION_ERROR_MESSAGE
+    APPOINTMENT_CONNECTION_ERROR_MESSAGE,
+    payload.appointmentCode
   );
 
   const body = await parseJsonOrThrow(response);
@@ -303,13 +317,15 @@ export async function cancelAppointment(
   }
 
   const response = await performFetch(
+    payload.tenantSlug,
     `${buildConfirmationPath(payload.tenantSlug, payload.appointmentCode)}/cancel`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     },
-    APPOINTMENT_CONNECTION_ERROR_MESSAGE
+    APPOINTMENT_CONNECTION_ERROR_MESSAGE,
+    payload.appointmentCode
   );
 
   const body = await parseJsonOrThrow(response);
@@ -351,13 +367,15 @@ export async function rescheduleAppointment(
   }
 
   const response = await performFetch(
+    payload.tenantSlug,
     `${buildConfirmationPath(payload.tenantSlug, payload.appointmentCode)}/reschedule`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     },
-    APPOINTMENT_CONNECTION_ERROR_MESSAGE
+    APPOINTMENT_CONNECTION_ERROR_MESSAGE,
+    payload.appointmentCode
   );
 
   const body = await parseJsonOrThrow(response);

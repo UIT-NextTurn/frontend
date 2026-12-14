@@ -1,4 +1,10 @@
 import {
+  clearWidgetClosureToken,
+  setWidgetClosureToken,
+} from '@/features/widget/widget-session-closure';
+import { subscribeWidgetSessionExpired } from '@/features/widget/widget-bff-client';
+
+import {
   CustomerAuthApiError,
   inspectCustomerSession,
   logoutCustomerSession,
@@ -212,6 +218,61 @@ describe('customer-otp-client', () => {
     });
   });
 
+  it('attaches X-NextTurn-Widget-Session on inspectCustomerSession and notifies re-handshake on 401 WIDGET_SESSION_EXPIRED', async () => {
+    setWidgetClosureToken('pk-alpha', 'v1.widget.closure');
+    const expiredListener = jest.fn();
+    const unsubscribe = subscribeWidgetSessionExpired('pk-alpha', expiredListener);
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              status: 'authenticated',
+              tenantCode: 'pk-alpha',
+              session: {
+                tenantCode: 'pk-alpha',
+                ledgerScope: 'scope-widget',
+                verifiedEmail: '',
+                claimedPhone: '0901234567',
+                source: 'widget',
+                issuedAt: '2026-12-13T10:00:00.000Z',
+                expiresAt: '2026-12-13T10:30:00.000Z',
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: 'WIDGET_SESSION_EXPIRED',
+            message: 'Phiên tiện ích đặt lịch đã hết hạn.',
+          }),
+          { status: 401, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+    const result = await inspectCustomerSession('pk-alpha');
+    expect(result.status).toBe('authenticated');
+    expect(new Headers(fetchSpy.mock.calls[0]?.[1]?.headers).get('X-NextTurn-Widget-Session')).toBe(
+      'v1.widget.closure'
+    );
+
+    await expect(inspectCustomerSession('pk-alpha')).rejects.toMatchObject({
+      status: 401,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    expect(expiredListener).toHaveBeenCalledWith('session_expired');
+
+    unsubscribe();
+    clearWidgetClosureToken('pk-alpha');
+  });
+
   it('handles network errors, non-JSON payloads, invalid envelopes, and non-numeric Retry-After cleanly', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Offline'));
     await expect(
@@ -287,5 +348,104 @@ describe('customer-otp-client', () => {
         new Response(JSON.stringify({ success: true, data: {} }), { status: 200 })
       );
     await expect(logoutCustomerSession()).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('forwards X-NextTurn-Widget-Origin, probes GET /api/widget/[tenantSlug]/session?originDomain=..., retains ephemeralToken on 401, and clears it on 200', async () => {
+    const closureModule = await import('@/features/widget/widget-session-closure');
+    closureModule.clearWidgetClosureToken('pk-alpha');
+
+    const session = {
+      tenantCode: 'pk-alpha',
+      ledgerScope: 'scope-otp',
+      verifiedEmail: 'fallback@example.vn',
+      source: 'otp' as const,
+      issuedAt: '2026-12-11T10:00:00.000Z',
+      expiresAt: '2027-01-15T10:00:00.000Z',
+    };
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              status: 'authenticated',
+              session,
+              ephemeralToken: 'widget-otp-closure-token',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: 'WIDGET_SESSION_EXPIRED',
+            message: 'Cookie blocked',
+          }),
+          { status: 401, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              status: 'authenticated',
+              session,
+              ephemeralToken: 'widget-otp-closure-token-cookie-ok',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              active: true,
+              cookieActive: true,
+              transport: 'cookie',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+    // 1. Cookie-blocked probe (401) -> retains ephemeralToken strictly in closure
+    const verifiedMemory = await verifyCustomerOtp(
+      { tenantCode: 'pk-alpha', email: 'fallback@example.vn', otp: '123456' },
+      { widgetHostOrigin: 'https://portal.business.vn' }
+    );
+
+    expect(verifiedMemory).toEqual(session);
+    const [, verifyInit] = fetchSpy.mock.calls[0];
+    expect((verifyInit?.headers as Record<string, string>)['X-NextTurn-Widget-Origin']).toBe(
+      'https://portal.business.vn'
+    );
+    const [probeUrl1, probeInit1] = fetchSpy.mock.calls[1];
+    expect(probeUrl1).toBe(
+      '/api/widget/pk-alpha/session?originDomain=https%3A%2F%2Fportal.business.vn'
+    );
+    expect(probeInit1?.credentials).toBe('include');
+    expect(new Headers(probeInit1?.headers).get('X-NextTurn-Widget-Session')).toBeNull();
+    expect(closureModule.getWidgetClosureToken('pk-alpha')).toBe('widget-otp-closure-token');
+
+    // 2. Cookie-working probe (200) -> clears ephemeralToken immediately
+    const verifiedCookie = await verifyCustomerOtp(
+      { tenantCode: 'pk-alpha', email: 'fallback@example.vn', otp: '123456' },
+      { widgetHostOrigin: 'https://portal.business.vn' }
+    );
+    expect(verifiedCookie).toEqual(session);
+    const [probeUrl2, probeInit2] = fetchSpy.mock.calls[3];
+    expect(probeUrl2).toBe(
+      '/api/widget/pk-alpha/session?originDomain=https%3A%2F%2Fportal.business.vn'
+    );
+    expect(probeInit2?.credentials).toBe('include');
+    expect(new Headers(probeInit2?.headers).get('X-NextTurn-Widget-Session')).toBeNull();
+    expect(closureModule.getWidgetClosureToken('pk-alpha')).toBeNull();
   });
 });

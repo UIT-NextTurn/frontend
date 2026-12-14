@@ -5,8 +5,16 @@ import { NextResponse } from 'next/server';
 import { DEFAULT_CANCEL_REASON_FALLBACK } from '@/features/appointments/appointment-mutation-service';
 import {
   LOOKUP_ATTESTATION_COOKIE_NAME,
+  LOOKUP_ATTESTATION_HEADER_NAME,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
+import {
+  resetWidgetRevokedSessionStore,
+  revokeWidgetSession,
+  signWidgetSessionToken,
+  WIDGET_SESSION_COOKIE_NAME,
+  WIDGET_SESSION_HEADER_NAME,
+} from '@/lib/widget/widget-session';
 import {
   BOOKING_CONTACT_COOKIE_NAME,
   resetConsumedBookingContactStore,
@@ -465,5 +473,132 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
       );
     const appt001 = await POST(cancelRequest({}), routeContext());
     expect(appt001.status).toBe(404);
+  });
+
+  it('allows cancel via X-NextTurn-Widget-Session and rejects revoked Widget tokens', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET);
+    const { token, session } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-widget-1',
+        externalMemberId: 'MEM-1',
+        fullName: 'Nguyễn Văn Khách',
+        email: '',
+        phoneNumber: '0912345678',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: backendAppointment }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: cancelledAppointment }));
+
+    const okRes = await POST(
+      cancelRequest({}, { [WIDGET_SESSION_HEADER_NAME]: token }),
+      routeContext()
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toMatchObject({
+      success: true,
+      data: { appointment: { status: 'CANCELLED' } },
+    });
+
+    revokeWidgetSession(session.sessionId, session.expiresAt);
+    const revokedRes = await POST(
+      cancelRequest(
+        {},
+        {
+          [WIDGET_SESSION_HEADER_NAME]: token,
+          [LOOKUP_ATTESTATION_HEADER_NAME]: attestationCookieValue(),
+        }
+      ),
+      routeContext()
+    );
+    expect(revokedRes.status).toBe(401);
+    expect(await revokedRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
+  });
+
+  it('allows code+phone and web OTP cancel despite cross-Tenant or expired nt_widget_session cookie', async () => {
+    resetWidgetRevokedSessionStore();
+    const config = parseCustomerSessionSecret(SECRET);
+
+    const { token: betaWidgetToken } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-beta',
+        userId: 'usr-b',
+        externalMemberId: 'MEM-B',
+        fullName: 'Khach Beta',
+        email: 'beta@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+    const { token: expiredAlphaToken, session: expiredAlphaSession } = signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-a',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: 1_000,
+      },
+      config
+    );
+    revokeWidgetSession(expiredAlphaSession.sessionId, expiredAlphaSession.expiresAt);
+
+    // 1. Tenant B cookie + code+phone cancel on Tenant A -> 200
+    setCookieState({ [WIDGET_SESSION_COOKIE_NAME]: betaWidgetToken });
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: backendAppointment }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: cancelledAppointment }));
+    const crossTenantPhoneCancel = await POST(
+      cancelRequest({ customerPhone: '0912345678' }),
+      routeContext()
+    );
+    expect(crossTenantPhoneCancel.status).toBe(200);
+
+    // 2. Expired same-Tenant cookie + explicit code+phone -> 200
+    setCookieState({ [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken });
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: backendAppointment }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: cancelledAppointment }));
+    const staleCookiePhoneCancel = await POST(
+      cancelRequest({ customerPhone: '0912345678' }),
+      routeContext()
+    );
+    expect(staleCookiePhoneCancel.status).toBe(200);
+
+    // 3. Expired same-Tenant cookie + valid web OTP -> 200
+    setCookieState({
+      [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken,
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+    });
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: backendAppointment }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: cancelledAppointment }));
+    const staleCookieOtpCancel = await POST(cancelRequest({}), routeContext());
+    expect(staleCookieOtpCancel.status).toBe(200);
+
+    // 4. Expired same-Tenant cookie with no credentials -> 401 WIDGET_SESSION_EXPIRED
+    setCookieState({ [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken });
+    const staleCookieNoCredsCancel = await POST(cancelRequest({}), routeContext());
+    expect(staleCookieNoCredsCancel.status).toBe(401);
+    expect(await staleCookieNoCredsCancel.json()).toMatchObject({
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
+    resetWidgetRevokedSessionStore();
   });
 });

@@ -1,4 +1,10 @@
 import {
+  clearWidgetClosureToken,
+  getWidgetLookupAttestation,
+  setWidgetClosureToken,
+} from '@/features/widget/widget-session-closure';
+
+import {
   BookingApiError,
   createBookingAppointment,
   fetchAvailableSlots,
@@ -295,5 +301,82 @@ describe('booking-client', () => {
         body: JSON.stringify({ bookingMode: 'delegated' }),
       })
     );
+  });
+
+  it('attaches X-NextTurn-Widget-Session on hold/release/create and stores lookupAttestationToken in closure', async () => {
+    setWidgetClosureToken('pk-alpha', 'v1.widget.closure');
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            slotId: 'slot-1',
+            holdingToken: 'tok-w-1',
+            holdingExpiresAt: '2026-12-20 09:10:00',
+            status: 'HOLDING',
+          },
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { released: true } }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            appointment: {
+              appointmentCode: 'APT-20261220-0009',
+              tenantCode: 'pk-alpha',
+              tenantName: 'Phòng khám Alpha',
+              serviceId: 'svc-1',
+              serviceCode: 'SVC-01',
+              serviceName: 'Khám tổng quát',
+              slotId: 'slot-1',
+              workDate: '2026-12-20',
+              slotStart: '09:00:00',
+              slotEnd: '09:30:00',
+              customerName: 'Nguyễn Văn Khách',
+              customerPhoneMasked: '090****567',
+              requestedProviderId: null,
+              requestedProviderCode: null,
+              requestedProviderName: null,
+              status: 'CONFIRMED',
+              canModify: true,
+              createdAt: '2026-12-13T10:00:00.000Z',
+              bookedFor: 'self',
+            },
+            session: {
+              tenantCode: 'pk-alpha',
+              ledgerScope: 'scope-w',
+              verifiedEmail: 'khach@example.com',
+              claimedPhone: '0901234567',
+              source: 'widget',
+              issuedAt: '2026-12-13T10:00:00.000Z',
+              expiresAt: '2026-12-13T10:30:00.000Z',
+            },
+            lookupAttestationToken: 'v1.lookup.attestation',
+          },
+        })
+      );
+
+    await holdBookingSlot('pk-alpha', 'slot-1');
+    await releaseBookingSlot('pk-alpha', 'slot-1', 'tok-w-1');
+    await createBookingAppointment('pk-alpha', {
+      slotId: 'slot-1',
+      holdingToken: 'tok-w-1',
+      customerName: 'Nguyễn Văn Khách',
+      customerPhone: '0901234567',
+      customerEmail: 'khach@example.com',
+    });
+
+    for (const call of fetchSpy.mock.calls) {
+      expect(new Headers(call[1]?.headers).get('X-NextTurn-Widget-Session')).toBe(
+        'v1.widget.closure'
+      );
+    }
+    expect(getWidgetLookupAttestation('pk-alpha', 'APT-20261220-0009')).toBe(
+      'v1.lookup.attestation'
+    );
+    clearWidgetClosureToken('pk-alpha');
   });
 });

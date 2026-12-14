@@ -178,4 +178,38 @@ describe('backend and public session schemas', () => {
       }).success
     ).toBe(true);
   });
+
+  it('validates widget Customer session projections including phone-only assertions and rejects empty contacts', () => {
+    const phoneOnlyWidgetSession = {
+      tenantCode: 'pk-alpha',
+      ledgerScope: 'deadbeef1234567890',
+      verifiedEmail: '',
+      claimedPhone: '0901234567',
+      assertedFullName: 'Nguyễn Văn Khách',
+      source: 'widget' as const,
+      issuedAt: '2026-12-13T10:00:00.000Z',
+      expiresAt: '2026-12-13T10:30:00.000Z',
+    };
+
+    expect(customerSessionPublicSchema.safeParse(phoneOnlyWidgetSession).success).toBe(true);
+    expect(
+      customerSessionPublicSchema.safeParse({
+        ...phoneOnlyWidgetSession,
+        verifiedEmail: 'khach@example.com',
+        claimedPhone: undefined,
+      }).success
+    ).toBe(true);
+    expect(
+      customerSessionPublicSchema.safeParse({
+        ...phoneOnlyWidgetSession,
+        claimedPhone: undefined,
+      }).success
+    ).toBe(false);
+    expect(
+      customerSessionPublicSchema.safeParse({
+        ...phoneOnlyWidgetSession,
+        source: 'otp' as const,
+      }).success
+    ).toBe(false);
+  });
 });

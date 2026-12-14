@@ -32,6 +32,7 @@ export interface Appt017RecoveryState {
 
 export interface ContactDetailsFormProps {
   verifiedEmail: string;
+  emailLocked?: boolean;
   claimedPhone?: string;
   initialCustomerName?: string;
   initialNotes?: string;
@@ -90,6 +91,7 @@ function buildContactFormSchema(requiresFirstPhoneAttestation: boolean) {
  */
 export function ContactDetailsForm({
   verifiedEmail,
+  emailLocked = true,
   claimedPhone,
   initialCustomerName = '',
   initialNotes = '',
@@ -137,8 +139,10 @@ export function ContactDetailsForm({
   });
 
   useEffect(() => {
-    setValue('customerEmail', verifiedEmail, { shouldValidate: false });
-  }, [verifiedEmail, setValue]);
+    if (emailLocked || verifiedEmail) {
+      setValue('customerEmail', verifiedEmail, { shouldValidate: false });
+    }
+  }, [emailLocked, verifiedEmail, setValue]);
 
   useEffect(() => {
     if (claimedPhone) {
@@ -329,19 +333,29 @@ export function ContactDetailsForm({
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor={emailId}>Email xác nhận</Label>
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-nt-brand">
-            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            Đã khóa theo email đã xác minh
-          </span>
+          {emailLocked ? (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-nt-brand">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              Đã khóa theo email đã xác minh
+            </span>
+          ) : null}
         </div>
         <Input
           id={emailId}
           type="email"
-          readOnly
+          autoComplete="email"
+          placeholder="khach@example.vn"
+          readOnly={emailLocked}
+          disabled={isSubmitting}
           aria-invalid={Boolean(errors.customerEmail)}
-          className="min-h-[48px] bg-nt-well text-nt-ink-muted"
+          className={cn('min-h-[48px]', emailLocked && 'bg-nt-well text-nt-ink-muted')}
           {...register('customerEmail')}
         />
+        {!emailLocked ? (
+          <p className="text-xs text-nt-ink-subtle">
+            Vui lòng nhập email để nhận thông tin xác nhận và quản lý lịch hẹn.
+          </p>
+        ) : null}
         {errors.customerEmail?.message ? (
           <p className="text-xs font-medium text-nt-crimson-ink">{errors.customerEmail.message}</p>
         ) : null}

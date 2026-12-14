@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { issueLookupAttestation } from '@/features/appointments/lookup-attestation';
+import {
+  issueLookupAttestation,
+  signLookupAttestation,
+} from '@/features/appointments/lookup-attestation';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildMappedBookingErrorResponse } from '@/features/booking/booking-bff-errors';
 import {
@@ -25,6 +28,12 @@ import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
 import { getCustomerSessionSecretConfig, getServerEnv } from '@/lib/env';
+import {
+  buildWidgetSessionExpiredResponse,
+  resolveServerWidgetSessionForTenant,
+  toPublicWidgetCustomerSession,
+  type WidgetSessionPayload,
+} from '@/lib/widget/widget-session';
 
 const upstreamCreateEnvelopeSchema = z.object({
   success: z.literal(true),
@@ -109,14 +118,33 @@ export async function POST(
 
   const tenantCode = parsedTenant.data;
   const isDelegated = input.bookingMode === 'delegated';
-  const sessionLookup = await getServerCustomerSessionForTenant(tenantCode, { secretConfig });
+  const widgetLookup = await resolveServerWidgetSessionForTenant(request, tenantCode, {
+    secretConfig,
+  });
+  if (
+    widgetLookup.status !== 'absent' &&
+    widgetLookup.status !== 'authenticated' &&
+    widgetLookup.transport === 'memory'
+  ) {
+    return buildWidgetSessionExpiredResponse();
+  }
+
+  const widgetSession: WidgetSessionPayload | null =
+    widgetLookup.status === 'authenticated' ? widgetLookup.session : null;
+  const sessionLookup =
+    widgetSession === null
+      ? await getServerCustomerSessionForTenant(tenantCode, { secretConfig })
+      : { status: 'unauthenticated' as const, store: null, session: null };
   let delegatedAssertion: BookingContactAssertion | null = null;
 
   if (isDelegated) {
-    if (
-      sessionLookup.status === 'authenticated' &&
-      input.customerEmail.toLowerCase() === sessionLookup.session.verifiedEmail.toLowerCase()
-    ) {
+    const activeInitiatorEmail = widgetSession
+      ? widgetSession.email.trim().toLowerCase()
+      : sessionLookup.status === 'authenticated'
+        ? sessionLookup.session.verifiedEmail.toLowerCase()
+        : '';
+
+    if (activeInitiatorEmail && input.customerEmail.toLowerCase() === activeInitiatorEmail) {
       const message = 'Email người nhận phải khác email phiên hiện tại.';
       return buildBffErrorResponse(400, 'SYS_002', message, {
         data: { customerEmail: message },
@@ -137,6 +165,10 @@ export async function POST(
         });
       }
 
+      if (sessionLookup.status !== 'authenticated' && widgetLookup.status !== 'absent') {
+        return buildWidgetSessionExpiredResponse();
+      }
+
       const errorMessage =
         assertionResult.reason === 'replayed'
           ? 'Phiên xác minh người nhận đã được sử dụng. Vui lòng xác minh lại email người nhận.'
@@ -147,8 +179,27 @@ export async function POST(
     }
 
     delegatedAssertion = assertionResult.assertion;
+  } else if (widgetSession) {
+    const assertedEmail = widgetSession.email.trim().toLowerCase();
+    if (assertedEmail && input.customerEmail.toLowerCase() !== assertedEmail) {
+      const message = 'Email đặt lịch phải trùng với email đã xác minh.';
+      return buildBffErrorResponse(400, 'SYS_002', message, {
+        data: { customerEmail: message },
+      });
+    }
+
+    const assertedPhone = widgetSession.phoneNumber.trim();
+    if (assertedPhone && input.customerPhone !== assertedPhone) {
+      const message = 'Số điện thoại đặt lịch phải trùng với số điện thoại đã gắn với phiên.';
+      return buildBffErrorResponse(400, 'SYS_002', message, {
+        data: { customerPhone: message },
+      });
+    }
   } else {
     if (sessionLookup.status !== 'authenticated') {
+      if (widgetLookup.status !== 'absent') {
+        return buildWidgetSessionExpiredResponse();
+      }
       return buildBffErrorResponse(
         401,
         'AUTH_008',
@@ -242,10 +293,25 @@ export async function POST(
   const cookieStaging = new NextResponse(null);
 
   let responseSession;
+  let lookupAttestationToken: string | undefined;
   if (isDelegated && delegatedAssertion) {
     markBookingContactAssertionConsumed(delegatedAssertion);
     clearBookingContactAssertion(cookieStaging);
     responseSession = toPublicBookingContactSession(delegatedAssertion);
+  } else if (widgetSession) {
+    responseSession = toPublicWidgetCustomerSession(widgetSession, {
+      verifiedEmail: widgetSession.email.trim() || input.customerEmail,
+      claimedPhone: input.customerPhone,
+    });
+    lookupAttestationToken = signLookupAttestation(
+      {
+        tenantCode,
+        appointmentCode: parsedCreated.data.data.appointmentCode,
+        customerPhone: parsedCreated.data.data.customerPhone,
+        secretConfig,
+      },
+      secretConfig
+    );
   } else if (sessionLookup.status === 'authenticated') {
     const updatedSession =
       setCustomerClaimedPhone(cookieStaging, sessionLookup.store, tenantCode, input.customerPhone, {
@@ -273,6 +339,7 @@ export async function POST(
       data: {
         appointment: summary,
         session: responseSession,
+        ...(lookupAttestationToken ? { lookupAttestationToken } : {}),
       },
     },
     {
