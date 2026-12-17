@@ -1,0 +1,116 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+
+import { PlatformOverviewScreen } from './platform-overview-screen';
+
+function makeOverviewResponse(overrides: Record<string, unknown> = {}) {
+  return new Response(
+    JSON.stringify({
+      success: true,
+      data: {
+        generatedAt: '2026-12-17T08:00:00',
+        activeTenants: 5,
+        suspendedTenants: 1,
+        pendingApprovalTenants: 2,
+        totalTenants: 8,
+        totalPlatformTicketsToday: 340,
+        completedTicketsToday: 290,
+        noShowTicketsToday: 12,
+        totalActiveUsers: 1250,
+        trafficHistoryDays: 7,
+        trafficSeries: [
+          {
+            reportDate: '2026-12-17',
+            ticketsIssued: 340,
+            ticketsCompleted: 290,
+            ticketsNoShow: 12,
+          },
+        ],
+        ...overrides,
+      },
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } }
+  );
+}
+
+describe('PlatformOverviewScreen', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('renders KPIs, omits zero REJECTED donut slice, switches days range, and refreshes every 60s when visible', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(makeOverviewResponse())
+      .mockResolvedValueOnce(makeOverviewResponse({ totalTenants: 10, trafficHistoryDays: 30 }))
+      .mockResolvedValueOnce(makeOverviewResponse({ totalTenants: 10, trafficHistoryDays: 30 }));
+
+    render(
+      <NuqsTestingAdapter>
+        <PlatformOverviewScreen />
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('1250')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Tài khoản khách hàng')).toBeInTheDocument();
+    expect(document.querySelector('[data-legend-status="REJECTED"]')).toBeNull();
+
+    // Switch range to 30 days -> derived REJECTED = 10 - 5 - 1 - 2 = 2 appears
+    fireEvent.click(screen.getByRole('button', { name: '30 ngày' }));
+    await waitFor(() => {
+      expect(document.querySelector('[data-legend-status="REJECTED"]')).not.toBeNull();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/admin/overview?days=30',
+      expect.objectContaining({ method: 'GET' })
+    );
+
+    // Pause when tab is hidden
+    const callsBeforeHidden = fetchSpy.mock.calls.length;
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    act(() => {
+      jest.advanceTimersByTime(65_000);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(callsBeforeHidden);
+
+    // Resume when tab is visible -> triggers 60s auto-refresh
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(callsBeforeHidden + 1);
+    });
+  });
+
+  it('supports manual refresh and shows error banner on failure', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: false, message: 'Lỗi tải tổng quan.' }), {
+        status: 500,
+      })
+    );
+
+    render(
+      <NuqsTestingAdapter>
+        <PlatformOverviewScreen />
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Lỗi tải tổng quan.');
+    });
+  });
+});

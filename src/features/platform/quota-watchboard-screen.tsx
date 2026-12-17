@@ -1,0 +1,368 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { Search } from 'lucide-react';
+import Link from 'next/link';
+import { parseAsString, useQueryState } from 'nuqs';
+import { useMemo, useState } from 'react';
+
+import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { formatQuotaLimit } from '@/features/platform/quota-preset';
+import type { TenantStatus } from '@/features/platform/tenant.types';
+import { cn } from '@/lib/utils';
+
+export type QuotaWatchboardFilter = 'ALL' | 'TICKET_EXCEEDED' | 'STAFF_WARNING';
+export type QuotaAlertLevel = 'UNLIMITED' | 'NORMAL' | 'WARNING' | 'CRITICAL';
+
+export interface TenantQuotaUsageRow {
+  tenantId: string;
+  tenantCode: string;
+  tenantName: string;
+  status: TenantStatus;
+  dailyTicketsUsed: number;
+  dailyTicketQuota: number;
+  ticketUsagePercentage: number;
+  activeStaffCount: number;
+  maxStaffQuota: number;
+  staffUsagePercentage: number;
+  activeServicesCount: number;
+  maxServicesQuota: number;
+  quotaExceeded: boolean;
+  alertLevel: QuotaAlertLevel;
+}
+
+export interface TenantQuotaMonitoringResponse {
+  generatedAt: string;
+  filter: QuotaWatchboardFilter;
+  totalTenants: number;
+  warningCount: number;
+  criticalCount: number;
+  tenants: TenantQuotaUsageRow[];
+}
+
+const FILTER_TABS: ReadonlyArray<{ value: QuotaWatchboardFilter; label: string }> = [
+  { value: 'ALL', label: 'Tất cả' },
+  { value: 'TICKET_EXCEEDED', label: 'Vượt hạn ngạch vé' },
+  { value: 'STAFF_WARNING', label: 'Cảnh báo nhân sự' },
+];
+
+type ClientSortKey = 'tenantName' | 'ticketUsagePercentage' | 'staffUsagePercentage';
+
+function normalizeFilter(raw: string): QuotaWatchboardFilter {
+  if (raw === 'TICKET_EXCEEDED' || raw === 'STAFF_WARNING') {
+    return raw;
+  }
+  return 'ALL';
+}
+
+function getBarColorClass(alertLevel: QuotaAlertLevel): string {
+  if (alertLevel === 'CRITICAL') {
+    return 'bg-nt-crimson-ink';
+  }
+  if (alertLevel === 'WARNING') {
+    return 'bg-nt-amber-border';
+  }
+  return 'bg-nt-brand';
+}
+
+/**
+ * Unpaged Platform Quota Watchboard (`/admin/quotas`, Ticket 06).
+ * Persists `filter=ALL|TICKET_EXCEEDED|STAFF_WARNING` in URL via `nuqs`,
+ * performs client-side keyword search and sorting over all returned rows,
+ * renders `-` for non-active rows, renders `-1` quotas as `Không giới hạn`
+ * with a neutral full bar, and deep-links `Điều chỉnh` to
+ * `/admin/tenants?tenant=<id>&drawer=quotas`.
+ */
+export function QuotaWatchboardScreen() {
+  const [rawFilter, setRawFilter] = useQueryState(
+    'filter',
+    parseAsString.withDefault('ALL').withOptions({
+      history: 'replace',
+      shallow: true,
+      clearOnDefault: true,
+    })
+  );
+
+  const filter = normalizeFilter(rawFilter);
+  const [keyword, setKeyword] = useState('');
+  const [sortKey, setSortKey] = useState<ClientSortKey>('ticketUsagePercentage');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const { data, isLoading, isError } = useQuery<TenantQuotaMonitoringResponse>({
+    queryKey: ['platform', 'quotas', filter],
+    queryFn: async () => {
+      const response = await fetch(`/api/admin/quotas?filter=${encodeURIComponent(filter)}`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        throw new Error('Không thể tải bảng theo dõi hạn ngạch.');
+      }
+      const payload = (await response.json()) as {
+        success: true;
+        data: TenantQuotaMonitoringResponse;
+      };
+      return payload.data;
+    },
+  });
+
+  const filteredAndSortedRows = useMemo(() => {
+    const rows = data?.tenants ?? [];
+    const normalizedQuery = keyword.trim().toLowerCase();
+    const matched = normalizedQuery
+      ? rows.filter(
+          (row) =>
+            row.tenantName.toLowerCase().includes(normalizedQuery) ||
+            row.tenantCode.toLowerCase().includes(normalizedQuery)
+        )
+      : rows;
+
+    return [...matched].sort((left, right) => {
+      if (sortKey === 'tenantName') {
+        const cmp = left.tenantName.localeCompare(right.tenantName, 'vi');
+        return sortDir === 'asc' ? cmp : -cmp;
+      }
+      const diff = left[sortKey] - right[sortKey];
+      return sortDir === 'asc' ? diff : -diff;
+    });
+  }, [data, keyword, sortKey, sortDir]);
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-nt-ink">Giám sát hạn ngạch toàn nền tảng</h1>
+        <p className="text-sm text-nt-ink-muted">
+          Theo dõi mức sử dụng vé trong ngày, nhân sự và dịch vụ theo từng cơ sở.
+        </p>
+      </div>
+
+      {/* Platform-wide pre-filter alert summary */}
+      <section
+        aria-label="Tổng hợp cảnh báo toàn nền tảng"
+        className="grid grid-cols-3 divide-x divide-nt-rule rounded-nt-pane border border-nt-rule bg-nt-platform-surface"
+      >
+        <div className="p-4">
+          <p className="text-xs font-semibold text-nt-ink-muted">Tổng cơ sở theo dõi</p>
+          <p className="font-tabular mt-1 text-xl font-bold text-nt-ink">
+            {data ? data.totalTenants : '—'}
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-xs font-semibold text-nt-ink-muted">
+            Cảnh báo (toàn nền tảng, trước lọc)
+          </p>
+          <p className="font-tabular mt-1 text-xl font-bold text-nt-amber-ink">
+            {data ? data.warningCount : '—'}
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-xs font-semibold text-nt-ink-muted">
+            Vượt ngưỡng (toàn nền tảng, trước lọc)
+          </p>
+          <p className="font-tabular mt-1 text-xl font-bold text-nt-crimson-ink">
+            {data ? data.criticalCount : '—'}
+          </p>
+        </div>
+      </section>
+
+      {/* Filter Tabs + Client Search & Sort */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Lọc bảng hạn ngạch" className="flex flex-wrap gap-2">
+          {FILTER_TABS.map((tab) => {
+            const active = filter === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => void setRawFilter(tab.value)}
+                className={cn(
+                  'min-h-9 rounded-nt-control border px-3 text-xs font-semibold transition-colors',
+                  active
+                    ? 'border-nt-platform-accent bg-nt-platform-accent text-nt-on-brand'
+                    : 'border-nt-rule bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-nt-ink-subtle"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="Lọc nhanh tên hoặc mã cơ sở..."
+              aria-label="Lọc nhanh cơ sở"
+              className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-xs"
+            />
+          </div>
+
+          <select
+            aria-label="Sắp xếp hạn ngạch"
+            value={sortKey}
+            onChange={(e) => setSortKey(e.target.value as ClientSortKey)}
+            className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold"
+          >
+            <option value="ticketUsagePercentage">% sử dụng vé</option>
+            <option value="staffUsagePercentage">% sử dụng nhân sự</option>
+            <option value="tenantName">Tên cơ sở</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+            className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold"
+          >
+            {sortDir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
+          </button>
+        </div>
+      </div>
+
+      <p className="font-tabular text-xs text-nt-ink-muted">
+        Đang hiển thị {filteredAndSortedRows.length} cơ sở
+      </p>
+
+      {isError ? (
+        <div
+          role="alert"
+          className="rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
+        >
+          Không thể tải bảng giám sát hạn ngạch. Vui lòng thử lại sau.
+        </div>
+      ) : null}
+
+      {/* Unpaged Table */}
+      <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
+        <table className="w-full border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b border-nt-rule bg-nt-well text-xs font-semibold text-nt-ink-muted">
+              <th className="px-4 py-3">Cơ sở</th>
+              <th className="px-4 py-3">Trạng thái</th>
+              <th className="px-4 py-3">Vé trong ngày</th>
+              <th className="px-4 py-3">Nhân sự</th>
+              <th className="px-4 py-3 text-right">Dịch vụ</th>
+              <th className="px-4 py-3 text-right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-nt-rule">
+            {isLoading ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-nt-ink-muted">
+                  Đang tải dữ liệu hạn ngạch...
+                </td>
+              </tr>
+            ) : filteredAndSortedRows.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-nt-ink-muted">
+                  Không có cơ sở nào phù hợp.
+                </td>
+              </tr>
+            ) : (
+              filteredAndSortedRows.map((row) => {
+                const isActive = row.status === 'ACTIVE';
+                const isUnlimitedTickets = row.dailyTicketQuota === -1;
+                const clampedTicketPct = Math.min(100, Math.max(0, row.ticketUsagePercentage));
+                const clampedStaffPct = Math.min(100, Math.max(0, row.staffUsagePercentage));
+                const barColor = getBarColorClass(row.alertLevel);
+
+                return (
+                  <tr key={row.tenantId} data-quota-row={row.tenantCode}>
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-nt-ink">{row.tenantName}</p>
+                      <p className="font-mono text-xs text-nt-ink-muted">{row.tenantCode}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <SemanticStatusBadge status={row.status} />
+                    </td>
+                    <td className="px-4 py-3">
+                      {!isActive ? (
+                        <span className="font-tabular text-nt-ink-subtle">-</span>
+                      ) : isUnlimitedTickets ? (
+                        <div className="w-40 space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="font-tabular">{row.dailyTicketsUsed}</span>
+                            <span className="font-semibold text-nt-ink-muted">Không giới hạn</span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-nt-well">
+                            <div
+                              data-unlimited-bar="true"
+                              className="h-full w-full bg-nt-rule-strong"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="w-40 space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="font-tabular">
+                              {row.dailyTicketsUsed} / {formatQuotaLimit(row.dailyTicketQuota)}
+                            </span>
+                            <span className="font-tabular font-semibold">
+                              {Math.round(row.ticketUsagePercentage)}%
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-nt-well">
+                            <div
+                              className={cn('h-full rounded-full', barColor)}
+                              style={{ width: `${clampedTicketPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {!isActive ? (
+                        <span className="font-tabular text-nt-ink-subtle">-</span>
+                      ) : (
+                        <div className="w-36 space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="font-tabular">
+                              {row.activeStaffCount} / {formatQuotaLimit(row.maxStaffQuota)}
+                            </span>
+                            <span className="font-tabular font-semibold">
+                              {Math.round(row.staffUsagePercentage)}%
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-nt-well">
+                            <div
+                              className={cn('h-full rounded-full', barColor)}
+                              style={{ width: `${clampedStaffPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </td>
+                    <td className="font-tabular px-4 py-3 text-right">
+                      {!isActive
+                        ? '-'
+                        : `${row.activeServicesCount} / ${formatQuotaLimit(row.maxServicesQuota)}`}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {isActive ? (
+                        <Link
+                          href={`/admin/tenants?tenant=${encodeURIComponent(row.tenantId)}&drawer=quotas`}
+                          className="inline-flex min-h-8 items-center rounded-nt-control border border-nt-platform-accent px-3 text-xs font-semibold text-nt-platform-accent hover:bg-nt-platform-accent-wash"
+                        >
+                          Điều chỉnh
+                        </Link>
+                      ) : (
+                        <span className="text-xs text-nt-ink-subtle">-</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
