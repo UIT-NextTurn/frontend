@@ -1,0 +1,308 @@
+'use client';
+
+import { BellRing, Check, Copy, Star, Ticket } from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+
+import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { PublicTicketConnectionStatus } from '@/features/tickets/public-ticket-connection-status';
+import { usePublicTicketStream } from '@/features/tickets/use-public-ticket-stream';
+import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
+import { formatLocalWorkDate, recordTicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
+import type { SseEventSourceFactory, SseTimerApi } from '@/lib/sse/lifecycle';
+import {
+  isTerminalTicketStatus,
+  type PublicTicketSnapshotFetcher,
+  type PublicTicketStatus,
+} from '@/lib/sse/public-ticket';
+import { cn } from '@/lib/utils';
+
+export interface PerforatedTicketViewProps {
+  tenantSlug: string;
+  tenantName: string;
+  initialTicket: ProjectedPublicTicket;
+  eventSourceFactory?: SseEventSourceFactory;
+  timers?: SseTimerApi;
+  gracePeriodMs?: number;
+  fetchSnapshot?: PublicTicketSnapshotFetcher;
+}
+
+function getStatusBannerCopy(status: PublicTicketStatus, counterLabel: string | null): string {
+  switch (status) {
+    case 'WAITING':
+      return 'Phiếu của bạn đang trong hàng chờ. Vui lòng theo dõi màn hình sảnh hoặc trang này.';
+    case 'CALLING':
+      return counterLabel
+        ? `Đến lượt bạn. Vui lòng di chuyển tới ${counterLabel}.`
+        : 'Đến lượt bạn. Vui lòng di chuyển tới quầy phục vụ.';
+    case 'SERVING':
+      return counterLabel
+        ? `Bạn đang được phục vụ tại ${counterLabel}.`
+        : 'Bạn đang được phục vụ tại quầy.';
+    case 'COMPLETED':
+      return 'Lượt phục vụ của bạn đã hoàn thành. Cảm ơn bạn đã sử dụng dịch vụ.';
+    case 'NO_SHOW':
+      return 'Phiếu đã chuyển trạng thái vắng mặt. Vui lòng liên hệ nhân viên quầy nếu cần hỗ trợ.';
+  }
+}
+
+/**
+ * Perforated digital Queue Ticket tracker (`/<tenantSlug>/tickets/[code]`).
+ * Separates identity/state (upper zone) from live wait metrics and SSE
+ * connection status (lower zone) with a dashed `--nt-ticket-perforation` tear
+ * line and semicircular side cutouts. Never renders `customerName`,
+ * `customerPhone`, or `providerName`, and never persists `feedbackToken`.
+ */
+export function PerforatedTicketView({
+  tenantSlug,
+  tenantName,
+  initialTicket,
+  eventSourceFactory,
+  timers,
+  gracePeriodMs,
+  fetchSnapshot,
+}: PerforatedTicketViewProps) {
+  const initialTerminal = isTerminalTicketStatus(initialTicket.status);
+
+  const {
+    ticket: liveTicket,
+    state: connectionState,
+    label: connectionLabel,
+    refresh,
+  } = usePublicTicketStream({
+    tenantCode: tenantSlug,
+    ticketCode: initialTicket.ticketCode,
+    enabled: !initialTerminal,
+    eventSourceFactory,
+    timers,
+    gracePeriodMs,
+    fetchSnapshot,
+  });
+
+  const status: PublicTicketStatus = liveTicket?.status ?? initialTicket.status;
+  const counterLabel = liveTicket?.counterLabel ?? initialTicket.counterLabel;
+  const peopleAheadCount = liveTicket?.peopleAheadCount ?? initialTicket.peopleAheadCount;
+  const estimatedWaitMinutes =
+    liveTicket?.estimatedWaitMinutes ?? initialTicket.estimatedWaitMinutes;
+  const currentServingNumber =
+    liveTicket?.currentServingNumber ?? initialTicket.currentServingNumber;
+  const approachingTurnAlert =
+    liveTicket?.approachingTurnAlert ?? initialTicket.approachingTurnAlert;
+  const feedbackToken = liveTicket?.feedbackToken ?? initialTicket.feedbackToken;
+
+  const [copied, setCopied] = useState(false);
+
+  // Record this ticket in the same-day device ledger (`nt.tickets.v1`) without feedbackToken or PII.
+  useEffect(() => {
+    recordTicketLedgerEntry({
+      ticketCode: initialTicket.ticketCode,
+      tenantCode: tenantSlug,
+      workDate: initialTicket.workDate ?? formatLocalWorkDate(),
+      serviceName: initialTicket.serviceName ?? 'Dịch vụ tại quầy',
+      customerType: initialTicket.customerType,
+    });
+  }, [
+    initialTicket.ticketCode,
+    initialTicket.workDate,
+    initialTicket.serviceName,
+    initialTicket.customerType,
+    tenantSlug,
+  ]);
+
+  const handleCopyLink = useCallback(async () => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    try {
+      await navigator.clipboard?.writeText(window.location.href);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2_000);
+    } catch {
+      setCopied(false);
+    }
+  }, []);
+
+  const isCalling = status === 'CALLING';
+  const isCompleted = status === 'COMPLETED';
+  const showFeedbackCta = isCompleted && Boolean(feedbackToken && feedbackToken.trim().length > 0);
+
+  return (
+    <main className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
+      <div className="mx-auto w-full max-w-md space-y-4">
+        <article
+          data-perforated-ticket="true"
+          className={cn(
+            'relative overflow-hidden rounded-nt-ticket border bg-nt-customer-card',
+            isCalling ? 'border-nt-amber-border shadow-nt-calling' : 'border-nt-rule'
+          )}
+        >
+          {/* Upper Zone: Identity, Ticket Code, Live State */}
+          <div className="space-y-4 p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-nt-ink-muted">{tenantName}</p>
+                <p className="text-xs font-medium text-nt-ink-subtle">Phiếu thứ tự điện tử</p>
+              </div>
+              {initialTicket.customerType ? (
+                <SemanticStatusBadge status={initialTicket.customerType} />
+              ) : null}
+            </div>
+
+            <div className="py-2 text-center">
+              <p
+                data-ticket-hero-code="true"
+                className="font-tabular text-[56px] font-bold leading-[1.05] tracking-tight text-nt-ink sm:text-[64px]"
+              >
+                {initialTicket.ticketCode}
+              </p>
+              {initialTicket.serviceName ? (
+                <p className="mt-2 text-base font-semibold text-nt-ink-muted">
+                  {initialTicket.serviceName}
+                </p>
+              ) : null}
+            </div>
+
+            {/* Live Status Banner */}
+            <div
+              role="status"
+              aria-live="polite"
+              data-ticket-status-banner={status}
+              className={cn(
+                'rounded-nt-pane border p-4',
+                status === 'CALLING' &&
+                  'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink animate-pulse motion-reduce:animate-none',
+                status === 'SERVING' && 'border-nt-brand-border bg-nt-brand-wash text-nt-brand',
+                status === 'WAITING' && 'border-nt-rule bg-nt-well text-nt-ink',
+                status === 'COMPLETED' && 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink',
+                status === 'NO_SHOW' &&
+                  'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink'
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SemanticStatusBadge status={status} />
+                {counterLabel ? (
+                  <span className="text-sm font-bold">Quầy phục vụ: {counterLabel}</span>
+                ) : null}
+              </div>
+              <p className="mt-2 text-sm leading-relaxed">
+                {getStatusBannerCopy(status, counterLabel)}
+              </p>
+            </div>
+          </div>
+
+          {/* Perforated Tear Line with Semicircular Side Cutouts */}
+          <div className="relative flex items-center" aria-hidden="true">
+            <span className="-ml-3 h-6 w-6 shrink-0 rounded-full border border-nt-rule bg-nt-customer-canvas" />
+            <div className="w-full border-t-2 border-dashed border-nt-ticket-perforation" />
+            <span className="-mr-3 h-6 w-6 shrink-0 rounded-full border border-nt-rule bg-nt-customer-canvas" />
+          </div>
+
+          {/* Lower Zone: Live Queue Metrics, Approaching Alert, Connection Status */}
+          <div className="space-y-4 p-6">
+            {approachingTurnAlert && status === 'WAITING' ? (
+              <div
+                role="status"
+                aria-live="polite"
+                data-approaching-alert="true"
+                className="flex items-start gap-2.5 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash p-3 text-sm font-medium text-nt-amber-ink"
+              >
+                <BellRing className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Sắp đến lượt của bạn. Vui lòng có mặt gần khu vực quầy phục vụ.</span>
+              </div>
+            ) : null}
+
+            <dl className="grid grid-cols-3 gap-2 rounded-nt-pane border border-nt-rule bg-nt-paper p-3 text-center">
+              <div>
+                <dt className="text-xs font-medium text-nt-ink-subtle">Số người chờ phía trước</dt>
+                <dd
+                  data-metric="peopleAheadCount"
+                  className="font-tabular mt-1 text-lg font-bold text-nt-ink"
+                >
+                  {peopleAheadCount !== null ? peopleAheadCount : '—'}
+                </dd>
+              </div>
+              <div className="border-x border-nt-rule px-1">
+                <dt className="text-xs font-medium text-nt-ink-subtle">Dự kiến chờ</dt>
+                <dd
+                  data-metric="estimatedWaitMinutes"
+                  className="font-tabular mt-1 text-lg font-bold text-nt-ink"
+                >
+                  {estimatedWaitMinutes !== null ? `${estimatedWaitMinutes} phút` : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-nt-ink-subtle">Số đang phục vụ tại quầy</dt>
+                <dd
+                  data-metric="currentServingNumber"
+                  className="font-tabular mt-1 text-lg font-bold text-nt-brand"
+                >
+                  {currentServingNumber ?? '—'}
+                </dd>
+              </div>
+            </dl>
+
+            {showFeedbackCta && feedbackToken ? (
+              <Link
+                href={`/${encodeURIComponent(tenantSlug)}/feedback/${encodeURIComponent(feedbackToken)}`}
+                rel="noreferrer"
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90"
+              >
+                <Star className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Đánh giá trải nghiệm</span>
+              </Link>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-nt-rule pt-4">
+              {initialTerminal ? (
+                <span className="text-xs font-medium text-nt-ink-subtle">
+                  Phiếu đã kết thúc lượt phục vụ
+                </span>
+              ) : (
+                <PublicTicketConnectionStatus
+                  state={connectionState}
+                  label={connectionLabel}
+                  onRefresh={refresh}
+                />
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleCopyLink()}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink transition-colors hover:bg-nt-well"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-nt-brand" aria-hidden="true" />
+                    <span>Đã sao chép</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Sao chép liên kết</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <div className="flex items-center justify-between gap-3 px-1">
+          <Link
+            href={`/${encodeURIComponent(tenantSlug)}/tickets/recover`}
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-nt-brand hover:underline"
+          >
+            <Ticket className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Phiếu của bạn</span>
+          </Link>
+
+          <Link
+            href={`/${encodeURIComponent(tenantSlug)}`}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-nt-ink-muted hover:text-nt-ink"
+          >
+            Về trang cơ sở
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
