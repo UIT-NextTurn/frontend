@@ -19,13 +19,23 @@ Architecture overview of the Next.js App Router BFF and authentication scaffold 
 | `/[tenantSlug]/tenant` | `src/app/[tenantSlug]/tenant/page.tsx` | Server-guarded Tenant Administrator portal (`TENANT_ADMIN`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` on mismatch or `TenantPortalShell` when authorized. |
 | `/[tenantSlug]/tenant/widget` | `src/app/[tenantSlug]/tenant/widget/page.tsx` | Server-guarded read-only Tenant Administrator Widget setup route (`TENANT_ADMIN`); renders `TenantWidgetSetupScreen` with `Widget Key`, normalized `allowedOrigins`, secret status, and pre-filled `<iframe>` embed markup without exposing `widgetSecretKey`. |
 | `/[tenantSlug]/counter` | `src/app/[tenantSlug]/counter/page.tsx` | Server-guarded Counter Staff portal (`COUNTER_STAFF`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` or `TenantPortalShell`. |
-| `/admin` | `src/app/admin/page.tsx` | `force-dynamic` Platform Administrator entry (`SUPERADMIN`); calls `admin-entry-service.ts` (`GET /api/v1/auth/superadmin/login-url` without `X-Tenant-Code`), renders the dark-mode placeholder (`#0B0F19` / `#111827` / `#6366F1`) with `LogoutButton`, returns `403` access-denied UI for Tenant roles, or renders `AdminRetryButton` (`Thử lại`) on upstream failure. |
+| `/register` | `src/app/register/page.tsx` | Public Tenant Registration portal (`TenantRegistrationScreen`) with left approval timeline, right two-group form, live regex validation, and dedicated `Chờ phê duyệt` confirmation sheet. |
+| `/admin` | `src/app/admin/(console)/page.tsx` | Platform Overview dashboard (`PlatformOverviewScreen`) inside `src/app/admin/(console)/layout.tsx` (`SUPERADMIN` guard + Deep Graphite/Maritime Steel `PlatformGovernanceShell`), using 60-second visible-tab refresh, zero-filled 3-series ticket chart, and derived `REJECTED` donut slice. |
+| `/admin/tenants` | `src/app/admin/(console)/tenants/page.tsx` | Tenant Lifecycle, Direct Provisioning (`ENTERPRISE_QUOTA_PRESET`), Approval Orchestration (`QUOTA_ELEVATION_FAILED` retry), and Tenant Quota Drawer (`TenantLifecycleScreen`). |
+| `/admin/quotas` | `src/app/admin/(console)/quotas/page.tsx` | Unpaged Platform Quota Watchboard (`QuotaWatchboardScreen`) with `nuqs` filter tabs, client-side search/sort, neutral `-1` unlimited bar, and deep-link to `/admin/tenants?tenant=<id>&drawer=quotas`. |
 
 ## BFF Route Handlers (`src/app/api/`)
 
 All browser-originated backend requests terminate in Next.js Route Handlers so `httpOnly` tokens and upstream headers stay server-side:
 
 - `src/app/api/health/route.ts`: Health probe endpoint (`/api/health`).
+- `src/app/api/register/route.ts`: Public Tenant Registration proxy (`POST /api/v1/public/tenants/register`) stripping upstream `status: 0` body quirk and mapping `409 TENANT_010` and `400 SYS_002`.
+- `src/app/api/admin/overview/route.ts`: Platform Overview proxy (`GET /api/v1/central/dashboard/overview?days=7|30|90`) gated by `requirePlatformAdminBff`.
+- `src/app/api/admin/tenants/route.ts`: Platform Tenants list (`GET`, 1-based page translation, sort whitelist, `PaginatedResult<TenantMonitoringRow>`) and Direct Provisioning (`POST`, `ENTERPRISE_QUOTA_PRESET` normalization, omits `initialPassword`).
+- `src/app/api/admin/tenants/[tenantId]/route.ts`: Tenant detail (`GET`) and soft-delete (`DELETE`, `409 TENANT_016` mapping).
+- `src/app/api/admin/tenants/[tenantId]/approve/route.ts`: Approval orchestration chaining `approve` → `PUT .../quotas` with `ENTERPRISE_QUOTA_PRESET` and returning HTTP `200` with `warning.code = "QUOTA_ELEVATION_FAILED"` on quota failure.
+- `src/app/api/admin/tenants/[tenantId]/reject/route.ts`, `suspend/route.ts`, `activate/route.ts`, `quotas/route.ts`: Lifecycle transitions and quota updates with mirrored `validateQuotaInputs` and `TENANT_012`/`TENANT_013`/`TENANT_014`/`TENANT_019`/`TENANT_020`/`SYS_005` mapping.
+- `src/app/api/admin/quotas/route.ts`: Unpaged Platform Quota Watchboard proxy (`GET /api/v1/central/dashboard/quotas`).
 - `src/app/api/auth/tenant/verify/route.ts`: Validates `tenantCode` requests and intentionally omits `X-Tenant-Code` when calling `POST /api/v1/auth/tenant/verify`, returning status recovery errors or tenant branding with `loginUrl`.
 - `src/app/api/auth/token/route.ts`: Exchanges an OIDC authorization code through `src/lib/bff/auth-token-proxy.ts`, normalizes auth domain errors (`AUTH_003`, `AUTH_004`, `AUTH_005`, `AUTH_007`, `AUTH_008`, `AUTH_010`, `AUTH_011`), writes `httpOnly` (`SameSite=Lax`, `Path=/`, `Secure` in production) auth cookies, and clears stale cookies on terminal auth errors.
 - `src/app/api/auth/refresh/route.ts`: Exchanges the refresh cookie through `src/lib/bff/auth-token-proxy.ts` and rotates or clears auth cookies.
@@ -109,6 +119,13 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `widget-bff-client.ts`: Credentialed Widget BFF fetch wrapper (`widgetFetch`), cookie continuity probe (`probeWidgetSessionCookie`), `401 WIDGET_SESSION_EXPIRED` silent re-handshake event bus, and `logoutWidgetSession`.
 - `widget-shell.tsx`: Interactive Widget shell at `/<tenantSlug>/widget` managing the `2500 ms` retry and `8000 ms` timeout `postMessage` SSO handshake, cookie probe, inline Email OTP fallback, host logout handling, `ResizeObserver` height reporting, and in-iframe `TRK-03` discovery and booking.
 - `tenant-widget-setup-screen.tsx`: Read-only Tenant Administrator Widget integration screen displaying `Widget Key`, `allowedOrigins`, secret configuration state, and copyable `<iframe>` snippet.
+
+## Feature Modules (`src/features/platform/`)
+
+- `registration.schema.ts`, `tenant-registration-screen.tsx`: Public `/register` Zod schema and two-column registration experience.
+- `quota-preset.ts`, `tenant.types.ts`: Frozen `ENTERPRISE_QUOTA_PRESET`, `normalizeTenantQuotas`, `validateQuotaInputs`, and shared Platform Governance types.
+- `overview-telemetry.ts`, `platform-governance-shell.tsx`, `platform-overview-screen.tsx`: Platform Governance shell, sparse-date zero-fill, derived `REJECTED` donut, and 60-second visible-tab `/admin` dashboard.
+- `tenant-provisioning-modal.tsx`, `tenant-quota-drawer.tsx`, `tenant-lifecycle-dialogs.tsx`, `tenant-lifecycle-screen.tsx`, `quota-watchboard-screen.tsx`: `/admin/tenants` lifecycle management and `/admin/quotas` unpaged watchboard.
 
 ## Shared Infrastructure (`src/lib/`, `src/proxy.ts`, & `src/components/ui/`)
 
