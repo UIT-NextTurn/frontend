@@ -1,0 +1,57 @@
+import Link from 'next/link';
+
+import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
+import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
+import { PerforatedTicketView } from '@/features/tickets/perforated-ticket-view';
+import { fetchInitialPublicTicket } from '@/features/tickets/public-ticket-snapshot';
+
+export const dynamic = 'force-dynamic';
+
+interface PublicTicketPageProps {
+  params: Promise<{ tenantSlug: string; code: string }>;
+}
+
+/**
+ * Perforated digital Queue Ticket tracker (`/<tenantSlug>/tickets/[code]`).
+ */
+export default async function PublicTicketPage({ params }: PublicTicketPageProps) {
+  const { tenantSlug, code } = await params;
+  const profileResult = await fetchTenantProfile(tenantSlug);
+  if (!profileResult.ok) {
+    return <DiscoveryUnavailable message={profileResult.message} />;
+  }
+
+  const ticketResult = await fetchInitialPublicTicket(profileResult.profile.tenantCode, code);
+  if (!ticketResult.ok) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-nt-customer-canvas px-4 py-10 text-nt-ink">
+        <div className="w-full max-w-md space-y-4 rounded-nt-pane border border-nt-rule bg-nt-customer-card p-6 text-center">
+          <h1 className="text-xl font-bold text-nt-ink">Không tìm thấy phiếu thứ tự</h1>
+          <p className="text-sm text-nt-ink-muted">{ticketResult.message}</p>
+          <div className="flex flex-col gap-2 pt-2">
+            <Link
+              href={`/${encodeURIComponent(profileResult.profile.tenantCode)}/tickets/recover`}
+              className="inline-flex min-h-12 items-center justify-center rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast"
+            >
+              Tra cứu phiếu của bạn
+            </Link>
+            <Link
+              href={`/${encodeURIComponent(profileResult.profile.tenantCode)}`}
+              className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-nt-ink-muted hover:text-nt-ink"
+            >
+              Về trang cơ sở
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <PerforatedTicketView
+      tenantSlug={profileResult.profile.tenantCode}
+      tenantName={profileResult.profile.tenantName}
+      initialTicket={ticketResult.ticket}
+    />
+  );
+}
