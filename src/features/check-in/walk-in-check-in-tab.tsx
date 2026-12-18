@@ -92,7 +92,7 @@ export function WalkInCheckInTab({
         data?: ProjectedPublicTicket[];
       };
       const tickets = json.data ?? [];
-      const matching = tickets.find((item) => item.serviceId === serviceId) ?? tickets[0] ?? null;
+      const matching = tickets.find((item) => item.serviceId === serviceId) ?? null;
 
       if (matching?.ticketCode) {
         setDuplicateState({ status: 'found', existingTicketCode: matching.ticketCode });

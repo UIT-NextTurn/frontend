@@ -204,45 +204,12 @@ export function LobbyDisplayBoard({
   const [servingPage, setServingPage] = useState(0);
   const [callingTimerNonce, setCallingTimerNonce] = useState(0);
   const [highlights, setHighlights] = useState<Record<string, HighlightEntry>>({});
-  const [handledEventKey, setHandledEventKey] = useState<string | null>(null);
   const [audioGateOpen, setAudioGateOpen] = useState(true);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const [clockText, setClockText] = useState<string>(() => formatClockTime(new Date()));
+  const [clockText, setClockText] = useState<string>('--:--:--');
 
   const chimeControllerRef = useRef<LobbyChimeController | null>(null);
-  const previousChimeKeyRef = useRef<string | null>(null);
-
-  // Adjust paging and 3-second highlight state cleanly during render when a new SSE event arrives.
-  const currentEventKey = lastEvent
-    ? `${lastEvent.eventName}:${lastEvent.lastEventId}:${String(lastEvent.isReset)}:${callingTickets[0]?.ticketCode ?? ''}`
-    : null;
-
-  if (lastEvent && currentEventKey !== handledEventKey) {
-    setHandledEventKey(currentEventKey);
-    if (lastEvent.isReset) {
-      setCallingPage(0);
-      setServingPage(0);
-      setHighlights({});
-    } else if (
-      lastEvent.eventName === 'TICKET_CALLED' ||
-      lastEvent.eventName === 'TICKET_RECALLED'
-    ) {
-      const kind: LobbyCallHighlightKind =
-        lastEvent.eventName === 'TICKET_RECALLED' ? 'recalled' : 'called';
-      const newestTicket = callingTickets[0];
-      setCallingPage(0);
-      setCallingTimerNonce((nonce) => nonce + 1);
-      if (newestTicket) {
-        setHighlights((prev) => ({
-          ...prev,
-          [newestTicket.ticketCode]: {
-            kind,
-            expiresAtMs: Date.now() + LOBBY_CALL_HIGHLIGHT_MS,
-          },
-        }));
-      }
-    }
-  }
+  const previousEventKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const controller = new LobbyChimeController({ createAudioContext });
@@ -266,13 +233,20 @@ export function LobbyDisplayBoard({
     return () => window.clearTimeout(handle);
   }, [audioGateOpen]);
 
-  // Live local-time clock in footer.
+  // Live local-time clock in footer (initialized client-side to avoid SSR hydration mismatch).
   useEffect(() => {
+    const initialHandle = window.setTimeout(() => {
+      setClockText(formatClockTime(new Date()));
+    }, 0);
+
     const handle = window.setInterval(() => {
       setClockText(formatClockTime(new Date()));
     }, 1_000);
 
-    return () => window.clearInterval(handle);
+    return () => {
+      window.clearTimeout(initialHandle);
+      window.clearInterval(handle);
+    };
   }, []);
 
   const callingSlice = useMemo(
@@ -310,42 +284,85 @@ export function LobbyDisplayBoard({
     return () => window.clearInterval(handle);
   }, [servingSlice.pageCount]);
 
-  // External side effects for incoming SSE frames: chime audio and 3-second highlight expiration timer.
+  // React to incoming SSE frames: chime audio, jump to page 1, and record 3-second highlights.
   useEffect(() => {
     if (!lastEvent) {
       return;
     }
 
-    const chimeKey = `${lastEvent.eventName}:${lastEvent.lastEventId}:${String(lastEvent.isReset)}`;
-    if (previousChimeKeyRef.current !== chimeKey || lastEvent.lastEventId.length === 0) {
-      previousChimeKeyRef.current = chimeKey;
-      chimeControllerRef.current?.handleStreamEvent(lastEvent);
+    const eventKey = `${lastEvent.eventName}:${lastEvent.lastEventId}:${String(lastEvent.isReset)}:${callingTickets[0]?.ticketCode ?? ''}`;
+    if (previousEventKeyRef.current === eventKey && lastEvent.lastEventId.length > 0) {
+      return;
     }
+    previousEventKeyRef.current = eventKey;
 
-    if (
-      !lastEvent.isReset &&
-      (lastEvent.eventName === 'TICKET_CALLED' || lastEvent.eventName === 'TICKET_RECALLED')
-    ) {
-      const newestCode = callingTickets[0]?.ticketCode;
-      if (!newestCode) {
+    chimeControllerRef.current?.handleStreamEvent(lastEvent);
+
+    let cancelled = false;
+    const newestTicketCode = callingTickets[0]?.ticketCode ?? null;
+
+    void Promise.resolve().then(() => {
+      if (cancelled) {
         return;
       }
 
-      const clearHandle = window.setTimeout(() => {
-        setHighlights((prev) => {
-          const current = prev[newestCode];
-          if (!current || current.expiresAtMs > Date.now()) {
-            return prev;
-          }
-          const next = { ...prev };
-          delete next[newestCode];
-          return next;
-        });
-      }, LOBBY_CALL_HIGHLIGHT_MS + 20);
+      if (lastEvent.isReset) {
+        setCallingPage(0);
+        setServingPage(0);
+        setHighlights({});
+        return;
+      }
 
-      return () => window.clearTimeout(clearHandle);
-    }
+      if (lastEvent.eventName === 'TICKET_CALLED' || lastEvent.eventName === 'TICKET_RECALLED') {
+        const kind: LobbyCallHighlightKind =
+          lastEvent.eventName === 'TICKET_RECALLED' ? 'recalled' : 'called';
+        setCallingPage(0);
+        setCallingTimerNonce((nonce) => nonce + 1);
+        if (newestTicketCode) {
+          setHighlights((prev) => ({
+            ...prev,
+            [newestTicketCode]: {
+              kind,
+              expiresAtMs: Date.now() + LOBBY_CALL_HIGHLIGHT_MS,
+            },
+          }));
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [lastEvent, callingTickets]);
+
+  // Sweep all expired highlights using a single timer scheduled for the earliest expiry.
+  useEffect(() => {
+    const entries = Object.values(highlights);
+    if (entries.length === 0) {
+      return;
+    }
+
+    const earliestExpiry = Math.min(...entries.map((entry) => entry.expiresAtMs));
+    const delayMs = Math.max(0, earliestExpiry - Date.now()) + 10;
+
+    const clearHandle = window.setTimeout(() => {
+      const now = Date.now();
+      setHighlights((prev) => {
+        const next: Record<string, HighlightEntry> = {};
+        let changed = false;
+        for (const [code, entry] of Object.entries(prev)) {
+          if (entry.expiresAtMs > now) {
+            next[code] = entry;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, delayMs);
+
+    return () => window.clearTimeout(clearHandle);
+  }, [highlights]);
 
   const handleEnableAudio = useCallback(async () => {
     const unlocked = (await chimeControllerRef.current?.unlock()) ?? false;

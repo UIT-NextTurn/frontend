@@ -177,6 +177,65 @@ describe('CheckInLandingShell', () => {
     });
   });
 
+  it('falls back to Counter Staff guidance on TICKET_015 when recovered tickets belong to another service', async () => {
+    saveCheckInDraft('rp-1', {
+      activeTab: 'walkin',
+      serviceId: 'svc-1',
+      customerPhone: '0901234567',
+      customerName: 'Nguyễn Văn A',
+      appointmentInput: '',
+    });
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(makeResolvePayload()), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: 'TICKET_015',
+            message: 'Số điện thoại này hiện đã có phiếu thứ tự đang hoạt động.',
+          }),
+          { status: 409, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [{ ticketCode: 'B-999', serviceId: 'svc-other', status: 'WAITING' }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+    render(
+      <CheckInLandingShell
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialToken="fresh-tok"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('0901234567')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Vui lòng nhờ nhân viên quầy kiểm tra lại phiếu đang hoạt động của bạn/)
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('link', { name: 'Mở phiếu' })).not.toBeInTheDocument();
+  });
+
   it('handles TICKET_012 early retry, TICKET_013 switch to walk-in, phone-less block, and TICKET_011 capacity full', async () => {
     jest
       .spyOn(global, 'fetch')

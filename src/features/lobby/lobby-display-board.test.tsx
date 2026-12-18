@@ -95,7 +95,7 @@ describe('LobbyDisplayBoard', () => {
     expect(screen.queryByText('Bật âm thanh thông báo')).not.toBeInTheDocument();
   });
 
-  it('pages >4 cards every 8s and jumps to page 1 with 3s highlight on TICKET_CALLED', () => {
+  it('pages >4 cards every 8s and jumps to page 1 with 3s highlight on TICKET_CALLED', async () => {
     const mockSse = createMockEventSourceHarness();
     render(
       <LobbyDisplayBoard
@@ -119,7 +119,7 @@ describe('LobbyDisplayBoard', () => {
     // Incoming TICKET_CALLED jumps calling column back to page 1/2 with Mới gọi highlight
     const source = mockSse.sources[mockSse.sources.length - 1];
     expect(source).toBeDefined();
-    act(() => {
+    await act(async () => {
       source?.emitOpen();
       source?.emitEvent(
         'TICKET_CALLED',
@@ -136,6 +136,68 @@ describe('LobbyDisplayBoard', () => {
     // Highlight clears after 3 seconds
     act(() => {
       jest.advanceTimersByTime(LOBBY_CALL_HIGHLIGHT_MS + 50);
+    });
+    expect(screen.queryByText('Mới gọi')).not.toBeInTheDocument();
+  });
+
+  it('clears both call highlights cleanly when two calls arrive 1 second apart', async () => {
+    const mockSse = createMockEventSourceHarness();
+    render(
+      <LobbyDisplayBoard
+        tenantCode="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialDisplay={makeDisplay(1, 1)}
+        eventSourceFactory={mockSse.factory}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    const source = mockSse.sources[mockSse.sources.length - 1];
+    expect(source).toBeDefined();
+
+    // Call 1 at t=0s (newest is A-002)
+    await act(async () => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_CALLED',
+        JSON.stringify({ display: makeDisplay(2, 1) }),
+        'boot-1:20'
+      );
+    });
+    expect(
+      document.querySelector('[data-ticket-code="A-002"]')?.getAttribute('data-highlight')
+    ).toBe('called');
+
+    // Call 2 at t=1s (newest is A-003)
+    await act(async () => {
+      jest.advanceTimersByTime(1_000);
+      source?.emitEvent(
+        'TICKET_CALLED',
+        JSON.stringify({ display: makeDisplay(3, 1) }),
+        'boot-1:21'
+      );
+    });
+    expect(
+      document.querySelector('[data-ticket-code="A-002"]')?.getAttribute('data-highlight')
+    ).toBe('called');
+    expect(
+      document.querySelector('[data-ticket-code="A-003"]')?.getAttribute('data-highlight')
+    ).toBe('called');
+
+    // At t=3.1s (2.1s after Call 2): A-002 has expired while A-003 stays highlighted
+    act(() => {
+      jest.advanceTimersByTime(2_100);
+    });
+    expect(
+      document.querySelector('[data-ticket-code="A-002"]')?.getAttribute('data-highlight')
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-ticket-code="A-003"]')?.getAttribute('data-highlight')
+    ).toBe('called');
+
+    // At t=4.2s (3.2s after Call 2): both highlights are cleared
+    act(() => {
+      jest.advanceTimersByTime(1_100);
     });
     expect(screen.queryByText('Mới gọi')).not.toBeInTheDocument();
   });
