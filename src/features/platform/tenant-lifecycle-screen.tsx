@@ -1,12 +1,12 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Plus, RefreshCw, Search } from 'lucide-react';
 import { parseAsInteger, parseAsString, useQueryState, useQueryStates } from 'nuqs';
 import { useCallback, useEffect, useState } from 'react';
 
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
-import { ENTERPRISE_QUOTA_PRESET, formatQuotaLimit } from '@/features/platform/quota-preset';
+import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import {
   ConfirmStatusDialog,
   DeleteTenantDialog,
@@ -15,13 +15,8 @@ import {
 } from '@/features/platform/tenant-lifecycle-dialogs';
 import { TenantProvisioningModal } from '@/features/platform/tenant-provisioning-modal';
 import { TenantQuotaDrawer } from '@/features/platform/tenant-quota-drawer';
-import {
-  QUOTA_ELEVATION_RETRY_FAILED_MESSAGE,
-  TENANT_ALREADY_PROCESSED_MESSAGE,
-  type ApproveWarning,
-  type TenantMonitoringRow,
-  type TenantStatus,
-} from '@/features/platform/tenant.types';
+import type { TenantMonitoringRow, TenantStatus } from '@/features/platform/tenant.types';
+import { useTenantLifecycleMutations } from '@/features/platform/use-tenant-lifecycle-mutations';
 import { PAGE_SIZE_OPTIONS, type PaginatedResult } from '@/lib/bff/pagination';
 import { cn } from '@/lib/utils';
 
@@ -43,20 +38,11 @@ const SORT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'status', label: 'Trạng thái' },
 ];
 
-interface PartialQuotaFailureBanner {
-  tenantId: string;
-  tenantName: string;
-  message: string;
-  retryFailed: boolean;
-}
-
 /**
  * Tenant Lifecycle, Provisioning, Approval Orchestration, and Quota Drawer
  * screen (`/admin/tenants`, Tickets 03–05).
  */
 export function TenantLifecycleScreen() {
-  const queryClient = useQueryClient();
-
   const [keyword, setKeyword] = useQueryState(
     'keyword',
     parseAsString.withDefault('').withOptions({
@@ -118,15 +104,6 @@ export function TenantLifecycleScreen() {
   );
 
   const [searchInput, setSearchInput] = useState(keyword);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [isMutating, setIsMutating] = useState(false);
-  const [deleteConflict016, setDeleteConflict016] = useState(false);
-  const [statusConfirmMode, setStatusConfirmMode] = useState<'suspend' | 'activate' | null>(null);
-  const [statusConfirmTenant, setStatusConfirmTenant] = useState<TenantMonitoringRow | null>(null);
-  const [quotaWarningBanner, setQuotaWarningBanner] = useState<PartialQuotaFailureBanner | null>(
-    null
-  );
 
   // 300ms debounce for keyword search -> resets page=1.
   useEffect(() => {
@@ -220,228 +197,28 @@ export function TenantLifecycleScreen() {
 
   const activeTenant = fetchedTenant ?? tenantFromList;
 
-  const invalidatePlatformQueries = useCallback(async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['platform', 'tenants'] }),
-      queryClient.invalidateQueries({ queryKey: ['platform', 'pending-badge'] }),
-      queryClient.invalidateQueries({ queryKey: ['platform', 'quotas'] }),
-      queryClient.invalidateQueries({ queryKey: ['platform', 'overview'] }),
-      ...(selectedTenantId
-        ? [queryClient.invalidateQueries({ queryKey: ['platform', 'tenant', selectedTenantId] })]
-        : []),
-    ]);
-  }, [queryClient, selectedTenantId]);
-
-  const closeDrawer = useCallback(() => {
-    setActionError(null);
-    setDeleteConflict016(false);
+  const clearDrawerQuery = useCallback(() => {
     void setDrawerQuery({ tenant: '', drawer: '' });
   }, [setDrawerQuery]);
 
+  const mutations = useTenantLifecycleMutations({
+    selectedTenantId,
+    activeTenant,
+    onCloseDrawer: clearDrawerQuery,
+  });
+
+  const closeDrawer = useCallback(() => {
+    mutations.resetMutationErrors();
+    clearDrawerQuery();
+  }, [clearDrawerQuery, mutations]);
+
   const openTenantDrawer = useCallback(
     (tenant: TenantMonitoringRow, mode: DrawerMode) => {
-      setActionError(null);
-      setDeleteConflict016(false);
+      mutations.resetMutationErrors();
       void setDrawerQuery({ tenant: tenant.id, drawer: mode });
     },
-    [setDrawerQuery]
+    [mutations, setDrawerQuery]
   );
-
-  const handleApprove = async (tenant: TenantMonitoringRow) => {
-    setIsMutating(true);
-    setActionError(null);
-    try {
-      const response = await fetch(`/api/admin/tenants/${encodeURIComponent(tenant.id)}/approve`, {
-        method: 'POST',
-      });
-      const payload = (await response.json()) as {
-        success?: boolean;
-        errorCode?: string;
-        message?: string;
-        warning?: ApproveWarning;
-      };
-
-      if (!response.ok) {
-        if (payload.errorCode === 'TENANT_019') {
-          setToastMessage(TENANT_ALREADY_PROCESSED_MESSAGE);
-          closeDrawer();
-          await invalidatePlatformQueries();
-          return;
-        }
-        setActionError(payload.message ?? 'Không thể phê duyệt cơ sở. Vui lòng thử lại.');
-        return;
-      }
-
-      setToastMessage('Đã phê duyệt cơ sở.');
-      if (payload.warning?.code === 'QUOTA_ELEVATION_FAILED') {
-        setQuotaWarningBanner({
-          tenantId: tenant.id,
-          tenantName: tenant.tenantName,
-          message: payload.warning.message,
-          retryFailed: false,
-        });
-      }
-      closeDrawer();
-      await invalidatePlatformQueries();
-    } catch {
-      setActionError('Không thể kết nối đến hệ thống phê duyệt cơ sở.');
-    } finally {
-      setIsMutating(false);
-    }
-  };
-
-  const handleRetryStandardQuota = async () => {
-    if (!quotaWarningBanner) {
-      return;
-    }
-    setIsMutating(true);
-    try {
-      const response = await fetch(
-        `/api/admin/tenants/${encodeURIComponent(quotaWarningBanner.tenantId)}/quotas`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(ENTERPRISE_QUOTA_PRESET),
-        }
-      );
-
-      if (!response.ok) {
-        setQuotaWarningBanner((prev) =>
-          prev
-            ? {
-                ...prev,
-                message: QUOTA_ELEVATION_RETRY_FAILED_MESSAGE,
-                retryFailed: true,
-              }
-            : null
-        );
-        return;
-      }
-
-      setQuotaWarningBanner(null);
-      setToastMessage('Đã cập nhật hạn ngạch.');
-      await invalidatePlatformQueries();
-    } catch {
-      setQuotaWarningBanner((prev) =>
-        prev
-          ? {
-              ...prev,
-              message: QUOTA_ELEVATION_RETRY_FAILED_MESSAGE,
-              retryFailed: true,
-            }
-          : null
-      );
-    } finally {
-      setIsMutating(false);
-    }
-  };
-
-  const handleRejectConfirm = async (reason: string) => {
-    if (!activeTenant) {
-      return;
-    }
-    setIsMutating(true);
-    setActionError(null);
-    try {
-      const response = await fetch(
-        `/api/admin/tenants/${encodeURIComponent(activeTenant.id)}/reject`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason }),
-        }
-      );
-      const payload = (await response.json()) as {
-        errorCode?: string;
-        message?: string;
-      };
-
-      if (!response.ok) {
-        if (payload.errorCode === 'TENANT_019') {
-          setToastMessage(TENANT_ALREADY_PROCESSED_MESSAGE);
-          closeDrawer();
-          await invalidatePlatformQueries();
-          return;
-        }
-        setActionError(payload.message ?? 'Không thể từ chối hồ sơ.');
-        return;
-      }
-
-      setToastMessage('Đã từ chối hồ sơ.');
-      closeDrawer();
-      await invalidatePlatformQueries();
-    } catch {
-      setActionError('Không thể kết nối đến hệ thống quản lý cơ sở.');
-    } finally {
-      setIsMutating(false);
-    }
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (!activeTenant) {
-      return;
-    }
-    setIsMutating(true);
-    setActionError(null);
-    setDeleteConflict016(false);
-    try {
-      const response = await fetch(`/api/admin/tenants/${encodeURIComponent(activeTenant.id)}`, {
-        method: 'DELETE',
-      });
-      const payload = (await response.json()) as {
-        errorCode?: string;
-        message?: string;
-      };
-
-      if (!response.ok) {
-        if (payload.errorCode === 'TENANT_016') {
-          setDeleteConflict016(true);
-          return;
-        }
-        setActionError(payload.message ?? 'Không thể xóa cơ sở.');
-        return;
-      }
-
-      setToastMessage('Đã xóa cơ sở khỏi danh sách.');
-      closeDrawer();
-      await invalidatePlatformQueries();
-    } catch {
-      setActionError('Không thể kết nối đến hệ thống quản lý cơ sở.');
-    } finally {
-      setIsMutating(false);
-    }
-  };
-
-  const handleStatusTransitionConfirm = async () => {
-    if (!statusConfirmTenant || !statusConfirmMode) {
-      return;
-    }
-    setIsMutating(true);
-    setActionError(null);
-    try {
-      const response = await fetch(
-        `/api/admin/tenants/${encodeURIComponent(statusConfirmTenant.id)}/${statusConfirmMode}`,
-        { method: 'POST' }
-      );
-      const payload = (await response.json()) as { message?: string };
-      if (!response.ok) {
-        setActionError(payload.message ?? 'Không thể cập nhật trạng thái cơ sở.');
-        return;
-      }
-
-      setToastMessage(
-        statusConfirmMode === 'suspend' ? 'Đã tạm ngưng cơ sở.' : 'Đã kích hoạt cơ sở.'
-      );
-      setStatusConfirmMode(null);
-      setStatusConfirmTenant(null);
-      closeDrawer();
-      await invalidatePlatformQueries();
-    } catch {
-      setActionError('Không thể kết nối đến hệ thống quản lý cơ sở.');
-    } finally {
-      setIsMutating(false);
-    }
-  };
 
   const items = listResult?.items ?? [];
   const totalPages = Math.max(1, listResult?.totalPages ?? 1);
@@ -467,15 +244,15 @@ export function TenantLifecycleScreen() {
       </div>
 
       {/* Outcome Toast Banner */}
-      {toastMessage ? (
+      {mutations.toastMessage ? (
         <div
           role="status"
           className="flex items-center justify-between gap-3 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-4 py-3 text-sm font-medium text-nt-brand"
         >
-          <span>{toastMessage}</span>
+          <span>{mutations.toastMessage}</span>
           <button
             type="button"
-            onClick={() => setToastMessage(null)}
+            onClick={() => mutations.setToastMessage(null)}
             className="text-xs font-semibold underline"
           >
             Đóng
@@ -484,19 +261,25 @@ export function TenantLifecycleScreen() {
       ) : null}
 
       {/* Partial Quota Elevation Failure Warning Banner */}
-      {quotaWarningBanner ? (
+      {mutations.quotaWarningBanner ? (
         <div
           role="alert"
           data-quota-elevation-warning="true"
           className="flex flex-wrap items-center justify-between gap-3 rounded-nt-pane border border-nt-amber-border bg-nt-amber-wash p-4 text-sm text-nt-amber-ink"
         >
-          <p>{quotaWarningBanner.message}</p>
+          <p>{mutations.quotaWarningBanner.message}</p>
           <div className="flex items-center gap-2">
-            {quotaWarningBanner.retryFailed ? (
+            {mutations.quotaWarningBanner.retryFailed ? (
               <button
                 type="button"
                 onClick={() => {
-                  void setDrawerQuery({ tenant: quotaWarningBanner.tenantId, drawer: 'quotas' });
+                  if (!mutations.quotaWarningBanner) {
+                    return;
+                  }
+                  void setDrawerQuery({
+                    tenant: mutations.quotaWarningBanner.tenantId,
+                    drawer: 'quotas',
+                  });
                 }}
                 className="min-h-9 rounded-nt-control bg-nt-platform-accent px-3 text-xs font-semibold text-nt-on-brand"
               >
@@ -505,8 +288,8 @@ export function TenantLifecycleScreen() {
             ) : (
               <button
                 type="button"
-                disabled={isMutating}
-                onClick={() => void handleRetryStandardQuota()}
+                disabled={mutations.isMutating}
+                onClick={() => void mutations.handleRetryStandardQuota()}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-nt-control bg-nt-platform-accent px-3 text-xs font-semibold text-nt-on-brand disabled:opacity-60"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -682,15 +465,15 @@ export function TenantLifecycleScreen() {
                           <>
                             <button
                               type="button"
-                              disabled={isMutating}
-                              onClick={() => void handleApprove(tenant)}
+                              disabled={mutations.isMutating}
+                              onClick={() => void mutations.handleApprove(tenant)}
                               className="rounded-nt-control bg-nt-platform-accent px-2.5 py-1 text-xs font-semibold text-nt-on-brand disabled:opacity-60"
                             >
                               Phê duyệt
                             </button>
                             <button
                               type="button"
-                              disabled={isMutating}
+                              disabled={mutations.isMutating}
                               onClick={() => openTenantDrawer(tenant, 'reject')}
                               className="rounded-nt-control border border-nt-crimson-border px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
                             >
@@ -710,11 +493,7 @@ export function TenantLifecycleScreen() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                setActionError(null);
-                                setStatusConfirmTenant(tenant);
-                                setStatusConfirmMode('suspend');
-                              }}
+                              onClick={() => mutations.openStatusConfirm(tenant, 'suspend')}
                               className="rounded-nt-control border border-nt-amber-border px-2.5 py-1 text-xs font-semibold text-nt-amber-ink"
                             >
                               Tạm ngưng
@@ -733,11 +512,7 @@ export function TenantLifecycleScreen() {
                           <>
                             <button
                               type="button"
-                              onClick={() => {
-                                setActionError(null);
-                                setStatusConfirmTenant(tenant);
-                                setStatusConfirmMode('activate');
-                              }}
+                              onClick={() => mutations.openStatusConfirm(tenant, 'activate')}
                               className="rounded-nt-control bg-nt-platform-accent px-2.5 py-1 text-xs font-semibold text-nt-on-brand"
                             >
                               Kích hoạt
@@ -801,9 +576,9 @@ export function TenantLifecycleScreen() {
         <TenantProvisioningModal
           onClose={closeDrawer}
           onSuccess={(code) => {
-            setToastMessage(`Đã tạo cơ sở ${code}.`);
+            mutations.setToastMessage(`Đã tạo cơ sở ${code}.`);
             closeDrawer();
-            void invalidatePlatformQueries();
+            void mutations.invalidatePlatformQueries();
           }}
         />
       ) : null}
@@ -811,87 +586,71 @@ export function TenantLifecycleScreen() {
       {drawer === 'detail' && activeTenant ? (
         <TenantDetailDrawer
           tenant={activeTenant}
-          isBusy={isMutating}
+          isBusy={mutations.isMutating}
           onClose={closeDrawer}
-          onApprove={(t) => void handleApprove(t)}
+          onApprove={(t) => void mutations.handleApprove(t)}
           onOpenReject={(t) => openTenantDrawer(t, 'reject')}
           onOpenQuotas={(t) => openTenantDrawer(t, 'quotas')}
-          onOpenSuspend={(t) => {
-            setActionError(null);
-            setStatusConfirmTenant(t);
-            setStatusConfirmMode('suspend');
-          }}
-          onOpenActivate={(t) => {
-            setActionError(null);
-            setStatusConfirmTenant(t);
-            setStatusConfirmMode('activate');
-          }}
+          onOpenSuspend={(t) => mutations.openStatusConfirm(t, 'suspend')}
+          onOpenActivate={(t) => mutations.openStatusConfirm(t, 'activate')}
           onOpenDelete={(t) => openTenantDrawer(t, 'delete')}
         />
       ) : null}
 
       {drawer === 'quotas' && activeTenant ? (
         <TenantQuotaDrawer
+          key={`${activeTenant.id}:${JSON.stringify(activeTenant.quotas ?? null)}`}
           tenant={activeTenant}
           onClose={closeDrawer}
           onUpdated={() => {
-            setToastMessage('Đã cập nhật hạn ngạch.');
+            mutations.setToastMessage('Đã cập nhật hạn ngạch.');
             closeDrawer();
-            void invalidatePlatformQueries();
+            void mutations.invalidatePlatformQueries();
           }}
           onRefetchTenant={async () => {
             const result = await refetchSelectedTenant();
             await refetchList();
             return result.data ?? null;
           }}
-          onApproveTenant={(t) => void handleApprove(t)}
-          onActivateTenant={(t) => {
-            setActionError(null);
-            setStatusConfirmTenant(t);
-            setStatusConfirmMode('activate');
-          }}
+          onApproveTenant={(t) => void mutations.handleApprove(t)}
+          onActivateTenant={(t) => mutations.openStatusConfirm(t, 'activate')}
         />
       ) : null}
 
       {drawer === 'reject' && activeTenant ? (
         <RejectTenantDialog
           tenant={activeTenant}
-          isBusy={isMutating}
-          serverError={actionError}
+          isBusy={mutations.isMutating}
+          serverError={mutations.actionError}
           onClose={closeDrawer}
-          onConfirm={(reason) => void handleRejectConfirm(reason)}
+          onConfirm={(reason) => void mutations.handleRejectConfirm(reason)}
         />
       ) : null}
 
       {drawer === 'delete' && activeTenant ? (
         <DeleteTenantDialog
           tenant={activeTenant}
-          isBusy={isMutating}
-          conflictTenants016={deleteConflict016}
-          errorMessage={actionError}
+          isBusy={mutations.isMutating}
+          conflictTenants016={mutations.deleteConflict016}
+          errorMessage={mutations.actionError}
           onClose={closeDrawer}
-          onConfirmDelete={() => void handleDeleteConfirm()}
+          onConfirmDelete={() => void mutations.handleDeleteConfirm()}
           onSwitchToSuspend={() => {
             const target = activeTenant;
             closeDrawer();
-            setStatusConfirmTenant(target);
-            setStatusConfirmMode('suspend');
+            mutations.openStatusConfirm(target, 'suspend');
           }}
         />
       ) : null}
 
-      {statusConfirmMode && statusConfirmTenant ? (
+      {mutations.statusConfirmMode && mutations.statusConfirmTenant ? (
         <ConfirmStatusDialog
-          mode={statusConfirmMode}
-          tenant={statusConfirmTenant}
-          isBusy={isMutating}
-          errorMessage={actionError}
-          onClose={() => {
-            setStatusConfirmMode(null);
-            setStatusConfirmTenant(null);
-            setActionError(null);
-          }}
-          onConfirm={() => void handleStatusTransitionConfirm()}
+          mode={mutations.statusConfirmMode}
+          tenant={mutations.statusConfirmTenant}
+          isBusy={mutations.isMutating}
+          errorMessage={mutations.actionError}
+          onClose={mutations.closeStatusConfirm}
+          onConfirm={() => void mutations.handleStatusTransitionConfirm()}
         />
       ) : null}
     </div>

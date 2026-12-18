@@ -129,4 +129,33 @@ describe('/api/admin/tenants', () => {
       maxStaffs: 50,
     });
   });
+
+  it('POST returns 400 SYS_002 instead of silently truncating or replacing invalid quota inputs', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch');
+
+    for (const invalidMaxStaffs of [10.7, 'abc']) {
+      const response = await POST(
+        new Request('http://localhost:3000/api/admin/tenants', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            origin: 'http://localhost:3000',
+          },
+          body: JSON.stringify({
+            tenantName: 'Phòng khám Beta',
+            tenantCode: 'pk-beta',
+            adminEmail: 'admin@beta.vn',
+            phoneNumber: '0901234567',
+            quotas: { maxStaffs: invalidMaxStaffs },
+          }),
+        })
+      );
+
+      expect(response.status).toBe(400);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      const json = (await response.json()) as { errorCode: string; data: Record<string, string> };
+      expect(json.errorCode).toBe('SYS_002');
+      expect(json.data.maxStaffs).toBeTruthy();
+    }
+  });
 });

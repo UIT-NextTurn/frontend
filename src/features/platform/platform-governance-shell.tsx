@@ -18,6 +18,9 @@ export interface PlatformGovernanceShellProps {
 interface HealthResponse {
   status?: string;
   ok?: boolean;
+  data?: {
+    status?: string;
+  };
 }
 
 interface PendingCountResponse {
@@ -34,7 +37,7 @@ async function fetchPlatformHealth(): Promise<'healthy' | 'degraded'> {
       return 'degraded';
     }
     const body = (await response.json()) as HealthResponse;
-    return body.status === 'UP' || body.ok === true ? 'healthy' : 'healthy';
+    return (body.data?.status ?? body.status) === 'UP' || body.ok === true ? 'healthy' : 'degraded';
   } catch {
     return 'degraded';
   }

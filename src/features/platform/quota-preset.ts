@@ -29,27 +29,34 @@ export type QuotaValidationResult =
 
 /**
  * Normalizes any optional or partial quota payload into a complete
- * `TenantQuotaDto`, filling omitted fields from `ENTERPRISE_QUOTA_PRESET` so a
- * partial object never reaches the backend.
+ * `TenantQuotaDto`, filling omitted (`undefined` / `null`) fields from
+ * `ENTERPRISE_QUOTA_PRESET` so a partial object never reaches the backend.
+ * Explicitly supplied non-integer or invalid values are preserved as-is so
+ * `validateQuotaInputs` rejects them with `400 SYS_002` instead of silently
+ * truncating or replacing them.
  */
-export function normalizeTenantQuotas(input?: PartialTenantQuotaInput | null): TenantQuotaDto {
+export function normalizeTenantQuotas(
+  input?: Record<string, unknown> | PartialTenantQuotaInput | null
+): Record<keyof TenantQuotaDto, unknown> {
+  const source =
+    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {};
   return {
     maxStaffs:
-      typeof input?.maxStaffs === 'number' && Number.isFinite(input.maxStaffs)
-        ? Math.trunc(input.maxStaffs)
-        : ENTERPRISE_QUOTA_PRESET.maxStaffs,
+      source.maxStaffs === undefined || source.maxStaffs === null
+        ? ENTERPRISE_QUOTA_PRESET.maxStaffs
+        : source.maxStaffs,
     dailyTicketQuota:
-      typeof input?.dailyTicketQuota === 'number' && Number.isFinite(input.dailyTicketQuota)
-        ? Math.trunc(input.dailyTicketQuota)
-        : ENTERPRISE_QUOTA_PRESET.dailyTicketQuota,
+      source.dailyTicketQuota === undefined || source.dailyTicketQuota === null
+        ? ENTERPRISE_QUOTA_PRESET.dailyTicketQuota
+        : source.dailyTicketQuota,
     maxServices:
-      typeof input?.maxServices === 'number' && Number.isFinite(input.maxServices)
-        ? Math.trunc(input.maxServices)
-        : ENTERPRISE_QUOTA_PRESET.maxServices,
+      source.maxServices === undefined || source.maxServices === null
+        ? ENTERPRISE_QUOTA_PRESET.maxServices
+        : source.maxServices,
     maxAppointments:
-      typeof input?.maxAppointments === 'number' && Number.isFinite(input.maxAppointments)
-        ? Math.trunc(input.maxAppointments)
-        : ENTERPRISE_QUOTA_PRESET.maxAppointments,
+      source.maxAppointments === undefined || source.maxAppointments === null
+        ? ENTERPRISE_QUOTA_PRESET.maxAppointments
+        : source.maxAppointments,
   };
 }
 

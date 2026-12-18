@@ -1,7 +1,21 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
 import { PlatformOverviewScreen } from './platform-overview-screen';
+
+function renderOverview() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <NuqsTestingAdapter hasMemory>
+      <QueryClientProvider client={queryClient}>
+        <PlatformOverviewScreen />
+      </QueryClientProvider>
+    </NuqsTestingAdapter>
+  );
+}
 
 function makeOverviewResponse(overrides: Record<string, unknown> = {}) {
   return new Response(
@@ -50,11 +64,7 @@ describe('PlatformOverviewScreen', () => {
       .mockResolvedValueOnce(makeOverviewResponse({ totalTenants: 10, trafficHistoryDays: 30 }))
       .mockResolvedValueOnce(makeOverviewResponse({ totalTenants: 10, trafficHistoryDays: 30 }));
 
-    render(
-      <NuqsTestingAdapter>
-        <PlatformOverviewScreen />
-      </NuqsTestingAdapter>
-    );
+    renderOverview();
 
     await waitFor(() => {
       expect(screen.getByText('1250')).toBeInTheDocument();
@@ -103,11 +113,7 @@ describe('PlatformOverviewScreen', () => {
       })
     );
 
-    render(
-      <NuqsTestingAdapter>
-        <PlatformOverviewScreen />
-      </NuqsTestingAdapter>
-    );
+    renderOverview();
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Lỗi tải tổng quan.');

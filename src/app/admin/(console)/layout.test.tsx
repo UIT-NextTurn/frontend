@@ -130,4 +130,38 @@ describe('/admin/(console) Platform Governance layout guard', () => {
       '/pk-alpha/tenant'
     );
   });
+
+  it('shows Hạ tầng gián đoạn when /api/health returns 200 with data.status = DOWN', async () => {
+    stubAdminSessionCookie({
+      userId: 'sa-1',
+      email: 'super@nextturn.vn',
+      fullName: 'Quản trị nền tảng',
+      primaryRole: 'SUPERADMIN',
+      roles: ['SUPERADMIN'],
+      tenantCode: null,
+    });
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/health')) {
+        return new Response(JSON.stringify({ success: true, data: { status: 'DOWN' } }), {
+          status: 200,
+        });
+      }
+      return new Response(
+        JSON.stringify({ success: true, data: { totalElements: 0, items: [] } }),
+        {
+          status: 200,
+        }
+      );
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const ui = await AdminConsoleLayout({ children: <div>Overview Slot</div> });
+    render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+
+    expect(await screen.findByText('Hạ tầng gián đoạn')).toBeInTheDocument();
+  });
 });

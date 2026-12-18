@@ -1,5 +1,6 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsInteger, useQueryState } from 'nuqs';
@@ -68,10 +69,38 @@ const DONUT_DOT_CLASSES: Record<'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'R
     REJECTED: 'bg-nt-ink-subtle',
   };
 
+async function fetchPlatformOverview(
+  targetDays: OverviewRangeDays,
+  signal?: AbortSignal
+): Promise<PlatformOverviewData> {
+  const response = await fetch(`/api/admin/overview?days=${targetDays}`, {
+    method: 'GET',
+    cache: 'no-store',
+    signal,
+  });
+
+  const payload = (await response.json()) as {
+    success?: boolean;
+    data?: PlatformOverviewData;
+    message?: string;
+  };
+
+  if (!response.ok || !payload.data) {
+    throw new Error(
+      payload.message ?? 'Không thể tải dữ liệu tổng quan nền tảng. Vui lòng thử lại.'
+    );
+  }
+
+  return payload.data;
+}
+
 /**
  * Platform Overview dashboard (`/admin`).
- * Uses a 60-second visible-tab refetch (`Làm mới sau <N>s`, paused when hidden)
- * and manual `Làm mới` — zero platform SSE subscriptions (ISS-009 §7).
+ * Uses `useQuery(['platform', 'overview', days])` so mutations on
+ * `/admin/tenants` invalidate the cache and range switches cancel superseded
+ * requests automatically. Uses a 60-second visible-tab refetch
+ * (`Làm mới sau <N>s`, paused when hidden) and manual `Làm mới` — zero
+ * platform SSE subscriptions (ISS-009 §7).
  */
 export function PlatformOverviewScreen() {
   const [rawDays, setRawDays] = useQueryState(
@@ -85,68 +114,21 @@ export function PlatformOverviewScreen() {
 
   const days = normalizeDays(rawDays);
 
-  const [overview, setOverview] = useState<PlatformOverviewData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState(OVERVIEW_REFRESH_INTERVAL_SECONDS);
-  const [refreshNonce, setRefreshNonce] = useState(0);
+  const secondsRef = useRef(OVERVIEW_REFRESH_INTERVAL_SECONDS);
 
-  const requestIdRef = useRef(0);
+  const {
+    data: overview = null,
+    isFetching,
+    error,
+    refetch,
+  } = useQuery<PlatformOverviewData, Error>({
+    queryKey: ['platform', 'overview', days],
+    queryFn: ({ signal }) => fetchPlatformOverview(days, signal),
+    retry: false,
+  });
 
-  // Fetch immediately when `days` or `refreshNonce` changes (aborting prior in-flight requests).
-  useEffect(() => {
-    const controller = new AbortController();
-    const currentId = requestIdRef.current + 1;
-    requestIdRef.current = currentId;
-
-    const loadOverview = async () => {
-      try {
-        const response = await fetch(`/api/admin/overview?days=${days}`, {
-          method: 'GET',
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-
-        const payload = (await response.json()) as {
-          success?: boolean;
-          data?: PlatformOverviewData;
-          message?: string;
-        };
-
-        if (controller.signal.aborted || currentId !== requestIdRef.current) {
-          return;
-        }
-
-        if (!response.ok || !payload.data) {
-          setErrorMessage(
-            payload.message ?? 'Không thể tải dữ liệu tổng quan nền tảng. Vui lòng thử lại.'
-          );
-          setIsLoading(false);
-          return;
-        }
-
-        setErrorMessage(null);
-        setOverview(payload.data);
-        setSecondsRemaining(OVERVIEW_REFRESH_INTERVAL_SECONDS);
-        setIsLoading(false);
-      } catch (error) {
-        if (
-          (error instanceof Error && error.name === 'AbortError') ||
-          currentId !== requestIdRef.current
-        ) {
-          return;
-        }
-        setErrorMessage('Không thể kết nối đến hệ thống tổng quan nền tảng.');
-        setIsLoading(false);
-      }
-    };
-
-    void loadOverview();
-
-    return () => {
-      controller.abort();
-    };
-  }, [days, refreshNonce]);
+  const errorMessage = error ? error.message : null;
 
   // 60-second visible-tab countdown and auto-refresh (pauses when tab is hidden).
   useEffect(() => {
@@ -155,31 +137,31 @@ export function PlatformOverviewScreen() {
         return;
       }
 
-      setSecondsRemaining((previous) => {
-        if (previous <= 1) {
-          setRefreshNonce((nonce) => nonce + 1);
-          return OVERVIEW_REFRESH_INTERVAL_SECONDS;
-        }
-        return previous - 1;
-      });
+      if (secondsRef.current <= 1) {
+        secondsRef.current = OVERVIEW_REFRESH_INTERVAL_SECONDS;
+        setSecondsRemaining(OVERVIEW_REFRESH_INTERVAL_SECONDS);
+        void refetch();
+      } else {
+        secondsRef.current -= 1;
+        setSecondsRemaining(secondsRef.current);
+      }
     }, 1_000);
 
     return () => window.clearInterval(tick);
-  }, []);
+  }, [refetch]);
 
   const handleManualRefresh = () => {
-    setIsLoading(true);
-    setErrorMessage(null);
+    secondsRef.current = OVERVIEW_REFRESH_INTERVAL_SECONDS;
     setSecondsRemaining(OVERVIEW_REFRESH_INTERVAL_SECONDS);
-    setRefreshNonce((nonce) => nonce + 1);
+    void refetch();
   };
 
   const handleSelectDays = (option: OverviewRangeDays) => {
     if (option === days) {
       return;
     }
-    setIsLoading(true);
-    setErrorMessage(null);
+    secondsRef.current = OVERVIEW_REFRESH_INTERVAL_SECONDS;
+    setSecondsRemaining(OVERVIEW_REFRESH_INTERVAL_SECONDS);
     void setRawDays(option);
   };
 
@@ -277,11 +259,11 @@ export function PlatformOverviewScreen() {
           <button
             type="button"
             onClick={handleManualRefresh}
-            disabled={isLoading}
+            disabled={isFetching}
             className="inline-flex items-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-3 py-1.5 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
           >
             <RefreshCw
-              className={cn('h-3.5 w-3.5', isLoading && 'animate-spin')}
+              className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')}
               aria-hidden="true"
             />
             <span>Làm mới</span>
@@ -414,7 +396,7 @@ export function PlatformOverviewScreen() {
               ) : null}
             </svg>
             {filledSeries.length > 0 ? (
-              <div className="flex items-center justify-between px-6 text-xs font-mono text-nt-ink-subtle">
+              <div className="flex items-center justify-between px-6 font-mono text-xs text-nt-ink-subtle">
                 <span>{filledSeries[0]?.reportDate}</span>
                 <span>{filledSeries[filledSeries.length - 1]?.reportDate}</span>
               </div>

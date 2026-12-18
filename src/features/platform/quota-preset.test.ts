@@ -16,7 +16,7 @@ describe('quota-preset', () => {
     });
   });
 
-  it('normalizes omitted or partial quotas to a complete TenantQuotaDto', () => {
+  it('normalizes omitted or partial quotas to a complete TenantQuotaDto and preserves invalid inputs for validation', () => {
     expect(normalizeTenantQuotas(undefined)).toEqual(ENTERPRISE_QUOTA_PRESET);
     expect(normalizeTenantQuotas({ maxStaffs: 50, maxServices: -1 })).toEqual({
       maxStaffs: 50,
@@ -24,6 +24,8 @@ describe('quota-preset', () => {
       maxServices: -1,
       maxAppointments: 25000,
     });
+    expect(validateQuotaInputs(normalizeTenantQuotas({ maxStaffs: 10.7 })).ok).toBe(false);
+    expect(validateQuotaInputs(normalizeTenantQuotas({ maxStaffs: 'abc' })).ok).toBe(false);
   });
 
   it('validates maxStaffs >= 1 (rejecting -1) and allows >= 1 or -1 for the other three fields', () => {
