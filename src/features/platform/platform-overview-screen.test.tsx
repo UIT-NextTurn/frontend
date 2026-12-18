@@ -119,4 +119,27 @@ describe('PlatformOverviewScreen', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Lỗi tải tổng quan.');
     });
   });
+
+  it('shows Vietnamese fallback copy on network errors and non-JSON responses', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response('<html>502 Bad Gateway</html>', { status: 502 }));
+
+    renderOverview();
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Không thể kết nối đến hệ thống tổng quan nền tảng.'
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Làm mới' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Không thể tải dữ liệu tổng quan nền tảng. Vui lòng thử lại.'
+      );
+    });
+  });
 });

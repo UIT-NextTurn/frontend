@@ -73,17 +73,37 @@ async function fetchPlatformOverview(
   targetDays: OverviewRangeDays,
   signal?: AbortSignal
 ): Promise<PlatformOverviewData> {
-  const response = await fetch(`/api/admin/overview?days=${targetDays}`, {
-    method: 'GET',
-    cache: 'no-store',
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`/api/admin/overview?days=${targetDays}`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error;
+    }
+    throw new Error('Không thể kết nối đến hệ thống tổng quan nền tảng.');
+  }
 
-  const payload = (await response.json()) as {
+  let payload: {
     success?: boolean;
     data?: PlatformOverviewData;
     message?: string;
   };
+  try {
+    payload = (await response.json()) as {
+      success?: boolean;
+      data?: PlatformOverviewData;
+      message?: string;
+    };
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error;
+    }
+    throw new Error('Không thể tải dữ liệu tổng quan nền tảng. Vui lòng thử lại.');
+  }
 
   if (!response.ok || !payload.data) {
     throw new Error(
