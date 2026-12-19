@@ -3,6 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Eye, Plus, Power, Printer, QrCode, RefreshCw } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -121,6 +122,8 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
   });
 
   // Auto-refresh DYNAMIC QR before remainingSeconds reaches 0.
+  const { refetch: refetchQr } = qrQuery;
+  const qrToken = qrQuery.data?.qrToken ?? null;
   const qrRemainingSeconds = qrQuery.data?.remainingSeconds ?? null;
   const qrMode = qrQuery.data?.qrMode ?? selectedPoint?.qrMode ?? null;
   const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
@@ -134,7 +137,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
     setCountdownSeconds(Math.max(0, qrRemainingSeconds));
     const refreshDelayMs = Math.max(1000, (qrRemainingSeconds - 2) * 1000);
     const refreshTimer = window.setTimeout(() => {
-      void qrQuery.refetch();
+      void refetchQr();
     }, refreshDelayMs);
 
     const tickInterval = window.setInterval(() => {
@@ -145,7 +148,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
       window.clearTimeout(refreshTimer);
       window.clearInterval(tickInterval);
     };
-  }, [canFetchQr, qrMode, qrRemainingSeconds, qrQuery.data?.qrToken, qrQuery]);
+  }, [canFetchQr, qrMode, qrRemainingSeconds, qrToken, refetchQr]);
 
   const form = useForm<CreateReceptionPointPayload>({
     resolver: zodResolver(createReceptionPointSchema) as never,
@@ -508,11 +511,16 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                         )}
                       </div>
 
-                      <div className="rounded-nt-control border border-nt-rule bg-nt-surface p-4 text-center">
-                        <QrCode
-                          className="mx-auto h-16 w-16 text-nt-ink"
-                          strokeWidth={1.25}
-                          aria-hidden="true"
+                      <div className="flex flex-col items-center rounded-nt-control border border-nt-rule bg-nt-surface p-4 text-center">
+                        <QRCodeSVG
+                          value={qrQuery.data.checkInUrl}
+                          size={192}
+                          level="M"
+                          includeMargin
+                          fgColor="var(--nt-ink)"
+                          bgColor="var(--nt-surface)"
+                          role="img"
+                          aria-label={`Mã QR check-in ${selectedPoint.pointName}`}
                         />
                         <p className="mt-2 break-all font-mono text-[11px] text-nt-ink-muted">
                           {qrQuery.data.checkInUrl}

@@ -276,7 +276,13 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
   const openAssignDrawer = (staff: StaffItem) => {
     setAssigningStaff(staff);
     setAssignError(null);
-    setSelectedServiceIds(Array.from(new Set(staff.assignedServices.map((svc) => svc.id))));
+    setSelectedServiceIds(
+      Array.from(
+        new Set(
+          staff.assignedServices.filter((svc) => svc.status === 'ACTIVE').map((svc) => svc.id)
+        )
+      )
+    );
   };
 
   const saveMutation = useMutation({

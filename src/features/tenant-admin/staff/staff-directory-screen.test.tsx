@@ -139,4 +139,79 @@ describe('StaffDirectoryScreen', () => {
       );
     });
   });
+
+  it('excludes previously assigned INACTIVE services when saving Phân công dịch vụ', async () => {
+    const user = userEvent.setup();
+    const staffWithInactiveService = {
+      ...sampleStaffResponse,
+      data: {
+        ...sampleStaffResponse.data,
+        items: [
+          {
+            ...sampleStaffResponse.data.items[0],
+            assignedServices: [
+              ...sampleStaffResponse.data.items[0].assignedServices,
+              {
+                id: 'svc-inactive',
+                serviceCode: 'SVC-OLD',
+                serviceName: 'Dịch vụ cũ đã ngưng',
+                standardDuration: 15,
+                price: 100000,
+                status: 'INACTIVE',
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(staffWithInactiveService), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?status=ACTIVE')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              items: [sampleStaffResponse.data.items[0].assignedServices[0]],
+              page: 1,
+              size: 100,
+              totalElements: 1,
+              totalPages: 1,
+              clamped: false,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url === '/api/tenant/staff/stf-1/services' && init?.method === 'PUT') {
+        return new Response(
+          JSON.stringify({ success: true, data: sampleStaffResponse.data.items[0] }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithProviders(<StaffDirectoryScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Phân công dịch vụ cho Bác sĩ Lan' }));
+    await screen.findByRole('checkbox');
+    await user.click(screen.getByRole('button', { name: 'Lưu phân công' }));
+
+    await waitFor(() => {
+      const putCall = fetchSpy.mock.calls.find(
+        ([url, init]) =>
+          String(url) === '/api/tenant/staff/stf-1/services' && init?.method === 'PUT'
+      );
+      expect(putCall).toBeDefined();
+      expect(JSON.parse(String(putCall?.[1]?.body))).toEqual({ serviceIds: ['svc-1'] });
+    });
+  });
 });

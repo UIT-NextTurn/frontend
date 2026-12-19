@@ -1016,7 +1016,7 @@ export function ShiftScheduleScreen({ tenantSlug }: ShiftScheduleScreenProps) {
               id="shift-repeatUntil"
               type="date"
               min={watchedWorkDate || todayIso}
-              max={watchedWorkDate ? addIsoDays(watchedWorkDate, 90) : undefined}
+              max={watchedWorkDate ? addIsoDays(watchedWorkDate, 89) : undefined}
               {...createForm.register('repeatUntil')}
             />
             {createForm.formState.errors.repeatUntil && (

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useSyncExternalStore } from 'react';
 
 import { LogoutButton } from '@/features/auth/logout-button';
 import {
@@ -27,6 +27,7 @@ import {
 import { cn } from '@/lib/utils';
 
 const RAIL_STORAGE_KEY = 'nt_tenant_admin_rail_collapsed';
+const RAIL_CHANGE_EVENT = 'nt-tenant-admin-rail-change';
 
 const NAV_ICON_MAP: Record<TenantAdminNavIcon, LucideIcon> = {
   activity: Activity,
@@ -59,6 +60,27 @@ function readPersistedCollapse(): boolean {
   }
 }
 
+function subscribeCollapse(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === RAIL_STORAGE_KEY) {
+      onStoreChange();
+    }
+  };
+  window.addEventListener('storage', handleStorage);
+  window.addEventListener(RAIL_CHANGE_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener('storage', handleStorage);
+    window.removeEventListener(RAIL_CHANGE_EVENT, onStoreChange);
+  };
+}
+
+function getServerCollapseSnapshot(): boolean {
+  return false;
+}
+
 /**
  * Persistent Operational layout shell for Tenant Administrator routes under `/<tenantSlug>/tenant/*`.
  * Renders the 220px/56px Deep Pine navigation rail alongside the Alabaster Mist main workspace.
@@ -71,18 +93,20 @@ export function TenantAdminShell({
   children,
 }: TenantAdminShellProps) {
   const pathname = usePathname() ?? '';
-  const [collapsed, setCollapsed] = useState<boolean>(() => readPersistedCollapse());
+  const collapsed = useSyncExternalStore(
+    subscribeCollapse,
+    readPersistedCollapse,
+    getServerCollapseSnapshot
+  );
 
   const handleToggleCollapse = () => {
-    setCollapsed((previous) => {
-      const next = !previous;
-      try {
-        window.localStorage.setItem(RAIL_STORAGE_KEY, String(next));
-      } catch {
-        // Storage unavailable (private browsing); keep in-memory state.
-      }
-      return next;
-    });
+    const next = !collapsed;
+    try {
+      window.localStorage.setItem(RAIL_STORAGE_KEY, String(next));
+      window.dispatchEvent(new Event(RAIL_CHANGE_EVENT));
+    } catch {
+      // Storage unavailable (private browsing).
+    }
   };
 
   const navGroups = buildTenantAdminNavGroups(tenantSlug);

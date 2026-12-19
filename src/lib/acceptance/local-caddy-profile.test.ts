@@ -37,6 +37,8 @@ describe('local Caddy acceptance profile', () => {
     expect(bffMatcher).toContain('/api/auth/*');
     expect(bffMatcher).toContain('/api/dashboard/*');
     expect(bffMatcher).toContain('/api/public/*');
+    expect(bffMatcher).toContain('/api/tenant/*');
+    expect(bffMatcher).toContain('/api/widget/*');
     expect(profile.indexOf('handle @bff')).toBeLessThan(profile.indexOf('handle @backend'));
     expect(profile).toMatch(
       /handle\s+@bff\s*\{[\s\S]*?reverse_proxy\s+\{\$NEXTTURN_FRONTEND_UPSTREAM:[^}]+\}/

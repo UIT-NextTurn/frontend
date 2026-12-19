@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
@@ -140,5 +140,76 @@ describe('ReceptionPointsScreen', () => {
     expect(rotateModal).toHaveTextContent(
       'Hệ thống sẽ tạo mới và vô hiệu hóa mã QR đang hiển thị ngay lập tức.'
     );
+  });
+
+  it('renders a scannable SVG QR code, ticks countdown down, and auto-refetches before expiry', async () => {
+    jest.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    let qrFetchCount = 0;
+
+    try {
+      jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url === '/api/tenant/reception-points') {
+          return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === '/api/tenant/reception-points/rp-active/qr') {
+          qrFetchCount += 1;
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                receptionPointId: 'rp-active',
+                pointCode: 'LOBBY-01',
+                pointName: 'Sảnh chính',
+                qrMode: 'DYNAMIC',
+                qrToken: `tok-${qrFetchCount}`,
+                checkInUrl: `https://booking.nextturn.vn/pk-alpha/check-in?token=tok-${qrFetchCount}`,
+                rotationSeconds: 15,
+                remainingSeconds: 5,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      });
+
+      renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+      expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Xem chi tiết Sảnh chính' }));
+
+      const qrSvg = await screen.findByRole('img', { name: 'Mã QR check-in Sảnh chính' });
+      expect(qrSvg.tagName.toLowerCase()).toBe('svg');
+      expect(await screen.findByText('Làm mới sau 5s')).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(screen.getByText('Làm mới sau 4s')).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(screen.getByText('Làm mới sau 3s')).toBeInTheDocument();
+
+      // Refresh timer fires at (remainingSeconds - 2) * 1000 = 3000ms.
+      act(() => {
+        jest.advanceTimersByTime(1500);
+      });
+
+      await waitFor(() => {
+        expect(qrFetchCount).toBeGreaterThanOrEqual(2);
+      });
+      expect(
+        await screen.findByText('https://booking.nextturn.vn/pk-alpha/check-in?token=tok-2')
+      ).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

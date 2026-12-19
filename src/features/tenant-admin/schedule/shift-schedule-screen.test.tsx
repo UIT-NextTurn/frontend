@@ -5,6 +5,8 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 
 import {
+  addIsoDays,
+  createShiftSchema,
   getTodayIso,
   resolveRecurrenceDates,
   SHIFT_CANCEL_BOOKED_TOOLTIP,
@@ -39,9 +41,38 @@ describe('schedule.schema recurrence helpers', () => {
     });
     expect(mondayOnly).toEqual(['2026-12-21', '2026-12-28']);
 
+    const exactMax90Shifts = resolveRecurrenceDates({
+      workDate: '2026-12-01',
+      repeatUntil: addIsoDays('2026-12-01', 89),
+      repeatDays: [],
+    });
+    expect(exactMax90Shifts).toHaveLength(90);
+
+    const validAt89Offset = createShiftSchema.safeParse({
+      staffId: 'stf-1',
+      serviceId: 'svc-1',
+      workDate: '2026-12-01',
+      shiftStart: '08:00',
+      shiftEnd: '12:00',
+      repeatUntil: addIsoDays('2026-12-01', 89),
+      repeatDays: [],
+    });
+    expect(validAt89Offset.success).toBe(true);
+
+    const overCapAt90Offset = createShiftSchema.safeParse({
+      staffId: 'stf-1',
+      serviceId: 'svc-1',
+      workDate: '2026-12-01',
+      shiftStart: '08:00',
+      shiftEnd: '12:00',
+      repeatUntil: addIsoDays('2026-12-01', 90),
+      repeatDays: [],
+    });
+    expect(overCapAt90Offset.success).toBe(false);
+
     const overCap = resolveRecurrenceDates({
       workDate: '2026-12-01',
-      repeatUntil: '2027-04-01',
+      repeatUntil: addIsoDays('2026-12-01', 90),
       repeatDays: [],
     });
     expect(overCap).toEqual([]);

@@ -140,11 +140,25 @@ export const createShiftSchema = z
       }
 
       const diffDays = diffIsoDays(values.workDate, values.repeatUntil);
-      if (diffDays > 90) {
+      if (diffDays > 89) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['repeatUntil'],
-          message: 'Chuỗi lặp tối đa 90 ngày kể từ ngày bắt đầu.',
+          message: 'Chuỗi lặp tối đa 90 ngày (tính cả ngày bắt đầu).',
+        });
+        return;
+      }
+
+      const resolvedDates = resolveRecurrenceDates({
+        workDate: values.workDate,
+        repeatUntil: values.repeatUntil,
+        repeatDays: values.repeatDays,
+      });
+      if (resolvedDates.length > 90) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['repeatUntil'],
+          message: 'Mỗi lần tạo tối đa 90 ca làm việc.',
         });
       }
     }
@@ -256,7 +270,7 @@ export function resolveRecurrenceDates(input: {
   }
 
   const totalSpan = diffIsoDays(input.workDate, input.repeatUntil);
-  if (totalSpan > 90) {
+  if (totalSpan > 89) {
     return [];
   }
 
