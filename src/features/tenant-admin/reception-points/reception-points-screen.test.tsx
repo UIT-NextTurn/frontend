@@ -1,0 +1,144 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+
+import { ReceptionPointsScreen } from './reception-points-screen';
+
+function renderWithQuery(ui: ReactNode) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
+
+describe('ReceptionPointsScreen', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const samplePoints = [
+    {
+      id: 'rp-active',
+      pointCode: 'LOBBY-01',
+      pointName: 'Sảnh chính',
+      locationLabel: 'Tầng 1',
+      qrMode: 'DYNAMIC',
+      rotationSeconds: 60,
+      status: 'ACTIVE',
+    },
+    {
+      id: 'rp-inactive',
+      pointCode: 'LOBBY-02',
+      pointName: 'Quầy phụ',
+      locationLabel: 'Tầng 2',
+      qrMode: 'STATIC',
+      rotationSeconds: null,
+      status: 'INACTIVE',
+    },
+  ];
+
+  it('never fetches GET .../qr for INACTIVE points, exposes zero edit/delete controls, and hides rotationSeconds for STATIC on create', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?status=ACTIVE')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              items: [],
+              page: 1,
+              size: 100,
+              totalElements: 0,
+              totalPages: 0,
+              clamped: false,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: null }), { status: 200 });
+    });
+
+    renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+
+    expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /chỉnh sửa/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /xóa/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xem chi tiết Quầy phụ' }));
+    expect(screen.getByText('Điểm tiếp đón đang đóng')).toBeInTheDocument();
+
+    const qrCalls = fetchSpy.mock.calls.filter(([url]) => String(url).includes('/qr'));
+    expect(qrCalls).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: /Tạo điểm tiếp đón/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByLabelText('Chu kỳ xoay vòng (giây)')).toBeInTheDocument();
+
+    await user.selectOptions(within(dialog).getByLabelText('Chế độ mã QR'), 'STATIC');
+    expect(within(dialog).queryByLabelText('Chu kỳ xoay vòng (giây)')).not.toBeInTheDocument();
+  });
+
+  it('opens exact ISS-008 alertdialog modals for rotate and deactivate actions', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/reception-points/rp-active/qr') {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              receptionPointId: 'rp-active',
+              pointCode: 'LOBBY-01',
+              pointName: 'Sảnh chính',
+              qrMode: 'DYNAMIC',
+              qrToken: 'tok-1',
+              checkInUrl: 'https://booking.nextturn.vn/pk-alpha/check-in?token=tok-1',
+              rotationSeconds: 60,
+              remainingSeconds: 40,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Đóng điểm tiếp đón Sảnh chính' }));
+    const deactivateModal = screen.getByRole('alertdialog');
+    expect(deactivateModal).toHaveTextContent('Xác nhận đóng điểm tiếp đón');
+    expect(deactivateModal).toHaveTextContent(
+      'Khách hàng sẽ không thể tiếp tục quét mã tại điểm này cho đến khi mở lại'
+    );
+    await user.click(within(deactivateModal).getByRole('button', { name: 'Hủy' }));
+
+    await user.click(screen.getByRole('button', { name: 'Xem chi tiết Sảnh chính' }));
+    expect(
+      await screen.findByText('https://booking.nextturn.vn/pk-alpha/check-in?token=tok-1')
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Làm mới mã QR/i }));
+    const rotateModal = screen.getByRole('alertdialog');
+    expect(rotateModal).toHaveTextContent('Xác nhận làm mới mã QR');
+    expect(rotateModal).toHaveTextContent(
+      'Hệ thống sẽ tạo mới và vô hiệu hóa mã QR đang hiển thị ngay lập tức.'
+    );
+  });
+});
