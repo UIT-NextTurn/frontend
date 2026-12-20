@@ -180,7 +180,7 @@ export function QuotaWatchboardScreen() {
                   'min-h-9 rounded-nt-control border px-3 text-xs font-semibold transition-colors',
                   active
                     ? 'border-nt-platform-accent bg-nt-platform-accent text-nt-on-brand'
-                    : 'border-nt-rule bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
+                    : 'border-nt-rule-strong bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
                 )}
               >
                 {tab.label}
@@ -201,7 +201,7 @@ export function QuotaWatchboardScreen() {
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="Lọc nhanh tên hoặc mã cơ sở..."
               aria-label="Lọc nhanh cơ sở"
-              className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-xs"
+              className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-xs placeholder:text-nt-ink-subtle"
             />
           </div>
 

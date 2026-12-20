@@ -110,7 +110,7 @@ export function TenantDetailDrawer({
                 type="button"
                 disabled={isBusy}
                 onClick={() => onOpenReject(tenant)}
-                className="min-h-10 rounded-nt-control border border-nt-crimson-border px-3.5 text-sm font-semibold text-nt-crimson-ink hover:bg-nt-crimson-wash disabled:opacity-60"
+                className="min-h-10 rounded-nt-control border border-nt-crimson-ink px-3.5 text-sm font-semibold text-nt-crimson-ink hover:bg-nt-crimson-wash disabled:opacity-60"
               >
                 Từ chối
               </button>
@@ -139,7 +139,7 @@ export function TenantDetailDrawer({
                 type="button"
                 disabled={isBusy}
                 onClick={() => onOpenSuspend(tenant)}
-                className="min-h-10 rounded-nt-control border border-nt-amber-border px-3.5 text-sm font-semibold text-nt-amber-ink hover:bg-nt-amber-wash"
+                className="min-h-10 rounded-nt-control border border-nt-amber-ink px-3.5 text-sm font-semibold text-nt-amber-ink hover:bg-nt-amber-wash"
               >
                 Tạm ngưng
               </button>
@@ -147,7 +147,7 @@ export function TenantDetailDrawer({
                 type="button"
                 disabled={isBusy}
                 onClick={() => onOpenDelete(tenant)}
-                className="min-h-10 rounded-nt-control border border-nt-crimson-border px-3.5 text-sm font-semibold text-nt-crimson-ink hover:bg-nt-crimson-wash"
+                className="min-h-10 rounded-nt-control border border-nt-crimson-ink px-3.5 text-sm font-semibold text-nt-crimson-ink hover:bg-nt-crimson-wash"
               >
                 Xóa
               </button>
@@ -176,7 +176,7 @@ export function TenantDetailDrawer({
                 type="button"
                 disabled={isBusy}
                 onClick={() => onOpenDelete(tenant)}
-                className="min-h-10 rounded-nt-control border border-nt-crimson-border px-3.5 text-sm font-semibold text-nt-crimson-ink"
+                className="min-h-10 rounded-nt-control border border-nt-crimson-ink px-3.5 text-sm font-semibold text-nt-crimson-ink"
               >
                 Xóa
               </button>
@@ -188,7 +188,7 @@ export function TenantDetailDrawer({
               type="button"
               disabled={isBusy}
               onClick={() => onOpenDelete(tenant)}
-              className="min-h-10 rounded-nt-control border border-nt-crimson-border px-3.5 text-sm font-semibold text-nt-crimson-ink"
+              className="min-h-10 rounded-nt-control border border-nt-crimson-ink px-3.5 text-sm font-semibold text-nt-crimson-ink"
             >
               Xóa
             </button>

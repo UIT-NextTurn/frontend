@@ -67,7 +67,7 @@ export function SlotInspectorDrawer({
               id="inspect-service"
               value={inspectServiceId}
               onChange={(event) => setSelectedServiceId(event.target.value)}
-              className="h-11 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
             >
               <option value="">Chọn dịch vụ</option>
               {allServices.map((service) => (

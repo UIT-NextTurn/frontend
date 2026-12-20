@@ -36,7 +36,7 @@ export function CriteriaTags({ tags, selected, onToggle, disabled = false }: Cri
               'inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/25 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
               isSelected
                 ? 'border-nt-brand bg-nt-brand-wash text-nt-brand'
-                : 'border-nt-rule bg-nt-surface text-nt-ink-muted'
+                : 'border-nt-rule-strong bg-nt-surface text-nt-ink-muted'
             )}
           >
             {isSelected ? <Check className="h-4 w-4" aria-hidden="true" /> : null}

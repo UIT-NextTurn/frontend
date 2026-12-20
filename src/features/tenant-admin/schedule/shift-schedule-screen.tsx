@@ -420,7 +420,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                           type="button"
                                           onClick={() => setEditingShift(shift)}
                                           aria-label={`Chỉnh sửa giờ ca ${formatShortTime(shift.shiftStart)}`}
-                                          className="inline-flex items-center gap-0.5 rounded-nt-instrument border border-nt-rule bg-nt-surface px-1.5 py-0.5 text-[11px] font-medium text-nt-ink hover:bg-nt-paper"
+                                          className="inline-flex items-center gap-0.5 rounded-nt-instrument border border-nt-rule-strong bg-nt-surface px-1.5 py-0.5 text-[11px] font-medium text-nt-ink hover:bg-nt-paper"
                                         >
                                           <Pencil
                                             className="h-3 w-3"
@@ -435,7 +435,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                           title="Hủy ca làm việc"
                                           aria-label={`Hủy ca ${formatShortTime(shift.shiftStart)}`}
                                           onClick={() => setCancellingShift(shift)}
-                                          className="inline-flex items-center gap-0.5 rounded-nt-instrument border border-nt-crimson-border bg-nt-surface px-1.5 py-0.5 text-[11px] font-medium text-nt-crimson-ink hover:bg-nt-crimson-wash"
+                                          className="inline-flex items-center gap-0.5 rounded-nt-instrument border border-nt-crimson-ink bg-nt-surface px-1.5 py-0.5 text-[11px] font-medium text-nt-crimson-ink hover:bg-nt-crimson-wash"
                                         >
                                           <XCircle
                                             className="h-3 w-3"

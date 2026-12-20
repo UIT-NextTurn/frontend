@@ -211,7 +211,7 @@ export function CreateShiftDrawer({
           <select
             id="shift-staffId"
             {...createForm.register('staffId')}
-            className="h-11 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+            className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
           >
             <option value="">Chọn Điểm phục vụ đang hoạt động</option>
             {activeSpecialists.map((staff) => (
@@ -336,10 +336,10 @@ export function CreateShiftDrawer({
                     className={cn(
                       'rounded-nt-control border px-2.5 py-1 text-xs font-semibold transition-colors',
                       disabled
-                        ? 'cursor-not-allowed border-nt-rule bg-nt-well text-nt-ink-subtle'
+                        ? 'cursor-not-allowed border-nt-rule-strong bg-nt-well text-nt-ink-subtle'
                         : selected
                           ? 'border-nt-brand bg-nt-brand text-nt-on-brand'
-                          : 'border-nt-rule bg-nt-surface text-nt-ink hover:bg-nt-paper'
+                          : 'border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-paper'
                     )}
                   >
                     {DAY_OF_WEEK_LABELS[day]}

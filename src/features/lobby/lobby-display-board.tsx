@@ -492,7 +492,7 @@ export function LobbyDisplayBoard({
           <button
             type="button"
             onClick={() => void handleToggleAudioChip()}
-            className="inline-flex items-center gap-1.5 rounded-nt-control border border-nt-lobby-divider bg-nt-lobby-bg px-3 py-1.5 text-xs font-semibold text-nt-lobby-ink transition-colors hover:border-nt-lobby-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nt-lobby-call-beacon"
+            className="inline-flex items-center gap-1.5 rounded-nt-control border border-nt-lobby-muted bg-nt-lobby-bg px-3 py-1.5 text-xs font-semibold text-nt-lobby-ink transition-colors hover:border-nt-lobby-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nt-lobby-call-beacon"
           >
             {audioUnlocked ? (
               <Volume2 className="h-4 w-4 text-nt-lobby-serve-dot" aria-hidden="true" />
@@ -537,7 +537,7 @@ export function LobbyDisplayBoard({
               <button
                 type="button"
                 onClick={handleSkipAudio}
-                className="inline-flex min-h-11 items-center justify-center rounded-nt-control border border-nt-lobby-divider bg-nt-lobby-bg px-4 text-sm font-semibold text-nt-lobby-muted transition-colors hover:text-nt-lobby-ink"
+                className="inline-flex min-h-11 items-center justify-center rounded-nt-control border border-nt-lobby-muted bg-nt-lobby-bg px-4 text-sm font-semibold text-nt-lobby-muted transition-colors hover:text-nt-lobby-ink"
               >
                 Tiếp tục không âm thanh
               </button>

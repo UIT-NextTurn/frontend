@@ -129,7 +129,7 @@ export function TicketRecoveryScreen({
                 <li key={entry.ticketCode}>
                   <Link
                     href={`/${encodeURIComponent(tenantSlug)}/tickets/${encodeURIComponent(entry.ticketCode)}`}
-                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-rule bg-nt-paper px-4 py-3 transition-colors hover:border-nt-brand"
+                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-rule-strong bg-nt-paper px-4 py-3 transition-colors hover:border-nt-brand"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -233,7 +233,7 @@ export function TicketRecoveryScreen({
                 <li key={ticket.ticketCode}>
                   <Link
                     href={`/${encodeURIComponent(tenantSlug)}/tickets/${encodeURIComponent(ticket.ticketCode)}`}
-                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash/40 px-4 py-3 transition-colors hover:border-nt-brand"
+                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-brand bg-nt-brand-wash/40 px-4 py-3 transition-colors hover:border-nt-brand"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">

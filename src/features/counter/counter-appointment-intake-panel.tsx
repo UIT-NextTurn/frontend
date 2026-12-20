@@ -113,7 +113,7 @@ export function CounterAppointmentIntakePanel({
             type="button"
             disabled={isSubmitting}
             onClick={onRetry}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-border bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Thử lại</span>
@@ -152,7 +152,7 @@ export function CounterAppointmentIntakePanel({
             type="button"
             disabled={isSubmitting}
             onClick={onRetry}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-border bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Thử lại</span>
@@ -171,7 +171,7 @@ export function CounterAppointmentIntakePanel({
           <button
             type="button"
             onClick={onReloadReceptionPoints}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-crimson-border bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well"
+            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-crimson-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Tải lại Điểm tiếp đón</span>

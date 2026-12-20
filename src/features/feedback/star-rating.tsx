@@ -47,8 +47,8 @@ export function StarRating({ value, onChange, disabled = false }: StarRatingProp
             className={cn(
               'flex h-12 w-12 items-center justify-center rounded-nt-control border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/25 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
               isFilled
-                ? 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink'
-                : 'border-nt-rule bg-nt-surface text-nt-ink-subtle'
+                ? 'border-nt-amber-ink bg-nt-amber-wash text-nt-amber-ink'
+                : 'border-nt-rule-strong bg-nt-surface text-nt-ink-subtle'
             )}
           >
             <Star

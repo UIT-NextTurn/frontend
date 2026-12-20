@@ -322,7 +322,7 @@ export function TenantLifecycleScreen() {
                 'inline-flex min-h-9 items-center gap-2 rounded-nt-control border px-3 text-xs font-semibold transition-colors',
                 active
                   ? 'border-nt-platform-accent bg-nt-platform-accent text-nt-on-brand'
-                  : 'border-nt-rule bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
+                  : 'border-nt-rule-strong bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
               )}
             >
               <span>{tab.label}</span>
@@ -352,7 +352,7 @@ export function TenantLifecycleScreen() {
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Tìm theo tên hoặc mã cơ sở..."
             aria-label="Tìm kiếm cơ sở"
-            className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-sm"
+            className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-sm placeholder:text-nt-ink-subtle"
           />
         </div>
 
@@ -475,7 +475,7 @@ export function TenantLifecycleScreen() {
                               type="button"
                               disabled={mutations.isMutating}
                               onClick={() => openTenantDrawer(tenant, 'reject')}
-                              className="rounded-nt-control border border-nt-crimson-border px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
+                              className="rounded-nt-control border border-nt-crimson-ink px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
                             >
                               Từ chối
                             </button>
@@ -494,14 +494,14 @@ export function TenantLifecycleScreen() {
                             <button
                               type="button"
                               onClick={() => mutations.openStatusConfirm(tenant, 'suspend')}
-                              className="rounded-nt-control border border-nt-amber-border px-2.5 py-1 text-xs font-semibold text-nt-amber-ink"
+                              className="rounded-nt-control border border-nt-amber-ink px-2.5 py-1 text-xs font-semibold text-nt-amber-ink"
                             >
                               Tạm ngưng
                             </button>
                             <button
                               type="button"
                               onClick={() => openTenantDrawer(tenant, 'delete')}
-                              className="rounded-nt-control border border-nt-crimson-border px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
+                              className="rounded-nt-control border border-nt-crimson-ink px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
                             >
                               Xóa
                             </button>
@@ -520,7 +520,7 @@ export function TenantLifecycleScreen() {
                             <button
                               type="button"
                               onClick={() => openTenantDrawer(tenant, 'delete')}
-                              className="rounded-nt-control border border-nt-crimson-border px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
+                              className="rounded-nt-control border border-nt-crimson-ink px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
                             >
                               Xóa
                             </button>
@@ -531,7 +531,7 @@ export function TenantLifecycleScreen() {
                           <button
                             type="button"
                             onClick={() => openTenantDrawer(tenant, 'delete')}
-                            className="rounded-nt-control border border-nt-crimson-border px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
+                            className="rounded-nt-control border border-nt-crimson-ink px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
                           >
                             Xóa
                           </button>

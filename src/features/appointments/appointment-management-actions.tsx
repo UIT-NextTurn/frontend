@@ -58,7 +58,7 @@ export function AppointmentManagementActions({
           variant="outline"
           size="lg"
           onClick={() => setActiveSheet('cancel')}
-          className="min-h-[48px] flex-1 border-nt-crimson-border text-nt-crimson-ink hover:bg-nt-crimson-wash"
+          className="min-h-[48px] flex-1 border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash"
         >
           <CalendarX2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           Hủy lịch hẹn

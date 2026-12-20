@@ -257,7 +257,7 @@ function OverviewQuickLinks({ tenantSlug }: { tenantSlug: string }) {
           <Link
             key={item.path}
             href={`${base}/${item.path}`}
-            className="group flex flex-col justify-between rounded-nt-control border border-nt-rule bg-nt-surface p-4 transition-colors hover:border-nt-brand-border hover:bg-nt-brand-wash/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30"
+            className="group flex flex-col justify-between rounded-nt-control border border-nt-rule-strong bg-nt-surface p-4 transition-colors hover:border-nt-brand-border hover:bg-nt-brand-wash/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30"
           >
             <div className="space-y-1">
               <p className="text-sm font-semibold text-nt-ink group-hover:text-nt-brand">

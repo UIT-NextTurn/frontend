@@ -648,7 +648,7 @@ function RescheduleSlotPickerContent({
                           setAppt017Message(null);
                           setErrorText(null);
                         }}
-                        className="min-h-[44px] border-nt-amber-border bg-nt-customer-card text-nt-ink"
+                        className="min-h-[44px] border-nt-amber-ink bg-nt-customer-card text-nt-ink"
                       >
                         {specialist.fullName}
                       </Button>

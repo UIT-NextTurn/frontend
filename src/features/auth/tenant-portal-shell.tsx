@@ -86,30 +86,30 @@ export async function renderTenantPortal({ tenantSlug, requiredRole }: TenantPor
   const copy = portalRoleCopy[requiredRole];
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#f8fafc] px-4 py-8">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-nt-paper px-4 py-8 text-nt-ink">
       <Card className="w-full max-w-[540px]">
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center rounded-full bg-[#eff6ff] px-3 py-1 text-xs font-semibold text-[#1d4ed8]">
+            <span className="inline-flex items-center rounded-full border border-nt-brand-border bg-nt-brand-wash px-3 py-1 text-xs font-semibold text-nt-brand">
               {copy.badge}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1 font-mono text-xs text-[#334155]">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-nt-rule bg-nt-well px-2.5 py-1 font-mono text-xs text-nt-ink-muted">
               <span>Mã cơ sở:</span>
-              <strong className="font-semibold text-[#0f172a]">{session.tenantCode}</strong>
+              <strong className="font-semibold text-nt-ink">{session.tenantCode}</strong>
             </span>
           </div>
           <CardTitle className="text-2xl">{copy.heading}</CardTitle>
           <CardDescription>{copy.description}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <dl className="grid gap-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 text-sm">
+          <dl className="grid gap-3 rounded-xl border border-nt-rule bg-nt-paper p-4 text-sm">
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-[#475569]">Nhân sự</dt>
-              <dd className="font-semibold text-[#0f172a]">{session.fullName}</dd>
+              <dt className="text-nt-ink-muted">Nhân sự</dt>
+              <dd className="font-semibold text-nt-ink">{session.fullName}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-[#475569]">Email</dt>
-              <dd className="font-mono text-xs text-[#334155]">{session.email}</dd>
+              <dt className="text-nt-ink-muted">Email</dt>
+              <dd className="font-mono text-xs text-nt-ink-muted">{session.email}</dd>
             </div>
           </dl>
 
