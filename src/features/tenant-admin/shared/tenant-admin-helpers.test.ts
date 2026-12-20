@@ -6,6 +6,8 @@ import {
   SELECT_CLASSNAME,
   buildUrlStatePatch,
   clampPercentage,
+  fetchAllPaginatedOptions,
+  formatFilterOptionLabel,
   normalizeOptionalText,
   readQueryErrorMessage,
 } from './tenant-admin-helpers';
@@ -16,7 +18,18 @@ type PatchState = {
   c: string | null;
 };
 
+function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
 describe('tenant-admin shared helpers', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('clamps percentages and defaults non-finite values to zero', () => {
     expect(clampPercentage(-5)).toBe(0);
     expect(clampPercentage(50)).toBe(50);
@@ -55,5 +68,85 @@ describe('tenant-admin shared helpers', () => {
       shallow: true,
       clearOnDefault: true,
     });
+  });
+
+  it('fetches every page of paginated filter options and merges them in order', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost:3000');
+      const page = Number(url.searchParams.get('page'));
+      expect(url.searchParams.get('size')).toBe('100');
+      expect(url.searchParams.get('role')).toBe('SPECIALIST');
+      if (page === 1) {
+        return jsonResponse({
+          success: true,
+          data: { items: [{ id: 'a' }], page: 1, size: 100, totalElements: 3, totalPages: 3 },
+        });
+      }
+      if (page === 2) {
+        return jsonResponse({
+          success: true,
+          data: { items: [{ id: 'b' }], page: 2, size: 100, totalElements: 3, totalPages: 3 },
+        });
+      }
+      return jsonResponse({
+        success: true,
+        data: { items: [{ id: 'c' }], page: 3, size: 100, totalElements: 3, totalPages: 3 },
+      });
+    });
+
+    const items = await fetchAllPaginatedOptions<{ id: string }>('/api/tenant/staff', {
+      role: 'SPECIALIST',
+    });
+
+    expect(items.map((item) => item.id)).toEqual(['a', 'b', 'c']);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/staff?page=1&size=100&role=SPECIALIST', {
+      cache: 'no-store',
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/staff?page=2&size=100&role=SPECIALIST', {
+      cache: 'no-store',
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/staff?page=3&size=100&role=SPECIALIST', {
+      cache: 'no-store',
+    });
+  });
+
+  it('stops after the first page when totalPages is one or malformed', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: { items: [{ id: 'a' }], page: 1, size: 100, totalElements: 1, totalPages: 1 },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            items: [{ id: 'b' }],
+            page: 1,
+            size: 100,
+            totalElements: 1,
+            totalPages: Number.NaN,
+          },
+        })
+      );
+
+    const singlePage = await fetchAllPaginatedOptions<{ id: string }>('/api/tenant/services');
+    const malformed = await fetchAllPaginatedOptions<{ id: string }>('/api/tenant/services');
+
+    expect(singlePage.map((item) => item.id)).toEqual(['a']);
+    expect(malformed.map((item) => item.id)).toEqual(['b']);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('labels inactive filter options while keeping active labels unchanged', () => {
+    expect(formatFilterOptionLabel('SVC-001 — Khám tổng quát', 'ACTIVE')).toBe(
+      'SVC-001 — Khám tổng quát'
+    );
+    expect(formatFilterOptionLabel('SVC-002 — Khám cũ', 'INACTIVE')).toBe(
+      'SVC-002 — Khám cũ (Ngừng hoạt động)'
+    );
   });
 });

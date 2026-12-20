@@ -8,6 +8,8 @@ import type { ServiceItem } from '@/features/tenant-admin/services/service-catal
 import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
 import {
   NUQS_OPTIONS,
+  fetchAllPaginatedOptions,
+  formatFilterOptionLabel,
   readQueryErrorMessage,
 } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
@@ -78,40 +80,30 @@ export function TenantFeedbackScreen({ tenantSlug }: TenantFeedbackScreenProps) 
 
   const servicesQuery = useQuery({
     queryKey: ['tenant-feedback-service-options', tenantSlug],
-    queryFn: async () => {
-      const response = await fetch('/api/tenant/services?status=ACTIVE&size=100&page=1', {
-        cache: 'no-store',
-      });
-      return parseTenantAdminResponse<PaginatedResult<ServiceItem>>(response);
-    },
+    queryFn: () => fetchAllPaginatedOptions<ServiceItem>('/api/tenant/services'),
     retry: false,
   });
 
   const providersQuery = useQuery({
     queryKey: ['tenant-feedback-provider-options', tenantSlug],
-    queryFn: async () => {
-      const response = await fetch('/api/tenant/staff?status=ACTIVE&size=100&page=1', {
-        cache: 'no-store',
-      });
-      return parseTenantAdminResponse<PaginatedResult<StaffItem>>(response);
-    },
+    queryFn: () => fetchAllPaginatedOptions<StaffItem>('/api/tenant/staff', { role: 'SPECIALIST' }),
     retry: false,
   });
 
   const serviceOptions = useMemo(
     () =>
-      (servicesQuery.data?.items ?? []).map((item) => ({
+      (servicesQuery.data ?? []).map((item) => ({
         value: item.id,
-        label: `${item.serviceCode} — ${item.serviceName}`,
+        label: formatFilterOptionLabel(`${item.serviceCode} — ${item.serviceName}`, item.status),
       })),
     [servicesQuery.data]
   );
 
   const providerOptions = useMemo(
     () =>
-      (providersQuery.data?.items ?? []).map((item) => ({
+      (providersQuery.data ?? []).map((item) => ({
         value: item.id,
-        label: `${item.staffCode} — ${item.fullName}`,
+        label: formatFilterOptionLabel(`${item.staffCode} — ${item.fullName}`, item.status),
       })),
     [providersQuery.data]
   );

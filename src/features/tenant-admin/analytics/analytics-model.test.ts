@@ -19,6 +19,7 @@ import {
   sortStaffLeaderboard,
   zeroFillHourlyBreakdown,
   zeroFillHourlyServeTrend,
+  zeroFillHours,
   type RawAnalyticsUrlState,
 } from './analytics-model';
 
@@ -214,6 +215,21 @@ describe('analytics query serialization', () => {
 });
 
 describe('hourly zero-fill and preset date ranges', () => {
+  it('zero-fills missing hour slots 0..23 with the generic helper and keeps supplied points', () => {
+    const result = zeroFillHours(
+      [
+        { hourSlot: 9, label: 'nine' },
+        { hourSlot: 25, label: 'ignored' },
+      ],
+      (hour) => ({ hourSlot: hour, label: 'empty' })
+    );
+
+    expect(result).toHaveLength(24);
+    expect(result[0]).toEqual({ hourSlot: 0, label: 'empty' });
+    expect(result[9]).toEqual({ hourSlot: 9, label: 'nine' });
+    expect(result[23]).toEqual({ hourSlot: 23, label: 'empty' });
+  });
+
   it('zero-fills missing hour slots 0..23 in ascending order and drops out-of-range slots', () => {
     const result = zeroFillHourlyBreakdown([
       { hourSlot: 9, totalTickets: 4, completedTickets: 3, noShowTickets: 1, avgWaitMinutes: 6.5 },

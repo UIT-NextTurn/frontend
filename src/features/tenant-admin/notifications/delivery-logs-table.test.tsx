@@ -197,6 +197,8 @@ describe('DeliveryLogsTable', () => {
 
     await user.click(screen.getByRole('button', { name: 'Chi tiết' }));
     const drawer = screen.getByRole('dialog', { name: 'Chi tiết nhật ký gửi thông báo' });
+    expect(within(drawer).getByRole('heading', { name: 'Nội dung đã gửi' })).toBeInTheDocument();
+    expect(within(drawer).queryByText(/messagePayload/)).not.toBeInTheDocument();
     expect(within(drawer).getByTestId('log-message-payload')).toHaveTextContent('Nội dung đã gửi');
     expect(within(drawer).getByText('an@example.com')).toBeInTheDocument();
 

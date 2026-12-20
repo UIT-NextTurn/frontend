@@ -1,11 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
 import { ANALYTICS_INVALID_DATE_RANGE_MESSAGE } from '@/features/tenant-admin/overview/overview.schema';
 
 import { TenantAnalyticsScreen } from './analytics-screen';
+
+jest.mock('@/features/tenant-admin/schedule/schedule.schema', () => {
+  const actual = jest.requireActual('@/features/tenant-admin/schedule/schedule.schema');
+  return {
+    ...actual,
+    getTenantTodayIso: jest.fn(() => '2026-12-21'),
+  };
+});
 
 const sampleCancellations = {
   fromDate: '2026-12-20',
@@ -89,6 +97,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 interface FetchScript {
+  services?: (url: URL) => Response | Promise<Response>;
+  staff?: (url: URL) => Response | Promise<Response>;
   cancellations?: (url: URL) => Response | Promise<Response>;
   performance?: (url: URL) => Response | Promise<Response>;
   feedback?: (url: URL) => Response | Promise<Response>;
@@ -193,9 +203,15 @@ function installFetchMock(script: FetchScript = {}) {
     const parsed = new URL(rawUrl, 'http://localhost:3000');
 
     if (rawUrl.startsWith('/api/tenant/services?')) {
+      if (script.services) {
+        return script.services(parsed);
+      }
       return jsonResponse(servicesPayload);
     }
     if (rawUrl.startsWith('/api/tenant/staff?')) {
+      if (script.staff) {
+        return script.staff(parsed);
+      }
       return jsonResponse(staffPayload);
     }
     if (parsed.pathname === '/api/tenant/analytics/cancellations-noshows') {
@@ -889,6 +905,166 @@ describe('TenantAnalyticsScreen', () => {
 
     expect(await screen.findByTestId('feedback-error')).toHaveTextContent(
       'Không thể tải dữ liệu xu hướng hài lòng. Vui lòng thử lại.'
+    );
+  });
+
+  it('loads every filter option page, labels inactive records, and scopes the tab 3 staff filter to SPECIALIST', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = installFetchMock({
+      services: (url) => {
+        if (url.searchParams.get('page') === '1') {
+          return jsonResponse({
+            success: true,
+            data: {
+              items: [
+                {
+                  id: 'svc-1',
+                  serviceCode: 'SVC-001',
+                  serviceName: 'Khám tổng quát',
+                  standardDuration: 20,
+                  price: 150000,
+                  status: 'ACTIVE',
+                },
+              ],
+              page: 1,
+              size: 100,
+              totalElements: 2,
+              totalPages: 2,
+            },
+          });
+        }
+        return jsonResponse({
+          success: true,
+          data: {
+            items: [
+              {
+                id: 'svc-2',
+                serviceCode: 'SVC-002',
+                serviceName: 'Khám cũ',
+                standardDuration: 20,
+                price: 100000,
+                status: 'INACTIVE',
+              },
+            ],
+            page: 2,
+            size: 100,
+            totalElements: 2,
+            totalPages: 2,
+          },
+        });
+      },
+      staff: (url) => {
+        if (url.searchParams.get('page') === '1') {
+          return jsonResponse({
+            success: true,
+            data: {
+              items: [
+                {
+                  id: 'staff-1',
+                  staffCode: 'STAFF-0001',
+                  fullName: 'Bác sĩ Lan',
+                  role: 'SPECIALIST',
+                  status: 'ACTIVE',
+                },
+                {
+                  id: 'staff-2',
+                  staffCode: 'STAFF-0002',
+                  fullName: 'Lễ tân An',
+                  role: 'COUNTER',
+                  status: 'ACTIVE',
+                },
+              ],
+              page: 1,
+              size: 100,
+              totalElements: 3,
+              totalPages: 2,
+            },
+          });
+        }
+        return jsonResponse({
+          success: true,
+          data: {
+            items: [
+              {
+                id: 'staff-3',
+                staffCode: 'STAFF-0003',
+                fullName: 'Bác sĩ Minh',
+                role: 'SPECIALIST',
+                status: 'INACTIVE',
+              },
+            ],
+            page: 2,
+            size: 100,
+            totalElements: 3,
+            totalPages: 2,
+          },
+        });
+      },
+    });
+
+    renderScreen();
+    expect(await screen.findByTestId('hourly-stacked-bar')).toBeInTheDocument();
+
+    expect(
+      await screen.findByRole('option', { name: 'SVC-002 — Khám cũ (Ngừng hoạt động)' })
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('option', {
+        name: 'STAFF-0003 — Bác sĩ Minh (Ngừng hoạt động)',
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'STAFF-0002 — Lễ tân An' })).toBeInTheDocument();
+
+    const optionCalls = fetchSpy.mock.calls.map(
+      ([input]) => new URL(String(input), 'http://localhost:3000')
+    );
+    const serviceCalls = optionCalls.filter((url) => url.pathname === '/api/tenant/services');
+    const staffCalls = optionCalls.filter((url) => url.pathname === '/api/tenant/staff');
+    expect(serviceCalls.map((url) => url.searchParams.get('page'))).toEqual(['1', '2']);
+    expect(serviceCalls.every((url) => url.searchParams.get('status') === null)).toBe(true);
+    expect(staffCalls.map((url) => url.searchParams.get('page'))).toEqual(['1', '2']);
+    expect(staffCalls.every((url) => url.searchParams.get('status') === null)).toBe(true);
+
+    await user.click(screen.getByRole('tab', { name: 'Xu hướng hài lòng' }));
+    expect(await screen.findByTestId('weekly-csat-chart')).toBeInTheDocument();
+
+    const staffSelect = screen.getByLabelText('Điểm phục vụ');
+    expect(
+      within(staffSelect).getByRole('option', { name: 'STAFF-0001 — Bác sĩ Lan' })
+    ).toBeInTheDocument();
+    expect(
+      within(staffSelect).getByRole('option', {
+        name: 'STAFF-0003 — Bác sĩ Minh (Ngừng hoạt động)',
+      })
+    ).toBeInTheDocument();
+    expect(
+      within(staffSelect).queryByRole('option', { name: /STAFF-0002/ })
+    ).not.toBeInTheDocument();
+  });
+
+  it('uses the tenant timezone date for the fallback export filename', async () => {
+    const user = userEvent.setup();
+    const downloadedFilenames: string[] = [];
+    jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      downloadedFilenames.push(this.download);
+    });
+    installFetchMock({
+      exportResponse: () =>
+        new Response('ticketCode\nA-001\n', {
+          status: 200,
+          headers: { 'content-type': 'text/csv; charset=UTF-8' },
+        }),
+    });
+
+    renderScreen();
+    expect(await screen.findByTestId('hourly-stacked-bar')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xuất CSV' }));
+
+    await waitFor(() =>
+      expect(downloadedFilenames).toContain('nextturn-report-pk-alpha-2026-12-21_to_2026-12-21.csv')
     );
   });
 

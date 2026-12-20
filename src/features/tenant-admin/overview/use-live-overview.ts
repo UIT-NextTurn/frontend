@@ -1,16 +1,17 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 
 import { useTenantDashboardStream } from '@/features/dashboard/use-tenant-dashboard-stream';
 import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
+import type { SseLifecycleEvent } from '@/lib/sse/lifecycle';
 import type { SseConnectionState, SseStatusLabel } from '@/lib/sse/types';
 
-import { projectDashboardSseEvent } from './overview-model';
+import { projectDashboardSseEvent, type DashboardSseProjection } from './overview-model';
 import {
   servicePerformanceAnalyticsSchema,
   tenantDashboardOverviewSchema,
@@ -161,10 +162,23 @@ export function useLiveOverview(tenantSlug: string): LiveOverviewResult {
   const initialFetchCompleted = overviewQuery.isFetched && alertsQuery.isFetched;
   const stream = useTenantDashboardStream({ enabled: initialFetchCompleted });
 
+  const [projectionState, setProjectionState] = useState<{
+    source: SseLifecycleEvent | null;
+    projection: DashboardSseProjection | null;
+  }>({ source: null, projection: null });
   const lastEvent = stream.lastEvent;
-  const projection = lastEvent
-    ? projectDashboardSseEvent(lastEvent.eventName, lastEvent.payload)
-    : null;
+
+  if (lastEvent !== projectionState.source) {
+    const nextProjection = lastEvent
+      ? projectDashboardSseEvent(lastEvent.eventName, lastEvent.payload)
+      : null;
+    setProjectionState({
+      source: lastEvent,
+      projection: nextProjection ?? projectionState.projection,
+    });
+  }
+
+  const projection = projectionState.projection;
 
   const overviewError = overviewQuery.error
     ? resolveErrorMessage(overviewQuery.error, OVERVIEW_LOAD_ERROR)
@@ -177,6 +191,9 @@ export function useLiveOverview(tenantSlug: string): LiveOverviewResult {
   const refetchOverview = overviewQuery.refetch;
   const refetchAlerts = alertsQuery.refetch;
   const refresh = useCallback(() => {
+    setProjectionState((current) =>
+      current.projection === null ? current : { ...current, projection: null }
+    );
     refreshStream();
     void refetchOverview();
     void refetchAlerts();

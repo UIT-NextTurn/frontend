@@ -33,15 +33,17 @@ import type { ServiceItem } from '@/features/tenant-admin/services/service-catal
 import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
 import {
   NUQS_OPTIONS,
+  fetchAllPaginatedOptions,
+  formatFilterOptionLabel,
   readQueryErrorMessage,
   type TenantFilterOption,
 } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
+import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.schema';
 import type {
   DashboardPreset,
   ServicePerformanceAnalytics,
 } from '@/features/tenant-admin/overview/overview.schema';
-import type { PaginatedResult } from '@/lib/bff/pagination';
 
 const analyticsQueryParsers = {
   tab: parseAsString,
@@ -160,42 +162,34 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
 
   const servicesQuery = useQuery({
     queryKey: ['tenant-analytics-service-options', tenantSlug],
-    queryFn: async () => {
-      const response = await fetch('/api/tenant/services?status=ACTIVE&size=100&page=1', {
-        cache: 'no-store',
-      });
-      return parseTenantAdminResponse<PaginatedResult<ServiceItem>>(response);
-    },
+    queryFn: () => fetchAllPaginatedOptions<ServiceItem>('/api/tenant/services'),
     retry: false,
   });
 
   const staffQuery = useQuery({
     queryKey: ['tenant-analytics-staff-options', tenantSlug],
-    queryFn: async () => {
-      const response = await fetch('/api/tenant/staff?status=ACTIVE&size=100&page=1', {
-        cache: 'no-store',
-      });
-      return parseTenantAdminResponse<PaginatedResult<StaffItem>>(response);
-    },
+    queryFn: () => fetchAllPaginatedOptions<StaffItem>('/api/tenant/staff'),
     retry: false,
   });
 
   const services = useMemo<TenantFilterOption[]>(
     () =>
-      (servicesQuery.data?.items ?? []).map((item) => ({
+      (servicesQuery.data ?? []).map((item) => ({
         value: item.id,
-        label: `${item.serviceCode} — ${item.serviceName}`,
+        label: formatFilterOptionLabel(`${item.serviceCode} — ${item.serviceName}`, item.status),
       })),
     [servicesQuery.data]
   );
 
   const staffOptions = useMemo<TenantFilterOption[]>(
     () =>
-      (staffQuery.data?.items ?? []).map((item) => ({
-        value: item.id,
-        label: `${item.staffCode} — ${item.fullName}`,
-      })),
-    [staffQuery.data]
+      (staffQuery.data ?? [])
+        .filter((item) => filters.tab !== 'feedback' || item.role === 'SPECIALIST')
+        .map((item) => ({
+          value: item.id,
+          label: formatFilterOptionLabel(`${item.staffCode} — ${item.fullName}`, item.status),
+        })),
+    [staffQuery.data, filters.tab]
   );
 
   const queryString = useMemo(() => buildAnalyticsQueryString(filters), [filters]);
@@ -313,7 +307,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
         }
 
         const blob = await readResponseBlob(response);
-        const range = resolveAnalyticsDateRange(filters, new Date().toISOString().slice(0, 10));
+        const range = resolveAnalyticsDateRange(filters, getTenantTodayIso());
         const filename = resolveReportFilename({
           upstreamContentDisposition: response.headers.get('content-disposition'),
           tenantCode: tenantSlug,

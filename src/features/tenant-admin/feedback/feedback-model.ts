@@ -246,23 +246,11 @@ export function formatFeedbackTimestamp(
 }
 
 /**
- * Sanitizes a feedback comment for safe plain-text rendering by stripping
- * script/style blocks, HTML tags, `javascript:` schemes, and inline event
- * handlers, then caps the result at the backend 500-character limit.
+ * Trims a Customer Feedback comment for plain-text rendering. React escapes
+ * the text, so characters such as `<` and `>` are preserved verbatim.
  */
-export function sanitizeFeedbackComment(value: string | null | undefined): string {
-  if (!value) {
-    return '';
-  }
-  return value
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/javascript:/gi, '')
-    .replace(/\bon[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 500);
+export function formatFeedbackComment(value: string | null | undefined): string {
+  return value?.trim() ?? '';
 }
 
 /**

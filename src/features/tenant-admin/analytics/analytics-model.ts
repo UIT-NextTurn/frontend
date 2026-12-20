@@ -188,13 +188,19 @@ export function parseAnalyticsExportFormat(
   return normalized === 'XLSX' ? 'XLSX' : 'CSV';
 }
 
+interface HourSlotPoint {
+  hourSlot: number;
+}
+
 /**
- * Zero-fills missing `hourSlot` values 0..23 so hour charts always render all 24 buckets.
+ * Zero-fills missing `hourSlot` values 0..23 with `makeEmpty(hour)` so 24-hour
+ * charts always render all 24 buckets in ascending order.
  */
-export function zeroFillHourlyBreakdown(
-  points: ReadonlyArray<HourlyTrafficPoint>
-): HourlyTrafficPoint[] {
-  const byHour = new Map<number, HourlyTrafficPoint>();
+export function zeroFillHours<T extends HourSlotPoint>(
+  points: ReadonlyArray<T>,
+  makeEmpty: (hour: number) => T
+): T[] {
+  const byHour = new Map<number, T>();
   for (const point of points) {
     if (Number.isInteger(point.hourSlot) && point.hourSlot >= 0 && point.hourSlot <= 23) {
       byHour.set(point.hourSlot, point);
@@ -203,16 +209,23 @@ export function zeroFillHourlyBreakdown(
 
   return Array.from({ length: 24 }, (item, hour) => {
     void item;
-    return (
-      byHour.get(hour) ?? {
-        hourSlot: hour,
-        totalTickets: 0,
-        completedTickets: 0,
-        noShowTickets: 0,
-        avgWaitMinutes: 0,
-      }
-    );
+    return byHour.get(hour) ?? makeEmpty(hour);
   });
+}
+
+/**
+ * Zero-fills missing `hourSlot` values 0..23 so hour charts always render all 24 buckets.
+ */
+export function zeroFillHourlyBreakdown(
+  points: ReadonlyArray<HourlyTrafficPoint>
+): HourlyTrafficPoint[] {
+  return zeroFillHours(points, (hour) => ({
+    hourSlot: hour,
+    totalTickets: 0,
+    completedTickets: 0,
+    noShowTickets: 0,
+    avgWaitMinutes: 0,
+  }));
 }
 
 /**
@@ -222,24 +235,12 @@ export function zeroFillHourlyBreakdown(
 export function zeroFillHourlyServeTrend(
   points: ReadonlyArray<HourlyServeTrendPoint>
 ): HourlyServeTrendPoint[] {
-  const byHour = new Map<number, HourlyServeTrendPoint>();
-  for (const point of points) {
-    if (Number.isInteger(point.hourSlot) && point.hourSlot >= 0 && point.hourSlot <= 23) {
-      byHour.set(point.hourSlot, point);
-    }
-  }
-
-  return Array.from({ length: 24 }, (item, hour) => {
-    void item;
-    return (
-      byHour.get(hour) ?? {
-        hourSlot: hour,
-        completedCount: 0,
-        avgServeMinutes: 0,
-        avgWaitMinutes: 0,
-      }
-    );
-  });
+  return zeroFillHours(points, (hour) => ({
+    hourSlot: hour,
+    completedCount: 0,
+    avgServeMinutes: 0,
+    avgWaitMinutes: 0,
+  }));
 }
 
 function compareStaffCodeAsc(left: StaffLeaderboardRow, right: StaffLeaderboardRow): number {

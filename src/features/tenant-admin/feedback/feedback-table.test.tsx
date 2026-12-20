@@ -18,7 +18,7 @@ const baseRow: FeedbackItem = {
   providerName: 'Bác sĩ Lan',
   ratingScore: 5,
   criteriaRatings: { 'Thái độ phục vụ': 5, 'Thời gian chờ': 4 },
-  comment: '<b>Rất tốt</b><script>alert(1)</script>',
+  comment: '<b>Rất tốt</b> — Thời gian chờ < 5 phút & phí > 100k',
   negativeFlag: false,
   createdAt: '2026-12-05T07:33:16.224845962',
 };
@@ -99,7 +99,7 @@ describe('FeedbackTable', () => {
     expect(screen.queryByText(/Phản hồi|Review|Rating|Survey/i)).not.toBeInTheDocument();
   });
 
-  it('renders row fields, provider label, sanitized comment, criteria tags, formatted UTC timestamp, and pagination', () => {
+  it('renders row fields, provider label, verbatim comment text, criteria tags, formatted UTC timestamp, and pagination', () => {
     render(
       <FeedbackTable
         data={baseResult}
@@ -125,7 +125,9 @@ describe('FeedbackTable', () => {
 
     expect(screen.getByText('Thái độ phục vụ')).toBeInTheDocument();
     expect(screen.getByText('Thời gian chờ')).toBeInTheDocument();
-    expect(screen.getByText('Rất tốt')).toBeInTheDocument();
+    expect(
+      screen.getByText('<b>Rất tốt</b> — Thời gian chờ < 5 phút & phí > 100k')
+    ).toBeInTheDocument();
     expect(screen.queryByText('alert(1)')).not.toBeInTheDocument();
 
     const expectedTime = formatBackendTimestamp('2026-12-05T07:33:16.224845962');

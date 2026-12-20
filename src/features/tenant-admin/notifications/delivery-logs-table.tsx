@@ -277,7 +277,7 @@ export function DeliveryLogsTable({
 
             <div className="space-y-1.5">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-nt-ink-muted">
-                Nội dung đã gửi (messagePayload)
+                Nội dung đã gửi
               </h3>
               <pre
                 data-testid="log-message-payload"

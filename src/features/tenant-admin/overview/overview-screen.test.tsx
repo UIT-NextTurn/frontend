@@ -222,6 +222,18 @@ describe('TenantAdminOverviewScreen', () => {
       'href',
       '/pk-alpha/tenant/sso'
     );
+    expect(screen.getByRole('link', { name: /Phân tích và báo cáo/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/analytics'
+    );
+    expect(screen.getByRole('link', { name: /Đánh giá trải nghiệm/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/feedback'
+    );
+    expect(screen.getByRole('link', { name: /^Thông báo/ })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/notifications'
+    );
   });
 
   it('updates KPI state for all seven DashboardSseEventResponse event types', async () => {

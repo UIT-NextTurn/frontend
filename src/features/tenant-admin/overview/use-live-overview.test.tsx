@@ -269,6 +269,151 @@ describe('useLiveOverview', () => {
     );
   });
 
+  it('keeps the latest KPI projection when a non-KPI SESSION_REVOKED event arrives', async () => {
+    mockFetchSuccess();
+
+    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.overview).toEqual(sampleOverview));
+
+    const liveOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 99 };
+    const kpiEvent = makeSseEvent('TICKET_ISSUED', {
+      eventType: 'TICKET_ISSUED',
+      scope: 'TENANT',
+      tenantCode: 'pk-alpha',
+      occurredAt: '2026-12-05T08:00:00',
+      tenantOverview: liveOverview,
+    });
+    mockedUseTenantDashboardStream.mockReturnValue(makeStream({ lastEvent: kpiEvent }));
+    rerender();
+    await waitFor(() => expect(result.current.overview).toEqual(liveOverview));
+    expect(result.current.lastEventOccurredAt).toBe('2026-12-05T08:00:00');
+
+    mockedUseTenantDashboardStream.mockReturnValue(
+      makeStream({
+        lastEvent: makeSseEvent('SESSION_REVOKED', { eventType: 'SESSION_REVOKED' }),
+      })
+    );
+    rerender();
+
+    expect(result.current.overview).toEqual(liveOverview);
+    expect(result.current.lastEventOccurredAt).toBe('2026-12-05T08:00:00');
+    expect(result.current.overviewError).toBeNull();
+  });
+
+  it('lets manual refresh replace live KPI state with fresh REST data until a new KPI event arrives', async () => {
+    const freshOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 77 };
+    let overviewRequestCount = 0;
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/dashboard/overview') {
+        overviewRequestCount += 1;
+        return jsonResponse({
+          success: true,
+          data: overviewRequestCount === 1 ? sampleOverview : freshOverview,
+        });
+      }
+      if (url === '/api/tenant/analytics/service-performance?preset=TODAY') {
+        return jsonResponse({ success: true, data: samplePerformance });
+      }
+      throw new Error(`Unexpected fetch call: ${url}`);
+    });
+
+    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.overview).toEqual(sampleOverview));
+
+    const liveOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 99 };
+    mockedUseTenantDashboardStream.mockReturnValue(
+      makeStream({
+        lastEvent: makeSseEvent('TICKET_ISSUED', {
+          eventType: 'TICKET_ISSUED',
+          scope: 'TENANT',
+          tenantCode: 'pk-alpha',
+          occurredAt: '2026-12-05T08:00:00',
+          tenantOverview: liveOverview,
+        }),
+      })
+    );
+    rerender();
+    await waitFor(() => expect(result.current.overview?.totalTickets).toBe(99));
+
+    act(() => {
+      result.current.refresh();
+    });
+
+    await waitFor(() => expect(result.current.overview).toEqual(freshOverview));
+    expect(result.current.lastEventOccurredAt).toBeNull();
+
+    const laterOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 123 };
+    mockedUseTenantDashboardStream.mockReturnValue(
+      makeStream({
+        lastEvent: makeSseEvent('TICKET_SERVING', {
+          eventType: 'TICKET_SERVING',
+          scope: 'TENANT',
+          tenantCode: 'pk-alpha',
+          occurredAt: '2026-12-05T09:00:00',
+          tenantOverview: laterOverview,
+        }),
+      })
+    );
+    rerender();
+
+    await waitFor(() => expect(result.current.overview).toEqual(laterOverview));
+    expect(result.current.lastEventOccurredAt).toBe('2026-12-05T09:00:00');
+  });
+
+  it('surfaces a REST error on manual refresh after an SSE update instead of hiding it', async () => {
+    let overviewRequestCount = 0;
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/dashboard/overview') {
+        overviewRequestCount += 1;
+        if (overviewRequestCount === 1) {
+          return jsonResponse({ success: true, data: sampleOverview });
+        }
+        throw new TypeError('Failed to fetch');
+      }
+      if (url === '/api/tenant/analytics/service-performance?preset=TODAY') {
+        return jsonResponse({ success: true, data: samplePerformance });
+      }
+      throw new Error(`Unexpected fetch call: ${url}`);
+    });
+
+    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.overview).toEqual(sampleOverview));
+
+    const liveOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 99 };
+    mockedUseTenantDashboardStream.mockReturnValue(
+      makeStream({
+        lastEvent: makeSseEvent('TICKET_ISSUED', {
+          eventType: 'TICKET_ISSUED',
+          scope: 'TENANT',
+          tenantCode: 'pk-alpha',
+          occurredAt: '2026-12-05T08:00:00',
+          tenantOverview: liveOverview,
+        }),
+      })
+    );
+    rerender();
+    await waitFor(() => expect(result.current.overview?.totalTickets).toBe(99));
+
+    act(() => {
+      result.current.refresh();
+    });
+
+    await waitFor(() =>
+      expect(result.current.overviewError).toBe(
+        'Không thể kết nối đến hệ thống tổng quan. Vui lòng thử lại.'
+      )
+    );
+    expect(result.current.lastEventOccurredAt).toBeNull();
+  });
+
   it('manual refresh resets the SSE guard and refetches both endpoints exactly once', async () => {
     const refresh = jest.fn();
     mockedUseTenantDashboardStream.mockReturnValue(makeStream({ refresh }));

@@ -53,6 +53,21 @@ const QUICK_LINKS = [
     description: 'Tạo điểm tiếp đón, xem mã QR động hoặc in mã QR tĩnh tại quầy.',
   },
   {
+    path: 'analytics',
+    title: 'Phân tích và báo cáo',
+    description: 'Xem báo cáo hủy lịch, vắng mặt, hiệu suất dịch vụ và xu hướng hài lòng.',
+  },
+  {
+    path: 'feedback',
+    title: 'Đánh giá trải nghiệm',
+    description: 'Theo dõi đánh giá trải nghiệm của khách hàng và xu hướng hài lòng.',
+  },
+  {
+    path: 'notifications',
+    title: 'Thông báo',
+    description: 'Quản lý mẫu thông báo, xem nhật ký gửi và quét nhắc lịch hẹn.',
+  },
+  {
     path: 'widget',
     title: 'Tích hợp Widget',
     description: 'Xem cấu hình nhúng tiện ích đặt lịch vào trang web cơ sở.',

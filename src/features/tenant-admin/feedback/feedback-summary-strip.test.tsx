@@ -46,7 +46,7 @@ describe('FeedbackSummaryStrip', () => {
     expect(screen.getByTestId('feedback-summary-csat')).toHaveTextContent('77,8%');
     expect(screen.getByTestId('feedback-summary-negative')).toHaveTextContent('1');
 
-    const bars = screen.getAllByTestId('feedback-summary-rating-bar');
+    const bars = screen.getAllByTestId('rating-distribution-bar');
     expect(bars).toHaveLength(5);
     expect(bars.map((bar) => bar.getAttribute('data-star'))).toEqual(['1', '2', '3', '4', '5']);
     expect(bars[0]).toHaveTextContent('1 sao');
@@ -71,7 +71,7 @@ describe('FeedbackSummaryStrip', () => {
       />
     );
 
-    const bars = screen.getAllByTestId('feedback-summary-rating-bar');
+    const bars = screen.getAllByTestId('rating-distribution-bar');
     for (const bar of bars) {
       expect(bar).toHaveTextContent('0');
     }

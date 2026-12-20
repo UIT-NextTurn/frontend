@@ -10,9 +10,9 @@ import { cn } from '@/lib/utils';
 
 import {
   FEEDBACK_EMPTY_MESSAGE,
+  formatFeedbackComment,
   formatFeedbackTimestamp,
   getCriteriaTags,
-  sanitizeFeedbackComment,
 } from './feedback-model';
 import type { FeedbackItem } from './feedback.schema';
 
@@ -55,8 +55,8 @@ function RatingBadge({ score, negative }: { score: number; negative: boolean }) 
 /**
  * Paginated Customer Feedback table. Renders ticket, customer, service, and
  * Service Point (Điểm phục vụ) context plus the star badge with negative
- * highlight, criteria tags, sanitized comment, and browser-local UTC-converted
- * timestamp.
+ * highlight, criteria tags, trimmed comment text, and browser-local
+ * UTC-converted timestamp.
  */
 export function FeedbackTable({
   data,
@@ -134,7 +134,7 @@ export function FeedbackTable({
           <tbody className="divide-y divide-nt-rule">
             {data.items.map((row) => {
               const tags = getCriteriaTags(row.criteriaRatings);
-              const comment = sanitizeFeedbackComment(row.comment);
+              const comment = formatFeedbackComment(row.comment);
               const timestamp = formatFeedbackTimestamp(row.createdAt);
               return (
                 <tr

@@ -3,12 +3,12 @@ import {
   buildFeedbackFilterQueryString,
   buildFeedbackListQueryString,
   buildFeedbackUrlPatch,
+  formatFeedbackComment,
   formatFeedbackTimestamp,
   getCriteriaTags,
   getFeedbackDateRangeError,
   parseFeedbackFilterState,
   parseFeedbackQuery,
-  sanitizeFeedbackComment,
   type FeedbackFilterState,
   type RawFeedbackUrlState,
 } from './feedback-model';
@@ -278,15 +278,17 @@ describe('feedback display helpers', () => {
     expect(formatFeedbackTimestamp('not-a-timestamp')).toBe('—');
   });
 
-  it('sanitizes comments by stripping script blocks, tags, schemes, and event handlers', () => {
-    expect(sanitizeFeedbackComment(null)).toBe('');
-    expect(sanitizeFeedbackComment('   ')).toBe('');
-    expect(sanitizeFeedbackComment('  Rất   tốt  ')).toBe('Rất tốt');
-    expect(sanitizeFeedbackComment('<b>Rất tốt</b><script>alert(1)</script>')).toBe('Rất tốt');
-    expect(
-      sanitizeFeedbackComment('<a href="javascript:alert(1)" onclick="evil()">Xem</a> nội dung')
-    ).toBe('Xem nội dung');
-    expect(sanitizeFeedbackComment('a'.repeat(600))).toHaveLength(500);
+  it('trims comments while preserving < and > verbatim for plain-text rendering', () => {
+    expect(formatFeedbackComment(null)).toBe('');
+    expect(formatFeedbackComment(undefined)).toBe('');
+    expect(formatFeedbackComment('   ')).toBe('');
+    expect(formatFeedbackComment('  Rất tốt  ')).toBe('Rất tốt');
+    expect(formatFeedbackComment('<b>Rất tốt</b><script>alert(1)</script>')).toBe(
+      '<b>Rất tốt</b><script>alert(1)</script>'
+    );
+    expect(formatFeedbackComment('  Thời gian chờ < 5 phút, phí > 100k  ')).toBe(
+      'Thời gian chờ < 5 phút, phí > 100k'
+    );
   });
 
   it('extracts non-empty criteria tags from criteriaRatings', () => {
