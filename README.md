@@ -50,3 +50,17 @@ The same command also runs the Tenant Dashboard smoke when staff credentials are
 
 `/api/auth/*`, `/api/dashboard/*`, and `/api/public/*` are served by the Next.js BFF through the local Caddy profile; every other `/api/*` path goes to the Java backend.
 
+## Live Staging E2E (Opt-In)
+
+`pnpm test:e2e` keeps running the offline mocked-BFF specs under `e2e/` only and never touches `nextturn-dev.li-pomano.ts.net`. Live staging specs live under `live-e2e/`, use `playwright.live.config.ts`, and require `NEXTTURN_LIVE_E2E=1`; otherwise every live spec skips with an explicit diagnostic.
+
+```powershell
+$env:NEXTTURN_LIVE_E2E = '1'
+pnpm preflight:live
+pnpm test:e2e:live
+```
+
+The preflight runs `uv run --with requests` against `brain/scratch/probe_nextturn_dev.py` (override with `NEXTTURN_PROBE_SCRIPT`) and reports unreachable `nextturn-dev.li-pomano.ts.net:8080` or Keycloak `:8180` endpoints explicitly. The live profile defaults to `NEXTTURN_LIVE_BACKEND_ORIGIN=http://nextturn-dev.li-pomano.ts.net:8080` and `NEXTTURN_LIVE_TENANT_CODE=shop-b`.
+
+Optional live fixtures: `NEXTTURN_LIVE_TICKET_CODE` (active Public Queue Ticket for ordered delta delivery), `NEXTTURN_LIVE_TERMINAL_TICKET_CODE` (COMPLETED or NO_SHOW Queue Ticket for terminal `204` closure), `NEXTTURN_LIVE_EMAIL`, `NEXTTURN_LIVE_OTP_CODE` (from an operator-supplied Valkey key `nextturn:otp:code:<email>` or test inbox, never a hardcoded or guessed credential), `NEXTTURN_LIVE_CUSTOMER_PHONE`, `NEXTTURN_LIVE_CUSTOMER_NAME`, `NEXTTURN_LIVE_SERVICE_ID`, and `NEXTTURN_LIVE_BOOKING_SEARCH_DAYS`. Live specs skip explicitly when the backend `5a9c615` capability, real Keycloak customer tokens (`mock-keycloak-*` absent), or provider-aware `availableServicePointIds[]` Time Slots are missing.
+
