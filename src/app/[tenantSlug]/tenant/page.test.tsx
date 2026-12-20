@@ -17,6 +17,12 @@ jest.mock('next/navigation', () => ({
   redirect: (target: string) => mockRedirect(target),
 }));
 
+jest.mock('@/features/tenant-admin/overview/overview-screen', () => ({
+  TenantAdminOverviewScreen: ({ tenantSlug }: { tenantSlug: string }) => (
+    <div data-testid="tenant-overview-screen">Live overview for {tenantSlug}</div>
+  ),
+}));
+
 function stubSessionCookie(session: {
   userId: string;
   email: string;
@@ -36,7 +42,7 @@ function stubSessionCookie(session: {
   });
 }
 
-describe('/[tenantSlug]/tenant overview placeholder', () => {
+describe('/[tenantSlug]/tenant live operations overview page', () => {
   afterEach(() => {
     mockCookieGet.mockReset();
     mockRedirect.mockClear();
@@ -50,14 +56,14 @@ describe('/[tenantSlug]/tenant overview placeholder', () => {
 
     expect(mockRedirect).not.toHaveBeenCalled();
     expect(screen.getByRole('main')).toHaveAttribute('data-mode', 'operational');
+    expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan cơ sở' })).toBeInTheDocument();
     expect(screen.getByText('pk-alpha')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Danh mục dịch vụ/i })).toHaveAttribute(
-      'href',
-      '/pk-alpha/tenant/services'
+    expect(screen.getByTestId('tenant-overview-screen')).toHaveTextContent(
+      'Live overview for pk-alpha'
     );
   });
 
-  it('renders Operational overview placeholder with resource quick links for authorized TENANT_ADMIN', async () => {
+  it('renders the Tenant Administrator header and mounts the live overview screen for authorized TENANT_ADMIN', async () => {
     stubSessionCookie({
       userId: 'ta-1',
       email: 'admin@pk-alpha.vn',
@@ -71,17 +77,13 @@ describe('/[tenantSlug]/tenant overview placeholder', () => {
     render(ui);
 
     expect(screen.getByRole('main')).toHaveAttribute('data-mode', 'operational');
+    expect(screen.getByText('Quản trị viên cơ sở')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan cơ sở' })).toBeInTheDocument();
     expect(screen.getByText('pk-alpha')).toBeInTheDocument();
     expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
     expect(screen.getByText('admin@pk-alpha.vn')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Danh mục dịch vụ/i })).toHaveAttribute(
-      'href',
-      '/pk-alpha/tenant/services'
-    );
-    expect(screen.getByRole('link', { name: /Lịch ca làm việc/i })).toHaveAttribute(
-      'href',
-      '/pk-alpha/tenant/schedule'
+    expect(screen.getByTestId('tenant-overview-screen')).toHaveTextContent(
+      'Live overview for pk-alpha'
     );
   });
 });

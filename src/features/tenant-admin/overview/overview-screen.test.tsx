@@ -1,0 +1,323 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+
+import {
+  useTenantDashboardStream,
+  type TenantDashboardStreamResult,
+} from '@/features/dashboard/use-tenant-dashboard-stream';
+import { formatBackendTimestamp } from '@/lib/bff/timestamp';
+import type { SseLifecycleEvent } from '@/lib/sse/lifecycle';
+
+import { TenantAdminOverviewScreen } from './overview-screen';
+import {
+  DASHBOARD_SSE_EVENT_TYPES,
+  type CounterOvertimeAlert,
+  type TenantDashboardOverview,
+} from './overview.schema';
+
+jest.mock('@/features/dashboard/use-tenant-dashboard-stream', () => ({
+  useTenantDashboardStream: jest.fn(),
+}));
+
+const mockedUseTenantDashboardStream = jest.mocked(useTenantDashboardStream);
+
+const sampleOverview: TenantDashboardOverview = {
+  workDate: '2026-12-05',
+  generatedAt: '2026-12-05T07:33:16.224845962',
+  totalTickets: 42,
+  appointmentTickets: 17,
+  walkInTickets: 25,
+  completedTickets: 30,
+  waitingTickets: 4,
+  servingTickets: 2,
+  noShowTickets: 3,
+  totalAppointments: 20,
+  cancelledAppointments: 1,
+  noShowRate: 12.5,
+  cancellationRate: 5,
+  noShowSeverity: 'YELLOW',
+  avgServeMinutes: 18,
+  avgCsatRating: 4.6,
+  totalFeedbacksToday: 9,
+};
+
+const sampleAlerts: CounterOvertimeAlert[] = [
+  {
+    counterKey: 'counter:Quầy 02',
+    counterLabel: 'Quầy 02',
+    providerId: 'staff-1',
+    providerName: 'Bác sĩ Lan',
+    serviceName: 'Khám tổng quát',
+    consecutiveOvertimeCount: 3,
+    standardDurationMinutes: 15,
+    thresholdMinutes: 30,
+    lastTicketCode: 'A-015',
+    lastActualMinutes: 25,
+    severity: 'YELLOW',
+  },
+];
+
+const samplePerformance = {
+  fromDate: '2026-12-05',
+  toDate: '2026-12-05',
+  serviceId: null,
+  staffId: null,
+  totalCompletedServed: 30,
+  overallAvgServeMinutes: 18,
+  hourlyServeTrend: [],
+  serviceVariances: [],
+  staffLeaderboard: [],
+  counterOvertimeAlerts: sampleAlerts,
+};
+
+function makeStream(
+  overrides: Partial<TenantDashboardStreamResult> = {}
+): TenantDashboardStreamResult {
+  return {
+    state: 'live',
+    label: 'syncing',
+    lastEvent: null,
+    refresh: jest.fn(),
+    ...overrides,
+  };
+}
+
+function makeSseEvent(eventName: string, payload: unknown): SseLifecycleEvent {
+  return {
+    eventName,
+    payload,
+    lastEventId: 'boot.1',
+    cursor: null,
+    isReset: eventName === 'INITIAL_SNAPSHOT',
+    resetReason: null,
+    bootIdChanged: false,
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function mockFetchSuccess(overrides: { alerts?: CounterOvertimeAlert[] } = {}) {
+  const performance = {
+    ...samplePerformance,
+    counterOvertimeAlerts: overrides.alerts ?? sampleAlerts,
+  };
+  return jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === '/api/tenant/dashboard/overview') {
+      return jsonResponse({ success: true, data: sampleOverview });
+    }
+    if (url === '/api/tenant/analytics/service-performance?preset=TODAY') {
+      return jsonResponse({ success: true, data: performance });
+    }
+    throw new Error(`Unexpected fetch call: ${url}`);
+  });
+}
+
+function createWrapper() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  };
+}
+
+describe('TenantAdminOverviewScreen', () => {
+  beforeEach(() => {
+    mockedUseTenantDashboardStream.mockReset();
+    mockedUseTenantDashboardStream.mockReturnValue(makeStream());
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('renders the unified KPI ledger, connection badge, overtime alerts strip, and quick links', async () => {
+    mockFetchSuccess();
+
+    render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, { wrapper: createWrapper() });
+
+    expect(screen.getByText('Đang tải dữ liệu tổng quan vận hành…')).toBeInTheDocument();
+    expect(await screen.findByText('42')).toBeInTheDocument();
+
+    expect(screen.getByText('Tổng vé hôm nay')).toBeInTheDocument();
+    expect(screen.getByText('Đặt hẹn')).toBeInTheDocument();
+    expect(screen.getByText('17')).toBeInTheDocument();
+    expect(screen.getByText('Vãng lai')).toBeInTheDocument();
+    expect(screen.getByText('25')).toBeInTheDocument();
+
+    expect(screen.getByText('Đang chờ và phục vụ')).toBeInTheDocument();
+    expect(screen.getByText('Đang chờ')).toBeInTheDocument();
+    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('Đang phục vụ')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
+
+    expect(screen.getByText('Tỷ lệ vắng mặt')).toBeInTheDocument();
+    expect(screen.getByText('12,5%')).toBeInTheDocument();
+    const severityBadge = screen.getByText('Trung bình');
+    expect(severityBadge).toHaveAttribute('data-no-show-severity', 'YELLOW');
+
+    expect(screen.getByText('Thời gian phục vụ TB')).toBeInTheDocument();
+    expect(screen.getByText('18 phút')).toBeInTheDocument();
+
+    expect(screen.getByText('CSAT hôm nay')).toBeInTheDocument();
+    expect(screen.getByText('4,6/5')).toBeInTheDocument();
+    expect(screen.getByText('9 đánh giá')).toBeInTheDocument();
+
+    expect(screen.getByText('Đang đồng bộ')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Làm mới' })).not.toBeInTheDocument();
+
+    const formattedGeneratedAt = formatBackendTimestamp(sampleOverview.generatedAt);
+    expect(formattedGeneratedAt).not.toBeNull();
+    expect(screen.getByText(formattedGeneratedAt ?? '')).toBeInTheDocument();
+
+    expect(screen.getByText('Cảnh báo vượt định mức tại quầy')).toBeInTheDocument();
+    expect(screen.getByText('Quầy phục vụ')).toBeInTheDocument();
+    expect(screen.getByText('Quầy 02')).toBeInTheDocument();
+    expect(screen.getByText('Điểm phục vụ')).toBeInTheDocument();
+    expect(screen.getByText('Bác sĩ Lan')).toBeInTheDocument();
+    expect(screen.getByText('Dịch vụ')).toBeInTheDocument();
+    expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
+    expect(screen.getByText('Vượt định mức liên tiếp')).toBeInTheDocument();
+    expect(screen.getByText('3 vé')).toBeInTheDocument();
+    expect(screen.getByText('Vé gần nhất')).toBeInTheDocument();
+    expect(screen.getByText('A-015')).toBeInTheDocument();
+    expect(screen.getByText('Thời gian thực tế')).toBeInTheDocument();
+    expect(screen.getByText('25 phút')).toBeInTheDocument();
+    expect(screen.getByText('Thời lượng chuẩn')).toBeInTheDocument();
+    expect(screen.getByText('15 phút')).toBeInTheDocument();
+    expect(screen.getByText('Ngưỡng vượt định mức')).toBeInTheDocument();
+    expect(screen.getByText('30 phút')).toBeInTheDocument();
+    expect(screen.getByText('Cảnh báo')).toHaveAttribute('data-overtime-severity', 'YELLOW');
+
+    expect(screen.getByRole('link', { name: /Danh mục dịch vụ/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/services'
+    );
+    expect(screen.getByRole('link', { name: /^Nhân sự/ })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/staff'
+    );
+    expect(screen.getByRole('link', { name: /^Lịch ca làm việc/ })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/schedule'
+    );
+    expect(screen.getByRole('link', { name: /Điểm tiếp đón/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/reception-points'
+    );
+    expect(screen.getByRole('link', { name: /Tích hợp Widget/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/widget'
+    );
+    expect(screen.getByRole('link', { name: /Đăng nhập doanh nghiệp/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/sso'
+    );
+  });
+
+  it('updates KPI state for all seven DashboardSseEventResponse event types', async () => {
+    mockFetchSuccess();
+    const { rerender } = render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, {
+      wrapper: createWrapper(),
+    });
+    expect(await screen.findByText('42')).toBeInTheDocument();
+
+    for (const [index, eventName] of DASHBOARD_SSE_EVENT_TYPES.entries()) {
+      const updatedTotal = 100 + index;
+      const occurredAt = `2026-12-05T08:0${index}:00`;
+      const overview: TenantDashboardOverview = { ...sampleOverview, totalTickets: updatedTotal };
+
+      mockedUseTenantDashboardStream.mockReturnValue(
+        makeStream({
+          lastEvent: makeSseEvent(eventName, {
+            eventType: eventName,
+            scope: 'TENANT',
+            tenantCode: 'pk-alpha',
+            occurredAt,
+            tenantOverview: overview,
+          }),
+        })
+      );
+      rerender(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />);
+
+      expect(await screen.findByText(String(updatedTotal))).toBeInTheDocument();
+      const formattedOccurredAt = formatBackendTimestamp(occurredAt);
+      expect(formattedOccurredAt).not.toBeNull();
+      expect(screen.getByText(formattedOccurredAt ?? '')).toBeInTheDocument();
+    }
+  });
+
+  it('renders the empty overtime alert state cleanly', async () => {
+    mockFetchSuccess({ alerts: [] });
+
+    render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, { wrapper: createWrapper() });
+    expect(await screen.findByText('42')).toBeInTheDocument();
+
+    expect(screen.getByText('Cảnh báo vượt định mức tại quầy')).toBeInTheDocument();
+    expect(screen.getByText('Không có cảnh báo vượt định mức tại quầy.')).toBeInTheDocument();
+    expect(screen.queryByText('Quầy phục vụ')).not.toBeInTheDocument();
+  });
+
+  it('shows Mất kết nối and manual Làm mới, resetting the stream guard and refetching both endpoints once', async () => {
+    const user = userEvent.setup();
+    const refresh = jest.fn();
+    mockedUseTenantDashboardStream.mockReturnValue(
+      makeStream({ state: 'lost', label: 'disconnected', refresh })
+    );
+    const fetchSpy = mockFetchSuccess();
+
+    render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, { wrapper: createWrapper() });
+    expect(await screen.findByText('42')).toBeInTheDocument();
+
+    expect(screen.getByText('Mất kết nối')).toBeInTheDocument();
+    const refreshButton = screen.getByRole('button', { name: 'Làm mới' });
+    await user.click(refreshButton);
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(4));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders REST error messages in Vietnamese without exposing raw backend error codes', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/dashboard/overview') {
+        return jsonResponse(
+          {
+            success: false,
+            errorCode: 'SYS_005',
+            message: 'Không thể tải tổng quan vận hành. Vui lòng thử lại.',
+          },
+          500
+        );
+      }
+      return jsonResponse(
+        {
+          success: false,
+          errorCode: 'DASH_001',
+          message: 'Không thể tải hiệu suất dịch vụ. Vui lòng thử lại.',
+        },
+        400
+      );
+    });
+
+    render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, { wrapper: createWrapper() });
+
+    expect(
+      await screen.findByText('Không thể tải tổng quan vận hành. Vui lòng thử lại.')
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText('Không thể tải hiệu suất dịch vụ. Vui lòng thử lại.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/SYS_005/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/DASH_001/)).not.toBeInTheDocument();
+  });
+});

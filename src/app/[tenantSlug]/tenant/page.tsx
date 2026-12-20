@@ -1,13 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 
-import {
-  ArchitecturalPane,
-  ArchitecturalPaneContent,
-  ArchitecturalPaneDescription,
-  ArchitecturalPaneHeader,
-  ArchitecturalPaneTitle,
-} from '@/components/ui/architectural-pane';
+import { TenantAdminOverviewScreen } from '@/features/tenant-admin/overview/overview-screen';
 import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
 export const metadata: Metadata = {
@@ -19,8 +12,8 @@ export interface TenantRouteProps {
 }
 
 /**
- * Operational overview placeholder for `/<tenantSlug>/tenant` until TRK-08B live
- * analytics and command overview ship. Authorization is enforced by `TenantAdminLayout`.
+ * Tenant Administrator Live Operations Overview at `/<tenantSlug>/tenant`.
+ * Authorization is enforced by `TenantAdminLayout`.
  */
 export default async function TenantAdminPage({ params }: TenantRouteProps) {
   const { tenantSlug } = await params;
@@ -28,40 +21,6 @@ export default async function TenantAdminPage({ params }: TenantRouteProps) {
   const tenantCode = session?.tenantCode ?? tenantSlug;
   const fullName = session?.fullName ?? '';
   const email = session?.email ?? '';
-  const base = `/${encodeURIComponent(tenantSlug)}/tenant`;
-
-  const quickLinks = [
-    {
-      href: `${base}/services`,
-      title: 'Danh mục dịch vụ',
-      description: 'Quản lý dịch vụ, thời lượng chuẩn, đơn giá và trạng thái hoạt động.',
-    },
-    {
-      href: `${base}/staff`,
-      title: 'Nhân sự',
-      description: 'Quản lý tài khoản cơ sở, điểm phục vụ và phân công dịch vụ.',
-    },
-    {
-      href: `${base}/schedule`,
-      title: 'Lịch ca làm việc',
-      description: 'Lập lịch ca theo điểm phục vụ hoặc dịch vụ và cấu hình chính sách đặt hẹn.',
-    },
-    {
-      href: `${base}/reception-points`,
-      title: 'Điểm tiếp đón',
-      description: 'Tạo điểm tiếp đón, xem mã QR động hoặc in mã QR tĩnh tại quầy.',
-    },
-    {
-      href: `${base}/widget`,
-      title: 'Tích hợp Widget',
-      description: 'Xem cấu hình nhúng tiện ích đặt lịch vào trang web cơ sở.',
-    },
-    {
-      href: `${base}/sso`,
-      title: 'Đăng nhập doanh nghiệp',
-      description: 'Cấu hình nhà cung cấp danh tính cho nhân sự đăng nhập tập trung.',
-    },
-  ];
 
   return (
     <main data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
@@ -88,33 +47,7 @@ export default async function TenantAdminPage({ params }: TenantRouteProps) {
           )}
         </header>
 
-        <ArchitecturalPane>
-          <ArchitecturalPaneHeader>
-            <ArchitecturalPaneTitle>Điều hướng nhanh tài nguyên và cấu hình</ArchitecturalPaneTitle>
-            <ArchitecturalPaneDescription>
-              Bảng theo dõi vận hành trực tiếp sẽ được bổ sung trong giai đoạn tiếp theo. Chọn một
-              phân hệ bên dưới để thiết lập cơ sở.
-            </ArchitecturalPaneDescription>
-          </ArchitecturalPaneHeader>
-          <ArchitecturalPaneContent>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {quickLinks.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="group flex flex-col justify-between rounded-nt-control border border-nt-rule bg-nt-paper p-4 transition-colors hover:border-nt-brand-border hover:bg-nt-brand-wash/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30"
-                >
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-nt-ink group-hover:text-nt-brand">
-                      {item.title}
-                    </p>
-                    <p className="text-xs leading-relaxed text-nt-ink-muted">{item.description}</p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </ArchitecturalPaneContent>
-        </ArchitecturalPane>
+        <TenantAdminOverviewScreen tenantSlug={tenantSlug} />
       </div>
     </main>
   );
