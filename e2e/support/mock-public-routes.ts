@@ -452,6 +452,7 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
         state.ticketSeq += 1;
         const ticketCode = `A${String(state.ticketSeq).padStart(3, '0')}`;
         const issued: MockPublicTicketRecord = {
+          id: `tkt-${state.ticketSeq}`,
           ticketCode,
           sequenceNumber: state.ticketSeq,
           workDate: new Date().toISOString().slice(0, 10),
@@ -531,6 +532,7 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
         state.ticketSeq += 1;
         const ticketCode = `W${String(state.ticketSeq).padStart(3, '0')}`;
         const issued: MockPublicTicketRecord = {
+          id: `tkt-${state.ticketSeq}`,
           ticketCode,
           sequenceNumber: state.ticketSeq,
           workDate: new Date().toISOString().slice(0, 10),

@@ -94,6 +94,8 @@ function createInitialMockState(): MockBackendState {
     ticketStreamConnectCounts: new Map(),
     ticketSnapshotFetchCounts: new Map(),
     lobbyStreamConnectCount: 0,
+    tenantDashboardInitialEvent: null,
+    tenantDashboardStreamConnectCount: 0,
   };
 }
 
@@ -132,6 +134,8 @@ function resetMockState(state: MockBackendState): void {
   state.ticketStreamConnectCounts.clear();
   state.ticketSnapshotFetchCounts.clear();
   state.lobbyStreamConnectCount = 0;
+  state.tenantDashboardInitialEvent = null;
+  state.tenantDashboardStreamConnectCount = 0;
 }
 
 async function allocateFreePort(): Promise<number> {
@@ -471,13 +475,17 @@ export async function startE2eServers(
     state,
     sse: {
       emitLobbyEvent: (eventName, display) => sse.emitLobbyEvent(eventName, display, state),
+      emitTenantDashboardEvent: (eventName, payload) =>
+        sse.emitTenantDashboardEvent(eventName, payload),
       emitTicketEvent: (ticketCode, eventName, patch) =>
         sse.emitTicketEvent(ticketCode, eventName, patch, state),
       closeTicketStreams: (ticketCode) => sse.closeTicketStreams(ticketCode),
       waitForLobbyClient: (timeoutMs) => sse.waitForLobbyClient(timeoutMs),
+      waitForTenantDashboardClient: (timeoutMs) => sse.waitForTenantDashboardClient(timeoutMs),
       waitForTicketClient: (ticketCode, timeoutMs) =>
         sse.waitForTicketClient(ticketCode, timeoutMs),
       getLobbyClientCount: () => sse.getLobbyClientCount(),
+      getTenantDashboardClientCount: () => sse.getTenantDashboardClientCount(),
       getTicketClientCount: (ticketCode) => sse.getTicketClientCount(ticketCode),
     },
     resetState: () => {
