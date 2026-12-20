@@ -1,18 +1,12 @@
 import type { NextResponse } from 'next/server';
 
-import {
-  backendErrorEnvelopeSchema,
-  buildBffErrorResponse,
-  mapBackendErrorEnvelope,
-  type MapBackendErrorInput,
-  type MappedBackendError,
-} from '@/lib/bff/envelope';
+import type { MapBackendErrorInput, MappedBackendError } from '@/lib/bff/envelope';
 
 import {
-  rewriteFieldErrorsServicePointCopy,
-  rewriteServicePointCopy,
-  sanitizeCounterErrorText,
-} from './counter-error-copy';
+  buildCounterDomainErrorResponse,
+  mapCounterDomainErrorEnvelope,
+  type BuildCounterDomainErrorOptions,
+} from './counter-domain-errors';
 
 /**
  * Plain Vietnamese recovery copy for Counter Staff desk intake, Appointment
@@ -42,37 +36,10 @@ export const COUNTER_INTAKE_ERROR_MESSAGES: Record<string, string> = {
  * codes from UI-facing text.
  */
 export function mapCounterIntakeErrorEnvelope(input: MapBackendErrorInput): MappedBackendError {
-  const mapped = mapBackendErrorEnvelope(input);
-  const envelope = backendErrorEnvelopeSchema.safeParse(input.payload);
-  const rawCode = envelope.success ? envelope.data.errorCode : undefined;
-  const rawMessage =
-    envelope.success && typeof envelope.data.message === 'string'
-      ? envelope.data.message
-      : undefined;
-
-  const domainMessage =
-    rawCode && Object.prototype.hasOwnProperty.call(COUNTER_INTAKE_ERROR_MESSAGES, rawCode)
-      ? COUNTER_INTAKE_ERROR_MESSAGES[rawCode]
-      : undefined;
-
-  const trimmedRaw = rawMessage?.trim() ?? '';
-  const rewrittenRaw = trimmedRaw ? rewriteServicePointCopy(trimmedRaw) : '';
-  const rawWasRewritten = rewrittenRaw.length > 0 && rewrittenRaw !== trimmedRaw;
-  const candidate = domainMessage ?? (rawWasRewritten ? rewrittenRaw : mapped.message);
-  const message = sanitizeCounterErrorText(candidate) || mapped.message;
-  const data = rewriteFieldErrorsServicePointCopy(mapped.data);
-
-  return {
-    ...mapped,
-    message,
-    ...(data ? { data } : {}),
-  };
+  return mapCounterDomainErrorEnvelope(input, COUNTER_INTAKE_ERROR_MESSAGES);
 }
 
-export interface BuildCounterIntakeErrorOptions {
-  status?: number;
-  extra?: Record<string, unknown>;
-}
+export type BuildCounterIntakeErrorOptions = BuildCounterDomainErrorOptions;
 
 /**
  * Builds the BFF JSON error response for Counter intake and Appointment
@@ -82,20 +49,5 @@ export function buildCounterIntakeErrorResponse(
   input: MapBackendErrorInput,
   options: BuildCounterIntakeErrorOptions = {}
 ): NextResponse {
-  const mapped = mapCounterIntakeErrorEnvelope(input);
-  const response = buildBffErrorResponse(
-    options.status ?? mapped.status,
-    mapped.errorCode,
-    mapped.message,
-    {
-      ...(mapped.data ? { data: mapped.data } : {}),
-      ...(options.extra ?? {}),
-    }
-  );
-
-  if (mapped.retryAfterSeconds !== undefined) {
-    response.headers.set('Retry-After', String(mapped.retryAfterSeconds));
-  }
-  response.headers.set('Cache-Control', 'no-store');
-  return response;
+  return buildCounterDomainErrorResponse(input, COUNTER_INTAKE_ERROR_MESSAGES, options);
 }

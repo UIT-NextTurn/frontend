@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
@@ -353,6 +353,121 @@ describe('CounterIntakeScreen', () => {
     expect(screen.getByTestId('appointment-row-APT-20261220-0001')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch hẹn' }));
     expect(screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn')).toBeEnabled();
+  });
+
+  it('wires complete tablist and tabpanel ARIA with roving tabindex and arrow navigation', async () => {
+    renderScreen();
+    await waitForRows();
+
+    const tablist = screen.getByRole('tablist', { name: 'Hình thức tiếp nhận' });
+    const appointmentTab = within(tablist).getByRole('tab', { name: 'Lịch hẹn' });
+    const walkInTab = within(tablist).getByRole('tab', { name: 'Khách vãng lai' });
+
+    expect(appointmentTab).toHaveAttribute('id', 'intake-tab-appointment');
+    expect(appointmentTab).toHaveAttribute('aria-controls', 'intake-panel-appointment');
+    expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
+    expect(appointmentTab).toHaveAttribute('tabindex', '0');
+    expect(walkInTab).toHaveAttribute('id', 'intake-tab-walkin');
+    expect(walkInTab).toHaveAttribute('aria-controls', 'intake-panel-walkin');
+    expect(walkInTab).toHaveAttribute('aria-selected', 'false');
+    expect(walkInTab).toHaveAttribute('tabindex', '-1');
+
+    const appointmentPanel = screen.getByRole('tabpanel', { name: 'Lịch hẹn' });
+    expect(appointmentPanel).toHaveAttribute('id', 'intake-panel-appointment');
+    expect(appointmentPanel).toHaveAttribute('aria-labelledby', 'intake-tab-appointment');
+    expect(appointmentPanel).toHaveAttribute('tabindex', '0');
+
+    appointmentTab.focus();
+    fireEvent.keyDown(appointmentTab, { key: 'ArrowRight' });
+    expect(walkInTab).toHaveAttribute('aria-selected', 'true');
+    expect(walkInTab).toHaveAttribute('tabindex', '0');
+    expect(appointmentTab).toHaveAttribute('tabindex', '-1');
+    expect(walkInTab).toHaveFocus();
+    const walkInPanel = screen.getByRole('tabpanel', { name: 'Khách vãng lai' });
+    expect(walkInPanel).toHaveAttribute('id', 'intake-panel-walkin');
+    expect(walkInPanel).toHaveAttribute('aria-labelledby', 'intake-tab-walkin');
+    expect(walkInPanel).toHaveAttribute('tabindex', '0');
+
+    fireEvent.keyDown(walkInTab, { key: 'ArrowLeft' });
+    expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
+    expect(appointmentTab).toHaveFocus();
+
+    fireEvent.keyDown(appointmentTab, { key: 'End' });
+    expect(walkInTab).toHaveAttribute('aria-selected', 'true');
+    expect(walkInTab).toHaveFocus();
+
+    fireEvent.keyDown(walkInTab, { key: 'Home' });
+    expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
+    expect(appointmentTab).toHaveFocus();
+
+    fireEvent.keyDown(appointmentTab, { key: 'Tab' });
+    expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('preserves a newer Reception Point selection when a refresh resolves late', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await waitForRows();
+
+    let resolvePoints: (value: CounterReceptionPoint[]) => void = () => {};
+    mockedFetchPoints.mockReturnValueOnce(
+      new Promise<CounterReceptionPoint[]>((resolve) => {
+        resolvePoints = resolve;
+      })
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+    const pointSelect = screen.getByLabelText('Điểm tiếp đón');
+    expect(pointSelect).toBeDisabled();
+    fireEvent.change(pointSelect, { target: { value: 'rp-2' } });
+    expect(pointSelect).toHaveValue('rp-2');
+
+    await act(async () => {
+      resolvePoints(points);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Điểm tiếp đón')).toHaveValue('rp-2');
+    });
+  });
+
+  it('ignores a stale Appointments refresh that resolves after a newer reload', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await waitForRows();
+
+    let resolveStale: (value: CounterAppointment[]) => void = () => {};
+    const staleRefresh = new Promise<CounterAppointment[]>((resolve) => {
+      resolveStale = resolve;
+    });
+    const newerAppointments = [
+      makeAppointment({
+        id: 'apt-new',
+        appointmentCode: 'APT-20261220-0099',
+        customerName: 'Khách mới',
+      }),
+    ];
+    mockedFetchAppointments
+      .mockReturnValueOnce(staleRefresh)
+      .mockResolvedValueOnce(newerAppointments);
+
+    await user.click(screen.getByRole('button', { name: 'Tải lại lịch hẹn' }));
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+    await user.type(screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn'), 'APT-20261220-0001');
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+
+    expect(await screen.findByTestId('appointment-row-APT-20261220-0099')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveStale(appointments);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('appointment-row-APT-20261220-0099')).toBeInTheDocument();
+    expect(screen.queryByTestId('appointment-row-APT-20261220-0001')).not.toBeInTheDocument();
   });
 
   it('restores a remembered ACTIVE Reception Point and clears an INACTIVE remembered point', async () => {

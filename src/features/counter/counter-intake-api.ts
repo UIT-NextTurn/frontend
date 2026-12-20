@@ -2,13 +2,13 @@ import { z } from 'zod';
 
 import { timeSlotSchema, type TimeSlot } from '@/features/booking/booking.schema';
 
-import { CounterApiError } from './counter-api';
 import {
   receptionPointSchema,
   receptionQrSchema,
   type CounterReceptionPoint,
   type CounterReceptionQr,
 } from './counter-intake.schema';
+import { requestCounterJson } from './counter-request';
 import {
   counterAppointmentSchema,
   counterTicketSchema,
@@ -25,7 +25,6 @@ const DEFAULT_APPOINTMENTS_ERROR = 'Không thể tải danh sách lịch hẹn. 
 const DEFAULT_CANCEL_ERROR = 'Không thể hủy lịch hẹn. Vui lòng thử lại.';
 const DEFAULT_RESCHEDULE_ERROR = 'Không thể đổi khung giờ lịch hẹn. Vui lòng thử lại.';
 const DEFAULT_SLOTS_ERROR = 'Không thể tải khung giờ trống. Vui lòng thử lại.';
-const NETWORK_ERROR = 'Không thể kết nối đến máy chủ. Vui lòng thử lại.';
 
 const INVALID_POINTS_ERROR = 'Dữ liệu Điểm tiếp đón trả về không hợp lệ. Vui lòng thử lại.';
 const INVALID_QR_ERROR = 'Dữ liệu mã QR trả về không hợp lệ. Vui lòng thử lại.';
@@ -33,15 +32,6 @@ const INVALID_TICKET_ERROR =
   'Không thể đọc thông tin phiếu thứ tự sau khi phát hành. Vui lòng thử lại.';
 const INVALID_APPOINTMENTS_ERROR = 'Dữ liệu lịch hẹn trả về không hợp lệ. Vui lòng thử lại.';
 const INVALID_SLOTS_ERROR = 'Dữ liệu khung giờ trống trả về không hợp lệ. Vui lòng thử lại.';
-
-const errorEnvelopeSchema = z.object({
-  errorCode: z.string().optional(),
-  message: z.string().optional(),
-  data: z.unknown().optional(),
-  meta: z.unknown().optional(),
-});
-
-const fieldErrorMapSchema = z.record(z.string(), z.string());
 
 const pointsEnvelopeSchema = z.object({
   success: z.literal(true),
@@ -73,88 +63,13 @@ const slotsEnvelopeSchema = z.object({
   data: z.array(timeSlotSchema),
 });
 
-interface RequestJsonOptions {
-  method?: 'GET' | 'POST' | 'PUT';
-  body?: unknown;
-}
-
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
-  );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-async function requestCounterIntakeJson(
-  url: string,
-  signal: AbortSignal | undefined,
-  fallbackMessage: string,
-  options: RequestJsonOptions = {}
-): Promise<unknown> {
-  const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  const init: RequestInit = {
-    method,
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers,
-    signal,
-  };
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(options.body);
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(url, init);
-  } catch (error) {
-    if (isAbortError(error)) {
-      throw error;
-    }
-    throw new Error(NETWORK_ERROR);
-  }
-
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok) {
-    const parsedError = errorEnvelopeSchema.safeParse(payload);
-    const message =
-      parsedError.success && parsedError.data.message?.trim()
-        ? parsedError.data.message
-        : fallbackMessage;
-    const parsedFieldErrors =
-      parsedError.success && parsedError.data.data !== undefined
-        ? fieldErrorMapSchema.safeParse(parsedError.data.data)
-        : null;
-    const parsedMeta =
-      parsedError.success && isRecord(parsedError.data.meta) ? parsedError.data.meta : undefined;
-
-    throw new CounterApiError(message, response.status, {
-      errorCode: parsedError.success ? parsedError.data.errorCode : undefined,
-      fieldErrors: parsedFieldErrors?.success ? parsedFieldErrors.data : undefined,
-      ...(parsedMeta ? { meta: parsedMeta } : {}),
-    });
-  }
-
-  return payload;
-}
-
 /**
  * Fetches the Tenant's Reception Points through `GET /api/counter/reception-points`.
  */
 export async function fetchCounterReceptionPoints(
   signal?: AbortSignal
 ): Promise<CounterReceptionPoint[]> {
-  const payload = await requestCounterIntakeJson(
+  const payload = await requestCounterJson(
     '/api/counter/reception-points',
     signal,
     DEFAULT_POINTS_ERROR
@@ -174,7 +89,7 @@ export async function fetchCounterReceptionQr(
   receptionPointId: string,
   signal?: AbortSignal
 ): Promise<CounterReceptionQr> {
-  const payload = await requestCounterIntakeJson(
+  const payload = await requestCounterJson(
     `/api/counter/reception-points/${encodeURIComponent(receptionPointId.trim())}/qr`,
     signal,
     DEFAULT_QR_ERROR
@@ -211,7 +126,7 @@ export async function checkInDeskAppointment(
     body.qrToken = qrToken;
   }
 
-  const payload = await requestCounterIntakeJson(
+  const payload = await requestCounterJson(
     '/api/counter/intake/appointment',
     undefined,
     DEFAULT_APPOINTMENT_CHECKIN_ERROR,
@@ -249,7 +164,7 @@ export async function issueDeskWalkIn(input: DeskWalkInIssueInput): Promise<Coun
     body.customerName = customerName;
   }
 
-  const payload = await requestCounterIntakeJson(
+  const payload = await requestCounterJson(
     '/api/counter/intake/walk-in',
     undefined,
     DEFAULT_WALKIN_ERROR,
@@ -268,7 +183,7 @@ export async function issueDeskWalkIn(input: DeskWalkInIssueInput): Promise<Coun
 export async function fetchCounterAppointments(
   signal?: AbortSignal
 ): Promise<CounterAppointment[]> {
-  const payload = await requestCounterIntakeJson(
+  const payload = await requestCounterJson(
     '/api/counter/appointments',
     signal,
     DEFAULT_APPOINTMENTS_ERROR
@@ -303,7 +218,7 @@ export async function cancelCounterAppointment(
     body.customerPhone = phone;
   }
 
-  const payload = await requestCounterIntakeJson(
+  const payload = await requestCounterJson(
     `/api/counter/appointments/${encodeURIComponent(appointmentId.trim())}/cancel`,
     undefined,
     DEFAULT_CANCEL_ERROR,
@@ -342,7 +257,7 @@ export async function rescheduleCounterAppointment(
     body.customerPhone = phone;
   }
 
-  const payload = await requestCounterIntakeJson(
+  const payload = await requestCounterJson(
     `/api/counter/appointments/${encodeURIComponent(appointmentId.trim())}/reschedule`,
     undefined,
     DEFAULT_RESCHEDULE_ERROR,
@@ -369,7 +284,7 @@ export async function fetchCounterRescheduleSlots(
     serviceId: serviceId.trim(),
     appointmentDate: workDate.trim(),
   });
-  const payload = await requestCounterIntakeJson(
+  const payload = await requestCounterJson(
     `/api/public/${encodeURIComponent(tenantSlug)}/slots?${search.toString()}`,
     signal,
     DEFAULT_SLOTS_ERROR

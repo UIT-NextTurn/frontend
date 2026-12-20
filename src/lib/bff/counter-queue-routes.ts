@@ -58,12 +58,20 @@ export async function handleCallNextRequest(request: Request): Promise<NextRespo
     return buildCounterValidationErrorResponse(parsed.error, INVALID_REQUEST_MESSAGE);
   }
 
+  const forwardBody: Record<string, unknown> = { serviceId: parsed.data.serviceId };
+  if (parsed.data.counterLabel !== undefined) {
+    forwardBody.counterLabel = parsed.data.counterLabel;
+  }
+  if (auth.session.primaryRole === 'TENANT_ADMIN' && parsed.data.counterStaffId !== undefined) {
+    forwardBody.counterStaffId = parsed.data.counterStaffId;
+  }
+
   const result = await proxyCounterBackend({
     path: '/api/v1/queue/call-next',
     method: 'POST',
     accessToken: auth.accessToken,
     tenantCode: auth.tenantCode,
-    body: parsed.data,
+    body: forwardBody,
   });
 
   if (!result.ok) {

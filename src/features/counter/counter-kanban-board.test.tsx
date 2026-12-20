@@ -377,11 +377,16 @@ describe('CounterKanbanBoard', () => {
     const lockedCard = screen.getByTestId('calling-card-t-call-locked');
     const lockedWrapper = within(lockedCard).getByTestId('no-show-wrapper-t-call-locked');
     expect(lockedWrapper).toHaveAttribute('aria-disabled', 'true');
-    expect(within(lockedCard).getByRole('button', { name: 'Vắng mặt' })).toBeDisabled();
+    const lockedButton = within(lockedCard).getByRole('button', { name: 'Vắng mặt' });
+    expect(lockedButton).toHaveAttribute('aria-disabled', 'true');
+    expect(lockedButton).toBeEnabled();
+    expect(lockedButton).toHaveAttribute('aria-describedby', 'no-show-tooltip-t-call-locked');
     const tooltip = within(lockedCard).getByRole('tooltip');
+    expect(tooltip).toHaveAttribute('id', 'no-show-tooltip-t-call-locked');
     expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
     expect(tooltip.className).toContain('hidden');
     expect(tooltip.className).toContain('group-hover:block');
+    expect(tooltip.className).toContain('group-focus-within:block');
     expect(
       within(lockedCard).queryByText('Chưa đủ điều kiện vắng mặt', { selector: 'p' })
     ).toBeNull();

@@ -123,7 +123,7 @@ export function ActiveDeskStrip({
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <span
-          aria-live="polite"
+          data-testid="refresh-countdown"
           className="font-tabular whitespace-nowrap font-mono text-xs text-nt-ink-muted"
         >
           Làm mới sau {countdownSeconds}s

@@ -28,7 +28,6 @@ export default async function CounterQrStandPage({ params }: CounterQrStandRoute
 
   return (
     <CounterQrStandScreen
-      tenantSlug={tenantSlug}
       tenantCode={authorization.tenantCode}
       userId={authorization.session.userId}
       tenantName={tenantName}

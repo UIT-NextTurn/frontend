@@ -162,13 +162,17 @@ export function CallingTicketCard({
             variant="outline"
             size="sm"
             onClick={() => onNoShow(ticket)}
-            disabled={isBusy || noShowLocked}
+            disabled={isBusy}
+            aria-disabled={noShowLocked ? 'true' : undefined}
+            aria-describedby={noShowLocked ? `no-show-tooltip-${ticket.id}` : undefined}
             aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.noShow}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
           >
             Vắng mặt
           </Button>
           {noShowLocked && (
             <span
+              id={`no-show-tooltip-${ticket.id}`}
               role="tooltip"
               data-testid={`no-show-tooltip-${ticket.id}`}
               className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden whitespace-nowrap rounded-nt-control border border-nt-rule-strong bg-nt-ink px-2 py-1 text-xs font-medium text-nt-surface shadow-nt-popover group-hover:block group-focus-within:block"

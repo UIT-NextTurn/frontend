@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useSyncExternalStore } from 'react';
+import { type ReactNode, useCallback, useSyncExternalStore } from 'react';
 
 import { LogoutButton } from '@/features/auth/logout-button';
 import {
@@ -20,9 +20,12 @@ import {
 } from '@/features/counter/counter-nav';
 import { cn } from '@/lib/utils';
 
-const RAIL_STORAGE_KEY = 'nt_counter_rail_collapsed';
 const RAIL_CHANGE_EVENT = 'nt-counter-rail-change';
-let memoryCollapsed: boolean | null = null;
+const memoryCollapsedByTenant = new Map<string, boolean>();
+
+function railStorageKey(tenantCode: string): string {
+  return `nt_counter_rail_collapsed:${tenantCode}`;
+}
 
 const NAV_ICON_MAP: Record<CounterNavIcon, LucideIcon> = {
   console: LayoutDashboard,
@@ -38,27 +41,29 @@ export interface CounterShellProps {
   children: ReactNode;
 }
 
-function readPersistedCollapse(): boolean {
+function readPersistedCollapse(tenantCode: string): boolean {
+  const memoryFallback = memoryCollapsedByTenant.get(tenantCode) ?? false;
   if (typeof window === 'undefined') {
     return false;
   }
   try {
-    const raw = window.localStorage.getItem(RAIL_STORAGE_KEY);
+    const raw = window.localStorage.getItem(railStorageKey(tenantCode));
     if (raw === 'true' || raw === 'false') {
       return raw === 'true';
     }
-    return memoryCollapsed ?? false;
+    return memoryFallback;
   } catch {
-    return memoryCollapsed ?? false;
+    return memoryFallback;
   }
 }
 
-function subscribeCollapse(onStoreChange: () => void): () => void {
+function subscribeCollapse(tenantCode: string, onStoreChange: () => void): () => void {
   if (typeof window === 'undefined') {
     return () => {};
   }
+  const storageKey = railStorageKey(tenantCode);
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === RAIL_STORAGE_KEY) {
+    if (event.key === null || event.key === storageKey) {
       onStoreChange();
     }
   };
@@ -87,17 +92,18 @@ export function CounterShell({
   children,
 }: CounterShellProps) {
   const pathname = usePathname() ?? '';
-  const collapsed = useSyncExternalStore(
-    subscribeCollapse,
-    readPersistedCollapse,
-    getServerCollapseSnapshot
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => subscribeCollapse(tenantCode, onStoreChange),
+    [tenantCode]
   );
+  const getSnapshot = useCallback(() => readPersistedCollapse(tenantCode), [tenantCode]);
+  const collapsed = useSyncExternalStore(subscribe, getSnapshot, getServerCollapseSnapshot);
 
   const handleToggleCollapse = () => {
     const next = !collapsed;
-    memoryCollapsed = next;
+    memoryCollapsedByTenant.set(tenantCode, next);
     try {
-      window.localStorage.setItem(RAIL_STORAGE_KEY, String(next));
+      window.localStorage.setItem(railStorageKey(tenantCode), String(next));
     } catch {
       // Storage unavailable (private browsing); keep in-memory state.
     }

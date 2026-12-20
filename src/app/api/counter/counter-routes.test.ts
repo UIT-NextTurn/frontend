@@ -541,12 +541,40 @@ describe('/api/counter BFF routes', () => {
       expect(headersOf(init).get('content-type')).toBe('application/json');
       expect(JSON.parse(String(init?.body))).toEqual({
         serviceId: 'svc-1',
-        counterStaffId: 'staff-1',
         counterLabel: 'Quầy 02',
       });
       await expect(response.json()).resolves.toMatchObject({
         success: true,
         data: { id: 't-1', status: 'CALLING', version: 3 },
+      });
+    });
+
+    it('forwards counterStaffId only for TENANT_ADMIN callers', async () => {
+      stubSession({
+        userId: 'ta-1',
+        email: 'admin@pk-alpha.vn',
+        fullName: 'Nguyễn Văn An',
+        primaryRole: 'TENANT_ADMIN',
+        roles: ['TENANT_ADMIN'],
+      });
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ ...ticketData, status: 'CALLING', version: 3 }));
+
+      const response = await postCallNext(
+        mutationRequest('/api/counter/queue/call-next', {
+          serviceId: 'svc-1',
+          counterStaffId: ' staff-1 ',
+          counterLabel: 'Quầy 02',
+        })
+      );
+
+      expect(response.status).toBe(200);
+      const [, init] = fetchSpy.mock.calls[0] ?? [];
+      expect(JSON.parse(String(init?.body))).toEqual({
+        serviceId: 'svc-1',
+        counterLabel: 'Quầy 02',
+        counterStaffId: 'staff-1',
       });
     });
 

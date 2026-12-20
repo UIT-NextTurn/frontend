@@ -25,19 +25,16 @@ jest.mock('@/features/discovery/tenant-profile', () => ({
 
 jest.mock('@/features/counter/counter-qr-stand-screen', () => ({
   CounterQrStandScreen: ({
-    tenantSlug,
     tenantCode,
     userId,
     tenantName,
   }: {
-    tenantSlug: string;
     tenantCode: string;
     userId: string;
     tenantName: string;
   }) => (
     <div
       data-testid="counter-qr-stand-screen-mock"
-      data-tenant-slug={tenantSlug}
       data-tenant-code={tenantCode}
       data-user-id={userId}
       data-tenant-name={tenantName}
@@ -102,10 +99,6 @@ describe('/[tenantSlug]/counter/qr guard and QR stand entry', () => {
     });
     let ui = await CounterQrStandPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
     const first = render(ui);
-    expect(screen.getByTestId('counter-qr-stand-screen-mock')).toHaveAttribute(
-      'data-tenant-slug',
-      'pk-alpha'
-    );
     expect(screen.getByTestId('counter-qr-stand-screen-mock')).toHaveAttribute(
       'data-tenant-code',
       'pk-alpha'

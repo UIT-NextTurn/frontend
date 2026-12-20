@@ -17,11 +17,13 @@ export interface CounterShortcutKeyEvent {
   altKey?: boolean;
   metaKey?: boolean;
   shiftKey?: boolean;
+  repeat?: boolean;
   isComposing?: boolean;
   target?: EventTarget | null;
 }
 
 const EDITABLE_SHORTCUT_SELECTOR = 'input, textarea, select, [contenteditable]';
+const INTERACTIVE_SHORTCUT_SELECTOR = `${EDITABLE_SHORTCUT_SELECTOR}, button, a[href], summary, [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='checkbox'], [role='switch'], [role='option'], [role='radio']`;
 
 /**
  * Returns true when the target is one of the editable elements that must
@@ -35,20 +37,36 @@ export function isEditableShortcutTarget(target: EventTarget | null): boolean {
 }
 
 /**
+ * Returns true when the target is an interactive control that owns its own
+ * keyboard activation semantics (for example Space/Enter on buttons or links),
+ * so global workstation shortcuts must not hijack it.
+ */
+export function isInteractiveShortcutTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+  return target.closest(INTERACTIVE_SHORTCUT_SELECTOR) !== null;
+}
+
+/**
  * Resolves a keyboard event into one of the workstation shortcuts, or null
- * during IME composition, with modifier keys, or inside editable elements.
+ * during key auto-repeat, IME composition, with modifier keys, or inside
+ * editable or interactive controls.
  */
 export function resolveCounterShortcut(
   event: CounterShortcutKeyEvent,
   activeElement: EventTarget | null = null
 ): CounterShortcut | null {
-  if (event.isComposing === true) {
+  if (event.isComposing === true || event.repeat === true) {
     return null;
   }
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
     return null;
   }
-  if (isEditableShortcutTarget(event.target ?? null) || isEditableShortcutTarget(activeElement)) {
+  if (
+    isInteractiveShortcutTarget(event.target ?? null) ||
+    isInteractiveShortcutTarget(activeElement)
+  ) {
     return null;
   }
   if (event.key === ' ' || event.code === 'Space') {

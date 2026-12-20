@@ -610,9 +610,12 @@ export function CounterConsole({
       if (!shortcut) {
         return;
       }
-      event.preventDefault();
 
       if (shortcut === 'call-next') {
+        if (!selectedService || isMutationInFlight) {
+          return;
+        }
+        event.preventDefault();
         void handleCallNext();
         return;
       }
@@ -622,11 +625,19 @@ export function CounterConsole({
           servingTickets,
           getFocusedServingTicketId(document.activeElement)
         );
-        if (resolution.kind === 'target') {
-          handleComplete(resolution.ticket);
-        } else if (resolution.kind === 'ambiguous') {
-          pushToast(MULTI_SERVING_COMPLETE_MESSAGE);
+        if (resolution.kind === 'none') {
+          return;
         }
+        if (resolution.kind === 'ambiguous') {
+          event.preventDefault();
+          pushToast(MULTI_SERVING_COMPLETE_MESSAGE);
+          return;
+        }
+        if (isMutationInFlight) {
+          return;
+        }
+        event.preventDefault();
+        handleComplete(resolution.ticket);
         return;
       }
 
@@ -635,10 +646,26 @@ export function CounterConsole({
         return;
       }
       if (shortcut === 'recall') {
+        if (isMutationInFlight) {
+          return;
+        }
+        event.preventDefault();
         handleRecall(activeCallingTicket);
       } else if (shortcut === 'serve') {
+        if (isMutationInFlight) {
+          return;
+        }
+        event.preventDefault();
         handleServe(activeCallingTicket);
       } else if (shortcut === 'no-show') {
+        const noShowUnlocked = isNoShowUnlocked(
+          activeCallingTicket,
+          resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now())
+        );
+        if (isMutationInFlight && noShowUnlocked) {
+          return;
+        }
+        event.preventDefault();
         handleNoShow(activeCallingTicket);
       }
     };
@@ -648,6 +675,9 @@ export function CounterConsole({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [
+    selectedService,
+    isMutationInFlight,
+    serverClockOffsetMs,
     handleCallNext,
     servingTickets,
     handleComplete,

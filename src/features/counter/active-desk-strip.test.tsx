@@ -69,6 +69,7 @@ describe('ActiveDeskStrip', () => {
     expect(screen.getByRole('group', { name: 'Quầy phục vụ gần đây' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quầy 01' })).toBeInTheDocument();
     expect(screen.getByText('Làm mới sau 7s')).toBeInTheDocument();
+    expect(screen.getByTestId('refresh-countdown')).not.toHaveAttribute('aria-live');
     expect(screen.getByRole('button', { name: 'Làm mới' })).toBeEnabled();
   });
 

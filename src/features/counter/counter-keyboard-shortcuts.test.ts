@@ -2,6 +2,7 @@ import type { CounterBoardTicket } from './counter-snapshot.schema';
 import {
   getFocusedServingTicketId,
   isEditableShortcutTarget,
+  isInteractiveShortcutTarget,
   resolveCounterShortcut,
   resolveServingShortcutTarget,
 } from './counter-keyboard-shortcuts';
@@ -66,6 +67,47 @@ describe('counter keyboard shortcuts', () => {
     expect(isEditableShortcutTarget(child)).toBe(true);
   });
 
+  it('treats interactive controls as targets that own native keyboard activation', () => {
+    expect(isInteractiveShortcutTarget(null)).toBe(false);
+    expect(isInteractiveShortcutTarget(window)).toBe(false);
+
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    expect(isInteractiveShortcutTarget(div)).toBe(false);
+
+    const button = document.createElement('button');
+    const buttonChild = document.createElement('span');
+    button.appendChild(buttonChild);
+    document.body.appendChild(button);
+    expect(isInteractiveShortcutTarget(button)).toBe(true);
+    expect(isInteractiveShortcutTarget(buttonChild)).toBe(true);
+
+    const link = document.createElement('a');
+    link.setAttribute('href', '/counter');
+    document.body.appendChild(link);
+    expect(isInteractiveShortcutTarget(link)).toBe(true);
+
+    for (const role of [
+      'button',
+      'tab',
+      'link',
+      'menuitem',
+      'checkbox',
+      'switch',
+      'option',
+      'radio',
+    ]) {
+      const element = document.createElement('div');
+      element.setAttribute('role', role);
+      document.body.appendChild(element);
+      expect(isInteractiveShortcutTarget(element)).toBe(true);
+    }
+
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    expect(isInteractiveShortcutTarget(input)).toBe(true);
+  });
+
   it('maps Space, R, S, C, and N case-insensitively', () => {
     const target = document.createElement('div');
     expect(resolveCounterShortcut({ key: ' ', code: 'Space', target })).toBe('call-next');
@@ -82,9 +124,11 @@ describe('counter keyboard shortcuts', () => {
     expect(resolveCounterShortcut({ key: 'Escape', target })).toBeNull();
   });
 
-  it('ignores IME composition, modifiers, and editable focus targets', () => {
+  it('ignores IME composition, modifiers, key repeat, editable, and interactive focus targets', () => {
     const target = document.createElement('div');
     expect(resolveCounterShortcut({ key: 's', isComposing: true, target })).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', repeat: true, target })).toBeNull();
+    expect(resolveCounterShortcut({ key: ' ', code: 'Space', repeat: true, target })).toBeNull();
 
     for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey'] as const) {
       expect(resolveCounterShortcut({ key: 's', [modifier]: true, target })).toBeNull();
@@ -95,6 +139,18 @@ describe('counter keyboard shortcuts', () => {
     expect(resolveCounterShortcut({ key: 's', target: input })).toBeNull();
     expect(resolveCounterShortcut({ key: 's', target }, input)).toBeNull();
     expect(resolveCounterShortcut({ key: 's', target })).toBe('serve');
+
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target: button })).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', target: button })).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', target }, button)).toBeNull();
+    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target }, button)).toBeNull();
+
+    const link = document.createElement('a');
+    link.setAttribute('href', '/counter');
+    document.body.appendChild(link);
+    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target: link })).toBeNull();
   });
 
   it('resolves the sole SERVING card, or an explicitly focused SERVING card', () => {

@@ -130,7 +130,7 @@ describe('CounterShell', () => {
 
     expect(rail).toHaveAttribute('data-collapsed', 'true');
     expect(rail.className).toContain('w-[56px]');
-    expect(window.localStorage.getItem('nt_counter_rail_collapsed')).toBe('true');
+    expect(window.localStorage.getItem('nt_counter_rail_collapsed:pk-alpha')).toBe('true');
     expect(screen.getByRole('button', { name: 'Mở rộng thanh điều hướng' })).toHaveAttribute(
       'aria-expanded',
       'false'
@@ -138,7 +138,26 @@ describe('CounterShell', () => {
 
     await user.click(screen.getByRole('button', { name: 'Mở rộng thanh điều hướng' }));
     expect(rail).toHaveAttribute('data-collapsed', 'false');
-    expect(window.localStorage.getItem('nt_counter_rail_collapsed')).toBe('false');
+    expect(window.localStorage.getItem('nt_counter_rail_collapsed:pk-alpha')).toBe('false');
+  });
+
+  it('scopes the collapsed rail preference to the Tenant code', async () => {
+    const user = userEvent.setup();
+    render(
+      <CounterShell
+        tenantSlug="pk-beta"
+        tenantCode="pk-beta"
+        fullName="Trần Văn B"
+        email="counter@pk-beta.vn"
+      >
+        <div>Console content</div>
+      </CounterShell>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' }));
+
+    expect(window.localStorage.getItem('nt_counter_rail_collapsed:pk-beta')).toBe('true');
+    expect(window.localStorage.getItem('nt_counter_rail_collapsed:pk-alpha')).toBeNull();
   });
 
   it('still toggles rail collapse in memory when localStorage throws', async () => {

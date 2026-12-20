@@ -1213,7 +1213,8 @@ describe('CounterConsole', () => {
     expect(screen.getByTestId('service-point-auto')).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('keeps Vắng mặt locked behind an aria-disabled wrapper and toasts when N is pressed while locked', async () => {
+  it('keeps Vắng mặt locked and focusable with an accessible description and toasts when activated while locked', async () => {
+    const user = userEvent.setup();
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
@@ -1242,10 +1243,20 @@ describe('CounterConsole', () => {
       'aria-disabled',
       'true'
     );
-    expect(within(card).getByRole('button', { name: 'Vắng mặt' })).toBeDisabled();
-    expect(within(card).getByRole('tooltip')).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    const noShowButton = within(card).getByRole('button', { name: 'Vắng mặt' });
+    expect(noShowButton).toHaveAttribute('aria-disabled', 'true');
+    expect(noShowButton).not.toBeDisabled();
+    expect(noShowButton).toHaveAttribute('aria-describedby', 'no-show-tooltip-t-call-1');
+    const tooltip = within(card).getByRole('tooltip');
+    expect(tooltip).toHaveAttribute('id', 'no-show-tooltip-t-call-1');
+    expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
 
-    fireEvent.keyDown(window, { key: 'n' });
+    act(() => {
+      noShowButton.focus();
+    });
+    expect(noShowButton).toHaveFocus();
+
+    await user.click(noShowButton);
 
     expect(await screen.findByRole('status')).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
     expect(mockedNoShow).not.toHaveBeenCalled();
@@ -1279,7 +1290,10 @@ describe('CounterConsole', () => {
     expect(within(card).getByTestId('no-show-wrapper-t-call-1')).not.toHaveAttribute(
       'aria-disabled'
     );
-    expect(within(card).getByRole('button', { name: 'Vắng mặt' })).toBeEnabled();
+    const noShowButton = within(card).getByRole('button', { name: 'Vắng mặt' });
+    expect(noShowButton).toBeEnabled();
+    expect(noShowButton).not.toHaveAttribute('aria-disabled');
+    expect(noShowButton).not.toHaveAttribute('aria-describedby');
     expect(within(card).queryByRole('tooltip')).not.toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'n' });
@@ -1351,7 +1365,10 @@ describe('CounterConsole', () => {
       'aria-disabled',
       'true'
     );
-    expect(within(fastCard).getByRole('button', { name: 'Vắng mặt' })).toBeDisabled();
+    const fastButton = within(fastCard).getByRole('button', { name: 'Vắng mặt' });
+    expect(fastButton).toHaveAttribute('aria-disabled', 'true');
+    expect(fastButton).not.toBeDisabled();
+    expect(fastButton).toHaveAttribute('aria-describedby', 'no-show-tooltip-t-call-1');
   });
 
   it('renders a live serving timer that turns amber at 100% and crimson at 150%', async () => {
@@ -1777,12 +1794,9 @@ describe('CounterConsole', () => {
     );
     expect(mockedComplete).not.toHaveBeenCalled();
 
-    const completeButton = within(screen.getByTestId('serving-card-t-serve-2')).getByRole(
-      'button',
-      { name: 'Hoàn thành' }
-    );
-    completeButton.focus();
-    fireEvent.keyDown(completeButton, { key: 'c' });
+    const servingCard = screen.getByTestId('serving-card-t-serve-2');
+    servingCard.focus();
+    fireEvent.keyDown(servingCard, { key: 'c' });
 
     await waitFor(() => {
       expect(mockedComplete).toHaveBeenCalledWith('t-serve-2', { expectedVersion: 3 });
@@ -1855,5 +1869,103 @@ describe('CounterConsole', () => {
       await Promise.resolve();
     });
     expect(mockedServe).not.toHaveBeenCalled();
+  });
+
+  it('does not hijack Space or letter shortcuts when an interactive control is focused', async () => {
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+    await screen.findByTestId('serving-card-t-serve-1');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    });
+
+    const completeButton = within(screen.getByTestId('serving-card-t-serve-1')).getByRole(
+      'button',
+      { name: 'Hoàn thành' }
+    );
+    completeButton.focus();
+
+    for (const [key, code] of [
+      [' ', 'Space'],
+      ['r', 'KeyR'],
+      ['s', 'KeyS'],
+      ['c', 'KeyC'],
+      ['n', 'KeyN'],
+    ] as const) {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        code,
+        bubbles: true,
+        cancelable: true,
+      });
+      completeButton.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockedCallNext).not.toHaveBeenCalled();
+    expect(mockedRecall).not.toHaveBeenCalled();
+    expect(mockedServe).not.toHaveBeenCalled();
+    expect(mockedComplete).not.toHaveBeenCalled();
+    expect(mockedNoShow).not.toHaveBeenCalled();
+  });
+
+  it('ignores key auto-repeat and only prevents default when a shortcut applies', async () => {
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        callingTickets: [],
+      },
+    });
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    });
+
+    const repeatEvent = new KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(repeatEvent);
+    expect(repeatEvent.defaultPrevented).toBe(false);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockedCallNext).not.toHaveBeenCalled();
+
+    const inapplicableEvent = new KeyboardEvent('keydown', {
+      key: 'r',
+      code: 'KeyR',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(inapplicableEvent);
+    expect(inapplicableEvent.defaultPrevented).toBe(false);
+
+    const callLabelInput = screen.getByLabelText('Quầy phục vụ');
+    await userEvent.setup().type(callLabelInput, 'Quầy 02');
+    act(() => {
+      callLabelInput.blur();
+    });
+    const applicableEvent = new KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(applicableEvent);
+    expect(applicableEvent.defaultPrevented).toBe(true);
+    await waitFor(() => {
+      expect(mockedCallNext).toHaveBeenCalledWith({
+        serviceId: 'svc-1',
+        counterLabel: 'Quầy 02',
+      });
+    });
   });
 });

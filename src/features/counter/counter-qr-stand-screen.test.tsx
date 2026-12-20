@@ -84,7 +84,6 @@ function renderStand(
       hasMemory
     >
       <CounterQrStandScreen
-        tenantSlug="pk-alpha"
         tenantCode="pk-alpha"
         userId="cs-1"
         tenantName="Phòng khám Alpha"
@@ -327,6 +326,60 @@ describe('CounterQrStandScreen', () => {
     expect(screen.getByTestId('qr-countdown')).toHaveTextContent('29');
   });
 
+  it('anchors the countdown to the expiresAt timestamp at fetch completion', async () => {
+    mockedFetchPoints.mockResolvedValue([makePoint()]);
+    let resolveQr: (value: CounterReceptionQr) => void = () => {};
+    mockedFetchQr.mockImplementation(
+      () =>
+        new Promise<CounterReceptionQr>((resolve) => {
+          resolveQr = resolve;
+        })
+    );
+
+    renderStand({}, { searchParams: 'pointId=rp-1' });
+    await flushPromises();
+
+    jest.setSystemTime(new Date('2026-12-20T09:00:10Z'));
+    await act(async () => {
+      resolveQr(
+        makeQr({
+          remainingSeconds: null,
+          expiresAt: '2026-12-20T09:00:30',
+          rotationSeconds: 60,
+        })
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('qr-countdown')).toHaveTextContent('20');
+    await advanceTimers(1_000);
+    expect(screen.getByTestId('qr-countdown')).toHaveTextContent('19');
+  });
+
+  it('visually flags an expired DYNAMIC QR during a failed refresh without blanking it', async () => {
+    mockedFetchPoints.mockResolvedValue([makePoint()]);
+    mockedFetchQr
+      .mockResolvedValueOnce(makeQr({ remainingSeconds: 3 }))
+      .mockRejectedValue(new Error('network'));
+
+    renderStand({}, { searchParams: 'pointId=rp-1' });
+    await flushPromises();
+    expect(screen.getByTestId('qr-code-frame')).toHaveAttribute('data-expired', 'false');
+
+    await advanceTimers(3_000);
+
+    expect(screen.getByTestId('qr-error-notice')).toHaveTextContent(
+      'Không thể làm mới mã QR. Hệ thống đang tự thử lại.'
+    );
+    expect(screen.getByTestId('qr-code-frame')).toHaveAttribute('data-expired', 'true');
+    expect(screen.getByTestId('qr-expired-notice')).toHaveTextContent(
+      'Mã QR đã hết hạn. Vui lòng chờ mã mới.'
+    );
+    expect(screen.getByTestId('qr-code-svg')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-countdown')).toHaveTextContent('0');
+  });
+
   it('keeps the last DYNAMIC QR visible, shows a sanitized retry notice, and retries after backoff', async () => {
     mockedFetchPoints.mockResolvedValue([makePoint()]);
     mockedFetchQr
@@ -440,6 +493,42 @@ describe('CounterQrStandScreen', () => {
 
     await advanceTimers(2_000);
     expect(mockedFetchQr).toHaveBeenCalledTimes(3);
+  });
+
+  it('resets the DYNAMIC failure backoff after a manual retry', async () => {
+    mockedFetchPoints.mockResolvedValue([makePoint()]);
+    mockedFetchQr
+      .mockResolvedValueOnce(makeQr({ remainingSeconds: 5 }))
+      .mockRejectedValueOnce(new Error('failure-1'))
+      .mockRejectedValueOnce(new Error('failure-2'))
+      .mockRejectedValueOnce(new Error('failure-3'))
+      .mockResolvedValueOnce(
+        makeQr({
+          qrToken: 'token-5',
+          checkInUrl: 'https://app.nextturn.vn/pk-alpha/check-in?token=token-5',
+          remainingSeconds: 40,
+        })
+      );
+
+    renderStand({}, { searchParams: 'pointId=rp-1' });
+    await flushPromises();
+    await advanceTimers(3_000);
+    expect(mockedFetchQr).toHaveBeenCalledTimes(2);
+
+    await advanceTimers(1_000);
+    expect(mockedFetchQr).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại ngay' }));
+    await flushPromises();
+    expect(mockedFetchQr).toHaveBeenCalledTimes(4);
+
+    await advanceTimers(1_000);
+    expect(mockedFetchQr).toHaveBeenCalledTimes(5);
+    expect(screen.queryByTestId('qr-error-notice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('qr-code-svg')).toHaveAttribute(
+      'data-value',
+      'https://app.nextturn.vn/pk-alpha/check-in?token=token-5'
+    );
   });
 
   it('renders a STATIC QR cleanly without a countdown ring or periodic refresh timer', async () => {

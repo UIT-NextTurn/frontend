@@ -8,30 +8,24 @@ import {
   type CounterSnapshot,
   type CounterTicket,
 } from './counter-snapshot.schema';
+import { requestCounterJson } from './counter-request';
 import type {
   CallNextRequest,
   ServeTicketRequest,
   TicketTransitionRequest,
 } from './counter-transition.schema';
 
+export { CounterApiError } from './counter-request';
+
 const DEFAULT_SNAPSHOT_ERROR = 'Không thể tải bảng điều phối. Vui lòng thử lại.';
 const DEFAULT_SERVICES_ERROR = 'Không thể tải danh mục dịch vụ. Vui lòng thử lại.';
 const DEFAULT_MUTATION_ERROR = 'Không thể thực hiện thao tác. Vui lòng thử lại.';
-const NETWORK_ERROR = 'Không thể kết nối đến máy chủ. Vui lòng thử lại.';
 const INVALID_SNAPSHOT_ERROR = 'Dữ liệu bảng điều phối trả về không hợp lệ. Vui lòng thử lại.';
 const INVALID_SERVICES_ERROR = 'Dữ liệu danh mục dịch vụ trả về không hợp lệ. Vui lòng thử lại.';
 const INVALID_TICKET_ERROR =
   'Không thể đọc thông tin phiếu thứ tự sau khi cập nhật. Vui lòng làm mới bảng điều phối.';
 
 export type CounterTicketTransitionAction = 'recall' | 'serve' | 'complete' | 'no-show';
-
-const counterErrorEnvelopeSchema = z.object({
-  errorCode: z.string().optional(),
-  message: z.string().optional(),
-  data: z.unknown().optional(),
-});
-
-const counterFieldErrorMapSchema = z.record(z.string(), z.string());
 
 const snapshotEnvelopeSchema = z.object({
   success: z.literal(true),
@@ -47,97 +41,6 @@ const ticketEnvelopeSchema = z.object({
   success: z.literal(true),
   data: counterTicketSchema,
 });
-
-/**
- * Standardized error thrown by Counter BFF fetch helpers when a
- * `/api/counter/*` response returns a non-2xx status code.
- */
-export class CounterApiError extends Error {
-  readonly status: number;
-  readonly errorCode?: string;
-  readonly fieldErrors?: Record<string, string>;
-  readonly meta?: Record<string, unknown>;
-
-  constructor(
-    message: string,
-    status: number,
-    options: {
-      errorCode?: string;
-      fieldErrors?: Record<string, string>;
-      meta?: Record<string, unknown>;
-    } = {}
-  ) {
-    super(message);
-    this.name = 'CounterApiError';
-    this.status = status;
-    this.errorCode = options.errorCode;
-    this.fieldErrors = options.fieldErrors;
-    this.meta = options.meta;
-  }
-}
-
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
-  );
-}
-
-async function requestCounterJson(
-  url: string,
-  signal: AbortSignal | undefined,
-  fallbackMessage: string,
-  options: { method?: 'GET' | 'POST'; body?: unknown } = {}
-): Promise<unknown> {
-  const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  const init: RequestInit = {
-    method,
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers,
-    signal,
-  };
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(options.body);
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(url, init);
-  } catch (error) {
-    if (isAbortError(error)) {
-      throw error;
-    }
-    throw new Error(NETWORK_ERROR);
-  }
-
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok) {
-    const parsedError = counterErrorEnvelopeSchema.safeParse(payload);
-    const message =
-      parsedError.success && parsedError.data.message?.trim()
-        ? parsedError.data.message
-        : fallbackMessage;
-    const parsedFieldErrors =
-      parsedError.success && parsedError.data.data !== undefined
-        ? counterFieldErrorMapSchema.safeParse(parsedError.data.data)
-        : null;
-
-    throw new CounterApiError(message, response.status, {
-      errorCode: parsedError.success ? parsedError.data.errorCode : undefined,
-      fieldErrors: parsedFieldErrors?.success ? parsedFieldErrors.data : undefined,
-    });
-  }
-
-  return payload;
-}
 
 /**
  * Fetches the shared Counter snapshot (board, appointments, tickets, and

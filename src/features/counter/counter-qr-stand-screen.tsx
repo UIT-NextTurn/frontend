@@ -6,6 +6,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { cn } from '@/lib/utils';
 
 import { fetchCounterReceptionPoints, fetchCounterReceptionQr } from './counter-intake-api';
 import type { CounterReceptionPoint, CounterReceptionQr } from './counter-intake.schema';
@@ -63,6 +64,7 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
   const [qr, setQr] = useState<CounterReceptionQr | null>(null);
   const [hasError, setHasError] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
   const [totalRotationSeconds, setTotalRotationSeconds] = useState(DEFAULT_QR_ROTATION_SECONDS);
   const [failureCount, setFailureCount] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
@@ -76,6 +78,7 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
       window.clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
     }
+    setFailureCount(0);
     setReloadKey((key) => key + 1);
   }, []);
 
@@ -88,11 +91,13 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
         if (!active) {
           return;
         }
-        const remaining = resolveQrRemainingSeconds(payload, Date.now());
+        const nowMs = Date.now();
+        const remaining = resolveQrRemainingSeconds(payload, nowMs);
         setQr(payload);
         setHasError(false);
         setFailureCount(0);
         setRemainingSeconds(remaining);
+        setDeadlineMs(nowMs + remaining * 1_000);
         setTotalRotationSeconds(resolveQrRotationSeconds(payload));
       },
       () => {
@@ -111,17 +116,18 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
   }, [pointId, reloadKey]);
 
   useEffect(() => {
-    if (!qr || effectiveMode !== 'DYNAMIC') {
+    if (!qr || effectiveMode !== 'DYNAMIC' || deadlineMs === null) {
       return;
     }
-    const delayMs = resolveQrRefreshDelayMs(resolveQrRemainingSeconds(qr, Date.now()));
+    const remainingAtSchedule = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1_000));
+    const delayMs = resolveQrRefreshDelayMs(remainingAtSchedule);
     const timerId = window.setTimeout(() => {
       setReloadKey((key) => key + 1);
     }, delayMs);
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [effectiveMode, qr]);
+  }, [effectiveMode, qr, deadlineMs]);
 
   useEffect(() => {
     if (!hasError || effectiveMode !== 'DYNAMIC' || failureCount === 0) {
@@ -140,18 +146,19 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
   }, [effectiveMode, failureCount, hasError]);
 
   useEffect(() => {
-    if (!qr || effectiveMode !== 'DYNAMIC') {
+    if (!qr || effectiveMode !== 'DYNAMIC' || deadlineMs === null) {
       return;
     }
-    const deadline = Date.now() + resolveQrRemainingSeconds(qr, Date.now()) * 1_000;
-    const timerId = window.setInterval(() => {
-      const secondsLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1_000));
+    const updateRemaining = () => {
+      const secondsLeft = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1_000));
       setRemainingSeconds(Math.min(totalRotationSeconds, secondsLeft));
-    }, 1_000);
+    };
+    updateRemaining();
+    const timerId = window.setInterval(updateRemaining, 1_000);
     return () => {
       window.clearInterval(timerId);
     };
-  }, [effectiveMode, qr, totalRotationSeconds]);
+  }, [effectiveMode, deadlineMs, qr, totalRotationSeconds]);
 
   return { qr, hasError, remainingSeconds, totalRotationSeconds, retryNow };
 }
@@ -174,6 +181,7 @@ function CounterQrDisplayCard({ point, tenantName }: CounterQrDisplayCardProps) 
       ? 0
       : resolveQrCountdownProgress(remainingSeconds, totalRotationSeconds);
   const countdownDashOffset = COUNTDOWN_CIRCUMFERENCE * (1 - countdownProgress);
+  const isQrExpired = qr !== null && effectiveMode === 'DYNAMIC' && remainingSeconds === 0;
 
   return (
     <div
@@ -222,7 +230,14 @@ function CounterQrDisplayCard({ point, tenantName }: CounterQrDisplayCardProps) 
 
       {qr ? (
         <div className="flex flex-col items-center gap-4">
-          <div className="inline-flex rounded-nt-pane border border-nt-rule bg-white p-4 shadow-xs">
+          <div
+            data-testid="qr-code-frame"
+            data-expired={isQrExpired ? 'true' : 'false'}
+            className={cn(
+              'relative inline-flex rounded-nt-pane border bg-white p-4 shadow-xs transition-opacity motion-reduce:transition-none',
+              isQrExpired ? 'border-nt-crimson-border opacity-45' : 'border-nt-rule'
+            )}
+          >
             <QRCodeSVG
               value={qr.checkInUrl}
               size={320}
@@ -234,6 +249,16 @@ function CounterQrDisplayCard({ point, tenantName }: CounterQrDisplayCardProps) 
               aria-label={`Mã QR check-in ${displayPointName}`}
             />
           </div>
+
+          {isQrExpired ? (
+            <p
+              role="status"
+              data-testid="qr-expired-notice"
+              className="rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash px-3 py-1.5 text-sm font-semibold text-nt-crimson-ink"
+            >
+              Mã QR đã hết hạn. Vui lòng chờ mã mới.
+            </p>
+          ) : null}
 
           {effectiveMode === 'DYNAMIC' && remainingSeconds !== null ? (
             <div
@@ -285,7 +310,6 @@ function CounterQrDisplayCard({ point, tenantName }: CounterQrDisplayCardProps) 
 }
 
 export interface CounterQrStandScreenProps {
-  tenantSlug: string;
   tenantCode: string;
   userId: string;
   tenantName?: string;

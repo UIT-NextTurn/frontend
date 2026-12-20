@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-export const DESK_MISSING_RECEPTION_POINT_MESSAGE =
-  'Chưa xác định được điểm tiếp đón. Vui lòng quét mã tại quầy.';
+import { MISSING_RECEPTION_POINT_MESSAGE } from './counter-intake-copy';
+
+export const DESK_MISSING_RECEPTION_POINT_MESSAGE = MISSING_RECEPTION_POINT_MESSAGE;
 
 export const COUNTER_WALK_IN_PHONE_PATTERN = /^[0-9]{10}$/;
 export const COUNTER_WALK_IN_PLACEHOLDER_PHONE = '0000000000';

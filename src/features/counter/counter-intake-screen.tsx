@@ -13,7 +13,14 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsString, useQueryState } from 'nuqs';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import type { TimeSlot } from '@/features/booking/booking.schema';
@@ -54,6 +61,7 @@ import {
   readRememberedReceptionPointId,
   writeRememberedReceptionPointId,
 } from './counter-reception-storage';
+import { isAbortError } from './counter-request';
 import { resolveCounterErrorMessage, selectActiveServices } from './counter-queue-view';
 import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
 
@@ -186,16 +194,46 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState<string | null>(null);
 
+  const tabRefs = useRef<Record<IntakeTab, HTMLButtonElement | null>>({
+    appointment: null,
+    walkin: null,
+  });
+  const pointsRequestIdRef = useRef(0);
+  const appointmentsRequestIdRef = useRef(0);
+  const pointsAbortRef = useRef<AbortController | null>(null);
+  const appointmentsAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      pointsAbortRef.current?.abort();
+      appointmentsAbortRef.current?.abort();
+    };
+  }, []);
+
   const loadReceptionPoints = async () => {
+    pointsAbortRef.current?.abort();
+    const controller = new AbortController();
+    pointsAbortRef.current = controller;
+    const requestId = ++pointsRequestIdRef.current;
     setIsLoadingPoints(true);
     setPointsError(null);
     try {
-      const points = await fetchCounterReceptionPoints();
+      const points = await fetchCounterReceptionPoints(controller.signal);
+      if (requestId !== pointsRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
       setReceptionPoints(points);
-      setSelectedPointId(
-        reconcileSelectedReceptionPointId(selectedPointId, points, tenantCode, userId)
+      setSelectedPointId((current) =>
+        reconcileSelectedReceptionPointId(current, points, tenantCode, userId)
       );
     } catch (caught) {
+      if (
+        requestId !== pointsRequestIdRef.current ||
+        controller.signal.aborted ||
+        isAbortError(caught)
+      ) {
+        return;
+      }
       setPointsError(
         resolveCounterErrorMessage(
           caught,
@@ -203,22 +241,40 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
         )
       );
     } finally {
-      setIsLoadingPoints(false);
+      if (requestId === pointsRequestIdRef.current && !controller.signal.aborted) {
+        setIsLoadingPoints(false);
+      }
     }
   };
 
   const loadAppointments = async () => {
+    appointmentsAbortRef.current?.abort();
+    const controller = new AbortController();
+    appointmentsAbortRef.current = controller;
+    const requestId = ++appointmentsRequestIdRef.current;
     setIsLoadingAppointments(true);
     setAppointmentsError(null);
     try {
-      const list = await fetchCounterAppointments();
+      const list = await fetchCounterAppointments(controller.signal);
+      if (requestId !== appointmentsRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
       setAppointments(list);
     } catch (caught) {
+      if (
+        requestId !== appointmentsRequestIdRef.current ||
+        controller.signal.aborted ||
+        isAbortError(caught)
+      ) {
+        return;
+      }
       setAppointmentsError(
         resolveCounterErrorMessage(caught, 'Không thể tải danh sách lịch hẹn. Vui lòng thử lại.')
       );
     } finally {
-      setIsLoadingAppointments(false);
+      if (requestId === appointmentsRequestIdRef.current && !controller.signal.aborted) {
+        setIsLoadingAppointments(false);
+      }
     }
   };
 
@@ -301,6 +357,29 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
       }),
     [todayAppointments, appointmentQuery, statusFilter]
   );
+
+  const selectIntakeTab = (tab: IntakeTab, moveFocus = false) => {
+    setActiveTab(tab);
+    if (moveFocus) {
+      tabRefs.current[tab]?.focus();
+    }
+  };
+
+  const handleIntakeTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    let nextTab: IntakeTab | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      nextTab = activeTab === 'appointment' ? 'walkin' : 'appointment';
+    } else if (event.key === 'Home') {
+      nextTab = 'appointment';
+    } else if (event.key === 'End') {
+      nextTab = 'walkin';
+    }
+    if (!nextTab) {
+      return;
+    }
+    event.preventDefault();
+    selectIntakeTab(nextTab, true);
+  };
 
   const handleSelectReceptionPoint = (value: string) => {
     const nextId = value.trim() || null;
@@ -773,10 +852,17 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                 className="grid grid-cols-2 gap-1 rounded-nt-control bg-nt-well p-1"
               >
                 <button
+                  ref={(element) => {
+                    tabRefs.current.appointment = element;
+                  }}
+                  id="intake-tab-appointment"
                   type="button"
                   role="tab"
                   aria-selected={activeTab === 'appointment'}
-                  onClick={() => setActiveTab('appointment')}
+                  aria-controls="intake-panel-appointment"
+                  tabIndex={activeTab === 'appointment' ? 0 : -1}
+                  onClick={() => selectIntakeTab('appointment')}
+                  onKeyDown={handleIntakeTabKeyDown}
                   className={cn(
                     'min-h-10 rounded-nt-control px-3 text-xs font-semibold transition-colors',
                     activeTab === 'appointment'
@@ -787,10 +873,17 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                   Lịch hẹn
                 </button>
                 <button
+                  ref={(element) => {
+                    tabRefs.current.walkin = element;
+                  }}
+                  id="intake-tab-walkin"
                   type="button"
                   role="tab"
                   aria-selected={activeTab === 'walkin'}
-                  onClick={() => setActiveTab('walkin')}
+                  aria-controls="intake-panel-walkin"
+                  tabIndex={activeTab === 'walkin' ? 0 : -1}
+                  onClick={() => selectIntakeTab('walkin')}
+                  onKeyDown={handleIntakeTabKeyDown}
                   className={cn(
                     'min-h-10 rounded-nt-control px-3 text-xs font-semibold transition-colors',
                     activeTab === 'walkin'
@@ -803,7 +896,13 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
               </div>
 
               {activeTab === 'appointment' ? (
-                <div className="space-y-3">
+                <div
+                  role="tabpanel"
+                  id="intake-panel-appointment"
+                  aria-labelledby="intake-tab-appointment"
+                  tabIndex={0}
+                  className="space-y-3"
+                >
                   <form onSubmit={handleAppointmentFormSubmit} className="space-y-3" noValidate>
                     <div className="space-y-1.5">
                       <label
@@ -948,7 +1047,13 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                   ) : null}
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div
+                  role="tabpanel"
+                  id="intake-panel-walkin"
+                  aria-labelledby="intake-tab-walkin"
+                  tabIndex={0}
+                  className="space-y-3"
+                >
                   <form onSubmit={handleWalkInFormSubmit} className="space-y-3" noValidate>
                     <div className="space-y-1.5">
                       <p className="text-sm font-medium text-nt-ink">Dịch vụ</p>

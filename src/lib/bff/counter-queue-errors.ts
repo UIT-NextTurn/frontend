@@ -1,18 +1,11 @@
 import type { NextResponse } from 'next/server';
 
-import {
-  backendErrorEnvelopeSchema,
-  buildBffErrorResponse,
-  mapBackendErrorEnvelope,
-  type MapBackendErrorInput,
-  type MappedBackendError,
-} from '@/lib/bff/envelope';
+import type { MapBackendErrorInput, MappedBackendError } from '@/lib/bff/envelope';
 
 import {
-  rewriteFieldErrorsServicePointCopy,
-  rewriteServicePointCopy,
-  sanitizeCounterErrorText,
-} from './counter-error-copy';
+  buildCounterDomainErrorResponse,
+  mapCounterDomainErrorEnvelope,
+} from './counter-domain-errors';
 
 /**
  * Queue-specific Vietnamese recovery copy mapped from Counter Queue FSM error
@@ -40,48 +33,12 @@ export const COUNTER_QUEUE_ERROR_MESSAGES: Record<string, string> = {
  * messages and field errors are rewritten and stripped of raw codes.
  */
 export function mapCounterQueueErrorEnvelope(input: MapBackendErrorInput): MappedBackendError {
-  const mapped = mapBackendErrorEnvelope(input);
-  const envelope = backendErrorEnvelopeSchema.safeParse(input.payload);
-  const rawCode = envelope.success ? envelope.data.errorCode : undefined;
-  const rawMessage =
-    envelope.success && typeof envelope.data.message === 'string'
-      ? envelope.data.message
-      : undefined;
-
-  const domainMessage =
-    rawCode && Object.prototype.hasOwnProperty.call(COUNTER_QUEUE_ERROR_MESSAGES, rawCode)
-      ? COUNTER_QUEUE_ERROR_MESSAGES[rawCode]
-      : undefined;
-
-  const trimmedRaw = rawMessage?.trim() ?? '';
-  const rewrittenRaw = trimmedRaw ? rewriteServicePointCopy(trimmedRaw) : '';
-  const rawWasRewritten = rewrittenRaw.length > 0 && rewrittenRaw !== trimmedRaw;
-  const candidate = domainMessage ?? (rawWasRewritten ? rewrittenRaw : mapped.message);
-  const message = sanitizeCounterErrorText(candidate) || mapped.message;
-  const data = rewriteFieldErrorsServicePointCopy(mapped.data);
-
-  return {
-    ...mapped,
-    message,
-    ...(data ? { data } : {}),
-  };
+  return mapCounterDomainErrorEnvelope(input, COUNTER_QUEUE_ERROR_MESSAGES);
 }
 
 /**
  * Builds the BFF JSON error response for Counter Queue reads and transitions.
  */
 export function buildCounterQueueErrorResponse(input: MapBackendErrorInput): NextResponse {
-  const mapped = mapCounterQueueErrorEnvelope(input);
-  const response = buildBffErrorResponse(
-    mapped.status,
-    mapped.errorCode,
-    mapped.message,
-    mapped.data ? { data: mapped.data } : undefined
-  );
-
-  if (mapped.retryAfterSeconds !== undefined) {
-    response.headers.set('Retry-After', String(mapped.retryAfterSeconds));
-  }
-  response.headers.set('Cache-Control', 'no-store');
-  return response;
+  return buildCounterDomainErrorResponse(input, COUNTER_QUEUE_ERROR_MESSAGES);
 }
