@@ -1,0 +1,282 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
+
+import type { CounterService } from './counter-snapshot.schema';
+import {
+  ActiveDeskStrip,
+  resolveActiveDeskSpotlight,
+  type ActiveDeskStripProps,
+} from './active-desk-strip';
+import type { CounterBoardTicket } from './counter-snapshot.schema';
+
+const services: CounterService[] = [
+  {
+    id: 'svc-1',
+    serviceCode: 'SVC-0001',
+    serviceName: 'Khám tổng quát',
+    standardDuration: 15,
+    price: 150000,
+    status: 'ACTIVE',
+    createdAt: null,
+    updatedAt: null,
+  },
+  {
+    id: 'svc-2',
+    serviceCode: 'SVC-0002',
+    serviceName: 'Tư vấn',
+    standardDuration: 30,
+    price: 250000,
+    status: 'ACTIVE',
+    createdAt: null,
+    updatedAt: null,
+  },
+];
+
+function buildProps(overrides: Partial<ActiveDeskStripProps> = {}): ActiveDeskStripProps {
+  const inputRef = overrides.callLabelInputRef ?? createRef<HTMLInputElement>();
+  return {
+    services,
+    selectedServiceId: 'svc-1',
+    onServiceChange: jest.fn(),
+    callLabel: 'Quầy 02',
+    onCallLabelChange: jest.fn(),
+    onCallLabelBlur: jest.fn(),
+    callLabelError: null,
+    callLabelInputRef: inputRef,
+    recentCallLabels: ['Quầy 01', 'Phòng 201'],
+    onSelectRecentCallLabel: jest.fn(),
+    spotlight: null,
+    countdownSeconds: 7,
+    isRefreshing: false,
+    onRefresh: jest.fn(),
+    ...overrides,
+  };
+}
+
+describe('ActiveDeskStrip', () => {
+  it('renders the pinned 64px strip with Service selector, Call Label input, recents, and countdown', () => {
+    const props = buildProps();
+    render(<ActiveDeskStrip {...props} />);
+
+    expect(screen.getByTestId('active-desk-strip').className).toContain('h-16');
+    expect(screen.getByTestId('active-desk-strip').className).toContain('sticky');
+    expect(screen.getByTestId('active-desk-strip').className).toContain('top-0');
+
+    const serviceSelect = screen.getByLabelText('Dịch vụ đang phụ trách');
+    expect(serviceSelect).toHaveValue('svc-1');
+    expect(screen.getByRole('option', { name: 'Chọn dịch vụ' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Khám tổng quát' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Tư vấn' })).toBeInTheDocument();
+
+    const callLabelInput = screen.getByLabelText('Quầy phục vụ');
+    expect(callLabelInput).toHaveValue('Quầy 02');
+    expect(callLabelInput).toHaveAttribute('maxlength', '50');
+    expect(screen.getByRole('group', { name: 'Quầy phục vụ gần đây' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quầy 01' })).toBeInTheDocument();
+    expect(screen.getByText('Làm mới sau 7s')).toBeInTheDocument();
+    expect(screen.getByTestId('refresh-countdown')).not.toHaveAttribute('aria-live');
+    expect(screen.getByRole('button', { name: 'Làm mới' })).toBeEnabled();
+  });
+
+  it('emits Service selection changes including clearing the scope', async () => {
+    const user = userEvent.setup();
+    const props = buildProps();
+    render(<ActiveDeskStrip {...props} />);
+
+    const serviceSelect = screen.getByLabelText('Dịch vụ đang phụ trách');
+    await user.selectOptions(serviceSelect, 'svc-2');
+    expect(props.onServiceChange).toHaveBeenCalledWith('svc-2');
+
+    await user.selectOptions(serviceSelect, '');
+    expect(props.onServiceChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('emits Call Label edits, blur trimming, and recent quick-pick clicks', async () => {
+    const user = userEvent.setup();
+    const props = buildProps();
+    const { rerender } = render(<ActiveDeskStrip {...props} />);
+
+    const input = screen.getByLabelText('Quầy phục vụ');
+    await user.type(input, '1');
+    expect(props.onCallLabelChange).toHaveBeenCalledWith('Quầy 021');
+
+    await user.tab();
+    expect(props.onCallLabelBlur).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Phòng 201' }));
+    expect(props.onSelectRecentCallLabel).toHaveBeenCalledWith('Phòng 201');
+
+    rerender(<ActiveDeskStrip {...props} recentCallLabels={[]} />);
+    expect(screen.queryByRole('group', { name: 'Quầy phục vụ gần đây' })).not.toBeInTheDocument();
+  });
+
+  it('renders the compact keyboard shortcut legend for Space, R, S, C, and N', () => {
+    render(<ActiveDeskStrip {...buildProps()} />);
+
+    const legend = screen.getByTestId('shortcut-legend');
+    expect(legend).toHaveAttribute('aria-label', 'Phím tắt nhanh');
+    for (const key of ['Space', 'R', 'S', 'C', 'N']) {
+      expect(legend.querySelector('kbd')).toBeDefined();
+      expect(within(legend).getByText(key).tagName).toBe('KBD');
+    }
+  });
+
+  it('shows the CALLING spotlight card with the snapshotted Call Label', () => {
+    render(
+      <ActiveDeskStrip
+        {...buildProps({
+          spotlight: {
+            status: 'CALLING',
+            ticketCode: 'B-001',
+            counterLabel: 'Phòng 201',
+            providerName: null,
+          },
+        })}
+      />
+    );
+
+    const spotlight = screen.getByTestId('active-ticket-spotlight');
+    expect(spotlight).toHaveAttribute('data-spotlight-status', 'CALLING');
+    expect(within(spotlight).getByText('Đang gọi')).toBeInTheDocument();
+    expect(within(spotlight).getByText('B-001')).toBeInTheDocument();
+    expect(within(spotlight).getByText('Quầy phục vụ: Phòng 201')).toBeInTheDocument();
+  });
+
+  it('shows the SERVING spotlight card with the internal Service Point name', () => {
+    render(
+      <ActiveDeskStrip
+        {...buildProps({
+          spotlight: {
+            status: 'SERVING',
+            ticketCode: 'C-001',
+            counterLabel: 'Quầy 02',
+            providerName: '  Bác sĩ Lan  ',
+          },
+        })}
+      />
+    );
+
+    const spotlight = screen.getByTestId('active-ticket-spotlight');
+    expect(spotlight).toHaveAttribute('data-spotlight-status', 'SERVING');
+    expect(within(spotlight).getByText('Đang phục vụ')).toBeInTheDocument();
+    expect(within(spotlight).getByText('C-001')).toBeInTheDocument();
+    expect(within(spotlight).getByText('Điểm phục vụ: Bác sĩ Lan')).toBeInTheDocument();
+    expect(within(spotlight).queryByText(/Quầy phục vụ:/)).not.toBeInTheDocument();
+  });
+
+  it('omits optional spotlight metadata and hides the spotlight when no ticket is active', () => {
+    const { rerender } = render(
+      <ActiveDeskStrip
+        {...buildProps({
+          spotlight: {
+            status: 'CALLING',
+            ticketCode: 'B-002',
+            counterLabel: '   ',
+            providerName: null,
+          },
+        })}
+      />
+    );
+    const spotlight = screen.getByTestId('active-ticket-spotlight');
+    expect(within(spotlight).queryByText(/Quầy phục vụ:/)).not.toBeInTheDocument();
+    expect(within(spotlight).queryByText(/Điểm phục vụ:/)).not.toBeInTheDocument();
+
+    rerender(<ActiveDeskStrip {...buildProps({ spotlight: null })} />);
+    expect(screen.queryByTestId('active-ticket-spotlight')).not.toBeInTheDocument();
+  });
+
+  it('resolves the spotlight from the active CALLING ticket, then the first SERVING ticket', () => {
+    const makeTicket = (overrides: Partial<CounterBoardTicket> = {}): CounterBoardTicket => ({
+      id: 't-1',
+      ticketCode: 'A-001',
+      sequenceNumber: 1,
+      serviceId: 'svc-1',
+      serviceCode: 'SVC-0001',
+      serviceName: 'Khám tổng quát',
+      customerType: 'WALK_IN',
+      customerName: null,
+      customerPhone: null,
+      status: 'CALLING',
+      priorityScore: 0,
+      waitingMinutes: 0,
+      recallCount: 0,
+      version: 1,
+      autoCompleted: false,
+      actualDuration: null,
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      counterLabel: 'Quầy 02',
+      providerId: null,
+      providerName: null,
+      issuedAt: null,
+      calledAt: null,
+      servedAt: null,
+      completedAt: null,
+      callEligible: null,
+      callIneligibilityReason: null,
+      ...overrides,
+    });
+    const calling = makeTicket({ id: 't-call', ticketCode: 'B-001', counterLabel: 'Quầy 02' });
+    const serving = makeTicket({
+      id: 't-serve',
+      ticketCode: 'C-001',
+      status: 'SERVING',
+      providerName: 'Bác sĩ Lan',
+    });
+
+    expect(resolveActiveDeskSpotlight([calling], [serving], null)).toEqual({
+      status: 'CALLING',
+      ticketCode: 'B-001',
+      counterLabel: 'Quầy 02',
+      providerName: null,
+    });
+    expect(resolveActiveDeskSpotlight([], [serving], null)).toEqual({
+      status: 'SERVING',
+      ticketCode: 'C-001',
+      counterLabel: 'Quầy 02',
+      providerName: 'Bác sĩ Lan',
+    });
+    expect(resolveActiveDeskSpotlight([], [], null)).toBeNull();
+    expect(
+      resolveActiveDeskSpotlight(
+        [calling, makeTicket({ id: 't-call-2', ticketCode: 'B-002', counterStaffId: 'cs-2' })],
+        [],
+        null
+      )
+    ).toBeNull();
+  });
+
+  it('shows the Call Label validation message and marks the input invalid', () => {
+    render(
+      <ActiveDeskStrip
+        {...buildProps({
+          callLabel: '',
+          callLabelError: 'Nhập quầy phục vụ trước khi gọi số',
+        })}
+      />
+    );
+
+    const input = screen.getByLabelText('Quầy phục vụ');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', 'counter-call-label-error');
+    expect(screen.getByRole('alert')).toHaveTextContent('Nhập quầy phục vụ trước khi gọi số');
+  });
+
+  it('triggers manual refresh and disables the control while refreshing', async () => {
+    const user = userEvent.setup();
+    const props = buildProps();
+    const { rerender } = render(<ActiveDeskStrip {...props} />);
+
+    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+    expect(props.onRefresh).toHaveBeenCalledTimes(1);
+
+    rerender(<ActiveDeskStrip {...props} isRefreshing />);
+    const button = screen.getByRole('button', { name: 'Làm mới' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+
+    rerender(<ActiveDeskStrip {...props} countdownSeconds={10} />);
+    expect(screen.getByText('Làm mới sau 10s')).toBeInTheDocument();
+  });
+});

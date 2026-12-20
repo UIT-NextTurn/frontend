@@ -4,13 +4,15 @@ import type { NextResponse } from 'next/server';
 
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 
+import { MISSING_RECEPTION_POINT_MESSAGE } from '@/features/counter/counter-intake-copy';
+
+export { MISSING_RECEPTION_POINT_MESSAGE };
+
 /**
  * Plain Vietnamese error copy returned whenever a frontend Queue Ticket
  * issuance BFF route receives a missing, blank, or unresolved Reception Point
  * context (ISS-015).
  */
-export const MISSING_RECEPTION_POINT_MESSAGE =
-  'Chưa xác định được điểm tiếp đón. Vui lòng quét mã tại quầy.';
 
 export type ReceptionPointIssuancePath =
   | 'POST /api/v1/public/check-in/appointment'
@@ -28,6 +30,31 @@ export interface ReceptionPointGuardFailure {
 }
 
 export type ReceptionPointGuardResult = ReceptionPointGuardSuccess | ReceptionPointGuardFailure;
+
+export interface ReceptionPointSelectionGuardSuccess {
+  ok: true;
+  receptionPointId: string;
+}
+
+export type ReceptionPointSelectionGuardResult =
+  ReceptionPointSelectionGuardSuccess | ReceptionPointGuardFailure;
+
+export function enforceReceptionPointSelection(
+  rawPointId: unknown
+): ReceptionPointSelectionGuardResult {
+  const receptionPointId = readNonEmptyString(rawPointId);
+  if (!receptionPointId) {
+    return {
+      ok: false,
+      response: buildBffErrorResponse(400, 'CHECKIN_004', MISSING_RECEPTION_POINT_MESSAGE),
+    };
+  }
+
+  return {
+    ok: true,
+    receptionPointId,
+  };
+}
 
 export interface ReceptionPointMissingTelemetry {
   event: 'reception_point_missing';

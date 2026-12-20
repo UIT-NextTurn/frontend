@@ -29,6 +29,18 @@ describe('check-in-url rewriter', () => {
     );
   });
 
+  it('falls back to fallbackToken when checkInUrl omits the token parameter', () => {
+    const rewritten = rewriteReceptionCheckInUrl('/check-in?tenantCode=clinic-sai-gon', {
+      origin: 'https://app.nextturn.vn',
+      tenantSlug: 'clinic-sai-gon',
+      fallbackToken: '  qr-fallback-token  ',
+    });
+
+    expect(rewritten).toBe(
+      'https://app.nextturn.vn/clinic-sai-gon/check-in?token=qr-fallback-token'
+    );
+  });
+
   it('rejects unsafe origins, invalid tenant slugs, or missing token parameter', () => {
     expect(
       rewriteReceptionCheckInUrl('/check-in?token=abc', {
@@ -99,6 +111,18 @@ describe('check-in-url rewriter', () => {
     expect(
       rewriteReceptionQrResponseUrl(
         { receptionPointId: 'rp-3', checkInUrl: null },
+        { origin: 'https://app.nextturn.vn', tenantSlug: 'clinic-sai-gon' }
+      )
+    ).toBeNull();
+  });
+
+  it('returns null when the QR response checkInUrl cannot be rewritten', () => {
+    expect(
+      rewriteReceptionQrResponseUrl(
+        {
+          receptionPointId: 'rp-4',
+          checkInUrl: '/check-in?tenantCode=clinic-sai-gon',
+        },
         { origin: 'https://app.nextturn.vn', tenantSlug: 'clinic-sai-gon' }
       )
     ).toBeNull();

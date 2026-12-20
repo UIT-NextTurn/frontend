@@ -1,0 +1,418 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import type { CounterBoardTicket } from './counter-snapshot.schema';
+import { CallingTicketCard, ServingTicketCard, WaitingTicketCard } from './counter-ticket-cards';
+import { CounterKanbanBoard, type CounterKanbanBoardProps } from './counter-kanban-board';
+
+function makeTicket(overrides: Partial<CounterBoardTicket> = {}): CounterBoardTicket {
+  return {
+    id: 't-1',
+    ticketCode: 'A-001',
+    sequenceNumber: 1,
+    serviceId: 'svc-1',
+    serviceCode: 'SVC-0001',
+    serviceName: 'Khám tổng quát',
+    customerType: 'WALK_IN',
+    customerName: 'Nguyễn Văn A',
+    customerPhone: '0901234567',
+    status: 'WAITING',
+    priorityScore: 5,
+    waitingMinutes: 4,
+    recallCount: 0,
+    version: 2,
+    autoCompleted: false,
+    actualDuration: null,
+    counterStaffId: null,
+    counterStaffName: null,
+    counterLabel: null,
+    providerId: null,
+    providerName: null,
+    issuedAt: null,
+    calledAt: null,
+    servedAt: null,
+    completedAt: null,
+    callEligible: null,
+    callIneligibilityReason: null,
+    ...overrides,
+  };
+}
+
+const callingOther = makeTicket({
+  id: 't-call-1',
+  ticketCode: 'B-001',
+  status: 'CALLING',
+  customerType: 'WALK_IN',
+  counterStaffId: 'cs-2',
+  counterStaffName: 'Trần Văn B',
+  counterLabel: 'Phòng 201',
+  recallCount: 3,
+});
+const callingMine = makeTicket({
+  id: 't-call-2',
+  ticketCode: 'B-002',
+  status: 'CALLING',
+  customerType: 'APPOINTMENT',
+  counterStaffId: 'cs-1',
+  counterStaffName: 'Lê Minh',
+  counterLabel: 'Quầy 02',
+});
+const servingTicket = makeTicket({
+  id: 't-serve-1',
+  ticketCode: 'C-001',
+  status: 'SERVING',
+  counterStaffId: 'cs-1',
+  counterStaffName: 'Lê Minh',
+  providerName: 'Bác sĩ Lan',
+  version: 7,
+});
+const waitingAppointment = makeTicket({
+  id: 't-wait-1',
+  ticketCode: 'D-002',
+  status: 'WAITING',
+  customerType: 'APPOINTMENT',
+  priorityScore: 100,
+  waitingMinutes: 2,
+});
+const waitingWalkIn = makeTicket({
+  id: 't-wait-2',
+  ticketCode: 'D-001',
+  status: 'WAITING',
+  customerType: 'WALK_IN',
+  priorityScore: 5,
+});
+const waitingLocked = makeTicket({
+  id: 't-wait-3',
+  ticketCode: 'D-003',
+  status: 'WAITING',
+  customerType: 'APPOINTMENT',
+  callEligible: false,
+  callIneligibilityReason: 'Điểm phục vụ đặt hẹn đang bận',
+});
+
+function buildBoardProps(
+  overrides: Partial<CounterKanbanBoardProps> = {}
+): CounterKanbanBoardProps {
+  return {
+    callingTickets: [callingOther, callingMine],
+    servingTickets: [servingTicket],
+    waitingTickets: [waitingAppointment, waitingWalkIn, waitingLocked],
+    localClaim: { ticketId: 't-call-2', counterStaffId: 'cs-1' },
+    deskCallLabel: 'Quầy 09',
+    isBusy: false,
+    canCallNext: true,
+    callNextHint: null,
+    onCallNext: jest.fn(),
+    onRecall: jest.fn(),
+    onServe: jest.fn(),
+    onComplete: jest.fn(),
+    onNoShow: jest.fn(),
+    ...overrides,
+  };
+}
+
+describe('CounterKanbanBoard', () => {
+  it('renders the three Vietnamese columns and pins the claimed CALLING card first', () => {
+    render(<CounterKanbanBoard {...buildBoardProps()} />);
+
+    expect(screen.getByRole('heading', { name: 'Đang gọi' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Đang phục vụ' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Đang chờ' })).toBeInTheDocument();
+
+    const callingCards = screen.getAllByTestId(/^calling-card-/);
+    expect(callingCards.map((card) => card.dataset.ticketId)).toEqual(['t-call-2', 't-call-1']);
+    expect(screen.getByTestId('calling-card-t-call-2')).toHaveAttribute('data-claimed', 'true');
+    expect(screen.getByTestId('calling-card-t-call-1')).toHaveAttribute('data-claimed', 'false');
+
+    expect(
+      within(screen.getByTestId('calling-card-t-call-2')).getByText('Của bạn')
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('calling-card-t-call-1')).queryByText('Của bạn')
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders every CALLING clerk name, called label badge, and inline diff note', () => {
+    render(<CounterKanbanBoard {...buildBoardProps()} />);
+
+    const otherCard = screen.getByTestId('calling-card-t-call-1');
+    expect(within(otherCard).getByText('Trần Văn B')).toBeInTheDocument();
+    expect(within(otherCard).getByText('Phòng 201')).toBeInTheDocument();
+    expect(within(otherCard).getByTestId('call-label-diff-note')).toHaveTextContent('Quầy 09');
+
+    const mineCard = screen.getByTestId('calling-card-t-call-2');
+    expect(within(mineCard).getByText('Lê Minh')).toBeInTheDocument();
+    expect(within(mineCard).getByText('Quầy 02')).toBeInTheDocument();
+    expect(within(mineCard).getByTestId('call-label-diff-note')).toBeInTheDocument();
+
+    expect(screen.queryByText('Hủy', { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Bỏ qua/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chuyển giao/i })).not.toBeInTheDocument();
+  });
+
+  it('shows no diff note when the desk input matches the called label', () => {
+    render(<CounterKanbanBoard {...buildBoardProps({ deskCallLabel: 'Phòng 201' })} />);
+
+    expect(
+      within(screen.getByTestId('calling-card-t-call-1')).queryByTestId('call-label-diff-note')
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('calling-card-t-call-2')).getByTestId('call-label-diff-note')
+    ).toBeInTheDocument();
+  });
+
+  it('triggers CALLING actions and disables them while a mutation is in flight', async () => {
+    const user = userEvent.setup();
+    const props = buildBoardProps();
+    const { rerender } = render(<CounterKanbanBoard {...props} />);
+
+    const card = screen.getByTestId('calling-card-t-call-1');
+    await user.click(within(card).getByRole('button', { name: 'Gọi lại' }));
+    await user.click(within(card).getByRole('button', { name: 'Tiếp nhận phục vụ' }));
+    await user.click(within(card).getByRole('button', { name: 'Vắng mặt' }));
+
+    expect(props.onRecall).toHaveBeenCalledWith(callingOther);
+    expect(props.onServe).toHaveBeenCalledWith(callingOther);
+    expect(props.onNoShow).toHaveBeenCalledWith(callingOther);
+
+    rerender(<CounterKanbanBoard {...props} isBusy />);
+    for (const label of [
+      'Gọi lại',
+      'Tiếp nhận phục vụ',
+      'Vắng mặt',
+      'Hoàn thành',
+      'Gọi số tiếp theo',
+    ]) {
+      for (const button of screen.getAllByRole('button', { name: label })) {
+        expect(button).toBeDisabled();
+      }
+    }
+  });
+
+  it('renders internal Service Point names, live timer, and COMPLETE action for SERVING cards', async () => {
+    const user = userEvent.setup();
+    const servingWithTime = { ...servingTicket, servedAt: '2026-12-20 09:59:00' };
+    const props = buildBoardProps({
+      servingTickets: [servingWithTime],
+      serverNowMs: Date.UTC(2026, 11, 20, 10, 0, 0),
+    });
+    render(<CounterKanbanBoard {...props} />);
+
+    const card = screen.getByTestId('serving-card-t-serve-1');
+    expect(within(card).getByText('Bác sĩ Lan')).toBeInTheDocument();
+    expect(within(card).getByTestId('serving-timer-content-t-serve-1')).toHaveTextContent('01:00');
+
+    await user.click(within(card).getByRole('button', { name: 'Hoàn thành' }));
+    expect(props.onComplete).toHaveBeenCalledWith(servingWithTime);
+  });
+
+  it('preserves backend priority order and marks APPOINTMENT or locked WAITING cards', () => {
+    render(<CounterKanbanBoard {...buildBoardProps()} />);
+
+    const waitingCards = screen.getAllByTestId(/^waiting-card-/);
+    expect(waitingCards.map((card) => card.dataset.ticketId)).toEqual([
+      't-wait-1',
+      't-wait-2',
+      't-wait-3',
+    ]);
+
+    const appointmentCard = screen.getByTestId('waiting-card-t-wait-1');
+    expect(appointmentCard).toHaveAttribute('data-appointment', 'true');
+    expect(appointmentCard.className).toContain('border-l-[3px]');
+    expect(appointmentCard.className).toContain('border-l-nt-brand');
+    expect(within(appointmentCard).getByText('Đặt hẹn')).toBeInTheDocument();
+
+    const walkInCard = screen.getByTestId('waiting-card-t-wait-2');
+    expect(walkInCard).toHaveAttribute('data-appointment', 'false');
+    expect(walkInCard.className).not.toContain('border-l-[3px]');
+    expect(walkInCard).not.toHaveAttribute('aria-disabled');
+    expect(within(walkInCard).queryByText('Đặt hẹn')).not.toBeInTheDocument();
+
+    const lockedCard = screen.getByTestId('waiting-card-t-wait-3');
+    expect(lockedCard).toHaveAttribute('data-locked', 'true');
+    expect(lockedCard).toHaveAttribute('aria-disabled', 'true');
+    expect(lockedCard.className).toContain('opacity-60');
+    expect(within(lockedCard).getByText('Điểm phục vụ đặt hẹn đang bận')).toBeInTheDocument();
+  });
+
+  it('renders the WAITING footer CTA with disabled state and hint', async () => {
+    const user = userEvent.setup();
+    const props = buildBoardProps({
+      canCallNext: false,
+      callNextHint: 'Chọn dịch vụ đang phụ trách',
+    });
+    const { rerender } = render(<CounterKanbanBoard {...props} />);
+
+    const cta = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
+    expect(cta).toBeDisabled();
+    expect(screen.getByText('Chọn dịch vụ đang phụ trách')).toBeInTheDocument();
+
+    rerender(<CounterKanbanBoard {...props} canCallNext />);
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+    expect(props.onCallNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders empty states when all columns are empty', () => {
+    render(
+      <CounterKanbanBoard
+        {...buildBoardProps({ callingTickets: [], servingTickets: [], waitingTickets: [] })}
+      />
+    );
+
+    expect(screen.getByText('Chưa có phiếu đang gọi')).toBeInTheDocument();
+    expect(screen.getByText('Chưa có phiếu đang phục vụ')).toBeInTheDocument();
+    expect(screen.getByText('Hàng chờ trống')).toBeInTheDocument();
+  });
+
+  it('shows the appointed Service Point on CALLING cards with providerId only', () => {
+    const appointed = makeTicket({
+      id: 't-call-app',
+      ticketCode: 'B-009',
+      status: 'CALLING',
+      customerType: 'APPOINTMENT',
+      providerId: 'sp-lan',
+      providerName: 'Bác sĩ Lan',
+    });
+    const appointedUnnamed = makeTicket({
+      id: 't-call-app-2',
+      ticketCode: 'B-010',
+      status: 'CALLING',
+      customerType: 'APPOINTMENT',
+      providerId: 'sp-other',
+      providerName: null,
+    });
+    render(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          callingTickets: [appointed, appointedUnnamed, callingOther],
+        })}
+      />
+    );
+
+    const appointedCard = screen.getByTestId('calling-card-t-call-app');
+    expect(appointedCard).toHaveAttribute('data-appointed', 'true');
+    expect(within(appointedCard).getByText('Đặt hẹn: Bác sĩ Lan')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('calling-card-t-call-app-2')).getByText('Đặt hẹn: Chưa phân công')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('calling-card-t-call-1')).toHaveAttribute('data-appointed', 'false');
+    expect(
+      within(screen.getByTestId('calling-card-t-call-1')).queryByTestId(
+        'calling-appointed-provider'
+      )
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders default timer placeholder and standalone card branches', () => {
+    const onComplete = jest.fn();
+    const registerRef = jest.fn();
+    const { rerender } = render(
+      <CallingTicketCard
+        ticket={callingOther}
+        isClaimed={false}
+        deskCallLabel="Phòng 201"
+        isBusy={false}
+        onRecall={jest.fn()}
+        onServe={jest.fn()}
+        onNoShow={jest.fn()}
+        registerRef={registerRef}
+      />
+    );
+    expect(registerRef).toHaveBeenCalledWith('t-call-1', expect.any(HTMLDivElement));
+    expect(screen.getByTestId('calling-card-t-call-1')).toBeInTheDocument();
+
+    rerender(<ServingTicketCard ticket={servingTicket} isBusy={false} onComplete={onComplete} />);
+    expect(screen.getByTestId('serving-timer-t-serve-1')).toHaveTextContent('--:--');
+    expect(screen.getByTestId('serving-timer-content-t-serve-1')).toHaveAttribute(
+      'data-tone',
+      'normal'
+    );
+
+    rerender(<WaitingTicketCard ticket={waitingLocked} />);
+    expect(screen.getByText('Điểm phục vụ đặt hẹn đang bận')).toBeInTheDocument();
+  });
+
+  it('keeps Vắng mặt inside a locked aria-disabled wrapper with a hover tooltip until the gate unlocks', () => {
+    const lockedCall = makeTicket({
+      id: 't-call-locked',
+      ticketCode: 'B-020',
+      status: 'CALLING',
+      recallCount: 0,
+      calledAt: '2026-12-20 09:58:00',
+    });
+    const { rerender } = render(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          callingTickets: [lockedCall],
+          serverNowMs: Date.UTC(2026, 11, 20, 10, 0, 59),
+        })}
+      />
+    );
+
+    const lockedCard = screen.getByTestId('calling-card-t-call-locked');
+    const lockedWrapper = within(lockedCard).getByTestId('no-show-wrapper-t-call-locked');
+    expect(lockedWrapper).toHaveAttribute('aria-disabled', 'true');
+    const lockedButton = within(lockedCard).getByRole('button', { name: 'Vắng mặt' });
+    expect(lockedButton).toHaveAttribute('aria-disabled', 'true');
+    expect(lockedButton).toBeEnabled();
+    expect(lockedButton).toHaveAttribute('aria-describedby', 'no-show-tooltip-t-call-locked');
+    const tooltip = within(lockedCard).getByRole('tooltip');
+    expect(tooltip).toHaveAttribute('id', 'no-show-tooltip-t-call-locked');
+    expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    expect(tooltip.className).toContain('hidden');
+    expect(tooltip.className).toContain('group-hover:block');
+    expect(tooltip.className).toContain('group-focus-within:block');
+    expect(
+      within(lockedCard).queryByText('Chưa đủ điều kiện vắng mặt', { selector: 'p' })
+    ).toBeNull();
+
+    rerender(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          callingTickets: [lockedCall],
+          serverNowMs: Date.UTC(2026, 11, 20, 10, 1, 0),
+        })}
+      />
+    );
+    expect(
+      within(screen.getByTestId('calling-card-t-call-locked')).getByTestId(
+        'no-show-wrapper-t-call-locked'
+      )
+    ).not.toHaveAttribute('aria-disabled');
+    expect(
+      within(screen.getByTestId('calling-card-t-call-locked')).getByRole('button', {
+        name: 'Vắng mặt',
+      })
+    ).toBeEnabled();
+    expect(
+      within(screen.getByTestId('calling-card-t-call-locked')).queryByRole('tooltip')
+    ).not.toBeInTheDocument();
+  });
+
+  it('exposes aria-keyshortcuts and visible focus rings on workstation actions', () => {
+    render(<CounterKanbanBoard {...buildBoardProps()} />);
+
+    const callNext = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
+    expect(callNext).toHaveAttribute('aria-keyshortcuts', 'Space');
+    expect(callNext.className).toContain('focus-visible:ring');
+
+    const callingCard = screen.getByTestId('calling-card-t-call-1');
+    const recall = within(callingCard).getByRole('button', { name: 'Gọi lại' });
+    const serve = within(callingCard).getByRole('button', { name: 'Tiếp nhận phục vụ' });
+    const noShow = within(callingCard).getByRole('button', { name: 'Vắng mặt' });
+    expect(recall).toHaveAttribute('aria-keyshortcuts', 'R');
+    expect(serve).toHaveAttribute('aria-keyshortcuts', 'S');
+    expect(noShow).toHaveAttribute('aria-keyshortcuts', 'N');
+    expect(recall.className).toContain('focus-visible:ring');
+    expect(serve.className).toContain('focus-visible:ring');
+    expect(noShow.className).toContain('focus-visible:ring');
+
+    const servingCard = screen.getByTestId('serving-card-t-serve-1');
+    const complete = within(servingCard).getByRole('button', { name: 'Hoàn thành' });
+    expect(complete).toHaveAttribute('aria-keyshortcuts', 'C');
+    expect(complete.className).toContain('focus-visible:ring');
+    expect(servingCard).toHaveAttribute('data-card-status', 'SERVING');
+    expect(servingCard).toHaveAttribute('tabindex', '-1');
+    expect(servingCard.className).toContain('focus-visible:ring');
+  });
+});

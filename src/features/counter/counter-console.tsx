@@ -1,0 +1,802 @@
+'use client';
+
+import { parseAsString, useQueryState } from 'nuqs';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { resolveServerAdjustedNowMs } from '@/lib/bff/server-clock';
+import { ActiveDeskStrip, resolveActiveDeskSpotlight } from './active-desk-strip';
+import { evaluateCounterReservations } from './counter-appointment-reservation';
+import {
+  callNextTicket,
+  completeTicket,
+  markTicketNoShow,
+  recallTicket,
+  serveTicket,
+  type CounterTicketTransitionAction,
+} from './counter-api';
+import { CounterKanbanBoard } from './counter-kanban-board';
+import { CounterServicePointDock } from './counter-service-point-dock';
+import {
+  findAppointedCallingTicket,
+  resolveActiveCallingTicket,
+  resolveServeDispatch,
+} from './counter-service-point-dispatch';
+import {
+  getFocusedServingTicketId,
+  resolveCounterShortcut,
+  resolveServingShortcutTarget,
+} from './counter-keyboard-shortcuts';
+import {
+  MISSING_CALL_LABEL_MESSAGE,
+  COUNTER_BUSY_MESSAGE,
+  CALL_NEXT_ERROR_FALLBACK,
+  QUEUE_CONFLICT_FALLBACK_MESSAGE,
+  TRANSITION_ERROR_FALLBACK,
+  findSnapshotTicketState,
+  getStatusColumnTickets,
+  isCallingTicketClaimed,
+  readCounterErrorInfo,
+  resolveAutoCompletedToast,
+  resolveCounterErrorMessage,
+  resolveStaleTicketToast,
+  selectActiveServices,
+} from './counter-queue-view';
+import {
+  COUNTER_STORAGE_CHANGE_EVENT,
+  MAX_CALL_LABEL_LENGTH,
+  getCounterLocalClaimSnapshot,
+  getRecentCallLabelsSnapshot,
+  normalizeCounterCallLabel,
+  readRememberedCounterService,
+  rememberRecentCallLabel,
+  writeCounterLocalClaim,
+  writeRememberedCounterService,
+} from './counter-queue-storage';
+import {
+  resolveBoardAutoCompletionEnabled,
+  type CounterBoardTicket,
+  type CounterSnapshot,
+  type CounterTicketStatus,
+} from './counter-snapshot.schema';
+import {
+  MULTI_SERVING_COMPLETE_MESSAGE,
+  NO_SHOW_LOCKED_MESSAGE,
+  isNoShowUnlocked,
+} from './counter-workstation-timing';
+import { useCounterSnapshot } from './use-counter-snapshot';
+
+const EMPTY_TICKETS: CounterBoardTicket[] = [];
+const EMPTY_APPOINTMENTS: CounterSnapshot['appointments'] = [];
+const EMPTY_FULL_TICKETS: CounterSnapshot['tickets'] = [];
+const EMPTY_CALL_LABELS: string[] = [];
+const TOAST_DURATION_MS = 6_000;
+
+function subscribeCounterStorage(onStoreChange: () => void): () => void {
+  window.addEventListener('storage', onStoreChange);
+  window.addEventListener(COUNTER_STORAGE_CHANGE_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener('storage', onStoreChange);
+    window.removeEventListener(COUNTER_STORAGE_CHANGE_EVENT, onStoreChange);
+  };
+}
+
+interface PendingConflict {
+  ticketId: string;
+  ticketCode: string;
+  expectedStatus: CounterTicketStatus;
+  snapshotAtConflict: CounterSnapshot | null;
+}
+
+interface CounterToast {
+  id: number;
+  message: string;
+}
+
+export interface CounterConsoleProps {
+  tenantCode: string;
+  userId: string;
+}
+
+/**
+ * Counter Staff queue calling console at `/<tenantSlug>/counter`: pinned
+ * Active Desk strip, 3-column Kanban board, local claim persistence, and
+ * optimistic-conflict recovery.
+ */
+export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
+  const [urlServiceId, setUrlServiceId] = useQueryState(
+    'serviceId',
+    parseAsString.withOptions({ history: 'replace', shallow: true })
+  );
+  const trimmedUrlServiceId = urlServiceId?.trim() || null;
+
+  const {
+    snapshot,
+    services,
+    servicesError,
+    isRefreshing,
+    isMutationInFlight,
+    error: snapshotError,
+    countdownSeconds,
+    serverClockOffsetMs,
+    refresh,
+    runMutation,
+  } = useCounterSnapshot(trimmedUrlServiceId);
+
+  const [callLabel, setCallLabel] = useState('');
+  const [callLabelError, setCallLabelError] = useState<string | null>(null);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
+  const callLabelInputRef = useRef<HTMLInputElement>(null);
+  const recentCallLabels = useSyncExternalStore(
+    subscribeCounterStorage,
+    () => getRecentCallLabelsSnapshot(tenantCode, userId),
+    () => EMPTY_CALL_LABELS
+  );
+  const localClaim = useSyncExternalStore(
+    subscribeCounterStorage,
+    () => getCounterLocalClaimSnapshot(tenantCode, userId),
+    () => null
+  );
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [conflictBanner, setConflictBanner] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<CounterToast[]>([]);
+  const [clientNowMs, setClientNowMs] = useState(0);
+
+  const toastIdRef = useRef(0);
+  const toastTimersRef = useRef<Set<number>>(new Set());
+  const callingCardRefs = useRef(new Map<string, HTMLDivElement>());
+  const pendingConflictRef = useRef<PendingConflict | null>(null);
+  const announcedAutoCompleteIdsRef = useRef<Set<string>>(new Set());
+  const previousServingTicketsRef = useRef<Map<string, string> | null>(null);
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      timers.forEach((timerId) => window.clearTimeout(timerId));
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateClock = () => {
+      setClientNowMs(Date.now());
+    };
+    updateClock();
+    const timerId = window.setInterval(updateClock, 1_000);
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, []);
+
+  const pushToast = useCallback((message: string) => {
+    toastIdRef.current += 1;
+    const id = toastIdRef.current;
+    setToasts((previous) => [...previous, { id, message }]);
+    let timerId = 0;
+    timerId = window.setTimeout(() => {
+      toastTimersRef.current.delete(timerId);
+      setToasts((previous) => previous.filter((toast) => toast.id !== id));
+    }, TOAST_DURATION_MS);
+    toastTimersRef.current.add(timerId);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((previous) => previous.filter((toast) => toast.id !== id));
+  }, []);
+
+  const announceAutoComplete = useCallback(
+    (ticketId: string, ticketCode: string) => {
+      if (announcedAutoCompleteIdsRef.current.has(ticketId)) {
+        return;
+      }
+      announcedAutoCompleteIdsRef.current.add(ticketId);
+      pushToast(resolveAutoCompletedToast(ticketCode));
+    },
+    [pushToast]
+  );
+
+  const activeServices = useMemo(() => selectActiveServices(services), [services]);
+  const selectedService = useMemo(
+    () =>
+      trimmedUrlServiceId
+        ? (activeServices.find((service) => service.id === trimmedUrlServiceId) ?? null)
+        : null,
+    [activeServices, trimmedUrlServiceId]
+  );
+
+  useEffect(() => {
+    if (trimmedUrlServiceId || services.length === 0) {
+      return;
+    }
+    const remembered = readRememberedCounterService(tenantCode, userId);
+    if (!remembered) {
+      return;
+    }
+    const stillActive = activeServices.find((service) => service.id === remembered);
+    if (stillActive) {
+      writeRememberedCounterService(tenantCode, userId, stillActive.id);
+      void setUrlServiceId(stillActive.id);
+    } else {
+      writeRememberedCounterService(tenantCode, userId, null);
+    }
+  }, [trimmedUrlServiceId, services.length, activeServices, tenantCode, userId, setUrlServiceId]);
+
+  useEffect(() => {
+    if (selectedService) {
+      writeRememberedCounterService(tenantCode, userId, selectedService.id);
+    }
+  }, [selectedService, tenantCode, userId]);
+
+  const callingTickets = useMemo(
+    () =>
+      snapshot ? getStatusColumnTickets(snapshot.board.callingTickets, 'CALLING') : EMPTY_TICKETS,
+    [snapshot]
+  );
+  const servingTickets = useMemo(
+    () =>
+      snapshot ? getStatusColumnTickets(snapshot.board.servingTickets, 'SERVING') : EMPTY_TICKETS,
+    [snapshot]
+  );
+  const autoCompletionEnabled = resolveBoardAutoCompletionEnabled(snapshot?.board);
+
+  const spotlight = useMemo(
+    () => resolveActiveDeskSpotlight(callingTickets, servingTickets, localClaim),
+    [callingTickets, servingTickets, localClaim]
+  );
+
+  const specialists = useMemo(() => snapshot?.board.specialists ?? [], [snapshot]);
+  const serverNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, clientNowMs);
+  const reservationEvaluation = evaluateCounterReservations({
+    appointments: snapshot?.appointments ?? EMPTY_APPOINTMENTS,
+    services,
+    tickets: snapshot?.tickets ?? EMPTY_FULL_TICKETS,
+    nowMs: serverNowMs,
+  });
+  const isDockOverrideLocked = useMemo(
+    () => findAppointedCallingTicket(callingTickets, localClaim) !== null,
+    [callingTickets, localClaim]
+  );
+
+  const evaluateReservationsAtActionTime = useCallback(() => {
+    return evaluateCounterReservations({
+      appointments: snapshot?.appointments ?? EMPTY_APPOINTMENTS,
+      services,
+      tickets: snapshot?.tickets ?? EMPTY_FULL_TICKETS,
+      nowMs: resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now()),
+    });
+  }, [snapshot, services, serverClockOffsetMs]);
+
+  useEffect(() => {
+    const pending = pendingConflictRef.current;
+    if (!pending || !snapshot || snapshot === pending.snapshotAtConflict) {
+      return;
+    }
+    const state = findSnapshotTicketState(snapshot, pending.ticketId);
+    if (state.status !== pending.expectedStatus) {
+      if (state.status === 'COMPLETED' && state.autoCompleted) {
+        announceAutoComplete(pending.ticketId, pending.ticketCode);
+      } else {
+        pushToast(resolveStaleTicketToast(pending.ticketCode, state));
+      }
+    }
+    pendingConflictRef.current = null;
+  }, [snapshot, pushToast, announceAutoComplete]);
+
+  useEffect(() => {
+    if (!snapshot) {
+      previousServingTicketsRef.current = null;
+      return;
+    }
+    const currentServing = new Map(
+      servingTickets.map((ticket) => [ticket.id, ticket.ticketCode] as const)
+    );
+    const previous = previousServingTicketsRef.current;
+    previousServingTicketsRef.current = currentServing;
+    if (!previous) {
+      return;
+    }
+    previous.forEach((ticketCode, ticketId) => {
+      if (currentServing.has(ticketId)) {
+        return;
+      }
+      const state = findSnapshotTicketState(snapshot, ticketId);
+      if (state.status === 'COMPLETED' && state.autoCompleted) {
+        announceAutoComplete(ticketId, ticketCode);
+      }
+    });
+  }, [snapshot, servingTickets, announceAutoComplete]);
+
+  const registerCallingCard = useCallback((ticketId: string, element: HTMLDivElement | null) => {
+    if (element) {
+      callingCardRefs.current.set(ticketId, element);
+    } else {
+      callingCardRefs.current.delete(ticketId);
+    }
+  }, []);
+
+  const focusCallingCard = useCallback((ticketId: string): boolean => {
+    const element = callingCardRefs.current.get(ticketId);
+    if (!element) {
+      return false;
+    }
+    element.focus();
+    if (typeof element.scrollIntoView === 'function') {
+      element.scrollIntoView({ block: 'nearest' });
+    }
+    return true;
+  }, []);
+
+  const saveCallLabel = useCallback(
+    (label: string) => {
+      rememberRecentCallLabel(tenantCode, userId, label);
+    },
+    [tenantCode, userId]
+  );
+
+  const handleServiceChange = useCallback(
+    (nextServiceId: string | null) => {
+      setActionError(null);
+      setConflictBanner(null);
+      setSelectedProviderId(null);
+      pendingConflictRef.current = null;
+      void setUrlServiceId(nextServiceId);
+      writeRememberedCounterService(tenantCode, userId, nextServiceId);
+    },
+    [setUrlServiceId, tenantCode, userId]
+  );
+
+  const handleSelectProvider = useCallback(
+    (providerId: string | null) => {
+      if (isDockOverrideLocked) {
+        return;
+      }
+      setSelectedProviderId(providerId);
+      setActionError(null);
+    },
+    [isDockOverrideLocked]
+  );
+
+  const handleCallLabelChange = useCallback((value: string) => {
+    setCallLabel(value.slice(0, MAX_CALL_LABEL_LENGTH));
+    setCallLabelError(null);
+  }, []);
+
+  const handleCallLabelBlur = useCallback(() => {
+    setCallLabel((previous) => normalizeCounterCallLabel(previous));
+  }, []);
+
+  const handleSelectRecentCallLabel = useCallback((label: string) => {
+    setCallLabel(label);
+    setCallLabelError(null);
+    callLabelInputRef.current?.focus();
+  }, []);
+
+  const handleTransitionError = useCallback(
+    (caught: unknown, ticket: CounterBoardTicket, expectedStatus: CounterTicketStatus) => {
+      const info = readCounterErrorInfo(caught);
+      if (info?.errorCode === 'QUEUE_012') {
+        setActionError(null);
+        setConflictBanner(`Phiếu ${ticket.ticketCode}: ${QUEUE_CONFLICT_FALLBACK_MESSAGE}`);
+        pendingConflictRef.current = {
+          ticketId: ticket.id,
+          ticketCode: ticket.ticketCode,
+          expectedStatus,
+          snapshotAtConflict: snapshot,
+        };
+        refresh();
+        return;
+      }
+      setConflictBanner(null);
+      setActionError(resolveCounterErrorMessage(caught, TRANSITION_ERROR_FALLBACK));
+    },
+    [refresh, snapshot]
+  );
+
+  const handleCallNext = useCallback(async () => {
+    if (!selectedService || isMutationInFlight) {
+      return;
+    }
+    const label = normalizeCounterCallLabel(callLabel);
+    if (!label) {
+      setCallLabelError(MISSING_CALL_LABEL_MESSAGE);
+      setActionError(null);
+      callLabelInputRef.current?.focus();
+      return;
+    }
+    setCallLabelError(null);
+    setActionError(null);
+
+    await runMutation(async () => {
+      try {
+        const ticket = await callNextTicket({
+          serviceId: selectedService.id,
+          counterLabel: label,
+        });
+        if (ticket.counterStaffId) {
+          writeCounterLocalClaim(tenantCode, userId, {
+            ticketId: ticket.id,
+            counterStaffId: ticket.counterStaffId,
+          });
+        }
+        saveCallLabel(label);
+        setConflictBanner(null);
+        pendingConflictRef.current = null;
+      } catch (caught) {
+        const info = readCounterErrorInfo(caught);
+        if (info?.errorCode === 'COUNTER_007') {
+          const claimedTicket = callingTickets.find((ticket) =>
+            isCallingTicketClaimed(ticket, localClaim)
+          );
+          if (claimedTicket && focusCallingCard(claimedTicket.id)) {
+            return;
+          }
+          setActionError(resolveCounterErrorMessage(caught, COUNTER_BUSY_MESSAGE));
+          refresh();
+          return;
+        }
+        const callLabelFieldError = info?.fieldErrors?.counterLabel;
+        if (callLabelFieldError) {
+          setCallLabelError(callLabelFieldError);
+          setConflictBanner(null);
+          setActionError(null);
+          callLabelInputRef.current?.focus();
+          return;
+        }
+        setConflictBanner(null);
+        setActionError(resolveCounterErrorMessage(caught, CALL_NEXT_ERROR_FALLBACK));
+      }
+    });
+  }, [
+    selectedService,
+    isMutationInFlight,
+    callLabel,
+    runMutation,
+    tenantCode,
+    userId,
+    saveCallLabel,
+    callingTickets,
+    localClaim,
+    focusCallingCard,
+    refresh,
+  ]);
+
+  const handleTicketTransition = useCallback(
+    async (
+      ticket: CounterBoardTicket,
+      action: Exclude<CounterTicketTransitionAction, 'serve'>,
+      expectedStatus: CounterTicketStatus
+    ) => {
+      if (isMutationInFlight) {
+        return;
+      }
+      setActionError(null);
+
+      await runMutation(async () => {
+        try {
+          const expectedVersion = ticket.version ?? undefined;
+          if (action === 'recall') {
+            const label = normalizeCounterCallLabel(callLabel);
+            await recallTicket(ticket.id, {
+              ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+              ...(label ? { counterLabel: label } : {}),
+            });
+            if (label) {
+              saveCallLabel(label);
+            }
+          } else if (action === 'complete') {
+            await completeTicket(
+              ticket.id,
+              expectedVersion !== undefined ? { expectedVersion } : {}
+            );
+          } else {
+            await markTicketNoShow(
+              ticket.id,
+              expectedVersion !== undefined ? { expectedVersion } : {}
+            );
+          }
+          setConflictBanner(null);
+          pendingConflictRef.current = null;
+        } catch (caught) {
+          if (action === 'recall') {
+            const info = readCounterErrorInfo(caught);
+            const callLabelFieldError = info?.fieldErrors?.counterLabel;
+            if (callLabelFieldError) {
+              setCallLabelError(callLabelFieldError);
+              setConflictBanner(null);
+              setActionError(null);
+              callLabelInputRef.current?.focus();
+              return;
+            }
+          }
+          handleTransitionError(caught, ticket, expectedStatus);
+        }
+      });
+    },
+    [isMutationInFlight, runMutation, callLabel, saveCallLabel, handleTransitionError]
+  );
+
+  const handleRecall = useCallback(
+    (ticket: CounterBoardTicket) => {
+      void handleTicketTransition(ticket, 'recall', 'CALLING');
+    },
+    [handleTicketTransition]
+  );
+
+  const handleServe = useCallback(
+    (ticket: CounterBoardTicket) => {
+      void (async () => {
+        if (isMutationInFlight) {
+          return;
+        }
+        const resolution = resolveServeDispatch({
+          ticket,
+          selectedProviderId,
+          specialists,
+          evaluation: evaluateReservationsAtActionTime(),
+        });
+        if (resolution.kind === 'blocked') {
+          setConflictBanner(null);
+          setActionError(resolution.message);
+          return;
+        }
+        setActionError(null);
+
+        await runMutation(async () => {
+          try {
+            const expectedVersion = ticket.version ?? undefined;
+            const providerId =
+              resolution.kind === 'appointed' || resolution.kind === 'explicit'
+                ? resolution.providerId
+                : null;
+            await serveTicket(ticket.id, {
+              ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+              ...(providerId !== null ? { providerId } : {}),
+            });
+            setSelectedProviderId(null);
+            setConflictBanner(null);
+            pendingConflictRef.current = null;
+          } catch (caught) {
+            handleTransitionError(caught, ticket, 'CALLING');
+          }
+        });
+      })();
+    },
+    [
+      isMutationInFlight,
+      selectedProviderId,
+      specialists,
+      evaluateReservationsAtActionTime,
+      runMutation,
+      handleTransitionError,
+    ]
+  );
+
+  const handleComplete = useCallback(
+    (ticket: CounterBoardTicket) => {
+      void handleTicketTransition(ticket, 'complete', 'SERVING');
+    },
+    [handleTicketTransition]
+  );
+
+  const handleNoShow = useCallback(
+    (ticket: CounterBoardTicket) => {
+      const actionNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now());
+      if (!isNoShowUnlocked(ticket, actionNowMs)) {
+        pushToast(NO_SHOW_LOCKED_MESSAGE);
+        return;
+      }
+      void handleTicketTransition(ticket, 'no-show', 'CALLING');
+    },
+    [handleTicketTransition, serverClockOffsetMs, pushToast]
+  );
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const shortcut = resolveCounterShortcut(event, document.activeElement);
+      if (!shortcut) {
+        return;
+      }
+
+      if (shortcut === 'call-next') {
+        if (!selectedService || isMutationInFlight) {
+          return;
+        }
+        event.preventDefault();
+        void handleCallNext();
+        return;
+      }
+
+      if (shortcut === 'complete') {
+        const resolution = resolveServingShortcutTarget(
+          servingTickets,
+          getFocusedServingTicketId(document.activeElement)
+        );
+        if (resolution.kind === 'none') {
+          return;
+        }
+        if (resolution.kind === 'ambiguous') {
+          event.preventDefault();
+          pushToast(MULTI_SERVING_COMPLETE_MESSAGE);
+          return;
+        }
+        if (isMutationInFlight) {
+          return;
+        }
+        event.preventDefault();
+        handleComplete(resolution.ticket);
+        return;
+      }
+
+      const activeCallingTicket = resolveActiveCallingTicket(callingTickets, localClaim);
+      if (!activeCallingTicket) {
+        return;
+      }
+      if (shortcut === 'recall') {
+        if (isMutationInFlight) {
+          return;
+        }
+        event.preventDefault();
+        handleRecall(activeCallingTicket);
+      } else if (shortcut === 'serve') {
+        if (isMutationInFlight) {
+          return;
+        }
+        event.preventDefault();
+        handleServe(activeCallingTicket);
+      } else if (shortcut === 'no-show') {
+        const noShowUnlocked = isNoShowUnlocked(
+          activeCallingTicket,
+          resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now())
+        );
+        if (isMutationInFlight && noShowUnlocked) {
+          return;
+        }
+        event.preventDefault();
+        handleNoShow(activeCallingTicket);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [
+    selectedService,
+    isMutationInFlight,
+    serverClockOffsetMs,
+    handleCallNext,
+    servingTickets,
+    handleComplete,
+    pushToast,
+    callingTickets,
+    localClaim,
+    handleRecall,
+    handleServe,
+    handleNoShow,
+  ]);
+
+  const callNextHint = !trimmedUrlServiceId
+    ? 'Chọn dịch vụ đang phụ trách để gọi số tiếp theo.'
+    : services.length > 0 && !selectedService
+      ? 'Dịch vụ đang chọn không còn hoạt động. Vui lòng chọn dịch vụ khác.'
+      : null;
+
+  const board = snapshot?.board;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-console">
+      <h1 className="sr-only">Bảng điều phối hàng đợi</h1>
+
+      <ActiveDeskStrip
+        services={activeServices}
+        selectedServiceId={selectedService?.id ?? null}
+        onServiceChange={handleServiceChange}
+        callLabel={callLabel}
+        onCallLabelChange={handleCallLabelChange}
+        onCallLabelBlur={handleCallLabelBlur}
+        callLabelError={callLabelError}
+        callLabelInputRef={callLabelInputRef}
+        recentCallLabels={recentCallLabels}
+        onSelectRecentCallLabel={handleSelectRecentCallLabel}
+        spotlight={spotlight}
+        countdownSeconds={countdownSeconds}
+        isRefreshing={isRefreshing}
+        onRefresh={refresh}
+      />
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="space-y-3 p-4">
+          {snapshotError && (
+            <Alert variant="destructive" data-testid="snapshot-error-banner">
+              <AlertDescription>{snapshotError}</AlertDescription>
+            </Alert>
+          )}
+          {servicesError && (
+            <Alert variant="warning" data-testid="services-error-banner">
+              <AlertDescription>{servicesError}</AlertDescription>
+            </Alert>
+          )}
+          {conflictBanner && (
+            <Alert variant="warning" data-testid="conflict-banner">
+              <AlertTitle>Phiếu thứ tự vừa thay đổi</AlertTitle>
+              <AlertDescription>{conflictBanner}</AlertDescription>
+            </Alert>
+          )}
+          {actionError && (
+            <Alert variant="destructive" data-testid="action-error-banner">
+              <AlertDescription>{actionError}</AlertDescription>
+            </Alert>
+          )}
+          {!snapshot && isRefreshing && (
+            <p
+              role="status"
+              className="rounded-nt-pane border border-nt-rule bg-nt-surface px-4 py-3 text-sm text-nt-ink-muted"
+            >
+              Đang tải bảng điều phối...
+            </p>
+          )}
+
+          <div className="flex min-h-0 items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <CounterKanbanBoard
+                callingTickets={board?.callingTickets ?? EMPTY_TICKETS}
+                servingTickets={board?.servingTickets ?? EMPTY_TICKETS}
+                waitingTickets={board?.waitingTickets ?? EMPTY_TICKETS}
+                localClaim={localClaim}
+                deskCallLabel={callLabel}
+                isBusy={isMutationInFlight}
+                serverNowMs={serverNowMs}
+                canCallNext={Boolean(selectedService)}
+                callNextHint={callNextHint}
+                onCallNext={() => {
+                  void handleCallNext();
+                }}
+                onRecall={handleRecall}
+                onServe={handleServe}
+                onComplete={handleComplete}
+                onNoShow={handleNoShow}
+                registerCallingCard={registerCallingCard}
+                services={services}
+                fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
+                autoCompletionEnabled={autoCompletionEnabled}
+              />
+            </div>
+            {selectedService ? (
+              <CounterServicePointDock
+                specialists={specialists}
+                evaluation={reservationEvaluation}
+                selectedProviderId={selectedProviderId}
+                isOverrideLocked={isDockOverrideLocked}
+                onSelectProvider={handleSelectProvider}
+              />
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {toasts.length > 0 && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2"
+        >
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              role="status"
+              className="pointer-events-auto flex items-start justify-between gap-3 rounded-nt-pane border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm text-nt-ink shadow-nt-popover"
+            >
+              <span>{toast.message}</span>
+              <button
+                type="button"
+                onClick={() => dismissToast(toast.id)}
+                className="shrink-0 text-xs font-semibold text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border"
+              >
+                Đóng
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
