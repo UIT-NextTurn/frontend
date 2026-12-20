@@ -178,6 +178,30 @@ describe('counter snapshot schemas', () => {
     expect(sparseService.price).toBeNull();
   });
 
+  it('parses optional backend waiting-ticket eligibility lock fields', () => {
+    const locked = counterQueueBoardSchema.parse({
+      waitingTickets: [
+        {
+          ...boardTicket,
+          callEligible: false,
+          callIneligibilityReason: 'Điểm phục vụ đặt hẹn đang bận',
+        },
+        {
+          ...boardTicket,
+          id: 't-2',
+          ticketCode: 'A-002',
+          callEligible: true,
+          callIneligibilityReason: null,
+        },
+      ],
+    });
+
+    expect(locked.waitingTickets[0]?.callEligible).toBe(false);
+    expect(locked.waitingTickets[0]?.callIneligibilityReason).toBe('Điểm phục vụ đặt hẹn đang bận');
+    expect(locked.waitingTickets[1]?.callEligible).toBe(true);
+    expect(locked.waitingTickets[1]?.callIneligibilityReason).toBeNull();
+  });
+
   it('rejects malformed required identities and enum values', () => {
     expect(
       counterQueueBoardSchema.safeParse({

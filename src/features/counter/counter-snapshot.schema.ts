@@ -78,6 +78,8 @@ export const counterBoardTicketSchema = z.object({
   calledAt: nullableString,
   servedAt: nullableString,
   completedAt: nullableString,
+  callEligible: nullableBoolean,
+  callIneligibilityReason: nullableString,
 });
 
 export type CounterBoardTicket = z.infer<typeof counterBoardTicketSchema>;

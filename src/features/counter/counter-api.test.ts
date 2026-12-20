@@ -1,4 +1,13 @@
-import { fetchCounterServices, fetchCounterSnapshot, CounterApiError } from './counter-api';
+import {
+  callNextTicket,
+  completeTicket,
+  CounterApiError,
+  fetchCounterServices,
+  fetchCounterSnapshot,
+  markTicketNoShow,
+  recallTicket,
+  serveTicket,
+} from './counter-api';
 
 const snapshotPayload = {
   id: 't-1',
@@ -187,5 +196,117 @@ describe('counter client API', () => {
     expect(error.status).toBe(409);
     expect(error.errorCode).toBe('QUEUE_012');
     expect(error.fieldErrors).toEqual({ expectedVersion: 'Lỗi phiên bản' });
+  });
+
+  it('calls call-next with the OpenAPI body and validates the returned ticket', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        data: {
+          id: 't-1',
+          ticketCode: 'A-001',
+          status: 'CALLING',
+          counterStaffId: 'cs-1',
+          counterLabel: 'Quầy 02',
+        },
+      })
+    );
+
+    const ticket = await callNextTicket({ serviceId: 'svc-1', counterLabel: 'Quầy 02' });
+
+    expect(ticket).toMatchObject({
+      id: 't-1',
+      ticketCode: 'A-001',
+      status: 'CALLING',
+      counterStaffId: 'cs-1',
+      counterLabel: 'Quầy 02',
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/counter/queue/call-next',
+      expect.objectContaining({
+        method: 'POST',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serviceId: 'svc-1', counterLabel: 'Quầy 02' }),
+      })
+    );
+  });
+
+  it('posts every ticket transition to its encoded BFF route and returns the updated ticket', async () => {
+    const ticketPayload = { id: 't 1', ticketCode: 'A-001', status: 'CALLING' };
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async () => jsonResponse({ success: true, data: ticketPayload }));
+
+    await expect(
+      recallTicket('t 1', { expectedVersion: 2, counterLabel: 'Quầy 02' })
+    ).resolves.toMatchObject({ id: 't 1' });
+    await expect(serveTicket('t 1', { expectedVersion: 3 })).resolves.toMatchObject({ id: 't 1' });
+    await expect(completeTicket('t 1', { expectedVersion: 4 })).resolves.toMatchObject({
+      id: 't 1',
+    });
+    await expect(markTicketNoShow('t 1', { expectedVersion: 5 })).resolves.toMatchObject({
+      id: 't 1',
+    });
+
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      '/api/counter/queue/tickets/t%201/recall',
+      '/api/counter/queue/tickets/t%201/serve',
+      '/api/counter/queue/tickets/t%201/complete',
+      '/api/counter/queue/tickets/t%201/no-show',
+    ]);
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+      expectedVersion: 2,
+      counterLabel: 'Quầy 02',
+    });
+    expect(JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body))).toEqual({
+      expectedVersion: 3,
+    });
+  });
+
+  it('surfaces transition conflicts with status and error code', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      jsonResponse(
+        {
+          success: false,
+          errorCode: 'QUEUE_012',
+          message: 'Phiếu thứ tự đã được thay đổi bởi thao tác khác.',
+        },
+        409
+      )
+    );
+
+    await expect(completeTicket('t-1', { expectedVersion: 1 })).rejects.toMatchObject({
+      name: 'CounterApiError',
+      status: 409,
+      errorCode: 'QUEUE_012',
+      message: 'Phiếu thứ tự đã được thay đổi bởi thao tác khác.',
+    });
+  });
+
+  it('rejects malformed transition payloads and maps network failures to plain Vietnamese', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { id: 't-1' } }));
+
+    await expect(callNextTicket({ serviceId: 'svc-1' })).rejects.toThrow(
+      'Không thể đọc thông tin phiếu thứ tự sau khi cập nhật. Vui lòng làm mới bảng điều phối.'
+    );
+
+    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(recallTicket('t-1', { expectedVersion: 1 })).rejects.toThrow(
+      'Không thể kết nối đến máy chủ. Vui lòng thử lại.'
+    );
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response('bad', { status: 500 }));
+    await expect(serveTicket('t-1', { expectedVersion: 1 })).rejects.toMatchObject({
+      status: 500,
+      message: 'Không thể thực hiện thao tác. Vui lòng thử lại.',
+    });
+
+    const abortError = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    jest.spyOn(global, 'fetch').mockRejectedValueOnce(abortError);
+    await expect(markTicketNoShow('t-1', { expectedVersion: 1 })).rejects.toBe(abortError);
   });
 });

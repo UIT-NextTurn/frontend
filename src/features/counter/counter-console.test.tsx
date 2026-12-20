@@ -1,0 +1,766 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+
+import {
+  callNextTicket,
+  completeTicket,
+  fetchCounterServices,
+  fetchCounterSnapshot,
+  markTicketNoShow,
+  recallTicket,
+  serveTicket,
+} from './counter-api';
+import { CounterConsole, type CounterConsoleProps } from './counter-console';
+import {
+  COUNTER_CALL_LABELS_STORAGE_KEY,
+  COUNTER_CLAIM_STORAGE_KEY,
+  COUNTER_SERVICE_STORAGE_KEY,
+  readCounterLocalClaim,
+  readRecentCallLabels,
+  readRememberedCounterService,
+  writeCounterLocalClaim,
+  writeRememberedCounterService,
+} from './counter-queue-storage';
+import type {
+  CounterBoardTicket,
+  CounterService,
+  CounterSnapshot,
+  CounterTicket,
+} from './counter-snapshot.schema';
+
+jest.mock('./counter-api', () => ({
+  fetchCounterSnapshot: jest.fn(),
+  fetchCounterServices: jest.fn(),
+  callNextTicket: jest.fn(),
+  recallTicket: jest.fn(),
+  serveTicket: jest.fn(),
+  completeTicket: jest.fn(),
+  markTicketNoShow: jest.fn(),
+}));
+
+const mockedFetchSnapshot = fetchCounterSnapshot as jest.MockedFunction<
+  typeof fetchCounterSnapshot
+>;
+const mockedFetchServices = fetchCounterServices as jest.MockedFunction<
+  typeof fetchCounterServices
+>;
+const mockedCallNext = callNextTicket as jest.MockedFunction<typeof callNextTicket>;
+const mockedRecall = recallTicket as jest.MockedFunction<typeof recallTicket>;
+const mockedServe = serveTicket as jest.MockedFunction<typeof serveTicket>;
+const mockedComplete = completeTicket as jest.MockedFunction<typeof completeTicket>;
+const mockedNoShow = markTicketNoShow as jest.MockedFunction<typeof markTicketNoShow>;
+
+const services: CounterService[] = [
+  {
+    id: 'svc-1',
+    serviceCode: 'SVC-0001',
+    serviceName: 'Khám tổng quát',
+    standardDuration: 15,
+    price: 150000,
+    status: 'ACTIVE',
+    createdAt: null,
+    updatedAt: null,
+  },
+  {
+    id: 'svc-2',
+    serviceCode: 'SVC-0002',
+    serviceName: 'Tư vấn',
+    standardDuration: 30,
+    price: 250000,
+    status: 'ACTIVE',
+    createdAt: null,
+    updatedAt: null,
+  },
+  {
+    id: 'svc-inactive',
+    serviceCode: 'SVC-0003',
+    serviceName: 'Dịch vụ cũ',
+    standardDuration: 15,
+    price: 100000,
+    status: 'INACTIVE',
+    createdAt: null,
+    updatedAt: null,
+  },
+];
+
+function makeTicket(overrides: Partial<CounterBoardTicket> = {}): CounterBoardTicket {
+  return {
+    id: 't-1',
+    ticketCode: 'A-001',
+    sequenceNumber: 1,
+    serviceId: 'svc-1',
+    serviceCode: 'SVC-0001',
+    serviceName: 'Khám tổng quát',
+    customerType: 'WALK_IN',
+    customerName: 'Nguyễn Văn A',
+    customerPhone: '0901234567',
+    status: 'WAITING',
+    priorityScore: 5,
+    waitingMinutes: 4,
+    recallCount: 0,
+    version: 2,
+    autoCompleted: false,
+    actualDuration: null,
+    counterStaffId: null,
+    counterStaffName: null,
+    counterLabel: null,
+    providerId: null,
+    providerName: null,
+    issuedAt: null,
+    calledAt: null,
+    servedAt: null,
+    completedAt: null,
+    callEligible: null,
+    callIneligibilityReason: null,
+    ...overrides,
+  };
+}
+
+function makeTicketResponse(overrides: Partial<CounterTicket> = {}): CounterTicket {
+  return {
+    id: 't-1',
+    ticketCode: 'A-001',
+    sequenceNumber: 1,
+    workDate: '2026-12-20',
+    serviceId: 'svc-1',
+    serviceCode: 'SVC-0001',
+    serviceName: 'Khám tổng quát',
+    serviceStandardDuration: 15,
+    appointmentId: null,
+    appointmentCode: null,
+    receptionPointId: null,
+    receptionPointName: null,
+    counterStaffId: 'cs-1',
+    counterStaffName: 'Lê Minh',
+    counterLabel: 'Quầy 02',
+    providerId: null,
+    providerName: null,
+    recallCount: 0,
+    version: 2,
+    autoCompleted: false,
+    actualDuration: null,
+    customerType: 'WALK_IN',
+    customerName: 'Nguyễn Văn A',
+    customerPhone: '0901234567',
+    status: 'CALLING',
+    currentServingNumber: null,
+    queuePosition: null,
+    peopleAheadCount: null,
+    estimatedWaitMinutes: null,
+    approachingTurnAlert: false,
+    feedbackToken: null,
+    feedbackExpiresAt: null,
+    issuedAt: null,
+    calledAt: null,
+    servedAt: null,
+    completedAt: null,
+    ...overrides,
+  };
+}
+
+function makeSnapshot(overrides: Partial<CounterSnapshot> = {}): CounterSnapshot {
+  return {
+    board: {
+      workDate: '2026-12-20',
+      serviceId: 'svc-1',
+      waitingTickets: [
+        makeTicket({ id: 't-wait-1', ticketCode: 'D-002', customerType: 'APPOINTMENT' }),
+        makeTicket({ id: 't-wait-2', ticketCode: 'D-001' }),
+      ],
+      callingTickets: [
+        makeTicket({
+          id: 't-call-1',
+          ticketCode: 'B-001',
+          status: 'CALLING',
+          counterStaffId: 'cs-2',
+          counterStaffName: 'Trần Văn B',
+          counterLabel: 'Phòng 201',
+          version: 4,
+        }),
+        makeTicket({
+          id: 't-call-2',
+          ticketCode: 'B-002',
+          status: 'CALLING',
+          counterStaffId: 'cs-1',
+          counterStaffName: 'Lê Minh',
+          counterLabel: 'Quầy 02',
+          version: 5,
+        }),
+      ],
+      servingTickets: [
+        makeTicket({
+          id: 't-serve-1',
+          ticketCode: 'C-001',
+          status: 'SERVING',
+          counterStaffId: 'cs-1',
+          counterStaffName: 'Lê Minh',
+          providerName: 'Bác sĩ Lan',
+          version: 7,
+        }),
+      ],
+      completedTickets: [],
+      specialists: [],
+    },
+    appointments: [],
+    tickets: [],
+    serverTimeUtc: '2026-12-20T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeApiError(status: number, errorCode: string, message: string): Error {
+  return Object.assign(new Error(message), { status, errorCode });
+}
+
+let currentSnapshot: CounterSnapshot;
+
+function setSnapshotFetcher(): void {
+  mockedFetchSnapshot.mockImplementation(async (serviceId) => ({
+    ...currentSnapshot,
+    board: {
+      ...currentSnapshot.board,
+      serviceId: serviceId ?? currentSnapshot.board.serviceId,
+      waitingTickets: [...currentSnapshot.board.waitingTickets],
+      callingTickets: [...currentSnapshot.board.callingTickets],
+      servingTickets: [...currentSnapshot.board.servingTickets],
+      completedTickets: [...currentSnapshot.board.completedTickets],
+    },
+    appointments: [...currentSnapshot.appointments],
+    tickets: [...currentSnapshot.tickets],
+  }));
+}
+
+function renderConsole(
+  options: {
+    searchParams?: string;
+    props?: Partial<CounterConsoleProps>;
+    onUrlUpdate?: (event: { queryString: string }) => void;
+  } = {}
+) {
+  return render(
+    <NuqsTestingAdapter
+      searchParams={options.searchParams ?? '?serviceId=svc-1'}
+      onUrlUpdate={options.onUrlUpdate}
+      hasMemory
+    >
+      <CounterConsole tenantCode="pk-alpha" userId="user-1" {...options.props} />
+    </NuqsTestingAdapter>
+  );
+}
+
+describe('CounterConsole', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    currentSnapshot = makeSnapshot();
+    mockedFetchSnapshot.mockReset();
+    mockedFetchServices.mockReset();
+    mockedCallNext.mockReset();
+    mockedRecall.mockReset();
+    mockedServe.mockReset();
+    mockedComplete.mockReset();
+    mockedNoShow.mockReset();
+    setSnapshotFetcher();
+    mockedFetchServices.mockResolvedValue(services);
+    mockedCallNext.mockResolvedValue(makeTicketResponse());
+    mockedRecall.mockResolvedValue(makeTicketResponse());
+    mockedServe.mockResolvedValue(makeTicketResponse({ status: 'SERVING' }));
+    mockedComplete.mockResolvedValue(makeTicketResponse({ status: 'COMPLETED' }));
+    mockedNoShow.mockResolvedValue(makeTicketResponse({ status: 'NO_SHOW' }));
+    Element.prototype.scrollIntoView = jest.fn();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('renders the Active Desk strip, three columns, shared countdown, and manual refresh', async () => {
+    const user = userEvent.setup();
+    renderConsole();
+
+    await screen.findByTestId('calling-card-t-call-1');
+    expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    expect(screen.getByLabelText('Quầy phục vụ')).toBeInTheDocument();
+    expect(screen.getByText(/Làm mới sau \d+s/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Đang gọi' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Đang phục vụ' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Đang chờ' })).toBeInTheDocument();
+    expect(screen.getByText('Trần Văn B')).toBeInTheDocument();
+    expect(screen.getByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    const callsBefore = mockedFetchSnapshot.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+    await waitFor(() => {
+      expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+
+    expect(screen.queryByRole('button', { name: /Bỏ qua/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chuyển giao/i })).not.toBeInTheDocument();
+  });
+
+  it('restores a remembered ACTIVE Service into ?serviceId= through nuqs', async () => {
+    writeRememberedCounterService('pk-alpha', 'user-1', 'svc-2');
+    const onUrlUpdate = jest.fn();
+    renderConsole({ searchParams: '', onUrlUpdate });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-2');
+    });
+    await waitFor(() => {
+      expect(mockedFetchSnapshot).toHaveBeenCalledWith('svc-2', expect.any(AbortSignal));
+    });
+    expect(onUrlUpdate.mock.calls.at(-1)?.[0].queryString).toContain('serviceId=svc-2');
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBe('svc-2');
+  });
+
+  it('never defaults to the first ACTIVE Service and keeps call-next disabled until selected', async () => {
+    const onUrlUpdate = jest.fn();
+    renderConsole({ searchParams: '', onUrlUpdate });
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Khám tổng quát' })).toBeInTheDocument();
+    });
+    expect(screen.getByRole('option', { name: 'Khám tổng quát' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Dịch vụ cũ' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).toBeDisabled();
+    expect(
+      screen.getByText('Chọn dịch vụ đang phụ trách để gọi số tiếp theo.')
+    ).toBeInTheDocument();
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+    expect(mockedFetchSnapshot).not.toHaveBeenCalledWith('svc-1', expect.anything());
+  });
+
+  it('ignores a remembered INACTIVE Service and requires explicit selection', async () => {
+    writeRememberedCounterService('pk-alpha', 'user-1', 'svc-inactive');
+    renderConsole({ searchParams: '' });
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Khám tổng quát' })).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).toBeDisabled();
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBeNull();
+    expect(mockedFetchSnapshot).not.toHaveBeenCalledWith('svc-inactive', expect.anything());
+  });
+
+  it('persists explicit Service selection to ?serviceId= and remembered storage', async () => {
+    const user = userEvent.setup();
+    const onUrlUpdate = jest.fn();
+    renderConsole({ searchParams: '', onUrlUpdate });
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Tư vấn' })).toBeInTheDocument();
+    });
+    await user.selectOptions(screen.getByLabelText('Dịch vụ đang phụ trách'), 'svc-2');
+
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0].queryString).toContain('serviceId=svc-2');
+    });
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBe('svc-2');
+    expect(mockedFetchSnapshot).toHaveBeenCalledWith('svc-2', expect.any(AbortSignal));
+
+    await user.selectOptions(screen.getByLabelText('Dịch vụ đang phụ trách'), '');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).toBeDisabled();
+    });
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBeNull();
+  });
+
+  it('focuses the Call Label input and explains when calling next with a blank label', async () => {
+    const user = userEvent.setup();
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+
+    expect(screen.getByLabelText('Quầy phục vụ')).toHaveFocus();
+    expect(screen.getByText('Nhập quầy phục vụ trước khi gọi số')).toBeInTheDocument();
+    expect(mockedCallNext).not.toHaveBeenCalled();
+  });
+
+  it('snapshots the trimmed Call Label, stores the claim and recent label, and pins the new claimed card', async () => {
+    const user = userEvent.setup();
+    const newTicket = makeTicket({
+      id: 't-new',
+      ticketCode: 'E-001',
+      status: 'CALLING',
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      counterLabel: 'Quầy 02',
+      version: 1,
+    });
+    mockedCallNext.mockImplementation(async () => {
+      currentSnapshot = makeSnapshot({
+        board: {
+          ...currentSnapshot.board,
+          callingTickets: [...currentSnapshot.board.callingTickets, newTicket],
+        },
+      });
+      return makeTicketResponse({
+        id: 't-new',
+        ticketCode: 'E-001',
+        counterStaffId: 'cs-1',
+        counterLabel: 'Quầy 02',
+        status: 'CALLING',
+      });
+    });
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), '  Quầy 02  ');
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+
+    await waitFor(() => {
+      expect(mockedCallNext).toHaveBeenCalledWith({
+        serviceId: 'svc-1',
+        counterLabel: 'Quầy 02',
+      });
+    });
+    expect(readCounterLocalClaim('pk-alpha', 'user-1')).toEqual({
+      ticketId: 't-new',
+      counterStaffId: 'cs-1',
+    });
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Quầy 02']);
+    expect(window.localStorage.getItem(COUNTER_CALL_LABELS_STORAGE_KEY)).toContain(
+      'pk-alpha:user-1'
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('calling-card-t-new')).toBeInTheDocument();
+    });
+    const callingCards = screen.getAllByTestId(/^calling-card-/);
+    expect(callingCards[0]?.dataset.ticketId).toBe('t-new');
+    expect(screen.getByTestId('calling-card-t-new')).toHaveAttribute('data-claimed', 'true');
+    expect(
+      within(screen.getByTestId('calling-card-t-new')).getByText('Của bạn')
+    ).toBeInTheDocument();
+    expect(window.localStorage.getItem(COUNTER_CLAIM_STORAGE_KEY)).toContain('pk-alpha:user-1');
+  });
+
+  it('renders recent Call Label quick picks and applies one to the input', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      COUNTER_CALL_LABELS_STORAGE_KEY,
+      JSON.stringify({ 'pk-alpha:user-1': ['Quầy 05', 'Phòng 201'] })
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    const quickPick = screen.getByRole('button', { name: 'Quầy 05' });
+    await user.click(quickPick);
+    expect(screen.getByLabelText('Quầy phục vụ')).toHaveValue('Quầy 05');
+  });
+
+  it('shows the inline diff note when the desk input differs from a card label', async () => {
+    const user = userEvent.setup();
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Phòng 201');
+
+    expect(
+      within(screen.getByTestId('calling-card-t-call-1')).queryByTestId('call-label-diff-note')
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('calling-card-t-call-2')).getByTestId('call-label-diff-note')
+    ).toHaveTextContent('Phòng 201');
+  });
+
+  it('sends expectedVersion and current counterLabel on recall and stores the label', async () => {
+    const user = userEvent.setup();
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Phòng 201');
+    await user.click(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', { name: 'Gọi lại' })
+    );
+
+    await waitFor(() => {
+      expect(mockedRecall).toHaveBeenCalledWith('t-call-1', {
+        expectedVersion: 4,
+        counterLabel: 'Phòng 201',
+      });
+    });
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Phòng 201']);
+  });
+
+  it('sends expectedVersion without counterLabel on serve, complete, and no-show', async () => {
+    const user = userEvent.setup();
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    await user.click(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+        name: 'Tiếp nhận phục vụ',
+      })
+    );
+    await waitFor(() => {
+      expect(mockedServe).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('serving-card-t-serve-1')).toBeEnabled();
+    });
+    await user.click(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+        name: 'Hoàn thành',
+      })
+    );
+    await waitFor(() => {
+      expect(mockedComplete).toHaveBeenCalledWith('t-serve-1', { expectedVersion: 7 });
+    });
+
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+          name: 'Vắng mặt',
+        })
+      ).toBeEnabled();
+    });
+    await user.click(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+        name: 'Vắng mặt',
+      })
+    );
+    await waitFor(() => {
+      expect(mockedNoShow).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
+    });
+  });
+
+  it('focuses the locally claimed CALLING card on COUNTER_007 when it is still present', async () => {
+    const user = userEvent.setup();
+    writeCounterLocalClaim('pk-alpha', 'user-1', {
+      ticketId: 't-call-2',
+      counterStaffId: 'cs-1',
+    });
+    mockedCallNext.mockRejectedValueOnce(
+      makeApiError(
+        409,
+        'COUNTER_007',
+        'Bạn đang có một lượt gọi chưa xử lý xong. Vui lòng xử lý xong lượt hiện tại trước khi gọi số tiếp theo.'
+      )
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-2');
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Quầy 02');
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('calling-card-t-call-2')).toHaveFocus();
+    });
+    expect(screen.queryByTestId('action-error-banner')).not.toBeInTheDocument();
+  });
+
+  it('refreshes and explains COUNTER_007 when the locally claimed card is gone', async () => {
+    const user = userEvent.setup();
+    mockedCallNext.mockRejectedValueOnce(
+      makeApiError(
+        409,
+        'COUNTER_007',
+        'Bạn đang có một lượt gọi chưa xử lý xong. Vui lòng xử lý xong lượt hiện tại trước khi gọi số tiếp theo.'
+      )
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+    const callsBefore = mockedFetchSnapshot.mock.calls.length;
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Quầy 02');
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('action-error-banner')).toHaveTextContent(
+        'Bạn đang có một lượt gọi chưa xử lý xong.'
+      );
+    });
+    await waitFor(() => {
+      expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+    expect(screen.getByTestId('action-error-banner')).not.toHaveTextContent('COUNTER_007');
+  });
+
+  it('handles 409 QUEUE_012 with a top banner naming the ticket, refetch, stale-card removal, and toast without retry', async () => {
+    const user = userEvent.setup();
+    const completedTicket = makeTicket({
+      id: 't-serve-1',
+      ticketCode: 'C-001',
+      status: 'COMPLETED',
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      version: 8,
+    });
+    mockedComplete.mockImplementationOnce(async () => {
+      currentSnapshot = makeSnapshot({
+        board: {
+          ...currentSnapshot.board,
+          servingTickets: [],
+          completedTickets: [completedTicket],
+        },
+      });
+      throw makeApiError(
+        409,
+        'QUEUE_012',
+        'Phiếu thứ tự đã được thay đổi bởi thao tác khác. Vui lòng kiểm tra lại trạng thái mới nhất trước khi thực hiện.'
+      );
+    });
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+
+    await user.click(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+        name: 'Hoàn thành',
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('conflict-banner')).toHaveTextContent('C-001');
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Phiếu C-001 đã được hoàn thành bởi thao tác khác.'
+      );
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('serving-card-t-serve-1')).not.toBeInTheDocument();
+    });
+    expect(mockedComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an explanatory toast for stale cards and dismisses it manually', async () => {
+    const user = userEvent.setup();
+    const completedTicket = makeTicket({
+      id: 't-serve-1',
+      ticketCode: 'C-001',
+      status: 'COMPLETED',
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      version: 8,
+    });
+    mockedComplete.mockImplementationOnce(async () => {
+      currentSnapshot = makeSnapshot({
+        board: {
+          ...currentSnapshot.board,
+          servingTickets: [],
+          completedTickets: [completedTicket],
+        },
+      });
+      throw makeApiError(
+        409,
+        'QUEUE_012',
+        'Phiếu thứ tự đã được thay đổi bởi thao tác khác. Vui lòng kiểm tra lại trạng thái mới nhất trước khi thực hiện.'
+      );
+    });
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+
+    await user.click(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+        name: 'Hoàn thành',
+      })
+    );
+
+    const toast = await screen.findByRole('status');
+    expect(toast).toHaveTextContent('Phiếu C-001 đã được hoàn thành bởi thao tác khác.');
+    await user.click(screen.getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('shows a plain Vietnamese error banner without retrying on call-next failure', async () => {
+    const user = userEvent.setup();
+    mockedCallNext.mockRejectedValueOnce(
+      makeApiError(
+        409,
+        'QUEUE_009',
+        'Các Điểm phục vụ của dịch vụ này đang bận. Vui lòng đợi một lượt phục vụ hoàn tất rồi gọi số tiếp theo.'
+      )
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Quầy 02');
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('action-error-banner')).toHaveTextContent(
+        'Các Điểm phục vụ của dịch vụ này đang bận.'
+      );
+    });
+    expect(screen.getByTestId('action-error-banner')).not.toHaveTextContent('QUEUE_009');
+    expect(mockedCallNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a plain Vietnamese error banner without retrying on QUEUE_010', async () => {
+    const user = userEvent.setup();
+    mockedServe.mockRejectedValueOnce(
+      makeApiError(409, 'QUEUE_010', 'Chuyên viên được chọn hiện không khả dụng.')
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    await user.click(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+        name: 'Tiếp nhận phục vụ',
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('action-error-banner')).toHaveTextContent(
+        'Điểm phục vụ được chọn hiện không khả dụng.'
+      );
+    });
+    expect(screen.getByTestId('action-error-banner')).not.toHaveTextContent('QUEUE_010');
+    expect(mockedServe).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders Wave 3/4 extension slots for the dock, serving timer, and card extras', async () => {
+    renderConsole({
+      props: {
+        rightDock: <div data-testid="service-point-dock">Điểm phục vụ khả dụng</div>,
+        renderServingTimer: (ticket) => <span>elapsed-{ticket.ticketCode}</span>,
+        cardSlots: {
+          calling: (ticket) => ({ metaExtra: <span>appointed-{ticket.ticketCode}</span> }),
+        },
+      },
+    });
+
+    await screen.findByTestId('serving-card-t-serve-1');
+    expect(screen.getByTestId('service-point-dock')).toBeInTheDocument();
+    expect(screen.getByText('elapsed-C-001')).toBeInTheDocument();
+    expect(screen.getByText('appointed-B-001')).toBeInTheDocument();
+  });
+
+  it('shows snapshot and services error banners and recovers through manual refresh', async () => {
+    const user = userEvent.setup();
+    mockedFetchSnapshot.mockRejectedValueOnce(
+      new Error('Không thể tải bảng điều phối. Vui lòng thử lại.')
+    );
+    mockedFetchServices.mockRejectedValueOnce(
+      new Error('Không thể tải danh mục dịch vụ. Vui lòng thử lại.')
+    );
+    renderConsole();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('snapshot-error-banner')).toHaveTextContent(
+        'Không thể tải bảng điều phối. Vui lòng thử lại.'
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('services-error-banner')).toHaveTextContent(
+        'Không thể tải danh mục dịch vụ. Vui lòng thử lại.'
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('snapshot-error-banner')).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('services-error-banner')).not.toBeInTheDocument();
+    });
+    await screen.findByTestId('calling-card-t-call-1');
+    expect(window.localStorage.getItem(COUNTER_SERVICE_STORAGE_KEY)).toBeDefined();
+  });
+});
