@@ -28,6 +28,14 @@ export interface ProbeReport {
   allReachable: boolean;
 }
 
+function isHealthyHttpStatus(status: number | undefined): boolean {
+  return status !== undefined && status >= 200 && status < 300;
+}
+
+function isTargetHealthy(target: ProbeTargetResult | undefined): boolean {
+  return target !== undefined && target.status === 'ok' && isHealthyHttpStatus(target.httpStatus);
+}
+
 /**
  * Parses the line-oriented output of `brain/scratch/probe_nextturn_dev.py` into
  * structured target reachability results.
@@ -45,11 +53,14 @@ export function parseProbeOutput(output: string): ProbeReport {
 
     const okMatch = /^OK\s+(.+?)\s+->\s+HTTP\s+(\d+)\s+\((\d+)\s+bytes\)$/.exec(trimmed);
     if (okMatch?.[1] && okMatch[2] && okMatch[3]) {
+      const httpStatus = Number(okMatch[2]);
+      const healthy = isHealthyHttpStatus(httpStatus);
       targets.push({
         name: okMatch[1],
-        status: 'ok',
-        httpStatus: Number(okMatch[2]),
+        status: healthy ? 'ok' : 'fail',
+        httpStatus,
         bodyBytes: Number(okMatch[3]),
+        ...(healthy ? {} : { detail: `HTTP ${httpStatus}` }),
       });
       currentFailure = null;
       continue;
@@ -80,8 +91,18 @@ export function parseProbeOutput(output: string): ProbeReport {
   return {
     targets,
     summaryLine,
-    allReachable: targets.length > 0 && targets.every((target) => target.status === 'ok'),
+    allReachable: targets.length > 0 && targets.every(isTargetHealthy),
   };
+}
+
+function formatTargetFailure(target: ProbeTargetResult): string {
+  if (target.detail) {
+    return target.detail;
+  }
+  if (target.httpStatus !== undefined && !isHealthyHttpStatus(target.httpStatus)) {
+    return `HTTP ${target.httpStatus}`;
+  }
+  return '';
 }
 
 /**
@@ -98,19 +119,23 @@ export function describePreflightBlockers(report: ProbeReport): string[] {
   }
 
   const backendTarget = report.targets.find((target) => target.name === 'backend health');
-  if (!backendTarget || backendTarget.status !== 'ok') {
-    const detail = backendTarget?.detail ? `: ${backendTarget.detail}` : '';
+  if (!isTargetHealthy(backendTarget)) {
+    const reason = backendTarget ? formatTargetFailure(backendTarget) : '';
+    const detail = reason ? `: ${reason}` : '';
     blockers.push(
       `Backend ${LIVE_STAGING_HOST}:8080 is unreachable (backend health failed${detail}).`
     );
   }
 
   const keycloakTargets = report.targets.filter((target) => target.name.includes('keycloak'));
-  const keycloakReachable = keycloakTargets.some((target) => target.status === 'ok');
-  if (!keycloakReachable) {
+  const keycloakHealthy = keycloakTargets.length > 0 && keycloakTargets.every(isTargetHealthy);
+  if (!keycloakHealthy) {
     const failedDetails = keycloakTargets
-      .filter((target) => target.status === 'fail')
-      .map((target) => `${target.name}${target.detail ? `: ${target.detail}` : ''}`);
+      .filter((target) => !isTargetHealthy(target))
+      .map((target) => {
+        const reason = formatTargetFailure(target);
+        return `${target.name}${reason ? `: ${reason}` : ''}`;
+      });
     const suffix = failedDetails.length > 0 ? ` (${failedDetails.join('; ')})` : '';
     blockers.push(`Keycloak ${LIVE_STAGING_HOST}:8180 is unreachable${suffix}.`);
   }

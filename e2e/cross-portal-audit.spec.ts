@@ -1498,6 +1498,7 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     await expect(callingCard).toBeVisible();
     await expect(callingCard).toHaveAttribute('data-highlight', 'called');
     await expect(callingCard.locator('[data-callout-tag="called"]')).toContainText('Mới gọi');
+    await expect(callingCard).toHaveCSS('border-top-color', 'rgb(245, 158, 11)');
 
     const lobbyMotion = await collectMotionAudit(page, '[data-lobby-board="true"]');
     expect(

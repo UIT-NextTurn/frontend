@@ -71,57 +71,17 @@ test('Lobby Display delivers INITIAL_DISPLAY in under 1 s and :heartbeat in unde
       'Caddy must exclude the Lobby stream from response compression'
     ).toBeNull();
 
-    const reader = response.body?.getReader();
-    if (!reader) {
-      throw new Error('Lobby stream response has no readable body.');
-    }
+    const signals = await readSseSignals(response, 'INITIAL_DISPLAY', startedAt);
 
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let initialDisplayMs: number | undefined;
-    let heartbeatMs: number | undefined;
-
-    try {
-      while (initialDisplayMs === undefined || heartbeatMs === undefined) {
-        const { value, done } = await reader.read();
-        if (done) {
-          break;
-        }
-
-        const elapsedMs = Date.now() - startedAt;
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-
-        for (const rawLine of lines) {
-          const line = rawLine.replace(/\r$/, '');
-          const separatorIndex = line.indexOf(':');
-          const field = separatorIndex === -1 ? line : line.slice(0, separatorIndex);
-          const value =
-            separatorIndex === -1 ? '' : line.slice(separatorIndex + 1).replace(/^ /, '');
-
-          if (initialDisplayMs === undefined && field === 'event' && value === 'INITIAL_DISPLAY') {
-            initialDisplayMs = elapsedMs;
-          }
-          if (heartbeatMs === undefined && field === '' && value.startsWith('heartbeat')) {
-            heartbeatMs = elapsedMs;
-          }
-        }
-      }
-    } finally {
-      await reader.cancel().catch(() => undefined);
-    }
-
-    if (initialDisplayMs === undefined) {
+    if (signals.eventMs === undefined) {
       throw new Error('Lobby stream closed before emitting INITIAL_DISPLAY.');
     }
-    expect(initialDisplayMs).toBeLessThan(INITIAL_DISPLAY_BUDGET_MS);
+    expect(signals.eventMs).toBeLessThan(INITIAL_DISPLAY_BUDGET_MS);
 
-    if (heartbeatMs === undefined) {
+    if (signals.heartbeatMs === undefined) {
       throw new Error('Lobby stream closed before emitting a :heartbeat comment.');
     }
-    expect(heartbeatMs).toBeLessThan(HEARTBEAT_BUDGET_MS);
+    expect(signals.heartbeatMs).toBeLessThan(HEARTBEAT_BUDGET_MS);
   } finally {
     clearTimeout(timeout);
   }

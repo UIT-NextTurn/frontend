@@ -127,6 +127,8 @@ function buildAvoidPattern(term: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}_])${joined}(?![\\p{L}\\p{N}_])`, 'giu');
 }
 
+let cachedGlossaryAvoidTerms: GlossaryAvoidTerm[] | null = null;
+
 /**
  * Parses `_Avoid_` terms directly from `GLOSSARY.md`. Parenthetical scope notes
  * such as `Customer (as acquirer)` are skipped because the canonical noun is
@@ -134,8 +136,25 @@ function buildAvoidPattern(term: string): RegExp {
  * design system for Tenant (`Tổ chức`, `Công ty`) are appended.
  */
 export function getGlossaryAvoidTerms(): GlossaryAvoidTerm[] {
+  if (cachedGlossaryAvoidTerms) {
+    return cachedGlossaryAvoidTerms;
+  }
+
   const markdown = readFileSync(join(process.cwd(), 'GLOSSARY.md'), 'utf8');
   const uniqueTerms = new Map<string, GlossaryAvoidTerm>();
+
+  const registerTerm = (term: string): void => {
+    const key = term.toLowerCase();
+    if (uniqueTerms.has(key)) {
+      return;
+    }
+    const pattern = buildAvoidPattern(term);
+    uniqueTerms.set(key, {
+      term,
+      source: pattern.source,
+      pattern,
+    });
+  };
 
   for (const line of markdown.split(/\r?\n/)) {
     const match = /_Avoid_:\s*(.+)$/.exec(line);
@@ -148,31 +167,18 @@ export function getGlossaryAvoidTerms(): GlossaryAvoidTerm[] {
       if (!entry || entry.includes('(')) {
         continue;
       }
-      const key = entry.toLowerCase();
-      if (uniqueTerms.has(key)) {
-        continue;
-      }
-      uniqueTerms.set(key, {
-        term: entry,
-        source: buildAvoidPattern(entry).source,
-        pattern: buildAvoidPattern(entry),
-      });
+      registerTerm(entry);
     }
   }
 
   for (const extraTerm of DESIGN_SYSTEM_EXTRA_AVOID_TERMS) {
-    const key = extraTerm.toLowerCase();
-    if (uniqueTerms.has(key)) {
-      continue;
-    }
-    uniqueTerms.set(key, {
-      term: extraTerm,
-      source: buildAvoidPattern(extraTerm).source,
-      pattern: buildAvoidPattern(extraTerm),
-    });
+    registerTerm(extraTerm);
   }
 
-  return [...uniqueTerms.values()].sort((left, right) => left.term.localeCompare(right.term));
+  cachedGlossaryAvoidTerms = [...uniqueTerms.values()].sort((left, right) =>
+    left.term.localeCompare(right.term)
+  );
+  return cachedGlossaryAvoidTerms;
 }
 
 function stripNonUiTokens(text: string): string {
@@ -422,17 +428,24 @@ export async function collectContrastViolations(
       }
 
       const oklchMatch =
-        /^oklch\(\s*([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)(?:deg|rad|turn)?(?:\s*\/\s*([-\d.e]+))?\s*\)$/.exec(
+        /^oklch\(\s*([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)(deg|rad|turn)?(?:\s*\/\s*([-\d.e]+))?\s*\)$/.exec(
           value
         );
       if (oklchMatch) {
-        const hueRadians = (Number.parseFloat(oklchMatch[3]) * Math.PI) / 180;
+        const rawHue = Number.parseFloat(oklchMatch[3]);
+        const unit = oklchMatch[4];
+        const hueRadians =
+          unit === 'rad'
+            ? rawHue
+            : unit === 'turn'
+              ? rawHue * Math.PI * 2
+              : (rawHue * Math.PI) / 180;
         const chroma = Number.parseFloat(oklchMatch[2]);
         return oklabToRgba(
           Number.parseFloat(oklchMatch[1]),
           chroma * Math.cos(hueRadians),
           chroma * Math.sin(hueRadians),
-          oklchMatch[4] ? Number.parseFloat(oklchMatch[4]) : 1
+          oklchMatch[5] ? Number.parseFloat(oklchMatch[5]) : 1
         );
       }
 
@@ -1340,14 +1353,15 @@ export function computeStaticContrast(
   foreground: string,
   background: string
 ): StaticContrastResult {
-  const compositeForeground = compositeOver(foreground, background);
+  const opaqueBackground = compositeOver(background, 'rgb(255, 255, 255)');
+  const compositeForeground = compositeOver(foreground, opaqueBackground);
   const foregroundLuminance = relativeLuminance(compositeForeground);
-  const backgroundLuminance = relativeLuminance(compositeOver(background, 'rgb(255, 255, 255)'));
+  const backgroundLuminance = relativeLuminance(opaqueBackground);
   const lighter = Math.max(foregroundLuminance, backgroundLuminance);
   const darker = Math.min(foregroundLuminance, backgroundLuminance);
   return {
     foreground: compositeForeground,
-    background,
+    background: opaqueBackground,
     ratio: Math.round(((lighter + 0.05) / (darker + 0.05)) * 100) / 100,
   };
 }

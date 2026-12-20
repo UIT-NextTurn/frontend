@@ -1,5 +1,4 @@
 import {
-  LIVE_BACKEND_SSE_FIX_COMMIT,
   LIVE_STAGING_HOST,
   evaluateBackend5a9c615Probe,
   isLiveE2eEnabled,
@@ -161,11 +160,4 @@ export async function fetchBackendJson(
     signal: init.signal ?? AbortSignal.timeout(CAPABILITY_PROBE_TIMEOUT_MS),
   });
   return { response, payload: await readJsonSafely(response) };
-}
-
-/** Diagnostic including the backend commit constant for logs and test reports. */
-export function describeBackendCommitGate(gate: LiveGateCheck): string {
-  return gate.ready
-    ? `Backend ${LIVE_BACKEND_SSE_FIX_COMMIT} capability confirmed.`
-    : (gate.reason ?? '');
 }

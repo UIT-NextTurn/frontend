@@ -156,6 +156,37 @@ describe('describePreflightBlockers', () => {
     expect(blockers).toHaveLength(1);
     expect(blockers[0]).toContain('produced no target results');
   });
+
+  it('treats non-2xx HTTP probe responses as unhealthy blockers', () => {
+    const report = parseProbeOutput(
+      [
+        'OK   backend health -> HTTP 503 (42 bytes)',
+        'OK   keycloak realm nextturn -> HTTP 200 (636 bytes)',
+        'OK   keycloak well-known -> HTTP 502 (128 bytes)',
+        'summary: 3/3 endpoints reachable',
+      ].join('\n')
+    );
+
+    expect(report.allReachable).toBe(false);
+    const blockers = describePreflightBlockers(report);
+    expect(blockers).toHaveLength(2);
+    expect(blockers[0]).toContain('backend health failed: HTTP 503');
+    expect(blockers[1]).toContain('keycloak well-known: HTTP 502');
+  });
+
+  it('rejects synthetic ok targets carrying a non-2xx httpStatus', () => {
+    const blockers = describePreflightBlockers({
+      targets: [
+        { name: 'backend health', status: 'ok', httpStatus: 404 },
+        { name: 'keycloak realm nextturn', status: 'ok', httpStatus: 200 },
+      ],
+      summaryLine: '2/2 endpoints reachable',
+      allReachable: true,
+    });
+
+    expect(blockers).toHaveLength(1);
+    expect(blockers[0]).toContain('backend health failed: HTTP 404');
+  });
 });
 
 describe('resolveProbeScriptPath', () => {
