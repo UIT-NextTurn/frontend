@@ -173,9 +173,9 @@ export function PlatformGovernanceShell({
       </aside>
 
       {/* Main Governance Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-auto">
         {/* Top Global Scope Banner */}
-        <header className="flex items-center justify-between gap-4 bg-nt-platform-banner px-6 py-3 text-nt-on-brand">
+        <header className="flex flex-wrap items-center justify-between gap-4 bg-nt-platform-banner px-6 py-3 text-nt-on-brand">
           <div className="flex items-center gap-2.5">
             <span className="rounded-nt-control bg-nt-platform-accent px-2.5 py-1 text-xs font-semibold">
               Toàn nền tảng

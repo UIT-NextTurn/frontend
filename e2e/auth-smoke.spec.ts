@@ -1,8 +1,10 @@
 import { expect, type Locator, test } from '@playwright/test';
 
 import { type E2eServerHandle, startE2eServers } from './support/e2e-harness';
+import { installLoopbackNetworkGuard, type LoopbackNetworkGuard } from './support/network-guard';
 
 let servers: E2eServerHandle;
+let networkGuard: LoopbackNetworkGuard;
 
 async function expectTouchTarget(locator: Locator): Promise<void> {
   const box = await locator.boundingBox();
@@ -21,6 +23,11 @@ test.afterAll(async () => {
 test.beforeEach(async ({ context }) => {
   servers.resetState();
   await context.clearCookies();
+  networkGuard = await installLoopbackNetworkGuard(context);
+});
+
+test.afterEach(() => {
+  networkGuard?.assertNoExternalRequests();
 });
 
 test.describe('Authentication & Entry Flows E2E', () => {
@@ -155,9 +162,10 @@ test.describe('Authentication & Entry Flows E2E', () => {
     await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
     await page.waitForURL(`**/pk-alpha/tenant`);
 
-    await expect(page.getByText('Quản trị viên cơ sở', { exact: true })).toBeVisible();
-    await expect(page.getByText('pk-alpha', { exact: true })).toBeVisible();
-    await expect(page.getByText('Nguyễn Văn An', { exact: true })).toBeVisible();
+    const mainRegion = page.getByRole('main');
+    await expect(mainRegion.getByText('Quản trị viên cơ sở', { exact: true })).toBeVisible();
+    await expect(mainRegion.getByText('pk-alpha', { exact: true })).toBeVisible();
+    await expect(mainRegion.getByText('Nguyễn Văn An', { exact: true })).toBeVisible();
     expect(servers.state.tokenExchangeCalls).toBe(1);
 
     const storageAndClientCookies = await page.evaluate(() => ({

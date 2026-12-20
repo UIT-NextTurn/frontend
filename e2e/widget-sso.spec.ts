@@ -6,6 +6,7 @@ import {
   signE2eWidgetSsoPayload,
   startE2eServers,
 } from './support/e2e-harness';
+import { installLoopbackNetworkGuard, type LoopbackNetworkGuard } from './support/network-guard';
 
 const WIDGET_ORIGIN = 'https://nextturn.example';
 const EVIL_ORIGIN = 'https://evil.example';
@@ -23,6 +24,7 @@ interface ObservedWidgetMessage {
 type HostBehaviorMode = 'auto' | 'retry-on-second' | 'timeout' | 'untrusted-payload-origin';
 
 let servers: E2eServerHandle;
+let networkGuard: LoopbackNetworkGuard;
 
 test.beforeAll(async () => {
   servers = await startE2eServers();
@@ -35,9 +37,19 @@ test.afterAll(async () => {
 test.beforeEach(async ({ context }) => {
   servers.resetState();
   await context.clearCookies();
+  networkGuard = await installLoopbackNetworkGuard(context, [
+    E2E_WIDGET_HOST_ORIGIN,
+    WIDGET_ORIGIN,
+    EVIL_ORIGIN,
+  ]);
+});
+
+test.afterEach(() => {
+  networkGuard?.assertNoExternalRequests();
 });
 
 interface WidgetRouteRecorder {
+  sessionProbeStatuses: number[];
   logoutSessionHeaders: string[];
   logoutSetCookieHeaders: string[];
   evilWidgetResponses: Array<{ status: number; csp: string | undefined; body: string }>;
@@ -49,6 +61,7 @@ async function setupWidgetHostEnvironment(
   options: { blockThirdPartyCookies: boolean; initialMode: HostBehaviorMode }
 ): Promise<WidgetRouteRecorder> {
   const recorder: WidgetRouteRecorder = {
+    sessionProbeStatuses: [],
     logoutSessionHeaders: [],
     logoutSetCookieHeaders: [],
     evilWidgetResponses: [],
@@ -107,6 +120,9 @@ async function setupWidgetHostEnvironment(
       });
 
       const rawSetCookie = upstream.headers.get('set-cookie');
+      if (requestUrl.pathname === '/api/widget/pk-alpha/session') {
+        recorder.sessionProbeStatuses.push(upstream.status);
+      }
       if (requestUrl.pathname === '/api/widget/pk-alpha/logout' && rawSetCookie) {
         recorder.logoutSetCookieHeaders.push(rawSetCookie);
       }
@@ -292,6 +308,7 @@ test.describe('Widget SSO Cookie-Blocked Fallback, Timers, Logout, and Recovery 
       errorCode: null,
       retryable: false,
     });
+    expect(recorder.sessionProbeStatuses).toEqual([401]);
 
     // Zero third-party cookies and zero browser-storage token leakage
     const allCookies = await context.cookies();
