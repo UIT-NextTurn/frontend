@@ -64,6 +64,7 @@ export interface MockReceptionPointRecord {
 }
 
 export interface MockPublicTicketRecord {
+  id?: string;
   ticketCode: string;
   sequenceNumber: number;
   workDate: string;
@@ -155,10 +156,13 @@ export interface MockBackendState {
   ticketStreamConnectCounts: Map<string, number>;
   ticketSnapshotFetchCounts: Map<string, number>;
   lobbyStreamConnectCount: number;
+  tenantDashboardInitialEvent: Record<string, unknown> | null;
+  tenantDashboardStreamConnectCount: number;
 }
 
 export interface MockSseController {
   handleLobbyStream: (response: ServerResponse, state: MockBackendState) => void;
+  handleTenantDashboardStream: (response: ServerResponse, state: MockBackendState) => void;
   handlePublicTicketStream: (
     ticketCode: string,
     response: ServerResponse,
@@ -169,6 +173,7 @@ export interface MockSseController {
     display: MockLobbyDisplayRecord,
     state: MockBackendState
   ) => void;
+  emitTenantDashboardEvent: (eventName: string, payload: Record<string, unknown>) => void;
   emitTicketEvent: (
     ticketCode: string,
     eventName: string,
@@ -177,8 +182,10 @@ export interface MockSseController {
   ) => void;
   closeTicketStreams: (ticketCode: string) => void;
   waitForLobbyClient: (timeoutMs?: number) => Promise<void>;
+  waitForTenantDashboardClient: (timeoutMs?: number) => Promise<void>;
   waitForTicketClient: (ticketCode: string, timeoutMs?: number) => Promise<void>;
   getLobbyClientCount: () => number;
+  getTenantDashboardClientCount: () => number;
   getTicketClientCount: (ticketCode: string) => number;
   closeAll: () => void;
 }
@@ -208,6 +215,7 @@ export interface E2eServerHandle {
   state: MockBackendState;
   sse: {
     emitLobbyEvent: (eventName: string, display: MockLobbyDisplayRecord) => void;
+    emitTenantDashboardEvent: (eventName: string, payload: Record<string, unknown>) => void;
     emitTicketEvent: (
       ticketCode: string,
       eventName: string,
@@ -215,8 +223,10 @@ export interface E2eServerHandle {
     ) => void;
     closeTicketStreams: (ticketCode: string) => void;
     waitForLobbyClient: (timeoutMs?: number) => Promise<void>;
+    waitForTenantDashboardClient: (timeoutMs?: number) => Promise<void>;
     waitForTicketClient: (ticketCode: string, timeoutMs?: number) => Promise<void>;
     getLobbyClientCount: () => number;
+    getTenantDashboardClientCount: () => number;
     getTicketClientCount: (ticketCode: string) => number;
   };
   resetState: () => void;

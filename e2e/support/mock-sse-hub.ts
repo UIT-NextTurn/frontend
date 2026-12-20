@@ -39,10 +39,12 @@ function isTerminalStatus(status: MockPublicTicketRecord['status']): boolean {
 }
 
 /**
- * Deterministic in-process SSE hub for mocked Lobby Display and Public Queue Ticket streams.
+ * Deterministic in-process SSE hub for mocked Lobby Display, Tenant Dashboard,
+ * and Public Queue Ticket streams.
  */
 export function createMockSseHub(): MockSseController {
   const lobbyClients = new Set<ServerResponse>();
+  const tenantDashboardClients = new Set<ServerResponse>();
   const ticketClients = new Map<string, Set<ServerResponse>>();
   let eventSeq = 0;
 
@@ -85,6 +87,25 @@ export function createMockSseHub(): MockSseController {
 
       response.on('close', () => {
         lobbyClients.delete(response);
+      });
+    },
+
+    handleTenantDashboardStream(response: ServerResponse, state: MockBackendState): void {
+      state.tenantDashboardStreamConnectCount += 1;
+      writeSseHeaders(response);
+      tenantDashboardClients.add(response);
+
+      if (state.tenantDashboardInitialEvent) {
+        const frame = formatSseFrame(
+          nextCursor(),
+          'INITIAL_SNAPSHOT',
+          state.tenantDashboardInitialEvent
+        );
+        response.write(frame);
+      }
+
+      response.on('close', () => {
+        tenantDashboardClients.delete(response);
       });
     },
 
@@ -149,6 +170,15 @@ export function createMockSseHub(): MockSseController {
       }
     },
 
+    emitTenantDashboardEvent(eventName: string, payload: Record<string, unknown>): void {
+      const frame = formatSseFrame(nextCursor(), eventName, payload);
+      for (const client of tenantDashboardClients) {
+        if (!client.writableEnded) {
+          client.write(frame);
+        }
+      }
+    },
+
     emitTicketEvent(
       ticketCode: string,
       eventName: string,
@@ -205,6 +235,17 @@ export function createMockSseHub(): MockSseController {
       throw new Error('Timed out waiting for Lobby Display SSE client to connect.');
     },
 
+    async waitForTenantDashboardClient(timeoutMs = 10_000): Promise<void> {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        if (tenantDashboardClients.size > 0) {
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error('Timed out waiting for Tenant Dashboard SSE client to connect.');
+    },
+
     async waitForTicketClient(ticketCode: string, timeoutMs = 10_000): Promise<void> {
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline) {
@@ -220,6 +261,10 @@ export function createMockSseHub(): MockSseController {
       return lobbyClients.size;
     },
 
+    getTenantDashboardClientCount(): number {
+      return tenantDashboardClients.size;
+    },
+
     getTicketClientCount(ticketCode: string): number {
       return ticketClients.get(ticketCode)?.size ?? 0;
     },
@@ -231,6 +276,13 @@ export function createMockSseHub(): MockSseController {
         }
       }
       lobbyClients.clear();
+
+      for (const client of tenantDashboardClients) {
+        if (!client.writableEnded) {
+          client.end();
+        }
+      }
+      tenantDashboardClients.clear();
 
       for (const clients of ticketClients.values()) {
         for (const client of clients) {
