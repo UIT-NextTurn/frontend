@@ -7,9 +7,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { ServiceItem } from '@/features/tenant-admin/services/service-catalog.schema';
 import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
 import {
-  parseTenantAdminResponse,
-  TenantAdminApiError,
-} from '@/features/tenant-admin/tenant-admin-api';
+  NUQS_OPTIONS,
+  readQueryErrorMessage,
+} from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
 import {
   DEFAULT_PAGE_SIZE,
   clampPage,
@@ -42,22 +43,6 @@ const feedbackQueryParsers = {
   page: parseAsString,
   size: parseAsString,
 };
-
-const NUQS_OPTIONS = {
-  history: 'replace' as const,
-  shallow: true,
-  clearOnDefault: true,
-};
-
-function readQueryErrorMessage(error: unknown, fallback: string): string | null {
-  if (error instanceof TenantAdminApiError) {
-    return error.message;
-  }
-  if (error) {
-    return fallback;
-  }
-  return null;
-}
 
 export interface TenantFeedbackScreenProps {
   tenantSlug: string;

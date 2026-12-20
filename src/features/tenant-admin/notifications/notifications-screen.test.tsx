@@ -616,6 +616,85 @@ describe('NotificationsScreen', () => {
     expect(within(dialog).getByRole('alert').textContent).not.toMatch(/SYS_\d+/);
   });
 
+  it('uses the Vietnamese fallback when the reminder sweep rejects without a BFF envelope', async () => {
+    const user = userEvent.setup();
+    installFetchMock({
+      reminders: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+
+    renderScreen();
+    expect(await screen.findByTestId('template-list')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: REMINDER_CONFIRM_TITLE }));
+    const dialog = screen.getByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: REMINDER_CONFIRM_TITLE }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Không thể quét nhắc lịch hẹn. Vui lòng thử lại.'
+    );
+  });
+
+  it('updates pagination through URL state and clears the default template selection', async () => {
+    const user = userEvent.setup();
+    const onUrlUpdate = jest.fn();
+    installFetchMock({
+      logs: (url) => {
+        const page = Number(url.searchParams.get('page')) || 1;
+        const size = Number(url.searchParams.get('size')) || 20;
+        return jsonResponse({
+          success: true,
+          data: {
+            items: logFixtures,
+            page,
+            size,
+            totalElements: 120,
+            totalPages: 3,
+            clamped: false,
+          },
+        });
+      },
+    });
+
+    renderScreen({
+      searchParams: 'page=2&size=50&template=FEEDBACK_SURVEY',
+      onUrlUpdate,
+    });
+    expect(await screen.findByTestId('template-list')).toBeInTheDocument();
+    await screen.findAllByTestId('notification-log-row');
+
+    await user.click(screen.getByRole('button', { name: 'Trang trước' }));
+    await waitFor(() => {
+      const params = onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+      expect(params.get('page')).toBeNull();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Trang tiếp' }));
+    await waitFor(() => {
+      const params = onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+      expect(params.get('page')).toBe('2');
+    });
+
+    await user.selectOptions(screen.getByLabelText('Số bản ghi mỗi trang'), '100');
+    await waitFor(() => {
+      const params = onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+      expect(params.get('size')).toBe('100');
+    });
+
+    await user.selectOptions(screen.getByLabelText('Số bản ghi mỗi trang'), '20');
+    await waitFor(() => {
+      const params = onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+      expect(params.get('size')).toBeNull();
+    });
+
+    await user.click(screen.getByTestId('template-option-APT_CONFIRMATION'));
+    await waitFor(() => {
+      const params = onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+      expect(params.get('template')).toBeNull();
+    });
+  });
+
   it('refreshes logs only when Làm mới is clicked with zero automatic polling', async () => {
     const user = userEvent.setup();
     const fetchSpy = installFetchMock();

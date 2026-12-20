@@ -3,12 +3,13 @@ import { z } from 'zod';
 
 import {
   NOTIFICATION_DOMAIN_ERROR_MESSAGES,
-  NOTIFICATION_TEMPLATE_CODES,
   notificationTemplateResponseSchema,
   upsertNotificationTemplateSchema,
-  type NotificationTemplateCode,
 } from '@/features/tenant-admin/notifications/notifications.schema';
-import { supportsSubjectTemplate } from '@/features/tenant-admin/notifications/notifications-model';
+import {
+  isNotificationTemplateCode,
+  supportsSubjectTemplate,
+} from '@/features/tenant-admin/notifications/notifications-model';
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import {
   buildTenantProxyErrorResponse,
@@ -22,10 +23,6 @@ interface TemplateRouteContext {
   params: Promise<{ templateCode: string }>;
 }
 
-function isAllowedTemplateCode(value: string): value is NotificationTemplateCode {
-  return (NOTIFICATION_TEMPLATE_CODES as readonly string[]).includes(value);
-}
-
 export async function PUT(request: Request, context: TemplateRouteContext) {
   const auth = await requireTenantAdminSession(request, { requireCsrf: true });
   if (!auth.ok) {
@@ -33,7 +30,7 @@ export async function PUT(request: Request, context: TemplateRouteContext) {
   }
 
   const { templateCode } = await context.params;
-  if (!isAllowedTemplateCode(templateCode)) {
+  if (!isNotificationTemplateCode(templateCode)) {
     return buildBffErrorResponse(400, 'SYS_002', 'Mã mẫu thông báo không hợp lệ.');
   }
 

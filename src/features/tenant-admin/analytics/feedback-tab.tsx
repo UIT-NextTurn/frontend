@@ -12,18 +12,12 @@ import {
   formatCsat,
   formatPercent,
 } from '@/features/tenant-admin/overview/overview-model';
+import { clampPercentage } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 
 export interface FeedbackTabProps {
   analytics: FeedbackTrendAnalytics | undefined;
   isLoading: boolean;
   errorMessage: string | null;
-}
-
-function clampPercentage(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  return Math.min(100, Math.max(0, value));
 }
 
 function RatingDistributionBars({ analytics }: { analytics: FeedbackTrendAnalytics }) {

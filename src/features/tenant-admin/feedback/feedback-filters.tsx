@@ -2,21 +2,20 @@
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  SELECT_CLASSNAME,
+  type TenantFilterOption,
+} from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import { cn } from '@/lib/utils';
 
 import type { FeedbackFilterState } from './feedback-model';
 import { FEEDBACK_RATING_SCORES, type FeedbackRatingScore } from './feedback.schema';
 
-export interface FeedbackFilterOption {
-  value: string;
-  label: string;
-}
-
 export interface FeedbackFilterToolbarProps {
   filters: FeedbackFilterState;
   dateError: string | null;
-  services: FeedbackFilterOption[];
-  providers: FeedbackFilterOption[];
+  services: TenantFilterOption[];
+  providers: TenantFilterOption[];
   onRatingScoreChange: (value: FeedbackRatingScore | null) => void;
   onNegativeOnlyToggle: () => void;
   onServiceChange: (value: string) => void;
@@ -24,9 +23,6 @@ export interface FeedbackFilterToolbarProps {
   onFromDateChange: (value: string) => void;
   onToDateChange: (value: string) => void;
 }
-
-const SELECT_CLASSNAME =
-  'h-11 rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none';
 
 /**
  * `nuqs`-backed filter toolbar for the Customer Feedback monitor. The star

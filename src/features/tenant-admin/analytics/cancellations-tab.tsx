@@ -5,18 +5,12 @@ import { zeroFillHourlyBreakdown } from '@/features/tenant-admin/analytics/analy
 import type { CancellationNoShowAnalytics } from '@/features/tenant-admin/analytics/analytics.schema';
 import { AvgWaitChart, HourlyTrafficChart } from '@/features/tenant-admin/analytics/hourly-charts';
 import { formatCount, formatPercent } from '@/features/tenant-admin/overview/overview-model';
+import { clampPercentage } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 
 export interface CancellationsTabProps {
   analytics: CancellationNoShowAnalytics | undefined;
   isLoading: boolean;
   errorMessage: string | null;
-}
-
-function clampPercentage(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  return Math.min(100, Math.max(0, value));
 }
 
 function CancellationKpis({ analytics }: { analytics: CancellationNoShowAnalytics }) {

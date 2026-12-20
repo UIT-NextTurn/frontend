@@ -19,12 +19,11 @@ import {
   DASHBOARD_PRESETS,
   type DashboardPreset,
 } from '@/features/tenant-admin/overview/overview.schema';
+import {
+  SELECT_CLASSNAME,
+  type TenantFilterOption,
+} from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import { cn } from '@/lib/utils';
-
-export interface AnalyticsFilterOption {
-  value: string;
-  label: string;
-}
 
 export interface AnalyticsToolbarProps {
   filters: {
@@ -37,8 +36,8 @@ export interface AnalyticsToolbarProps {
   };
   dateError: string | null;
   isExporting: boolean;
-  services: AnalyticsFilterOption[];
-  staffOptions: AnalyticsFilterOption[];
+  services: TenantFilterOption[];
+  staffOptions: TenantFilterOption[];
   onTabChange: (tab: AnalyticsTab) => void;
   onPresetChange: (preset: DashboardPreset) => void;
   onFromDateChange: (value: string) => void;
@@ -47,9 +46,6 @@ export interface AnalyticsToolbarProps {
   onStaffChange: (value: string) => void;
   onExport: (format: AnalyticsExportFormat) => void;
 }
-
-const SELECT_CLASSNAME =
-  'h-11 rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none';
 
 /**
  * Shared `nuqs`-backed analytics toolbar with report tabs, preset/custom date

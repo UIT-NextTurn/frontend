@@ -1,8 +1,13 @@
 'use client';
 
 import { Input } from '@/components/ui/input';
+import { SELECT_CLASSNAME } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 
-import { getChannelLabel, resolveTemplateName } from './notifications-model';
+import {
+  getChannelLabel,
+  isNotificationTemplateCode,
+  resolveTemplateName,
+} from './notifications-model';
 import {
   NOTIFICATION_CHANNELS,
   NOTIFICATION_DELIVERY_STATUSES,
@@ -26,9 +31,6 @@ export interface NotificationsFilterToolbarProps {
   onTemplateCodeChange: (value: string | null) => void;
 }
 
-const SELECT_CLASSNAME =
-  'h-11 rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none';
-
 /**
  * `nuqs`-backed delivery log filter toolbar. Only the ISS-008 notification log
  * URL keys are exposed; sort, direction, and date filters are intentionally
@@ -47,9 +49,7 @@ export function NotificationsFilterToolbar({
   onStatusChange,
   onTemplateCodeChange,
 }: NotificationsFilterToolbarProps) {
-  const hasCustomTemplateCode =
-    templateCode !== null &&
-    !(NOTIFICATION_TEMPLATE_CODES as readonly string[]).includes(templateCode);
+  const hasCustomTemplateCode = templateCode !== null && !isNotificationTemplateCode(templateCode);
 
   return (
     <section aria-label="Bộ lọc nhật ký gửi thông báo" className="space-y-3">

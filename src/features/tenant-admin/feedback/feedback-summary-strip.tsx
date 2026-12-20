@@ -10,6 +10,7 @@ import {
   formatCsat,
   formatPercent,
 } from '@/features/tenant-admin/overview/overview-model';
+import { clampPercentage } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 
 import type { FeedbackSummaryResponse } from './feedback.schema';
 
@@ -17,13 +18,6 @@ export interface FeedbackSummaryStripProps {
   summary: FeedbackSummaryResponse | undefined;
   isLoading: boolean;
   errorMessage: string | null;
-}
-
-function clampPercentage(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  return Math.min(100, Math.max(0, value));
 }
 
 /**

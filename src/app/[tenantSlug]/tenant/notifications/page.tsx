@@ -13,7 +13,7 @@ export interface TenantNotificationsPageProps {
 }
 
 /**
- * Tenant Administrator notification workspace page at `/<tenantSlug>/tenant/notifications`.
+ * Tenant Administrator notifications page at `/<tenantSlug>/tenant/notifications`.
  * Authorization is enforced by `TenantAdminLayout`.
  */
 export default async function TenantNotificationsPage({ params }: TenantNotificationsPageProps) {

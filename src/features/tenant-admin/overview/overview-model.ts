@@ -11,8 +11,6 @@ import {
   type TenantDashboardOverview,
 } from './overview.schema';
 
-export type DashboardSeverity = 'GREEN' | 'YELLOW' | 'RED';
-
 export const NO_SHOW_SEVERITY_LABELS: Record<NoShowSeverity, string> = {
   GREEN: 'Thấp',
   YELLOW: 'Trung bình',
@@ -25,13 +23,13 @@ export const NO_SHOW_SEVERITY_TONES: Record<NoShowSeverity, string> = {
   RED: 'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink',
 };
 
-export const OVERTIME_SEVERITY_LABELS: Record<DashboardSeverity, string> = {
+export const OVERTIME_SEVERITY_LABELS: Record<NoShowSeverity, string> = {
   GREEN: 'Bình thường',
   YELLOW: 'Cảnh báo',
   RED: 'Nghiêm trọng',
 };
 
-export const OVERTIME_SEVERITY_TONES: Record<DashboardSeverity, string> = {
+export const OVERTIME_SEVERITY_TONES: Record<NoShowSeverity, string> = {
   GREEN: 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink',
   YELLOW: 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink',
   RED: 'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink',
@@ -71,7 +69,7 @@ export function formatDashboardTimestamp(value: string | null | undefined): stri
   return formatBackendTimestamp(value) ?? '—';
 }
 
-export function normalizeSeverity(value: string | null | undefined): DashboardSeverity {
+export function normalizeSeverity(value: string | null | undefined): NoShowSeverity {
   if (value === 'GREEN' || value === 'YELLOW' || value === 'RED') {
     return value;
   }

@@ -1,6 +1,9 @@
 'use client';
 
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect, useRef, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -19,10 +22,11 @@ import {
   getRecipientHint,
   getTemplateDefaultContent,
   insertPlaceholder,
+  isNotificationTemplateCode,
   supportsSubjectTemplate,
 } from './notifications-model';
 import {
-  NOTIFICATION_TEMPLATE_CODES,
+  upsertNotificationTemplateSchema,
   type NotificationTemplateCode,
   type NotificationTemplateItem,
 } from './notifications.schema';
@@ -32,41 +36,18 @@ export interface TemplateEditorProps {
   onSaved: (template: NotificationTemplateItem) => void;
 }
 
-type TemplateFieldName = 'templateName' | 'subjectTemplate' | 'bodyTemplate';
-type TemplateFieldErrors = Partial<Record<TemplateFieldName, string>>;
-
 const SAVE_ERROR_FALLBACK = 'Không thể lưu mẫu thông báo. Vui lòng thử lại.';
 
+const templateEditorSchema = upsertNotificationTemplateSchema.extend({
+  subjectTemplate: z.string().trim().max(255, 'Tiêu đề không được vượt quá 255 ký tự.'),
+});
+
+type TemplateEditorFormValues = z.infer<typeof templateEditorSchema>;
+
 function resolveTemplateCode(template: NotificationTemplateItem): NotificationTemplateCode {
-  return (
-    NOTIFICATION_TEMPLATE_CODES.find((code) => code === template.templateCode) ??
-    DEFAULT_TEMPLATE_CODE
-  );
-}
-
-function validateDrafts(
-  templateName: string,
-  subjectTemplate: string,
-  bodyTemplate: string,
-  includeSubject: boolean
-): TemplateFieldErrors {
-  const errors: TemplateFieldErrors = {};
-  const trimmedName = templateName.trim();
-  if (!trimmedName) {
-    errors.templateName = 'Tên mẫu thông báo không được để trống.';
-  } else if (trimmedName.length > 150) {
-    errors.templateName = 'Tên mẫu thông báo không được vượt quá 150 ký tự.';
-  }
-
-  if (includeSubject && subjectTemplate.trim().length > 255) {
-    errors.subjectTemplate = 'Tiêu đề không được vượt quá 255 ký tự.';
-  }
-
-  if (!bodyTemplate.trim()) {
-    errors.bodyTemplate = 'Nội dung không được để trống.';
-  }
-
-  return errors;
+  return isNotificationTemplateCode(template.templateCode)
+    ? template.templateCode
+    : DEFAULT_TEMPLATE_CODE;
 }
 
 /**
@@ -81,17 +62,34 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
   const includeSubject = supportsSubjectTemplate(code);
   const chips = getPlaceholderChips(code);
 
-  const [templateNameDraft, setTemplateNameDraft] = useState(template.templateName);
-  const [subjectDraft, setSubjectDraft] = useState(template.subjectTemplate ?? '');
-  const [bodyDraft, setBodyDraft] = useState(template.bodyTemplate);
-  const [fieldErrors, setFieldErrors] = useState<TemplateFieldErrors>({});
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setValue,
+    getValues,
+    setError,
+    clearErrors,
+    watch,
+    formState: { errors, isSubmitting },
+  } = useForm<TemplateEditorFormValues>({
+    resolver: zodResolver(templateEditorSchema),
+    defaultValues: {
+      templateName: template.templateName,
+      subjectTemplate: template.subjectTemplate ?? '',
+      bodyTemplate: template.bodyTemplate,
+    },
+  });
+
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [showDefaultPreview, setShowDefaultPreview] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
   const pendingCursorRef = useRef<number | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const bodyDraft = watch('bodyTemplate');
+  const subjectDraft = watch('subjectTemplate');
 
   useEffect(() => {
     const cursor = pendingCursorRef.current;
@@ -114,12 +112,13 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
 
   const handleInsertPlaceholder = (placeholder: string) => {
     const textarea = bodyRef.current;
-    const selectionStart = textarea?.selectionStart ?? bodyDraft.length;
+    const currentBody = getValues('bodyTemplate');
+    const selectionStart = textarea?.selectionStart ?? currentBody.length;
     const selectionEnd = textarea?.selectionEnd ?? selectionStart;
-    const result = insertPlaceholder(bodyDraft, placeholder, selectionStart, selectionEnd);
+    const result = insertPlaceholder(currentBody, placeholder, selectionStart, selectionEnd);
     pendingCursorRef.current = result.cursor;
-    setBodyDraft(result.value);
-    setFieldErrors((current) => ({ ...current, bodyTemplate: undefined }));
+    setValue('bodyTemplate', result.value, { shouldDirty: true });
+    clearErrors('bodyTemplate');
   };
 
   const handleShowDefaultPreview = () => {
@@ -127,97 +126,99 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
   };
 
   const handleCopyDefaultIntoDraft = () => {
-    setTemplateNameDraft(defaults.templateName);
-    if (includeSubject) {
-      setSubjectDraft(defaults.subjectTemplate ?? '');
-    }
-    setBodyDraft(defaults.bodyTemplate);
-    setFieldErrors({});
+    const current = getValues();
+    reset({
+      templateName: defaults.templateName,
+      subjectTemplate: includeSubject ? (defaults.subjectTemplate ?? '') : current.subjectTemplate,
+      bodyTemplate: defaults.bodyTemplate,
+    });
     setSaveError(null);
     setSaveStatus(null);
     setCopyStatus('Đã sao chép nội dung mặc định vào bản nháp.');
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (isReadOnly) {
-      return;
-    }
+  const handleSave = handleSubmit(
+    async (values) => {
+      if (isReadOnly) {
+        return;
+      }
 
-    const validationErrors = validateDrafts(
-      templateNameDraft,
-      subjectDraft,
-      bodyDraft,
-      includeSubject
-    );
-    if (Object.keys(validationErrors).length > 0) {
-      setFieldErrors(validationErrors);
       setSaveError(null);
       setSaveStatus(null);
-      return;
-    }
 
-    setFieldErrors({});
-    setSaveError(null);
-    setSaveStatus(null);
-    setIsSaving(true);
-
-    try {
-      const payload: Record<string, unknown> = {
-        templateName: templateNameDraft.trim(),
-        channel: template.channel,
-        bodyTemplate: bodyDraft,
-        isActive: true,
-      };
-      if (includeSubject) {
-        payload.subjectTemplate = subjectDraft.trim() ? subjectDraft.trim() : null;
-      }
-
-      const response = await fetch(
-        `/api/tenant/notifications/templates/${encodeURIComponent(code)}`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+      try {
+        const payload: Record<string, unknown> = {
+          templateName: values.templateName.trim(),
+          channel: template.channel,
+          bodyTemplate: values.bodyTemplate,
+          isActive: true,
+        };
+        if (includeSubject) {
+          const subject = values.subjectTemplate.trim();
+          payload.subjectTemplate = subject ? subject : null;
         }
-      );
-      const saved = await parseTenantAdminResponse<NotificationTemplateItem>(
-        response,
-        SAVE_ERROR_FALLBACK
-      );
 
-      setTemplateNameDraft(saved.templateName);
-      setSubjectDraft(saved.subjectTemplate ?? '');
-      setBodyDraft(saved.bodyTemplate);
-      setCopyStatus(null);
-      onSaved(saved);
-      setSaveStatus('Đã lưu mẫu thông báo.');
-    } catch (error) {
-      if (error instanceof TenantAdminApiError) {
-        setSaveError(error.message);
-        if (error.fieldErrors) {
-          const mapped: TemplateFieldErrors = {};
-          if (error.fieldErrors.templateName) {
-            mapped.templateName = error.fieldErrors.templateName;
+        const response = await fetch(
+          `/api/tenant/notifications/templates/${encodeURIComponent(code)}`,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
           }
-          if (error.fieldErrors.subjectTemplate) {
-            mapped.subjectTemplate = error.fieldErrors.subjectTemplate;
+        );
+        const saved = await parseTenantAdminResponse<NotificationTemplateItem>(
+          response,
+          SAVE_ERROR_FALLBACK
+        );
+
+        reset({
+          templateName: saved.templateName,
+          subjectTemplate: saved.subjectTemplate ?? '',
+          bodyTemplate: saved.bodyTemplate,
+        });
+        setCopyStatus(null);
+        onSaved(saved);
+        setSaveStatus('Đã lưu mẫu thông báo.');
+      } catch (error) {
+        if (error instanceof TenantAdminApiError) {
+          setSaveError(error.message);
+          if (error.fieldErrors) {
+            clearErrors();
+            if (error.fieldErrors.templateName) {
+              setError('templateName', {
+                type: 'server',
+                message: error.fieldErrors.templateName,
+              });
+            }
+            if (error.fieldErrors.subjectTemplate) {
+              setError('subjectTemplate', {
+                type: 'server',
+                message: error.fieldErrors.subjectTemplate,
+              });
+            }
+            if (error.fieldErrors.bodyTemplate) {
+              setError('bodyTemplate', {
+                type: 'server',
+                message: error.fieldErrors.bodyTemplate,
+              });
+            }
           }
-          if (error.fieldErrors.bodyTemplate) {
-            mapped.bodyTemplate = error.fieldErrors.bodyTemplate;
-          }
-          setFieldErrors(mapped);
+        } else {
+          setSaveError(SAVE_ERROR_FALLBACK);
         }
-      } else {
-        setSaveError(SAVE_ERROR_FALLBACK);
       }
-    } finally {
-      setIsSaving(false);
+    },
+    () => {
+      setSaveError(null);
+      setSaveStatus(null);
     }
-  };
+  );
 
   const inputClassName =
     'h-10 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none read-only:bg-nt-well read-only:text-nt-ink-muted';
+
+  const bodyRegistration = register('bodyTemplate');
+  const { ref: registerBodyRef, ...bodyField } = bodyRegistration;
 
   return (
     <section
@@ -269,7 +270,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
       <form
         className="space-y-4"
         data-testid="template-editor-form"
-        onSubmit={handleSubmit}
+        onSubmit={handleSave}
         noValidate
       >
         <div className="space-y-1">
@@ -282,21 +283,17 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
           <Input
             id="notification-template-name"
             aria-label="Tên mẫu thông báo"
-            value={templateNameDraft}
             readOnly={isReadOnly}
-            onChange={(event) => {
-              setTemplateNameDraft(event.target.value);
-              setFieldErrors((current) => ({ ...current, templateName: undefined }));
-            }}
+            {...register('templateName')}
             className={inputClassName}
           />
-          {fieldErrors.templateName && (
+          {errors.templateName?.message && (
             <p
               role="alert"
               data-testid="template-field-error-templateName"
               className="text-xs text-nt-crimson-ink"
             >
-              {fieldErrors.templateName}
+              {errors.templateName.message}
             </p>
           )}
         </div>
@@ -331,21 +328,17 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
             <Input
               id="notification-template-subject"
               aria-label="Tiêu đề"
-              value={subjectDraft}
               readOnly={isReadOnly}
-              onChange={(event) => {
-                setSubjectDraft(event.target.value);
-                setFieldErrors((current) => ({ ...current, subjectTemplate: undefined }));
-              }}
+              {...register('subjectTemplate')}
               className={inputClassName}
             />
-            {fieldErrors.subjectTemplate && (
+            {errors.subjectTemplate?.message && (
               <p
                 role="alert"
                 data-testid="template-field-error-subjectTemplate"
                 className="text-xs text-nt-crimson-ink"
               >
-                {fieldErrors.subjectTemplate}
+                {errors.subjectTemplate.message}
               </p>
             )}
           </div>
@@ -360,24 +353,23 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
           </label>
           <textarea
             id="notification-template-body"
-            ref={bodyRef}
             aria-label="Nội dung"
-            value={bodyDraft}
+            ref={(node) => {
+              bodyRef.current = node;
+              registerBodyRef(node);
+            }}
             readOnly={isReadOnly}
             rows={8}
-            onChange={(event) => {
-              setBodyDraft(event.target.value);
-              setFieldErrors((current) => ({ ...current, bodyTemplate: undefined }));
-            }}
+            {...bodyField}
             className="w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 py-2 text-sm leading-relaxed text-nt-ink focus:border-nt-brand focus:outline-none read-only:bg-nt-well read-only:text-nt-ink-muted"
           />
-          {fieldErrors.bodyTemplate && (
+          {errors.bodyTemplate?.message && (
             <p
               role="alert"
               data-testid="template-field-error-bodyTemplate"
               className="text-xs text-nt-crimson-ink"
             >
-              {fieldErrors.bodyTemplate}
+              {errors.bodyTemplate.message}
             </p>
           )}
         </div>
@@ -442,7 +434,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
 
         {!isReadOnly && (
           <div className="flex flex-wrap items-center gap-2 border-t border-nt-rule pt-3">
-            <Button type="submit" disabled={isSaving}>
+            <Button type="submit" disabled={isSubmitting}>
               Lưu mẫu thông báo
             </Button>
             <Button type="button" variant="secondary" onClick={handleShowDefaultPreview}>

@@ -25,21 +25,18 @@ import type {
   CancellationNoShowAnalytics,
   FeedbackTrendAnalytics,
 } from '@/features/tenant-admin/analytics/analytics.schema';
-import {
-  FeedbackTabMount,
-  PerformanceTabMount,
-} from '@/features/tenant-admin/analytics/analytics-tab-mounts';
-import {
-  AnalyticsToolbar,
-  type AnalyticsFilterOption,
-} from '@/features/tenant-admin/analytics/analytics-toolbar';
+import { AnalyticsToolbar } from '@/features/tenant-admin/analytics/analytics-toolbar';
 import { CancellationsTab } from '@/features/tenant-admin/analytics/cancellations-tab';
+import { FeedbackTab } from '@/features/tenant-admin/analytics/feedback-tab';
+import { PerformanceTab } from '@/features/tenant-admin/analytics/performance-tab';
 import type { ServiceItem } from '@/features/tenant-admin/services/service-catalog.schema';
 import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
 import {
-  parseTenantAdminResponse,
-  TenantAdminApiError,
-} from '@/features/tenant-admin/tenant-admin-api';
+  NUQS_OPTIONS,
+  readQueryErrorMessage,
+  type TenantFilterOption,
+} from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
 import type {
   DashboardPreset,
   ServicePerformanceAnalytics,
@@ -53,12 +50,6 @@ const analyticsQueryParsers = {
   toDate: parseAsString,
   serviceId: parseAsString,
   staffId: parseAsString,
-};
-
-const NUQS_OPTIONS = {
-  history: 'replace' as const,
-  shallow: true,
-  clearOnDefault: true,
 };
 
 const CANCELLATIONS_ERROR_FALLBACK =
@@ -189,7 +180,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
     retry: false,
   });
 
-  const services = useMemo<AnalyticsFilterOption[]>(
+  const services = useMemo<TenantFilterOption[]>(
     () =>
       (servicesQuery.data?.items ?? []).map((item) => ({
         value: item.id,
@@ -198,7 +189,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
     [servicesQuery.data]
   );
 
-  const staffOptions = useMemo<AnalyticsFilterOption[]>(
+  const staffOptions = useMemo<TenantFilterOption[]>(
     () =>
       (staffQuery.data?.items ?? []).map((item) => ({
         value: item.id,
@@ -347,26 +338,18 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
     void handleExport('CSV');
   }, [handleExport]);
 
-  const cancellationsErrorMessage =
-    cancellationsQuery.error instanceof TenantAdminApiError
-      ? cancellationsQuery.error.message
-      : cancellationsQuery.isError
-        ? CANCELLATIONS_ERROR_FALLBACK
-        : null;
-
-  const performanceErrorMessage =
-    performanceQuery.error instanceof TenantAdminApiError
-      ? performanceQuery.error.message
-      : performanceQuery.isError
-        ? PERFORMANCE_ERROR_FALLBACK
-        : null;
-
-  const feedbackErrorMessage =
-    feedbackQuery.error instanceof TenantAdminApiError
-      ? feedbackQuery.error.message
-      : feedbackQuery.isError
-        ? FEEDBACK_TRENDS_ERROR_FALLBACK
-        : null;
+  const cancellationsErrorMessage = readQueryErrorMessage(
+    cancellationsQuery.error,
+    CANCELLATIONS_ERROR_FALLBACK
+  );
+  const performanceErrorMessage = readQueryErrorMessage(
+    performanceQuery.error,
+    PERFORMANCE_ERROR_FALLBACK
+  );
+  const feedbackErrorMessage = readQueryErrorMessage(
+    feedbackQuery.error,
+    FEEDBACK_TRENDS_ERROR_FALLBACK
+  );
 
   return (
     <div className="space-y-5">
@@ -409,14 +392,14 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
           />
         )}
         {filters.tab === 'performance' && (
-          <PerformanceTabMount
+          <PerformanceTab
             analytics={performanceQuery.data}
             isLoading={performanceQuery.isLoading}
             errorMessage={performanceErrorMessage}
           />
         )}
         {filters.tab === 'feedback' && (
-          <FeedbackTabMount
+          <FeedbackTab
             analytics={feedbackQuery.data}
             isLoading={feedbackQuery.isLoading}
             errorMessage={feedbackErrorMessage}

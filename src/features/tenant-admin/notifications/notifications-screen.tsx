@@ -7,10 +7,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import {
+  NUQS_OPTIONS,
+  readQueryErrorMessage,
+} from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
-import { clampPage, type PageSize, type PaginatedResult } from '@/lib/bff/pagination';
+import {
+  DEFAULT_PAGE_SIZE,
+  clampPage,
+  type PageSize,
+  type PaginatedResult,
+} from '@/lib/bff/pagination';
 
 import { DeliveryLogsTable } from './delivery-logs-table';
 import { NotificationsFilterToolbar } from './notifications-filters';
@@ -46,28 +55,12 @@ const notificationQueryParsers = {
   template: parseAsString,
 };
 
-const NUQS_OPTIONS = {
-  history: 'replace' as const,
-  shallow: true,
-  clearOnDefault: true,
-};
-
-function readQueryErrorMessage(error: unknown, fallback: string): string | null {
-  if (error instanceof TenantAdminApiError) {
-    return error.message;
-  }
-  if (error) {
-    return fallback;
-  }
-  return null;
-}
-
 export interface NotificationsScreenProps {
   tenantSlug: string;
 }
 
 /**
- * Tenant Administrator notification workspace at `/<tenantSlug>/tenant/notifications`.
+ * Tenant Administrator notifications screen at `/<tenantSlug>/tenant/notifications`.
  * Synchronizes ISS-008 `nuqs` URL state, debounces text filters at 300 ms,
  * manages the split-pane template editor, renders delivery audit logs with
  * truthful PUSH/SMS labels, and runs the manual reminder sweep with zero polling.
@@ -206,7 +199,7 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
 
   const handleSizeChange = (nextSize: PageSize) => {
     void setRawState({
-      size: nextSize === 20 ? null : String(nextSize),
+      size: nextSize === DEFAULT_PAGE_SIZE ? null : String(nextSize),
       page: null,
     });
   };

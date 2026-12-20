@@ -4,6 +4,10 @@ import {
   type DashboardPreset,
 } from '@/features/tenant-admin/overview/overview.schema';
 import { isValidIsoDate } from '@/features/tenant-admin/overview/overview-model';
+import {
+  buildUrlStatePatch,
+  normalizeOptionalText,
+} from '@/features/tenant-admin/shared/tenant-admin-helpers';
 
 import type {
   HourlyServeTrendPoint,
@@ -85,11 +89,6 @@ export function isAnalyticsPreset(value: string | null | undefined): value is Da
   return typeof value === 'string' && DASHBOARD_PRESETS.some((preset) => preset === value);
 }
 
-function normalizeOptionalText(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
-}
-
 function normalizeOptionalDate(value: string | null | undefined): string | null {
   const normalized = normalizeOptionalText(value);
   return normalized && isValidIsoDate(normalized) ? normalized : null;
@@ -137,13 +136,7 @@ export function buildAnalyticsUrlPatch(
     staffId: state.staffId,
   };
 
-  const patch: Partial<RawAnalyticsUrlState> = {};
-  for (const key of URL_KEYS) {
-    if ((raw[key] ?? null) !== desired[key]) {
-      patch[key] = desired[key];
-    }
-  }
-  return patch;
+  return buildUrlStatePatch(URL_KEYS, raw, desired);
 }
 
 /**
@@ -468,9 +461,6 @@ export function mapExportError(status: number, errorCode?: string): AnalyticsExp
   }
   if (errorCode === 'DASH_003') {
     return { kind: 'xlsx', message: EXPORT_XLSX_FALLBACK_MESSAGE };
-  }
-  if (status >= 400 || status === 0) {
-    return { kind: 'retry', message: EXPORT_RETRY_MESSAGE };
   }
   return { kind: 'retry', message: EXPORT_RETRY_MESSAGE };
 }

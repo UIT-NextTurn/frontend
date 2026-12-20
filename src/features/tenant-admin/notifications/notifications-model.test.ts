@@ -14,9 +14,11 @@ import {
   getRecipientHint,
   getTemplateDefaultContent,
   insertPlaceholder,
+  isNotificationTemplateCode,
   parseNotificationFilterState,
   parseNotificationLogsFilters,
   resolveTemplateName,
+  supportsSubjectTemplate,
   type RawNotificationUrlState,
 } from './notifications-model';
 import {
@@ -237,6 +239,16 @@ describe('notification display helpers', () => {
     );
     expect(resolveTemplateName('CUSTOM_CODE', templates)).toBe('CUSTOM_CODE');
     expect(resolveTemplateName('CUSTOM_CODE', undefined)).toBe('CUSTOM_CODE');
+  });
+
+  it('narrows built-in template codes and identifies subject-bearing templates', () => {
+    for (const code of NOTIFICATION_TEMPLATE_CODES) {
+      expect(isNotificationTemplateCode(code)).toBe(true);
+    }
+    expect(isNotificationTemplateCode('CUSTOM_CODE')).toBe(false);
+    expect(supportsSubjectTemplate('APT_CONFIRMATION')).toBe(false);
+    expect(supportsSubjectTemplate('APT_REMINDER_24H')).toBe(true);
+    expect(supportsSubjectTemplate('FEEDBACK_SURVEY')).toBe(true);
   });
 
   it('formats backend UTC timestamps into the requested timezone via TRK-01', () => {

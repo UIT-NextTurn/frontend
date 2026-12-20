@@ -2,6 +2,7 @@
 
 import type { CsatTrendPoint } from '@/features/tenant-admin/analytics/analytics.schema';
 import { formatCsat, formatPercent } from '@/features/tenant-admin/overview/overview-model';
+import { clampPercentage } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 
 const CHART_WIDTH = 720;
 const CHART_HEIGHT = 220;
@@ -9,13 +10,6 @@ const PADDING_LEFT = 32;
 const PADDING_RIGHT = 16;
 const PADDING_TOP = 16;
 const PADDING_BOTTOM = 34;
-
-function clampPercentage(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  return Math.min(100, Math.max(0, value));
-}
 
 export interface CsatTrendChartProps {
   points: ReadonlyArray<CsatTrendPoint>;

@@ -9,7 +9,7 @@ import {
 import type { SseLifecycleEvent } from '@/lib/sse/lifecycle';
 
 import type { CounterOvertimeAlert, TenantDashboardOverview } from './overview.schema';
-import { useLiveOverview } from './use-live-overview';
+import { overviewQueryKeys, useLiveOverview } from './use-live-overview';
 
 jest.mock('@/features/dashboard/use-tenant-dashboard-stream', () => ({
   useTenantDashboardStream: jest.fn(),
@@ -139,7 +139,7 @@ describe('useLiveOverview', () => {
   it('hydrates overview KPIs and counter overtime alerts from both BFF endpoints once', async () => {
     const fetchSpy = mockFetchSuccess();
 
-    const { result } = renderHook(() => useLiveOverview(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
 
     expect(result.current.isLoading).toBe(true);
     expect(result.current.overview).toBeNull();
@@ -168,7 +168,9 @@ describe('useLiveOverview', () => {
   it('replaces KPI state when a DashboardSseEventResponse event arrives', async () => {
     mockFetchSuccess();
 
-    const { result, rerender } = renderHook(() => useLiveOverview(), { wrapper: createWrapper() });
+    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
+      wrapper: createWrapper(),
+    });
     await waitFor(() => expect(result.current.overview).not.toBeNull());
 
     const nextOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 99 };
@@ -190,7 +192,9 @@ describe('useLiveOverview', () => {
   it('ignores invalid, non-tenant, and non-KPI stream events', async () => {
     mockFetchSuccess();
 
-    const { result, rerender } = renderHook(() => useLiveOverview(), { wrapper: createWrapper() });
+    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
+      wrapper: createWrapper(),
+    });
     await waitFor(() => expect(result.current.overview).not.toBeNull());
 
     mockedUseTenantDashboardStream.mockReturnValue(
@@ -220,7 +224,7 @@ describe('useLiveOverview', () => {
       return jsonResponse({ success: true, data: samplePerformance });
     });
 
-    const { result } = renderHook(() => useLiveOverview(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.overview).toBeNull();
@@ -234,7 +238,7 @@ describe('useLiveOverview', () => {
   it('falls back to plain Vietnamese network messages when both fetches reject', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
 
-    const { result } = renderHook(() => useLiveOverview(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.overviewError).toBe(
@@ -254,7 +258,7 @@ describe('useLiveOverview', () => {
       return jsonResponse({ success: true, data: { totalCompletedServed: 'bad' } });
     });
 
-    const { result } = renderHook(() => useLiveOverview(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.overviewError).toBe(
@@ -270,7 +274,7 @@ describe('useLiveOverview', () => {
     mockedUseTenantDashboardStream.mockReturnValue(makeStream({ refresh }));
     const fetchSpy = mockFetchSuccess();
 
-    const { result } = renderHook(() => useLiveOverview(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(fetchSpy).toHaveBeenCalledTimes(2);
 
@@ -294,7 +298,7 @@ describe('useLiveOverview', () => {
     jest.useFakeTimers();
     const fetchSpy = mockFetchSuccess();
 
-    const { result } = renderHook(() => useLiveOverview(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
     await act(async () => {
       await jest.advanceTimersByTimeAsync(10);
     });
@@ -315,10 +319,27 @@ describe('useLiveOverview', () => {
     );
     mockFetchSuccess();
 
-    const { result } = renderHook(() => useLiveOverview(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.connectionState).toBe('lost');
     expect(result.current.connectionLabel).toBe('disconnected');
+  });
+
+  it('scopes overview query keys by tenant slug to prevent cross-tenant cache bleed', () => {
+    expect(overviewQueryKeys.overview('pk-alpha')).toEqual([
+      'tenant-admin-overview',
+      'pk-alpha',
+      'overview',
+    ]);
+    expect(overviewQueryKeys.todayServicePerformance('pk-alpha')).toEqual([
+      'tenant-admin-overview',
+      'pk-alpha',
+      'service-performance',
+      'TODAY',
+    ]);
+    expect(overviewQueryKeys.overview('pk-alpha')).not.toEqual(
+      overviewQueryKeys.overview('pk-beta')
+    );
   });
 });

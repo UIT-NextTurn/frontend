@@ -1,4 +1,8 @@
 import {
+  buildUrlStatePatch,
+  normalizeOptionalText,
+} from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import {
   DEFAULT_PAGE_SIZE,
   normalizePageNumber,
   normalizePageSize,
@@ -188,9 +192,8 @@ const DEFAULT_TEMPLATE_CONTENT: Record<NotificationTemplateCode, TemplateDefault
   },
 };
 
-function normalizeOptionalText(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
+export function isNotificationTemplateCode(value: string): value is NotificationTemplateCode {
+  return NOTIFICATION_TEMPLATE_CODES.some((code) => code === value);
 }
 
 function parseEnumValue<T extends string>(
@@ -209,7 +212,7 @@ function parseTemplateCode(value: string | null | undefined): NotificationTempla
   if (!normalized || normalized === DEFAULT_TEMPLATE_CODE) {
     return null;
   }
-  return NOTIFICATION_TEMPLATE_CODES.find((code) => code === normalized) ?? null;
+  return isNotificationTemplateCode(normalized) ? normalized : null;
 }
 
 /**
@@ -251,13 +254,7 @@ export function buildNotificationUrlPatch(
     template: state.template,
   };
 
-  const patch: Partial<RawNotificationUrlState> = {};
-  for (const key of URL_KEYS) {
-    if ((raw[key] ?? null) !== desired[key]) {
-      patch[key] = desired[key];
-    }
-  }
-  return patch;
+  return buildUrlStatePatch(URL_KEYS, raw, desired);
 }
 
 /**
@@ -349,7 +346,7 @@ export function getTemplateDefaultContent(code: NotificationTemplateCode): Templ
 }
 
 export function supportsSubjectTemplate(code: NotificationTemplateCode): boolean {
-  return (SUBJECT_TEMPLATE_CODES as readonly string[]).includes(code);
+  return SUBJECT_TEMPLATE_CODES.some((subjectCode) => subjectCode === code);
 }
 
 /**
@@ -364,9 +361,8 @@ export function resolveTemplateName(
   if (matched) {
     return matched.templateName;
   }
-  const builtIn = NOTIFICATION_TEMPLATE_CODES.find((code) => code === templateCode);
-  if (builtIn) {
-    return DEFAULT_TEMPLATE_CONTENT[builtIn].templateName;
+  if (isNotificationTemplateCode(templateCode)) {
+    return DEFAULT_TEMPLATE_CONTENT[templateCode].templateName;
   }
   return templateCode;
 }

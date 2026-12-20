@@ -23,8 +23,9 @@ export const TODAY_SERVICE_PERFORMANCE_ENDPOINT =
   '/api/tenant/analytics/service-performance?preset=TODAY';
 
 export const overviewQueryKeys = {
-  overview: ['tenant-admin-overview', 'overview'] as const,
-  todayServicePerformance: ['tenant-admin-overview', 'service-performance', 'TODAY'] as const,
+  overview: (tenantSlug: string) => ['tenant-admin-overview', tenantSlug, 'overview'] as const,
+  todayServicePerformance: (tenantSlug: string) =>
+    ['tenant-admin-overview', tenantSlug, 'service-performance', 'TODAY'] as const,
 };
 
 const OVERVIEW_NETWORK_ERROR = 'Không thể kết nối đến hệ thống tổng quan. Vui lòng thử lại.';
@@ -138,9 +139,9 @@ export interface LiveOverviewResult {
  * Manual `Làm mới` resets the stream guard and explicitly refetches both the
  * overview KPIs and today's `counterOvertimeAlerts`.
  */
-export function useLiveOverview(): LiveOverviewResult {
+export function useLiveOverview(tenantSlug: string): LiveOverviewResult {
   const overviewQuery = useQuery<TenantDashboardOverview, Error>({
-    queryKey: overviewQueryKeys.overview,
+    queryKey: overviewQueryKeys.overview(tenantSlug),
     queryFn: ({ signal }) => fetchOverview(signal),
     retry: false,
     staleTime: 0,
@@ -149,7 +150,7 @@ export function useLiveOverview(): LiveOverviewResult {
   });
 
   const alertsQuery = useQuery<CounterOvertimeAlert[], Error>({
-    queryKey: overviewQueryKeys.todayServicePerformance,
+    queryKey: overviewQueryKeys.todayServicePerformance(tenantSlug),
     queryFn: ({ signal }) => fetchOvertimeAlerts(signal),
     retry: false,
     staleTime: 0,

@@ -3,12 +3,8 @@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
 
-import { READ_ONLY_BADGE_TEXT } from './notifications-model';
-import {
-  NOTIFICATION_TEMPLATE_CODES,
-  type NotificationTemplateCode,
-  type NotificationTemplateItem,
-} from './notifications.schema';
+import { isNotificationTemplateCode, READ_ONLY_BADGE_TEXT } from './notifications-model';
+import type { NotificationTemplateCode, NotificationTemplateItem } from './notifications.schema';
 import { TemplateEditor } from './template-editor';
 
 export interface TemplatePaneProps {
@@ -21,7 +17,7 @@ export interface TemplatePaneProps {
 }
 
 /**
- * Split-pane notification template workspace: left list of built-in template
+ * Split-pane notification template manager: left list of built-in template
  * codes distinguishing default vs customized rows, right read-only or editable
  * template editor.
  */
@@ -75,11 +71,8 @@ export function TemplatePane({
                       data-testid={`template-option-${code}`}
                       aria-pressed={active}
                       onClick={() => {
-                        const matchedCode = NOTIFICATION_TEMPLATE_CODES.find(
-                          (item) => item === code
-                        );
-                        if (matchedCode) {
-                          onSelectTemplate(matchedCode);
+                        if (isNotificationTemplateCode(code)) {
+                          onSelectTemplate(code);
                         }
                       }}
                       className={cn(
