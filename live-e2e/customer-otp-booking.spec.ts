@@ -415,6 +415,8 @@ test.describe('Live nextturn-dev Customer Email OTP and Service Point-first Appo
 
     let appointmentId: string | null = null;
     let appointmentCode: string | null = null;
+    let primaryError: unknown = null;
+    let hasPrimaryError = false;
 
     try {
       const firstHold = await holdLiveSlot(backendOrigin, tenantCode, pair.firstSlot.id);
@@ -557,23 +559,80 @@ test.describe('Live nextturn-dev Customer Email OTP and Service Point-first Appo
       if (appointmentCode) {
         expect(readStringField(rescheduledData, 'appointmentCode')).toBe(appointmentCode);
       }
+    } catch (error) {
+      hasPrimaryError = true;
+      primaryError = error;
+      throw error;
     } finally {
-      if (appointmentId) {
-        await fetchBackendJson(
-          backendOrigin,
-          `/api/v1/public/appointments/${encodeURIComponent(appointmentId)}/cancel`,
-          {
-            method: 'POST',
-            headers: {
-              ...tenantHeaders(tenantCode),
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              customerPhone,
-              cancellationReason: 'Live E2E cleanup after reschedule acceptance',
-            }),
+      let cleanupError: string | null = null;
+      if (!appointmentId && appointmentCode) {
+        try {
+          const cleanupLookup = await fetchBackendJson(
+            backendOrigin,
+            `/api/v1/public/appointments/lookup?tenantCode=${encodeURIComponent(
+              tenantCode
+            )}&appointmentCode=${encodeURIComponent(appointmentCode)}&customerPhone=${encodeURIComponent(
+              customerPhone
+            )}`,
+            { method: 'GET', headers: tenantHeaders(tenantCode) }
+          );
+          const lookupData = extractEnvelopeData(cleanupLookup.payload);
+          if (cleanupLookup.response.ok && isRecord(lookupData)) {
+            appointmentId = readStringField(lookupData, 'id');
+          } else {
+            cleanupError = `Lookup for cleanup of ${appointmentCode} failed: ${describeBackendFailure(
+              cleanupLookup.response.status,
+              cleanupLookup.payload
+            )}`;
           }
-        ).catch(() => undefined);
+        } catch (error) {
+          cleanupError = `Lookup for cleanup of ${appointmentCode} threw: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+        }
+      }
+
+      if (appointmentId) {
+        try {
+          const cancelResult = await fetchBackendJson(
+            backendOrigin,
+            `/api/v1/public/appointments/${encodeURIComponent(appointmentId)}/cancel`,
+            {
+              method: 'POST',
+              headers: {
+                ...tenantHeaders(tenantCode),
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                customerPhone,
+                cancellationReason: 'Live E2E cleanup after reschedule acceptance',
+              }),
+            }
+          );
+          if (!cancelResult.response.ok) {
+            cleanupError = `Cancel cleanup for ${appointmentCode ?? appointmentId} failed: ${describeBackendFailure(
+              cancelResult.response.status,
+              cancelResult.payload
+            )}`;
+          }
+        } catch (error) {
+          cleanupError = `Cancel cleanup for ${appointmentCode ?? appointmentId} threw: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+        }
+      }
+
+      if (cleanupError) {
+        if (hasPrimaryError) {
+          const primaryMessage =
+            primaryError instanceof Error ? primaryError.message : String(primaryError);
+          test.info().annotations.push({ type: 'cleanup-error', description: cleanupError });
+          console.error(
+            `[live-e2e] Cleanup failed after primary error (${primaryMessage}): ${cleanupError}`
+          );
+        } else {
+          throw new Error(cleanupError);
+        }
       }
     }
   });

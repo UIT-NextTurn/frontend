@@ -205,7 +205,7 @@ export function createMockAuditRoutes(auditState: AuditMockState): MockRouteHand
               typeof body.providerType === 'string' ? body.providerType.toLowerCase() : 'google',
             displayName:
               typeof body.displayName === 'string' ? body.displayName : 'Đăng nhập Google',
-            clientId: typeof body.clientId === 'string' ? body.clientId : 'pk-alpha-client',
+            clientId: typeof body.clientId === 'string' ? body.clientId : 'pk-alpha-google-0001',
             emailDomains: [typeof body.emailDomain === 'string' ? body.emailDomain : 'pk-alpha.vn'],
             enabled: true,
           };
@@ -255,7 +255,6 @@ export function createMockAuditRoutes(auditState: AuditMockState): MockRouteHand
         }
       }
 
-      void requestUrl;
       return false;
     },
   ];

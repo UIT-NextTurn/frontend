@@ -233,7 +233,7 @@ export function CreateShiftDrawer({
             id="shift-serviceId"
             {...createForm.register('serviceId')}
             disabled={assignedServicesForStaff.length === 0}
-            className="h-11 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none disabled:bg-nt-well"
+            className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none disabled:bg-nt-well"
           >
             {assignedServicesForStaff.length === 0 ? (
               <option value="">Điểm phục vụ chưa được phân công dịch vụ nào</option>

@@ -50,7 +50,7 @@ export function createMockSseHub(): MockSseController {
 
   function nextCursor(): string {
     eventSeq += 1;
-    return `boot-e2e:${eventSeq}`;
+    return `boot-e2e.${eventSeq}`;
   }
 
   function removeTicketClient(ticketCode: string, response: ServerResponse): void {

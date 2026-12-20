@@ -423,7 +423,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-intake-screen">
+    <main className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-intake-screen">
       <h1 className="sr-only">Tiếp nhận tại quầy</h1>
 
       <header className="border-b border-nt-rule bg-nt-surface px-4 py-3">
@@ -656,6 +656,6 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

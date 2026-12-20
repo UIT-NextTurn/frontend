@@ -144,15 +144,34 @@ test.describe('Tenant Administrator Portal E2E', () => {
 
     // /services CRUD + client/BFF sort fallback + nuqs URL persistence.
     tenantState.serviceListQueries = [];
+    const clientServiceUrls: string[] = [];
+    const clientStaffUrls: string[] = [];
+    const onBrowserRequest = (request: { url: () => string }) => {
+      const parsed = new URL(request.url());
+      if (parsed.pathname === '/api/tenant/services') {
+        clientServiceUrls.push(parsed.search);
+      } else if (parsed.pathname === '/api/tenant/staff') {
+        clientStaffUrls.push(parsed.search);
+      }
+    };
+    page.on('request', onBrowserRequest);
+
     await page.goto(
       `${servers.baseUrl}/pk-alpha/tenant/services?sort=badKey&dir=up&status=ACTIVE&page=1`
     );
     await expect(page.getByRole('heading', { name: 'Danh mục dịch vụ' })).toBeVisible();
     await expect(page.getByText('Khám tổng quát')).toBeVisible();
+    await expect.poll(() => clientServiceUrls.length).toBeGreaterThan(0);
+    expect(clientServiceUrls[0]).toContain('sort=serviceCode');
+    expect(clientServiceUrls[0]).toContain('dir=asc');
+    expect(clientServiceUrls[0]).not.toContain('badKey');
+    expect(clientServiceUrls[0]).not.toContain('dir=up');
     await expect.poll(() => tenantState.serviceListQueries.length).toBeGreaterThan(0);
     expect(tenantState.serviceListQueries[0]).toContain('sort=serviceCode%2Casc');
     expect(tenantState.serviceListQueries[0]).not.toContain('badKey');
     await expect.poll(() => page.url()).toContain('status=ACTIVE');
+    await expect.poll(() => page.url()).not.toContain('badKey');
+    await expect.poll(() => page.url()).not.toContain('dir=up');
 
     // Keyword filter persists via nuqs across reload.
     await page.getByLabel('Tìm kiếm dịch vụ').fill('Khám');
@@ -184,10 +203,16 @@ test.describe('Tenant Administrator Portal E2E', () => {
     await page.goto(`${servers.baseUrl}/pk-alpha/tenant/staff?sort=badStaff&role=SPECIALIST`);
     await expect(page.getByRole('heading', { name: 'Nhân sự' })).toBeVisible();
     await expect(page.getByText('Bác sĩ Lan')).toBeVisible();
+    await expect.poll(() => clientStaffUrls.length).toBeGreaterThan(0);
+    expect(clientStaffUrls[0]).toContain('sort=staffCode');
+    expect(clientStaffUrls[0]).toContain('dir=asc');
+    expect(clientStaffUrls[0]).not.toContain('badStaff');
     await expect.poll(() => tenantState.staffListQueries.length).toBeGreaterThan(0);
     expect(tenantState.staffListQueries[0]).toContain('sort=staffCode%2Casc');
     expect(tenantState.staffListQueries[0]).not.toContain('badStaff');
     await expect.poll(() => page.url()).toContain('role=SPECIALIST');
+    await expect.poll(() => page.url()).not.toContain('badStaff');
+    page.off('request', onBrowserRequest);
 
     await page.getByRole('button', { name: 'Thêm nhân sự' }).click();
     await page.locator('#staff-fullName').fill('Bác sĩ Minh');
@@ -197,12 +222,53 @@ test.describe('Tenant Administrator Portal E2E', () => {
     await page.getByRole('button', { name: 'Tạo nhân sự' }).click();
     await expect(page.getByText('Bác sĩ Minh')).toBeVisible();
 
+    // Edit Staff (verifies PUT flow while keeping display name intact for soft-delete below).
+    await page.getByRole('button', { name: 'Chỉnh sửa Bác sĩ Minh' }).click();
+    await page.locator('#staff-phoneNumber').fill('0912345679');
+    await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
+    await expect(page.locator('tr', { hasText: 'Bác sĩ Minh' })).toContainText('0912345679');
+
     await page.getByRole('button', { name: 'Ngừng hoạt động Bác sĩ Minh' }).click();
     await page.getByRole('button', { name: 'Xác nhận ngừng hoạt động' }).click();
     const deactivatedRow = page.locator('tr', { hasText: 'Bác sĩ Minh' });
     await expect(deactivatedRow).toContainText('Ngừng hoạt động');
     await expect.poll(() => tenantState.staffDeleteQueries.length).toBe(1);
     expect(tenantState.staffDeleteQueries[0]).toContain('hardDelete=false');
+  });
+
+  test('persists nuqs page=2 pagination and active status filter across reload on /services', async ({
+    page,
+  }) => {
+    tenantState.services = [...Array(21).keys()].map((index) => {
+      const seq = String(index + 1).padStart(4, '0');
+      return {
+        id: `svc-p-${index + 1}`,
+        serviceCode: `SVC-${seq}`,
+        serviceName: `Dịch vụ kiểm thử ${seq}`,
+        standardDuration: 30,
+        price: 150000,
+        status: 'ACTIVE' as const,
+        createdAt: '2026-12-20T08:00:00Z',
+        updatedAt: '2026-12-20T08:00:00Z',
+      };
+    });
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL('**/pk-alpha/tenant');
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/services?status=ACTIVE`);
+
+    await expect(page.getByText('Dịch vụ kiểm thử 0001')).toBeVisible();
+    await page.getByRole('button', { name: 'Trang tiếp' }).click();
+
+    await expect.poll(() => page.url()).toContain('page=2');
+    await expect.poll(() => page.url()).toContain('status=ACTIVE');
+    await expect(page.getByText('Dịch vụ kiểm thử 0021')).toBeVisible();
+
+    await page.reload();
+    await expect.poll(() => page.url()).toContain('page=2');
+    await expect.poll(() => page.url()).toContain('status=ACTIVE');
+    await expect(page.getByText('Dịch vụ kiểm thử 0021')).toBeVisible();
+    await expect(page.getByText('Dịch vụ kiểm thử 0001')).toHaveCount(0);
   });
 
   test('disables Hủy ca when bookedCount > 0 and offers Chỉnh sửa giờ recovery on 500 SYS_005', async ({

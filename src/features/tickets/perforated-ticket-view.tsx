@@ -149,12 +149,12 @@ export function PerforatedTicketView({
             </div>
 
             <div className="py-2 text-center">
-              <p
+              <h1
                 data-ticket-hero-code="true"
                 className="font-tabular text-[56px] font-bold leading-[1.05] tracking-tight text-nt-ink sm:text-[64px]"
               >
                 {initialTicket.ticketCode}
-              </p>
+              </h1>
               {initialTicket.serviceName ? (
                 <p className="mt-2 text-base font-semibold text-nt-ink-muted">
                   {initialTicket.serviceName}

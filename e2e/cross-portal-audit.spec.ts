@@ -841,10 +841,23 @@ async function auditRoute(
   page: Page,
   label: string,
   ready: Locator,
-  options: { fonts?: boolean; expectLiveRegion?: boolean } = {}
+  options: {
+    fonts?: boolean;
+    expectLiveRegion?: boolean;
+    expectMain?: boolean;
+    expectHeading?: boolean;
+  } = {}
 ): Promise<void> {
   await expect(ready).toBeVisible({ timeout: 15_000 });
   await waitForVisualSettled(page);
+
+  if (options.expectMain ?? true) {
+    await expect(page.locator('main').first(), `${label}: main landmark visible`).toBeVisible();
+  }
+  if (options.expectHeading ?? true) {
+    await expect(page.locator('h1').first(), `${label}: visible h1 heading`).toBeVisible();
+  }
+
   const contrastViolations = await collectContrastViolations(page);
   expect(
     contrastViolations,
@@ -870,6 +883,17 @@ async function auditRoute(
   if (options.fonts) {
     await assertFontsLoaded(page, label);
   }
+}
+
+async function completeEmailOtp(
+  scope: Page | Locator,
+  email: string,
+  otp = '123456'
+): Promise<void> {
+  await scope.getByLabel('Email nhận mã').fill(email);
+  await scope.getByRole('button', { name: 'Gửi mã xác minh' }).click();
+  await scope.getByLabel('Mã xác minh (6 chữ số)').fill(otp);
+  await scope.getByRole('button', { name: 'Xác nhận mã' }).click();
 }
 
 async function performAppointmentLookup(page: Page): Promise<void> {
@@ -971,6 +995,7 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
 
   test('desktop End-user, Widget, and Queue Ticket routes pass WCAG AA contrast, live landmarks, font, and copy checks', async ({
     page,
+    context,
   }) => {
     await page.setViewportSize(DESKTOP_VIEWPORT);
     const routes: string[] = [];
@@ -984,6 +1009,15 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     );
     routes.push('/pk-alpha');
 
+    await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/account`);
+    await expect(page.getByLabel('Email nhận mã')).toBeVisible({ timeout: 15_000 });
+    await auditRoute(
+      page,
+      '/pk-alpha/account',
+      page.getByRole('heading', { name: 'Tài khoản khách hàng' })
+    );
+    routes.push('/pk-alpha/account');
+
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/book?serviceId=svc-1`);
     await expect(page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' })).toBeVisible({
       timeout: 15_000,
@@ -991,18 +1025,43 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
       timeout: 15_000,
     });
-    await expect(
-      page
-        .getByRole('radiogroup', { name: 'Chọn ngày hẹn' })
-        .locator('[role="radio"]:not([disabled])')
-        .first()
-    ).toBeVisible();
+    const firstEnabledDate = page
+      .getByRole('radiogroup', { name: 'Chọn ngày hẹn' })
+      .locator('[role="radio"]:not([disabled])')
+      .first();
+    await expect(firstEnabledDate).toBeVisible();
     await auditRoute(
       page,
-      '/pk-alpha/book',
+      '/pk-alpha/book (step 1)',
       page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' })
     );
-    routes.push('/pk-alpha/book');
+    routes.push('/pk-alpha/book (step 1)');
+
+    await firstEnabledDate.click();
+    const slotButton = page.getByRole('button', { name: /09:00 - 09:30/ });
+    await expect(slotButton).toBeVisible({ timeout: 15_000 });
+    await auditRoute(page, '/pk-alpha/book (step 2)', slotButton);
+    routes.push('/pk-alpha/book (step 2)');
+
+    await slotButton.click();
+    const otpDialog = page.getByRole('dialog');
+    await expect(otpDialog).toBeVisible({ timeout: 15_000 });
+    await completeEmailOtp(otpDialog, CUSTOMER_EMAIL, '123456');
+    await expect(page.getByLabel('Email xác nhận')).toBeVisible({ timeout: 15_000 });
+    await auditRoute(page, '/pk-alpha/book (step 3)', page.getByLabel('Email xác nhận'));
+    routes.push('/pk-alpha/book (step 3)');
+
+    // Authenticated /account shares the customer session established above.
+    await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/account`);
+    await expect(page.getByRole('button', { name: 'Xóa thiết bị này' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await auditRoute(
+      page,
+      '/pk-alpha/account (authenticated)',
+      page.getByRole('button', { name: 'Xóa thiết bị này' })
+    );
+    routes.push('/pk-alpha/account (authenticated)');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/appointments/lookup`);
     await auditRoute(
@@ -1020,15 +1079,6 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     );
     routes.push(`/pk-alpha/appointments/${APPOINTMENT_CODE}`);
 
-    await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/account`);
-    await expect(page.getByLabel('Email nhận mã')).toBeVisible({ timeout: 15_000 });
-    await auditRoute(
-      page,
-      '/pk-alpha/account',
-      page.getByRole('heading', { name: 'Tài khoản khách hàng' })
-    );
-    routes.push('/pk-alpha/account');
-
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/feedback/${FEEDBACK_TOKEN}`);
     await auditRoute(
       page,
@@ -1040,8 +1090,33 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/widget`);
     await auditRoute(page, '/pk-alpha/widget', page.locator('main[data-presentation="widget"]'), {
       fonts: true,
+      expectHeading: false,
     });
     routes.push('/pk-alpha/widget');
+
+    // Widget post-OTP fallback state renders real interactive Widget booking controls.
+    const widgetFallbackPage = await context.newPage();
+    await widgetFallbackPage.setViewportSize(DESKTOP_VIEWPORT);
+    await widgetFallbackPage.clock.install();
+    await widgetFallbackPage.goto(`${servers.baseUrl}/${TENANT_SLUG}/widget`);
+    await widgetFallbackPage.clock.runFor(8_200);
+    await widgetFallbackPage.clock.resume();
+    await expect(
+      widgetFallbackPage.getByRole('button', { name: 'Xác thực bằng email' })
+    ).toBeVisible({ timeout: 15_000 });
+    await widgetFallbackPage.getByRole('button', { name: 'Xác thực bằng email' }).click();
+    await completeEmailOtp(widgetFallbackPage, CUSTOMER_EMAIL, '123456');
+    await expect(
+      widgetFallbackPage.getByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' })
+    ).toBeVisible({ timeout: 15_000 });
+    await auditRoute(
+      widgetFallbackPage,
+      '/pk-alpha/widget (post-OTP)',
+      widgetFallbackPage.locator('main[data-presentation="widget"]'),
+      { fonts: true }
+    );
+    await widgetFallbackPage.close();
+    routes.push('/pk-alpha/widget (post-OTP)');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/tickets/A101`);
     await auditRoute(
@@ -1295,6 +1370,10 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     });
     await recordMobile('/pk-alpha');
 
+    await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/account`);
+    await expect(page.getByLabel('Email nhận mã')).toBeVisible({ timeout: 15_000 });
+    await recordMobile('/pk-alpha/account');
+
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/book?serviceId=svc-1`);
     await expect(page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' })).toBeVisible({
       timeout: 15_000,
@@ -1308,10 +1387,24 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
       .locator('[role="radio"]:not([disabled])')
       .first()
       .click();
-    await expect(page.getByRole('button', { name: /09:00 - 09:30/ })).toBeVisible({
+    const mobileSlotButton = page.getByRole('button', { name: /09:00 - 09:30/ });
+    await expect(mobileSlotButton).toBeVisible({
       timeout: 15_000,
     });
     await recordMobile('/pk-alpha/book (step 2)');
+
+    await mobileSlotButton.click();
+    const mobileOtpDialog = page.getByRole('dialog');
+    await expect(mobileOtpDialog).toBeVisible({ timeout: 15_000 });
+    await completeEmailOtp(mobileOtpDialog, CUSTOMER_EMAIL, '123456');
+    await expect(page.getByLabel('Email xác nhận')).toBeVisible({ timeout: 15_000 });
+    await recordMobile('/pk-alpha/book (step 3)');
+
+    await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/account`);
+    await expect(page.getByRole('button', { name: 'Xóa thiết bị này' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await recordMobile('/pk-alpha/account (authenticated)');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/appointments/lookup`);
     await expect(page.getByRole('heading', { name: 'Tra cứu lịch hẹn' })).toBeVisible();
@@ -1324,10 +1417,6 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
       timeout: 15_000,
     });
     await recordMobile('/pk-alpha/appointments/[appointmentCode]');
-
-    await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/account`);
-    await expect(page.getByLabel('Email nhận mã')).toBeVisible({ timeout: 15_000 });
-    await recordMobile('/pk-alpha/account');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/feedback/${FEEDBACK_TOKEN}`);
     await expect(page.getByRole('radiogroup', { name: 'Mức độ hài lòng' })).toBeVisible({
