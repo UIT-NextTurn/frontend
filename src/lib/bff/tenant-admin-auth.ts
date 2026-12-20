@@ -176,6 +176,109 @@ export async function proxyTenantBackend(
   }
 }
 
+export interface ProxyTenantBackendDownloadInput {
+  path: string;
+  accessToken: string;
+  tenantCode: string;
+  query?: Record<string, string | undefined>;
+}
+
+export type ProxyTenantBackendDownloadResult =
+  | {
+      ok: true;
+      status: number;
+      body: ArrayBuffer;
+      contentType: string | null;
+      contentDisposition: string | null;
+    }
+  | {
+      ok: false;
+      status: number;
+      payload: unknown;
+      retryAfterHeader: string | null;
+      networkError?: boolean;
+      configError?: boolean;
+    };
+
+/**
+ * Proxies a Tenant Administrator binary download request to the upstream Spring
+ * Boot API, preserving upstream download headers while injecting auth and tenant
+ * headers server-side.
+ */
+export async function proxyTenantBackendDownload(
+  input: ProxyTenantBackendDownloadInput
+): Promise<ProxyTenantBackendDownloadResult> {
+  let backendUrl: string;
+  try {
+    backendUrl = getServerEnv().backendUrl;
+  } catch (error) {
+    if (error instanceof ServerEnvError) {
+      return {
+        ok: false,
+        status: 500,
+        payload: null,
+        retryAfterHeader: null,
+        configError: true,
+      };
+    }
+    throw error;
+  }
+
+  const url = new URL(`${backendUrl}${input.path}`);
+  if (input.query) {
+    for (const [key, value] of Object.entries(input.query)) {
+      if (value !== undefined && value !== '') {
+        url.searchParams.set(key, value);
+      }
+    }
+  }
+
+  try {
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      headers: {
+        Accept: '*/*',
+        Authorization: `Bearer ${input.accessToken}`,
+        'X-Tenant-Code': input.tenantCode,
+      },
+      cache: 'no-store',
+    });
+    const retryAfterHeader = response.headers.get('retry-after');
+
+    if (!response.ok) {
+      let payload: unknown = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+      return {
+        ok: false,
+        status: response.status,
+        payload,
+        retryAfterHeader,
+      };
+    }
+
+    const body = await response.arrayBuffer();
+    return {
+      ok: true,
+      status: response.status,
+      body,
+      contentType: response.headers.get('content-type'),
+      contentDisposition: response.headers.get('content-disposition'),
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 502,
+      payload: null,
+      retryAfterHeader: null,
+      networkError: true,
+    };
+  }
+}
+
 /**
  * Reads an upstream error envelope's errorCode and raw message for domain-specific mapping.
  */
