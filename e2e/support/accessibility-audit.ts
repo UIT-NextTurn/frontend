@@ -111,7 +111,7 @@ export interface StaticContrastResult {
 const DESIGN_SYSTEM_EXTRA_AVOID_TERMS: ReadonlyArray<string> = ['Tổ chức', 'Công ty'];
 
 const INTERNAL_ERROR_CODE_PATTERN =
-  /\b(?:SYS|AUTH|CAL|QUEUE|APPT|TENANT|CHECKIN|TICKET|DASH|SVC|STF|FEEDBACK|WIDGET)_\d{3}\b/g;
+  /\b(?:(?:SYS|AUTH|CAL|QUEUE|APPT|TENANT|CHECKIN|TICKET|DASH|SVC|STF|FEEDBACK)_\d{3}|WIDGET_[A-Z0-9_]+)\b/g;
 
 function escapeRegexToken(token: string): string {
   return token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -469,6 +469,13 @@ export async function collectContrastViolations(
         return direct;
       }
 
+      if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function') {
+        if (!CSS.supports('color', input)) {
+          colorCache.set(input, null);
+          return null;
+        }
+      }
+
       if (canvasContext === undefined) {
         const canvas = document.createElement('canvas');
         canvas.width = 1;
@@ -482,7 +489,20 @@ export async function collectContrastViolations(
 
       canvasContext.fillStyle = '#010203';
       canvasContext.fillStyle = input;
-      const normalized = String(canvasContext.fillStyle);
+      const firstResult = String(canvasContext.fillStyle);
+      let normalized = firstResult;
+
+      if (firstResult === '#010203') {
+        canvasContext.fillStyle = '#040506';
+        canvasContext.fillStyle = input;
+        const secondResult = String(canvasContext.fillStyle);
+        if (secondResult === '#040506') {
+          colorCache.set(input, null);
+          return null;
+        }
+        normalized = secondResult;
+      }
+
       const parsed = parseDirectColor(normalized);
       colorCache.set(input, parsed);
       return parsed;

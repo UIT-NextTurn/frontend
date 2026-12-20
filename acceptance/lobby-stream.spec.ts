@@ -19,6 +19,7 @@ import { expect, test } from '@playwright/test';
 
 const LOCAL_ORIGIN = process.env.NEXTTURN_LOCAL_ORIGIN ?? 'http://127.0.0.1:8090';
 const TENANT_CODE = process.env.NEXTTURN_SMOKE_TENANT_CODE ?? 'shop-b';
+const TICKET_CODE = process.env.NEXTTURN_SMOKE_TICKET_CODE?.trim() ?? '';
 const STAFF_ACCESS_TOKEN = process.env.NEXTTURN_SMOKE_STAFF_ACCESS_TOKEN?.trim() ?? '';
 const STAFF_TENANT_CODE = process.env.NEXTTURN_SMOKE_STAFF_TENANT_CODE ?? TENANT_CODE;
 const STAFF_PRIMARY_ROLE = process.env.NEXTTURN_SMOKE_STAFF_ROLE ?? 'TENANT_ADMIN';
@@ -121,6 +122,60 @@ test('Lobby Display delivers INITIAL_DISPLAY in under 1 s and :heartbeat in unde
       throw new Error('Lobby stream closed before emitting a :heartbeat comment.');
     }
     expect(heartbeatMs).toBeLessThan(HEARTBEAT_BUDGET_MS);
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
+test('Public Queue Ticket delivers INITIAL_SNAPSHOT and :heartbeat in under 25 s', async () => {
+  test.skip(
+    TICKET_CODE.length === 0,
+    'Set NEXTTURN_SMOKE_TICKET_CODE (plus optional NEXTTURN_SMOKE_TENANT_CODE) to verify the Public Queue Ticket SSE stream through local Caddy.'
+  );
+
+  const reachable = await isLocalOriginReachable(LOCAL_ORIGIN);
+  test.skip(
+    !reachable,
+    `Local origin ${LOCAL_ORIGIN} is offline. Start the backend, run "pnpm build && pnpm start", then "caddy run --config caddy/local.Caddyfile".`
+  );
+
+  const streamUrl = new URL(
+    `/api/v1/public/tickets/${encodeURIComponent(TICKET_CODE)}/stream`,
+    LOCAL_ORIGIN
+  );
+  streamUrl.searchParams.set('tenantCode', TENANT_CODE);
+
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(streamUrl, {
+      headers: { accept: 'text/event-stream' },
+      signal: controller.signal,
+    });
+
+    expect(
+      response.status,
+      `Public Queue Ticket stream returned ${response.status} for ticket ${TICKET_CODE} and tenant ${TENANT_CODE}`
+    ).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    expect(
+      response.headers.get('content-encoding'),
+      'Caddy must exclude the Public Queue Ticket stream from response compression'
+    ).toBeNull();
+
+    const signals = await readSseSignals(response, 'INITIAL_SNAPSHOT', startedAt);
+
+    if (signals.eventMs === undefined) {
+      throw new Error('Public Queue Ticket stream closed before emitting INITIAL_SNAPSHOT.');
+    }
+    expect(signals.eventMs).toBeLessThan(INITIAL_SNAPSHOT_BUDGET_MS);
+
+    if (signals.heartbeatMs === undefined) {
+      throw new Error('Public Queue Ticket stream closed before emitting a :heartbeat comment.');
+    }
+    expect(signals.heartbeatMs).toBeLessThan(HEARTBEAT_BUDGET_MS);
   } finally {
     clearTimeout(timeout);
   }

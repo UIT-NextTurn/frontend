@@ -47,19 +47,35 @@ function collectProductionSourceFiles(directory: string): SourceFile[] {
   return files;
 }
 
+function findBlockEnd(css: string, blockStart: number): number {
+  let depth = 0;
+  for (let index = blockStart; index < css.length; index += 1) {
+    const char = css[index];
+    if (char === '{') {
+      depth += 1;
+    } else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return index;
+      }
+    }
+  }
+  return -1;
+}
+
 function extractRootBlock(css: string): { rootBlock: string; remainder: string } {
   const rootStart = css.indexOf(':root {');
   if (rootStart === -1) {
     return { rootBlock: '', remainder: css };
   }
   const blockStart = css.indexOf('{', rootStart);
-  const blockEnd = css.indexOf('\n}', blockStart);
+  const blockEnd = blockStart === -1 ? -1 : findBlockEnd(css, blockStart);
   if (blockStart === -1 || blockEnd === -1) {
     return { rootBlock: '', remainder: css };
   }
   return {
     rootBlock: css.slice(blockStart + 1, blockEnd),
-    remainder: css.slice(blockEnd + 2),
+    remainder: `${css.slice(0, rootStart)}${css.slice(blockEnd + 1)}`,
   };
 }
 
@@ -69,8 +85,8 @@ function extractBlock(css: string, selector: string): string {
     return '';
   }
   const blockStart = css.indexOf('{', start);
-  const blockEnd = css.indexOf('\n}', blockStart);
-  return blockStart === -1 || blockEnd === -1 ? '' : css.slice(blockStart, blockEnd);
+  const blockEnd = blockStart === -1 ? -1 : findBlockEnd(css, blockStart);
+  return blockStart === -1 || blockEnd === -1 ? '' : css.slice(blockStart, blockEnd + 1);
 }
 
 function findColorMatches(

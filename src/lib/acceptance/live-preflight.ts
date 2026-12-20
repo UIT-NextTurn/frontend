@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
+import { LIVE_STAGING_HOST } from './live-gates';
+
 /** Relative path from the repository root to the read-only live probe script. */
 export const LIVE_PROBE_RELATIVE_PATH = join('brain', 'scratch', 'probe_nextturn_dev.py');
 
@@ -11,7 +13,6 @@ export const PROBE_SCRIPT_ENV = 'NEXTTURN_PROBE_SCRIPT';
 const PROBE_COMMAND = 'uv';
 const PROBE_ARGS_PREFIX = ['run', '--with', 'requests'] as const;
 const DEFAULT_PROBE_TIMEOUT_MS = 60_000;
-const LIVE_STAGING_HOST = 'nextturn-dev.li-pomano.ts.net';
 
 export interface ProbeTargetResult {
   name: string;

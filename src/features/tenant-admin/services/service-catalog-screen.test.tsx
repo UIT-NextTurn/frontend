@@ -6,7 +6,11 @@ import type { ReactNode } from 'react';
 
 import { ServiceCatalogScreen } from './service-catalog-screen';
 
-function renderWithProviders(ui: ReactNode, searchParams = '') {
+function renderWithProviders(
+  ui: ReactNode,
+  searchParams = '',
+  onUrlUpdate?: (event: { queryString: string }) => void
+) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -15,7 +19,9 @@ function renderWithProviders(ui: ReactNode, searchParams = '') {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <NuqsTestingAdapter searchParams={searchParams}>{ui}</NuqsTestingAdapter>
+      <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
+        {ui}
+      </NuqsTestingAdapter>
     </QueryClientProvider>
   );
 }
@@ -136,5 +142,45 @@ describe('ServiceCatalogScreen', () => {
       );
       expect(alert).not.toHaveTextContent('SVC_004');
     });
+  });
+
+  it('normalizes invalid raw sort, dir, page, and size URL params via replace and fetches sanitized defaults', async () => {
+    const requestedUrls: string[] = [];
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      requestedUrls.push(String(input));
+      return new Response(JSON.stringify(sampleListResponse), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    const onUrlUpdate = jest.fn();
+    renderWithProviders(
+      <ServiceCatalogScreen tenantSlug="pk-alpha" />,
+      '?sort=badKey&dir=up&page=abc&size=999&status=ACTIVE',
+      onUrlUpdate
+    );
+
+    expect(await screen.findByText('SVC-001')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(onUrlUpdate).toHaveBeenCalled();
+    });
+    const lastUpdate = onUrlUpdate.mock.calls.at(-1)?.[0] as {
+      queryString: string;
+      options?: { history?: string; shallow?: boolean };
+    };
+    expect(lastUpdate.queryString).toBe('?size=100&status=ACTIVE');
+    expect(lastUpdate.options).toEqual(
+      expect.objectContaining({ history: 'replace', shallow: true })
+    );
+
+    expect(requestedUrls.length).toBeGreaterThan(0);
+    expect(requestedUrls[0]).toContain('page=1');
+    expect(requestedUrls[0]).toContain('size=100');
+    expect(requestedUrls[0]).toContain('sort=serviceCode');
+    expect(requestedUrls[0]).toContain('dir=asc');
+    expect(requestedUrls[0]).not.toContain('badKey');
+    expect(requestedUrls[0]).not.toContain('dir=up');
+    expect(requestedUrls[0]).not.toContain('page=abc');
   });
 });

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import {
   LIVE_E2E_OPT_IN_REASON,
+  LIVE_TERMINAL_TICKET_CODE_MISSING_REASON,
   evaluatePublicTicketGateReasons,
   isLiveE2eEnabled,
 } from '../src/lib/acceptance/live-gates';
@@ -189,6 +190,11 @@ test.describe('Live nextturn-dev Public Queue Ticket SSE', () => {
 
       const deltaEvents = events.filter(isDeltaEvent);
       if (deltaEvents.length === 0) {
+        if (controller.signal.aborted) {
+          throw new Error(
+            `Public Queue Ticket stream aborted before emitting a delta frame for ${ticketCode}.`
+          );
+        }
         test.skip(
           true,
           `No delta frames were observed for Queue Ticket ${ticketCode} within ${captureTimeoutMs} ms. Drive the Queue Ticket through a state transition while the spec is connected (or raise NEXTTURN_LIVE_TICKET_CAPTURE_MS) and rerun.`
@@ -227,7 +233,7 @@ test.describe('Live nextturn-dev Public Queue Ticket SSE', () => {
       ticketCode,
     });
     if (reasons.length > 0) {
-      test.skip(true, reasons.join(' '));
+      test.skip(true, ticketCode ? reasons.join(' ') : LIVE_TERMINAL_TICKET_CODE_MISSING_REASON);
     }
     if (!ticketCode) {
       throw new Error('Live terminal Queue Ticket code was not resolved.');

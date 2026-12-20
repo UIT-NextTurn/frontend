@@ -6,13 +6,19 @@ import type { ReactNode } from 'react';
 
 import { StaffDirectoryScreen } from './staff-directory-screen';
 
-function renderWithProviders(ui: ReactNode) {
+function renderWithProviders(
+  ui: ReactNode,
+  searchParams = '',
+  onUrlUpdate?: (event: { queryString: string }) => void
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <NuqsTestingAdapter>{ui}</NuqsTestingAdapter>
+      <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
+        {ui}
+      </NuqsTestingAdapter>
     </QueryClientProvider>
   );
 }
@@ -213,5 +219,45 @@ describe('StaffDirectoryScreen', () => {
       expect(putCall).toBeDefined();
       expect(JSON.parse(String(putCall?.[1]?.body))).toEqual({ serviceIds: ['svc-1'] });
     });
+  });
+
+  it('normalizes invalid raw sort, dir, page, and size URL params via replace and fetches sanitized defaults', async () => {
+    const requestedUrls: string[] = [];
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      requestedUrls.push(String(input));
+      return new Response(JSON.stringify(sampleStaffResponse), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    const onUrlUpdate = jest.fn();
+    renderWithProviders(
+      <StaffDirectoryScreen tenantSlug="pk-alpha" />,
+      '?sort=badStaff&dir=sideways&page=0&size=15&role=SPECIALIST',
+      onUrlUpdate
+    );
+
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(onUrlUpdate).toHaveBeenCalled();
+    });
+    const lastUpdate = onUrlUpdate.mock.calls.at(-1)?.[0] as {
+      queryString: string;
+      options?: { history?: string; shallow?: boolean };
+    };
+    expect(lastUpdate.queryString).toBe('?role=SPECIALIST');
+    expect(lastUpdate.options).toEqual(
+      expect.objectContaining({ history: 'replace', shallow: true })
+    );
+
+    expect(requestedUrls.length).toBeGreaterThan(0);
+    expect(requestedUrls[0]).toContain('page=1');
+    expect(requestedUrls[0]).toContain('size=20');
+    expect(requestedUrls[0]).toContain('sort=staffCode');
+    expect(requestedUrls[0]).toContain('dir=asc');
+    expect(requestedUrls[0]).not.toContain('badStaff');
+    expect(requestedUrls[0]).not.toContain('sideways');
+    expect(requestedUrls[0]).not.toContain('size=15');
   });
 });

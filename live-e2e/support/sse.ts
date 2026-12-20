@@ -148,7 +148,19 @@ export async function readSseEvents(
       });
       const readPromise: Promise<ReadableStreamReadResult<Uint8Array> | null> = reader
         .read()
-        .catch(() => null);
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === 'AbortError') {
+            return null;
+          }
+          if (error instanceof Error && error.name === 'AbortError') {
+            return null;
+          }
+          const detail = error instanceof Error ? error.message : String(error);
+          throw new Error(
+            `SSE stream read failed after ${events.length} event(s) (buffer=${buffer.length} chars): ${detail}`,
+            { cause: error }
+          );
+        });
 
       let result: ReadableStreamReadResult<Uint8Array> | null;
       try {

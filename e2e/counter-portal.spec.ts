@@ -265,6 +265,23 @@ test.describe('Counter Staff Portal E2E', () => {
     expect(serveCalls).toHaveLength(1);
     await page.waitForTimeout(500);
     expect(counterState.actionCalls.filter((call) => call.action === 'serve')).toHaveLength(1);
+
+    // Manual re-action after conflict refetch uses the refreshed expectedVersion (3).
+    await page
+      .getByTestId('serving-card-tkt-c1')
+      .getByRole('button', { name: 'Hoàn thành' })
+      .click();
+    await expect(page.getByTestId('serving-card-tkt-c1')).toHaveCount(0);
+    await expect
+      .poll(() => counterState.actionCalls.filter((call) => call.action === 'complete').length)
+      .toBe(1);
+    expect(counterState.actionCalls.find((call) => call.action === 'complete')).toMatchObject({
+      ticketId: 'tkt-c1',
+      action: 'complete',
+      body: {
+        expectedVersion: 3,
+      },
+    });
   });
 
   test('enforces active Điểm tiếp đón selection, 10-digit phone validation, server-side receptionQrToken injection on intake, and display-only QR stand', async ({
