@@ -1,3 +1,5 @@
+import { isRecord } from '@/lib/sse/projection';
+
 export const COUNTER_CALL_LABELS_STORAGE_KEY = 'nt.counter.callLabels.v1';
 export const COUNTER_CLAIM_STORAGE_KEY = 'nt.counter.claim.v1';
 export const COUNTER_SERVICE_STORAGE_KEY = 'nt.counter.service.v1';
@@ -32,7 +34,9 @@ export function normalizeCounterCallLabel(value: string): string {
   return value.trim().slice(0, MAX_CALL_LABEL_LENGTH);
 }
 
-function resolveStorage(storage?: CounterKeyValueStorage | null): CounterKeyValueStorage | null {
+export function resolveStorage(
+  storage?: CounterKeyValueStorage | null
+): CounterKeyValueStorage | null {
   if (storage !== undefined) {
     return storage;
   }
@@ -43,11 +47,10 @@ function resolveStorage(storage?: CounterKeyValueStorage | null): CounterKeyValu
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function readStorageRecord(storage: CounterKeyValueStorage, key: string): Record<string, unknown> {
+export function readStorageRecord(
+  storage: CounterKeyValueStorage,
+  key: string
+): Record<string, unknown> {
   try {
     const raw = storage.getItem(key);
     if (!raw) {
@@ -60,7 +63,7 @@ function readStorageRecord(storage: CounterKeyValueStorage, key: string): Record
   }
 }
 
-function writeStorageRecord(
+export function writeStorageRecord(
   storage: CounterKeyValueStorage,
   key: string,
   record: Record<string, unknown>

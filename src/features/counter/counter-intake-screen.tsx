@@ -1,18 +1,6 @@
 'use client';
 
-import {
-  AlertCircle,
-  CalendarCheck,
-  Clock,
-  Footprints,
-  HelpCircle,
-  MapPin,
-  RefreshCw,
-  Search,
-  Users,
-} from 'lucide-react';
-import Link from 'next/link';
-import { parseAsString, useQueryState } from 'nuqs';
+import { MapPin, RefreshCw } from 'lucide-react';
 import {
   useEffect,
   useMemo,
@@ -23,46 +11,39 @@ import {
 } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import type { TimeSlot } from '@/features/booking/booking.schema';
-import { toUtcWorkDate } from '@/lib/bff/server-clock';
 import { cn } from '@/lib/utils';
 
 import {
-  cancelCounterAppointment,
+  CounterAppointmentIntakePanel,
+  type AppointmentPanelState,
+} from './counter-appointment-intake-panel';
+import { CounterAppointmentLookupList } from './counter-appointment-lookup-list';
+import { CounterWalkInIntakePanel } from './counter-walk-in-intake-panel';
+import { fetchCounterServices } from './counter-api';
+import {
   checkInDeskAppointment,
   fetchCounterAppointments,
   fetchCounterReceptionPoints,
-  fetchCounterRescheduleSlots,
-  issueDeskWalkIn,
-  rescheduleCounterAppointment,
 } from './counter-intake-api';
 import {
-  COUNTER_APPOINTMENT_STATUSES,
-  COUNTER_APPOINTMENT_STATUS_LABELS,
   DESK_MISSING_RECEPTION_POINT_MESSAGE,
   type CounterReceptionPoint,
 } from './counter-intake.schema';
 import {
   buildDeskAppointmentPayload,
-  buildTicketRecoveryHref,
-  filterCounterAppointments,
-  filterTodayCounterAppointments,
-  normalizeAppointmentStatusFilter,
   readCounterIntakeError,
   readIntakeErrorMetaString,
   resolveActiveReceptionPoint,
-  resolveAppointmentCheckInBlockReason,
-  resolveWalkInServiceId,
+  resolveLateCheckInServiceId,
   selectActiveReceptionPoints,
-  validateCounterWalkInPhone,
+  type DeskAppointmentAttemptReference,
 } from './counter-intake-view';
-import { fetchCounterServices } from './counter-api';
+import { resolveCounterErrorMessage, selectActiveServices } from './counter-queue-view';
 import {
   readRememberedReceptionPointId,
   writeRememberedReceptionPointId,
 } from './counter-reception-storage';
 import { isAbortError } from './counter-request';
-import { resolveCounterErrorMessage, selectActiveServices } from './counter-queue-view';
 import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
 
 type IntakeTab = 'appointment' | 'walkin';
@@ -70,41 +51,6 @@ type IntakeTab = 'appointment' | 'walkin';
 interface IssuedNotice {
   kind: IntakeTab;
   ticket: CounterTicket;
-}
-
-type AppointmentPanelState =
-  | { kind: 'checkin003'; message: string }
-  | { kind: 'expired'; message: string }
-  | {
-      kind: 'early';
-      message: string;
-      slotStart: string | null;
-      earliestCheckInAt: string | null;
-    }
-  | { kind: 'late'; message: string; serviceId: string | null }
-  | { kind: 'general'; message: string };
-
-type WalkInPanelState =
-  | { kind: 'checkin003'; message: string }
-  | { kind: 'expired'; message: string }
-  | { kind: 'capacity_full'; message: string }
-  | {
-      kind: 'duplicate';
-      message: string;
-      customerPhone: string;
-      serviceId: string | null;
-    }
-  | { kind: 'general'; message: string };
-
-interface RowActionState {
-  appointmentId: string;
-  kind: 'cancel' | 'reschedule';
-}
-
-interface RowFeedbackState {
-  appointmentId: string;
-  kind: 'success' | 'error';
-  message: string;
 }
 
 function reconcileSelectedReceptionPointId(
@@ -145,15 +91,6 @@ export interface CounterIntakeScreenProps {
  * Appointment lookup with staff-privilege cancel and reschedule bypass.
  */
 export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterIntakeScreenProps) {
-  const [urlQuery, setUrlQuery] = useQueryState(
-    'q',
-    parseAsString.withOptions({ history: 'replace', shallow: true })
-  );
-  const [urlStatus, setUrlStatus] = useQueryState(
-    'status',
-    parseAsString.withOptions({ history: 'replace', shallow: true })
-  );
-
   const [receptionPoints, setReceptionPoints] = useState<CounterReceptionPoint[]>([]);
   const [services, setServices] = useState<CounterService[]>([]);
   const [appointments, setAppointments] = useState<CounterAppointment[]>([]);
@@ -168,31 +105,11 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
 
   const [appointmentInput, setAppointmentInput] = useState('');
   const [isSubmittingAppointment, setIsSubmittingAppointment] = useState(false);
-  const [lastAppointmentAttempt, setLastAppointmentAttempt] = useState<{
-    appointmentId?: string;
-    qrToken?: string;
-  } | null>(null);
+  const [lastAppointmentAttempt, setLastAppointmentAttempt] =
+    useState<DeskAppointmentAttemptReference | null>(null);
   const [appointmentFieldError, setAppointmentFieldError] = useState<string | null>(null);
   const [appointmentPanel, setAppointmentPanel] = useState<AppointmentPanelState | null>(null);
-
   const [walkInServiceId, setWalkInServiceId] = useState('');
-  const [walkInPhone, setWalkInPhone] = useState('');
-  const [walkInName, setWalkInName] = useState('');
-  const [isSubmittingWalkIn, setIsSubmittingWalkIn] = useState(false);
-  const [walkInServiceError, setWalkInServiceError] = useState<string | null>(null);
-  const [walkInPhoneError, setWalkInPhoneError] = useState<string | null>(null);
-  const [showPhoneLessHelp, setShowPhoneLessHelp] = useState(false);
-  const [walkInPanel, setWalkInPanel] = useState<WalkInPanelState | null>(null);
-  const phoneInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [activeRowAction, setActiveRowAction] = useState<RowActionState | null>(null);
-  const [cancelReason, setCancelReason] = useState('');
-  const [rowBusyId, setRowBusyId] = useState<string | null>(null);
-  const [rowFeedback, setRowFeedback] = useState<RowFeedbackState | null>(null);
-  const [rescheduleSlots, setRescheduleSlots] = useState<TimeSlot[]>([]);
-  const [selectedSlotId, setSelectedSlotId] = useState('');
-  const [slotsLoading, setSlotsLoading] = useState(false);
-  const [slotsError, setSlotsError] = useState<string | null>(null);
 
   const tabRefs = useRef<Record<IntakeTab, HTMLButtonElement | null>>({
     appointment: null,
@@ -342,22 +259,6 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   const scopedServiceId = selectedPoint?.serviceId?.trim() || null;
   const activeServices = useMemo(() => selectActiveServices(services), [services]);
 
-  const todayWorkDate = toUtcWorkDate();
-  const appointmentQuery = urlQuery ?? '';
-  const statusFilter = normalizeAppointmentStatusFilter(urlStatus);
-  const todayAppointments = useMemo(
-    () => filterTodayCounterAppointments(appointments, todayWorkDate),
-    [appointments, todayWorkDate]
-  );
-  const visibleAppointments = useMemo(
-    () =>
-      filterCounterAppointments(todayAppointments, {
-        query: appointmentQuery,
-        status: statusFilter,
-      }),
-    [todayAppointments, appointmentQuery, statusFilter]
-  );
-
   const selectIntakeTab = (tab: IntakeTab, moveFocus = false) => {
     setActiveTab(tab);
     if (moveFocus) {
@@ -388,12 +289,9 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
     setIssuedNotice(null);
     setAppointmentPanel(null);
     setAppointmentFieldError(null);
-    setWalkInPanel(null);
-    setWalkInPhoneError(null);
-    setWalkInServiceError(null);
   };
 
-  const handleAppointmentFailure = (caught: unknown) => {
+  const handleAppointmentFailure = (caught: unknown, attempt: DeskAppointmentAttemptReference) => {
     const info = readCounterIntakeError(caught);
     const code = info?.errorCode;
     setAppointmentFieldError(null);
@@ -430,7 +328,11 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
       setAppointmentPanel({
         kind: 'late',
         message: info?.message ?? 'Lịch hẹn đã quá khung giờ check-in.',
-        serviceId: readIntakeErrorMetaString(info?.meta, 'serviceId'),
+        serviceId: resolveLateCheckInServiceId(
+          readIntakeErrorMetaString(info?.meta, 'serviceId'),
+          attempt,
+          appointments
+        ),
       });
       return;
     }
@@ -446,7 +348,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   };
 
   const submitAppointmentAttempt = async (
-    attempt: { appointmentId?: string; qrToken?: string },
+    attempt: DeskAppointmentAttemptReference,
     pointId: string
   ) => {
     setIsSubmittingAppointment(true);
@@ -463,7 +365,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
       setAppointmentInput('');
       void loadAppointments();
     } catch (caught) {
-      handleAppointmentFailure(caught);
+      handleAppointmentFailure(caught, attempt);
     } finally {
       setIsSubmittingAppointment(false);
     }
@@ -510,112 +412,6 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
     }
   };
 
-  const submitWalkIn = async () => {
-    setWalkInServiceError(null);
-    setWalkInPhoneError(null);
-    setWalkInPanel(null);
-    setIssuedNotice(null);
-    if (!selectedPoint) {
-      setWalkInPanel({ kind: 'general', message: DESK_MISSING_RECEPTION_POINT_MESSAGE });
-      return;
-    }
-    const effectiveServiceId = resolveWalkInServiceId(selectedPoint, walkInServiceId);
-    if (!effectiveServiceId) {
-      setWalkInServiceError('Vui lòng chọn dịch vụ.');
-      return;
-    }
-    const phoneError = validateCounterWalkInPhone(walkInPhone);
-    if (phoneError) {
-      setWalkInPhoneError(phoneError);
-      phoneInputRef.current?.focus();
-      return;
-    }
-
-    const cleanedPhone = walkInPhone.trim();
-    const cleanedName = walkInName.trim();
-    setIsSubmittingWalkIn(true);
-    try {
-      const ticket = await issueDeskWalkIn({
-        receptionPointId: selectedPoint.id,
-        serviceId: effectiveServiceId,
-        customerPhone: cleanedPhone,
-        ...(cleanedName ? { customerName: cleanedName } : {}),
-      });
-      setIssuedNotice({ kind: 'walkin', ticket });
-      setWalkInPhone('');
-      setWalkInName('');
-      setShowPhoneLessHelp(false);
-    } catch (caught) {
-      const info = readCounterIntakeError(caught);
-      const code = info?.errorCode;
-      if (code === 'CHECKIN_003') {
-        setWalkInPanel({
-          kind: 'checkin003',
-          message:
-            info?.message ??
-            'Điểm tiếp đón hiện đang tạm ngưng. Vui lòng chọn Điểm tiếp đón khác đang hoạt động.',
-        });
-        return;
-      }
-      if (code === 'CHECKIN_005') {
-        setWalkInPanel({
-          kind: 'expired',
-          message:
-            info?.message ??
-            'Mã QR điểm tiếp đón đã hết hạn. Vui lòng thử lại để lấy mã mới tại quầy.',
-        });
-        return;
-      }
-      if (code === 'TICKET_011') {
-        setWalkInPanel({
-          kind: 'capacity_full',
-          message: info?.message ?? 'Hiện chưa thể lấy số trực tiếp cho dịch vụ này.',
-        });
-        return;
-      }
-      if (code === 'TICKET_015') {
-        setWalkInPanel({
-          kind: 'duplicate',
-          message:
-            info?.message ??
-            'Số điện thoại này hiện đã có phiếu thứ tự đang hoạt động cho dịch vụ đã chọn.',
-          customerPhone: cleanedPhone,
-          serviceId: effectiveServiceId,
-        });
-        return;
-      }
-      const phoneFieldError = info?.fieldErrors?.customerPhone;
-      if (phoneFieldError) {
-        setWalkInPhoneError(phoneFieldError);
-        return;
-      }
-      const serviceFieldError = info?.fieldErrors?.serviceId;
-      if (serviceFieldError) {
-        setWalkInServiceError(serviceFieldError);
-        return;
-      }
-      setWalkInPanel({
-        kind: 'general',
-        message: resolveCounterErrorMessage(
-          caught,
-          'Không thể phát hành phiếu vãng lai. Vui lòng thử lại.'
-        ),
-      });
-    } finally {
-      setIsSubmittingWalkIn(false);
-    }
-  };
-
-  const handleWalkInFormSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void submitWalkIn();
-  };
-
-  const handleUseCompanionPhone = () => {
-    setShowPhoneLessHelp(false);
-    phoneInputRef.current?.focus();
-  };
-
   const applyUpdatedAppointment = (updated: CounterAppointment) => {
     setAppointments((previous) => {
       const exists = previous.some((appointment) => appointment.id === updated.id);
@@ -625,99 +421,6 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
       return previous.map((appointment) => (appointment.id === updated.id ? updated : appointment));
     });
   };
-
-  const openCancel = (appointment: CounterAppointment) => {
-    setActiveRowAction({ appointmentId: appointment.id, kind: 'cancel' });
-    setCancelReason('');
-    setRowFeedback(null);
-  };
-
-  const openReschedule = async (appointment: CounterAppointment) => {
-    setActiveRowAction({ appointmentId: appointment.id, kind: 'reschedule' });
-    setSelectedSlotId('');
-    setRescheduleSlots([]);
-    setSlotsError(null);
-    setRowFeedback(null);
-    const serviceId = appointment.serviceId?.trim() ?? '';
-    const workDate = appointment.workDate?.trim() ?? '';
-    if (!serviceId || !workDate) {
-      setSlotsError('Lịch hẹn thiếu thông tin dịch vụ hoặc ngày để tìm khung giờ mới.');
-      return;
-    }
-    setSlotsLoading(true);
-    try {
-      const slots = await fetchCounterRescheduleSlots(tenantSlug, serviceId, workDate);
-      setRescheduleSlots(slots);
-    } catch (caught) {
-      setSlotsError(
-        resolveCounterErrorMessage(caught, 'Không thể tải khung giờ trống. Vui lòng thử lại.')
-      );
-    } finally {
-      setSlotsLoading(false);
-    }
-  };
-
-  const handleCancelAppointment = async (appointment: CounterAppointment) => {
-    setRowBusyId(appointment.id);
-    setRowFeedback(null);
-    try {
-      const updated = await cancelCounterAppointment(appointment.id, {
-        cancellationReason: cancelReason,
-      });
-      applyUpdatedAppointment(updated);
-      setActiveRowAction(null);
-      setCancelReason('');
-      setRowFeedback({
-        appointmentId: appointment.id,
-        kind: 'success',
-        message: `Đã hủy lịch hẹn ${appointment.appointmentCode}.`,
-      });
-    } catch (caught) {
-      setRowFeedback({
-        appointmentId: appointment.id,
-        kind: 'error',
-        message: resolveCounterErrorMessage(caught, 'Không thể hủy lịch hẹn. Vui lòng thử lại.'),
-      });
-    } finally {
-      setRowBusyId(null);
-    }
-  };
-
-  const handleRescheduleAppointment = async (appointment: CounterAppointment) => {
-    if (!selectedSlotId) {
-      setSlotsError('Vui lòng chọn khung giờ mới.');
-      return;
-    }
-    setRowBusyId(appointment.id);
-    setRowFeedback(null);
-    try {
-      const updated = await rescheduleCounterAppointment(appointment.id, {
-        newSlotId: selectedSlotId,
-      });
-      applyUpdatedAppointment(updated);
-      setActiveRowAction(null);
-      setSelectedSlotId('');
-      setRescheduleSlots([]);
-      setRowFeedback({
-        appointmentId: appointment.id,
-        kind: 'success',
-        message: `Đã đổi khung giờ lịch hẹn ${appointment.appointmentCode}.`,
-      });
-    } catch (caught) {
-      setRowFeedback({
-        appointmentId: appointment.id,
-        kind: 'error',
-        message: resolveCounterErrorMessage(
-          caught,
-          'Không thể đổi khung giờ lịch hẹn. Vui lòng thử lại.'
-        ),
-      });
-    } finally {
-      setRowBusyId(null);
-    }
-  };
-
-  const renderDateRange = (slot: TimeSlot) => `${slot.slotStart} - ${slot.slotEnd}`;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-intake-screen">
@@ -895,674 +598,61 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                 </button>
               </div>
 
-              {activeTab === 'appointment' ? (
-                <div
-                  role="tabpanel"
-                  id="intake-panel-appointment"
-                  aria-labelledby="intake-tab-appointment"
-                  tabIndex={0}
-                  className="space-y-3"
-                >
-                  <form onSubmit={handleAppointmentFormSubmit} className="space-y-3" noValidate>
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="intake-appointment-input"
-                        className="block text-sm font-medium text-nt-ink"
-                      >
-                        Mã lịch hẹn hoặc mã QR lịch hẹn
-                      </label>
-                      <input
-                        id="intake-appointment-input"
-                        name="appointmentId"
-                        type="text"
-                        value={appointmentInput}
-                        onChange={(event) => setAppointmentInput(event.target.value)}
-                        disabled={!selectedPoint || isSubmittingAppointment}
-                        placeholder="Ví dụ: APT-20261220-0001"
-                        className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none disabled:opacity-60"
-                      />
-                      <p className="text-xs text-nt-ink-subtle">
-                        Nhập mã lịch hẹn hoặc quét mã QR lịch hẹn của khách.
-                      </p>
-                      {appointmentFieldError ? (
-                        <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                          {appointmentFieldError}
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={!selectedPoint || isSubmittingAppointment}
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
-                    >
-                      <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>
-                        {isSubmittingAppointment ? 'Đang check-in...' : 'Check-in lịch hẹn'}
-                      </span>
-                    </button>
-                  </form>
-
-                  {appointmentPanel?.kind === 'early' ? (
-                    <div
-                      role="alert"
-                      data-appointment-recovery="early"
-                      className="space-y-3 rounded-nt-pane border border-nt-amber-border bg-nt-amber-wash p-4 text-sm text-nt-amber-ink"
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                        <div className="space-y-1">
-                          <p className="font-semibold">Chưa đến giờ check-in</p>
-                          <p>{appointmentPanel.message}</p>
-                          {appointmentPanel.slotStart ? (
-                            <p className="font-tabular font-medium">
-                              Giờ hẹn: {appointmentPanel.slotStart}
-                            </p>
-                          ) : null}
-                          {appointmentPanel.earliestCheckInAt ? (
-                            <p className="font-tabular font-medium">
-                              Thời điểm check-in sớm nhất: {appointmentPanel.earliestCheckInAt}
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isSubmittingAppointment}
-                        onClick={handleRetryAppointment}
-                        className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-border bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
-                      >
-                        <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Thử lại</span>
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {appointmentPanel?.kind === 'late' ? (
-                    <div
-                      role="alert"
-                      data-appointment-recovery="late"
-                      className="space-y-3 rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
-                    >
-                      <p className="font-semibold">Đã quá khung giờ check-in</p>
-                      <p>{appointmentPanel.message}</p>
-                      <button
-                        type="button"
-                        onClick={() => handleSwitchToWalkIn(appointmentPanel.serviceId)}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90"
-                      >
-                        <Footprints className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Lấy số vãng lai</span>
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {appointmentPanel?.kind === 'expired' ? (
-                    <div
-                      role="alert"
-                      data-appointment-recovery="expired"
-                      className="space-y-3 rounded-nt-pane border border-nt-amber-border bg-nt-amber-wash p-4 text-sm text-nt-amber-ink"
-                    >
-                      <p className="font-semibold">Mã QR Điểm tiếp đón đã hết hạn</p>
-                      <p>{appointmentPanel.message}</p>
-                      <button
-                        type="button"
-                        disabled={isSubmittingAppointment}
-                        onClick={handleRetryAppointment}
-                        className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-border bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
-                      >
-                        <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Thử lại</span>
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {appointmentPanel?.kind === 'checkin003' ? (
-                    <div
-                      role="alert"
-                      data-appointment-recovery="inactive"
-                      className="space-y-3 rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
-                    >
-                      <p className="font-semibold">Điểm tiếp đón đang tạm ngưng</p>
-                      <p>{appointmentPanel.message}</p>
-                      <button
-                        type="button"
-                        onClick={() => void loadReceptionPoints()}
-                        className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-crimson-border bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well"
-                      >
-                        <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Tải lại Điểm tiếp đón</span>
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {appointmentPanel?.kind === 'general' ? (
-                    <Alert
-                      variant="destructive"
-                      data-appointment-recovery="general"
-                      data-testid="appointment-general-error"
-                    >
-                      <AlertDescription>{appointmentPanel.message}</AlertDescription>
-                    </Alert>
-                  ) : null}
-                </div>
-              ) : (
-                <div
-                  role="tabpanel"
-                  id="intake-panel-walkin"
-                  aria-labelledby="intake-tab-walkin"
-                  tabIndex={0}
-                  className="space-y-3"
-                >
-                  <form onSubmit={handleWalkInFormSubmit} className="space-y-3" noValidate>
-                    <div className="space-y-1.5">
-                      <p className="text-sm font-medium text-nt-ink">Dịch vụ</p>
-                      {scopedServiceId ? (
-                        <div
-                          data-scoped-service="true"
-                          className="rounded-nt-control border border-nt-brand-border bg-nt-brand-wash/50 p-3"
-                        >
-                          <p className="text-sm font-semibold text-nt-ink">
-                            {selectedPoint?.serviceName ?? scopedServiceId}
-                          </p>
-                          <p className="mt-0.5 text-xs text-nt-ink-muted">
-                            Dịch vụ được gắn cố định theo Điểm tiếp đón đã chọn.
-                          </p>
-                        </div>
-                      ) : (
-                        <select
-                          id="intake-walkin-service"
-                          aria-label="Dịch vụ"
-                          value={walkInServiceId}
-                          onChange={(event) => setWalkInServiceId(event.target.value)}
-                          disabled={!selectedPoint || isSubmittingWalkIn}
-                          className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none disabled:opacity-60"
-                        >
-                          <option value="">Chọn dịch vụ</option>
-                          {activeServices.map((service) => (
-                            <option key={service.id} value={service.id}>
-                              {service.serviceName}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {walkInServiceError ? (
-                        <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                          {walkInServiceError}
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label
-                          htmlFor="intake-walkin-phone"
-                          className="block text-sm font-medium text-nt-ink"
-                        >
-                          Số điện thoại (bắt buộc, 10 chữ số)
-                        </label>
-                        <button
-                          type="button"
-                          disabled={!selectedPoint}
-                          onClick={() => setShowPhoneLessHelp((open) => !open)}
-                          className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-nt-brand hover:underline disabled:opacity-60"
-                        >
-                          <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>Không có số điện thoại?</span>
-                        </button>
-                      </div>
-                      <input
-                        ref={phoneInputRef}
-                        id="intake-walkin-phone"
-                        name="customerPhone"
-                        type="tel"
-                        inputMode="numeric"
-                        autoComplete="tel"
-                        maxLength={10}
-                        value={walkInPhone}
-                        onChange={(event) => setWalkInPhone(event.target.value)}
-                        disabled={!selectedPoint || isSubmittingWalkIn}
-                        placeholder="0901234567"
-                        className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none disabled:opacity-60"
-                      />
-                      {walkInPhoneError ? (
-                        <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                          {walkInPhoneError}
-                        </p>
-                      ) : null}
-                    </div>
-
-                    {showPhoneLessHelp ? (
-                      <div
-                        data-phoneless-guidance="true"
-                        className="space-y-3 rounded-nt-pane border border-nt-rule bg-nt-paper p-4 text-sm"
-                      >
-                        <p className="font-semibold text-nt-ink">
-                          Số điện thoại là bắt buộc để phát hành và khôi phục phiếu
-                        </p>
-                        <p className="text-xs leading-relaxed text-nt-ink-muted">
-                          MVP hiện chưa hỗ trợ cấp phiếu vãng lai không có số điện thoại. Nhân viên
-                          quầy không thể phát hành phiếu với số điện thoại giữ chỗ{' '}
-                          <span className="font-mono">0000000000</span>; vui lòng dùng số điện thoại
-                          10 chữ số của người đi cùng.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleUseCompanionPhone}
-                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-nt-control border border-nt-brand bg-nt-surface px-3.5 text-xs font-semibold text-nt-brand hover:bg-nt-brand-wash"
-                        >
-                          <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>Dùng số của người đi cùng</span>
-                        </button>
-                      </div>
-                    ) : null}
-
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="intake-walkin-name"
-                        className="block text-sm font-medium text-nt-ink"
-                      >
-                        Họ và tên (không bắt buộc)
-                      </label>
-                      <input
-                        id="intake-walkin-name"
-                        name="customerName"
-                        type="text"
-                        maxLength={150}
-                        value={walkInName}
-                        onChange={(event) => setWalkInName(event.target.value)}
-                        disabled={!selectedPoint || isSubmittingWalkIn}
-                        placeholder="Nguyễn Văn A"
-                        className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none disabled:opacity-60"
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={!selectedPoint || isSubmittingWalkIn}
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
-                    >
-                      <Footprints className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>
-                        {isSubmittingWalkIn ? 'Đang phát hành phiếu...' : 'Lấy số vãng lai'}
-                      </span>
-                    </button>
-                  </form>
-
-                  {walkInPanel?.kind === 'capacity_full' ? (
-                    <div
-                      role="alert"
-                      data-walkin-recovery="capacity_full"
-                      className="space-y-2 rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
-                    >
-                      <div className="flex items-start gap-2">
-                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                        <div className="space-y-1">
-                          <p className="font-semibold">Hiện chưa thể lấy số trực tiếp</p>
-                          <p>{walkInPanel.message}</p>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {walkInPanel?.kind === 'duplicate' ? (
-                    <div
-                      role="alert"
-                      data-walkin-recovery="duplicate"
-                      className="space-y-3 rounded-nt-pane border border-nt-amber-border bg-nt-amber-wash p-4 text-sm text-nt-amber-ink"
-                    >
-                      <p className="font-semibold">Số điện thoại đã có phiếu đang hoạt động</p>
-                      <p>{walkInPanel.message}</p>
-                      <Link
-                        href={buildTicketRecoveryHref(tenantSlug, {
-                          customerPhone: walkInPanel.customerPhone,
-                          serviceId: walkInPanel.serviceId,
-                        })}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast"
-                      >
-                        <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Mở phiếu đang hoạt động</span>
-                      </Link>
-                    </div>
-                  ) : null}
-
-                  {walkInPanel?.kind === 'expired' ? (
-                    <div
-                      role="alert"
-                      data-walkin-recovery="expired"
-                      className="space-y-3 rounded-nt-pane border border-nt-amber-border bg-nt-amber-wash p-4 text-sm text-nt-amber-ink"
-                    >
-                      <p className="font-semibold">Mã QR Điểm tiếp đón đã hết hạn</p>
-                      <p>{walkInPanel.message}</p>
-                      <button
-                        type="button"
-                        disabled={isSubmittingWalkIn}
-                        onClick={() => void submitWalkIn()}
-                        className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-border bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
-                      >
-                        <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Thử lại</span>
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {walkInPanel?.kind === 'checkin003' ? (
-                    <div
-                      role="alert"
-                      data-walkin-recovery="inactive"
-                      className="space-y-3 rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
-                    >
-                      <p className="font-semibold">Điểm tiếp đón đang tạm ngưng</p>
-                      <p>{walkInPanel.message}</p>
-                      <button
-                        type="button"
-                        onClick={() => void loadReceptionPoints()}
-                        className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-crimson-border bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well"
-                      >
-                        <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Tải lại Điểm tiếp đón</span>
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {walkInPanel?.kind === 'general' ? (
-                    <Alert
-                      variant="destructive"
-                      data-walkin-recovery="general"
-                      data-testid="walkin-general-error"
-                    >
-                      <AlertDescription>{walkInPanel.message}</AlertDescription>
-                    </Alert>
-                  ) : null}
-                </div>
-              )}
-            </section>
-
-            <section
-              aria-labelledby="appointment-lookup-heading"
-              className="space-y-3 rounded-nt-pane border border-nt-rule bg-nt-surface p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2 id="appointment-lookup-heading" className="text-sm font-semibold text-nt-ink">
-                    Lịch hẹn hôm nay
-                  </h2>
-                  <p className="text-xs text-nt-ink-muted">
-                    Nhân viên quầy được bỏ qua thời hạn hủy hoặc đổi khung giờ của khách.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void loadAppointments()}
-                  disabled={isLoadingAppointments}
-                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2.5 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Tải lại lịch hẹn</span>
-                </button>
+              <div
+                role="tabpanel"
+                id="intake-panel-appointment"
+                aria-labelledby="intake-tab-appointment"
+                tabIndex={0}
+                hidden={activeTab !== 'appointment'}
+                className="space-y-3"
+              >
+                <CounterAppointmentIntakePanel
+                  selectedPoint={selectedPoint}
+                  appointmentInput={appointmentInput}
+                  onAppointmentInputChange={setAppointmentInput}
+                  isSubmitting={isSubmittingAppointment}
+                  fieldError={appointmentFieldError}
+                  panel={appointmentPanel}
+                  onSubmit={handleAppointmentFormSubmit}
+                  onRetry={handleRetryAppointment}
+                  onSwitchToWalkIn={handleSwitchToWalkIn}
+                  onReloadReceptionPoints={() => void loadReceptionPoints()}
+                />
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                <div className="min-w-[200px] flex-1 space-y-1">
-                  <label
-                    htmlFor="appointment-search"
-                    className="block text-xs font-semibold text-nt-ink"
-                  >
-                    Tìm theo mã lịch hẹn, tên, số điện thoại hoặc dịch vụ
-                  </label>
-                  <input
-                    id="appointment-search"
-                    type="search"
-                    value={appointmentQuery}
-                    onChange={(event) => void setUrlQuery(event.target.value || null)}
-                    placeholder="Nhập để tìm lịch hẹn"
-                    className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label
-                    htmlFor="appointment-status-filter"
-                    className="block text-xs font-semibold text-nt-ink"
-                  >
-                    Trạng thái lịch hẹn
-                  </label>
-                  <select
-                    id="appointment-status-filter"
-                    value={statusFilter}
-                    onChange={(event) =>
-                      void setUrlStatus(event.target.value === 'ALL' ? null : event.target.value)
-                    }
-                    className="min-h-10 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
-                  >
-                    <option value="ALL">Tất cả</option>
-                    {COUNTER_APPOINTMENT_STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {COUNTER_APPOINTMENT_STATUS_LABELS[status]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div
+                role="tabpanel"
+                id="intake-panel-walkin"
+                aria-labelledby="intake-tab-walkin"
+                tabIndex={0}
+                hidden={activeTab !== 'walkin'}
+                className="space-y-3"
+              >
+                <CounterWalkInIntakePanel
+                  tenantSlug={tenantSlug}
+                  selectedPoint={selectedPoint}
+                  scopedServiceId={scopedServiceId}
+                  activeServices={activeServices}
+                  serviceId={walkInServiceId}
+                  onServiceChange={setWalkInServiceId}
+                  onIssued={(ticket) => setIssuedNotice({ kind: 'walkin', ticket })}
+                  onSubmissionStart={() => setIssuedNotice(null)}
+                  onReloadReceptionPoints={() => void loadReceptionPoints()}
+                />
               </div>
-
-              {appointmentsError ? (
-                <Alert variant="destructive" data-testid="appointments-error">
-                  <AlertDescription>{appointmentsError}</AlertDescription>
-                </Alert>
-              ) : null}
-              {isLoadingAppointments && appointments.length === 0 ? (
-                <p role="status" className="text-xs text-nt-ink-muted">
-                  Đang tải lịch hẹn...
-                </p>
-              ) : null}
-              {!isLoadingAppointments && !appointmentsError && todayAppointments.length === 0 ? (
-                <p className="text-sm text-nt-ink-muted" data-testid="appointments-empty">
-                  Hôm nay chưa có lịch hẹn nào.
-                </p>
-              ) : null}
-              {todayAppointments.length > 0 && visibleAppointments.length === 0 ? (
-                <p className="text-sm text-nt-ink-muted" data-testid="appointments-filtered-empty">
-                  Không tìm thấy lịch hẹn phù hợp với bộ lọc.
-                </p>
-              ) : null}
-
-              <ul className="space-y-2">
-                {visibleAppointments.map((appointment) => {
-                  const checkInBlockReason = resolveAppointmentCheckInBlockReason(
-                    appointment,
-                    selectedPoint
-                  );
-                  const canManage = appointment.status === 'CONFIRMED';
-                  const rowAction =
-                    activeRowAction?.appointmentId === appointment.id ? activeRowAction : null;
-                  return (
-                    <li
-                      key={appointment.id}
-                      data-testid={`appointment-row-${appointment.appointmentCode}`}
-                      className="space-y-2 rounded-nt-control border border-nt-rule bg-nt-paper p-3"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-tabular text-sm font-bold text-nt-ink">
-                              {appointment.appointmentCode}
-                            </span>
-                            <span className="rounded-nt-control border border-nt-rule bg-nt-surface px-2 py-0.5 text-xs font-semibold text-nt-ink-muted">
-                              {COUNTER_APPOINTMENT_STATUS_LABELS[appointment.status]}
-                            </span>
-                          </div>
-                          <p className="mt-1 text-sm font-medium text-nt-ink">
-                            {appointment.customerName ?? 'Khách chưa có tên'}
-                          </p>
-                          <p className="text-xs text-nt-ink-muted">
-                            {appointment.serviceName ?? 'Dịch vụ tại quầy'} ·{' '}
-                            {appointment.slotStart ?? '--:--'}
-                            {appointment.slotEnd ? ` - ${appointment.slotEnd}` : ''}
-                            {appointment.customerPhone ? ` · ${appointment.customerPhone}` : ''}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            title={checkInBlockReason ?? undefined}
-                            disabled={checkInBlockReason !== null || isSubmittingAppointment}
-                            onClick={() => handleRowAppointmentCheckIn(appointment)}
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-nt-control bg-nt-tenant-brand px-3 text-xs font-semibold text-nt-tenant-brand-contrast disabled:opacity-50"
-                          >
-                            <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Check-in nhanh</span>
-                          </button>
-                          <button
-                            type="button"
-                            title={
-                              canManage
-                                ? undefined
-                                : 'Chỉ lịch hẹn đã xác nhận mới có thể hủy hoặc đổi khung giờ.'
-                            }
-                            disabled={!canManage || rowBusyId !== null}
-                            onClick={() => openCancel(appointment)}
-                            className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2.5 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-50"
-                          >
-                            Hủy lịch hẹn
-                          </button>
-                          <button
-                            type="button"
-                            title={
-                              canManage
-                                ? undefined
-                                : 'Chỉ lịch hẹn đã xác nhận mới có thể hủy hoặc đổi khung giờ.'
-                            }
-                            disabled={!canManage || rowBusyId !== null}
-                            onClick={() => void openReschedule(appointment)}
-                            className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2.5 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-50"
-                          >
-                            Đổi khung giờ
-                          </button>
-                        </div>
-                      </div>
-
-                      {rowAction?.kind === 'cancel' ? (
-                        <div
-                          data-row-action="cancel"
-                          className="space-y-2 rounded-nt-control border border-nt-rule bg-nt-surface p-3"
-                        >
-                          <label
-                            htmlFor={`cancel-reason-${appointment.id}`}
-                            className="block text-xs font-semibold text-nt-ink"
-                          >
-                            Lý do hủy (không bắt buộc)
-                          </label>
-                          <textarea
-                            id={`cancel-reason-${appointment.id}`}
-                            maxLength={500}
-                            value={cancelReason}
-                            onChange={(event) => setCancelReason(event.target.value)}
-                            className="min-h-20 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
-                          />
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              disabled={rowBusyId === appointment.id}
-                              onClick={() => void handleCancelAppointment(appointment)}
-                              className="inline-flex min-h-9 items-center rounded-nt-control bg-nt-crimson-ink px-3 text-xs font-semibold text-nt-surface disabled:opacity-60"
-                            >
-                              Xác nhận hủy
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setActiveRowAction(null)}
-                              className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink hover:bg-nt-well"
-                            >
-                              Đóng
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
-
-                      {rowAction?.kind === 'reschedule' ? (
-                        <div
-                          data-row-action="reschedule"
-                          className="space-y-2 rounded-nt-control border border-nt-rule bg-nt-surface p-3"
-                        >
-                          <p className="text-xs font-semibold text-nt-ink">Chọn khung giờ mới</p>
-                          {slotsLoading ? (
-                            <p role="status" className="text-xs text-nt-ink-muted">
-                              Đang tải khung giờ trống...
-                            </p>
-                          ) : slotsError ? (
-                            <div
-                              role="alert"
-                              className="space-y-2 rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash p-3 text-xs text-nt-crimson-ink"
-                            >
-                              <p>{slotsError}</p>
-                              <button
-                                type="button"
-                                onClick={() => void openReschedule(appointment)}
-                                className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-crimson-border bg-nt-surface px-3 text-xs font-semibold text-nt-ink"
-                              >
-                                Thử lại
-                              </button>
-                            </div>
-                          ) : rescheduleSlots.length === 0 ? (
-                            <p className="text-xs text-nt-ink-muted">
-                              Không có khung giờ trống cho ngày này.
-                            </p>
-                          ) : (
-                            <select
-                              id={`reschedule-slot-${appointment.id}`}
-                              aria-label="Khung giờ mới"
-                              value={selectedSlotId}
-                              onChange={(event) => setSelectedSlotId(event.target.value)}
-                              className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
-                            >
-                              <option value="">Chọn khung giờ</option>
-                              {rescheduleSlots.map((slot) => (
-                                <option key={slot.id} value={slot.id}>
-                                  {renderDateRange(slot)}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              disabled={
-                                rowBusyId === appointment.id || !selectedSlotId || slotsLoading
-                              }
-                              onClick={() => void handleRescheduleAppointment(appointment)}
-                              className="inline-flex min-h-9 items-center rounded-nt-control bg-nt-tenant-brand px-3 text-xs font-semibold text-nt-tenant-brand-contrast disabled:opacity-60"
-                            >
-                              Xác nhận đổi khung giờ
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setActiveRowAction(null)}
-                              className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink hover:bg-nt-well"
-                            >
-                              Đóng
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
-
-                      {rowFeedback?.appointmentId === appointment.id ? (
-                        <p
-                          role={rowFeedback.kind === 'error' ? 'alert' : 'status'}
-                          data-testid={`row-feedback-${appointment.id}`}
-                          className={cn(
-                            'rounded-nt-control border p-2.5 text-xs',
-                            rowFeedback.kind === 'error'
-                              ? 'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink'
-                              : 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink'
-                          )}
-                        >
-                          {rowFeedback.message}
-                        </p>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
             </section>
+
+            <CounterAppointmentLookupList
+              tenantSlug={tenantSlug}
+              appointments={appointments}
+              isLoadingAppointments={isLoadingAppointments}
+              appointmentsError={appointmentsError}
+              selectedPoint={selectedPoint}
+              isSubmittingAppointment={isSubmittingAppointment}
+              onRefreshAppointments={() => void loadAppointments()}
+              onRowCheckIn={handleRowAppointmentCheckIn}
+              onAppointmentUpdated={applyUpdatedAppointment}
+            />
           </div>
         </div>
       </div>

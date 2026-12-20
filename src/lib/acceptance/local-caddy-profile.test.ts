@@ -35,6 +35,7 @@ describe('local Caddy acceptance profile', () => {
     const bffMatcher = profile.split(/\r?\n/).find((line) => /^\s*@bff\s+path\s+/.test(line));
     expect(bffMatcher).toBeDefined();
     expect(bffMatcher).toContain('/api/auth/*');
+    expect(bffMatcher).toContain('/api/counter/*');
     expect(bffMatcher).toContain('/api/dashboard/*');
     expect(bffMatcher).toContain('/api/public/*');
     expect(bffMatcher).toContain('/api/tenant/*');

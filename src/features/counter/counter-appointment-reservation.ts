@@ -246,6 +246,9 @@ export function evaluateCounterReservations(
     if (!providerId) {
       continue;
     }
+    if (ticket.customerType !== 'APPOINTMENT' && !ticket.appointmentId?.trim()) {
+      continue;
+    }
     if (ticket.status !== 'CALLING' && ticket.status !== 'SERVING') {
       continue;
     }

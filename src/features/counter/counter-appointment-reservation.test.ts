@@ -1,4 +1,5 @@
 import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
+import { buildServicePointDockItems } from './counter-service-point-dispatch';
 import {
   DEFAULT_SERVICE_STANDARD_DURATION_MINUTES,
   computeReservationWindow,
@@ -336,6 +337,56 @@ describe('counter appointment reservation helpers', () => {
       'sp-calling': { ticketId: 't-calling', providerId: 'sp-calling', status: 'CALLING' },
       'sp-serving': { ticketId: 't-serving', providerId: 'sp-serving', status: 'SERVING' },
     });
+  });
+
+  it('does not label WALK_IN tickets as appointment holds even when they carry a providerId', () => {
+    const evaluation = evaluateCounterReservations({
+      appointments: [],
+      services: [],
+      tickets: [
+        makeTicket({
+          id: 't-walkin',
+          providerId: 'sp-lan',
+          status: 'SERVING',
+          customerType: 'WALK_IN',
+          appointmentId: null,
+          appointmentCode: null,
+        }),
+        makeTicket({
+          id: 't-walkin-linked',
+          providerId: 'sp-linked',
+          status: 'CALLING',
+          customerType: 'WALK_IN',
+          appointmentId: 'apt-linked',
+        }),
+      ],
+      nowMs: UTC_1000,
+    });
+
+    expect(evaluation.commitmentsByProviderId).toEqual({
+      'sp-linked': { ticketId: 't-walkin-linked', providerId: 'sp-linked', status: 'CALLING' },
+    });
+    const items = buildServicePointDockItems({
+      specialists: [
+        {
+          staffId: 'sp-lan',
+          staffCode: 'SP-01',
+          fullName: 'Bác sĩ Lan',
+          busyServingCount: 0,
+          servedCountToday: 0,
+          available: true,
+        },
+      ],
+      evaluation,
+      selectedProviderId: null,
+      isOverrideLocked: false,
+    });
+    expect(items[0]).toMatchObject({
+      state: 'available',
+      available: true,
+      commitmentLabel: null,
+    });
+    expect(items[0]?.commitmentLabel).not.toBe('Đang giữ chỗ cho lịch hẹn');
   });
 
   it('creates an empty evaluation placeholder', () => {

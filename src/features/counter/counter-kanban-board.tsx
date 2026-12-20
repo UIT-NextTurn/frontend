@@ -3,12 +3,7 @@
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
-import {
-  CallingTicketCard,
-  ServingTicketCard,
-  WaitingTicketCard,
-  type CounterCardRenderSlots,
-} from './counter-ticket-cards';
+import { CallingTicketCard, ServingTicketCard, WaitingTicketCard } from './counter-ticket-cards';
 import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import {
   getCallingColumnTickets,
@@ -16,7 +11,8 @@ import {
   isCallingTicketClaimed,
 } from './counter-queue-view';
 import type { CounterLocalClaim } from './counter-queue-storage';
-import type { CounterBoardTicket } from './counter-snapshot.schema';
+import type { CounterBoardTicket, CounterService, CounterTicket } from './counter-snapshot.schema';
+import { resolveTicketStandardDuration } from './counter-workstation-timing';
 
 export interface CounterKanbanBoardProps {
   callingTickets: CounterBoardTicket[];
@@ -34,8 +30,9 @@ export interface CounterKanbanBoardProps {
   onComplete: (ticket: CounterBoardTicket) => void;
   onNoShow: (ticket: CounterBoardTicket) => void;
   registerCallingCard?: (ticketId: string, element: HTMLDivElement | null) => void;
-  renderServingTimer?: (ticket: CounterBoardTicket) => ReactNode;
-  cardSlots?: CounterCardRenderSlots;
+  services?: CounterService[];
+  fullTickets?: CounterTicket[];
+  autoCompletionEnabled?: boolean;
 }
 
 interface BoardColumnProps {
@@ -90,8 +87,9 @@ export function CounterKanbanBoard({
   onComplete,
   onNoShow,
   registerCallingCard,
-  renderServingTimer,
-  cardSlots,
+  services = [],
+  fullTickets = [],
+  autoCompletionEnabled = true,
 }: CounterKanbanBoardProps) {
   const calling = getCallingColumnTickets(callingTickets, localClaim);
   const serving = getStatusColumnTickets(servingTickets, 'SERVING');
@@ -117,7 +115,6 @@ export function CounterKanbanBoard({
             onServe={onServe}
             onNoShow={onNoShow}
             registerRef={registerCallingCard}
-            slots={cardSlots?.calling?.(ticket)}
           />
         ))}
       </BoardColumn>
@@ -134,8 +131,9 @@ export function CounterKanbanBoard({
             ticket={ticket}
             isBusy={isBusy}
             onComplete={onComplete}
-            renderTimer={renderServingTimer}
-            slots={cardSlots?.serving?.(ticket)}
+            serviceStandardDuration={resolveTicketStandardDuration(ticket, fullTickets, services)}
+            serverNowMs={serverNowMs}
+            autoCompletionEnabled={autoCompletionEnabled}
           />
         ))}
       </BoardColumn>
@@ -160,7 +158,7 @@ export function CounterKanbanBoard({
         }
       >
         {waiting.map((ticket) => (
-          <WaitingTicketCard key={ticket.id} ticket={ticket} slots={cardSlots?.waiting?.(ticket)} />
+          <WaitingTicketCard key={ticket.id} ticket={ticket} />
         ))}
       </BoardColumn>
     </div>

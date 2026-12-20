@@ -1,19 +1,11 @@
 'use client';
 
 import { parseAsString, useQueryState } from 'nuqs';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { resolveServerAdjustedNowMs } from '@/lib/bff/server-clock';
-import { ActiveDeskStrip } from './active-desk-strip';
+import { ActiveDeskStrip, resolveActiveDeskSpotlight } from './active-desk-strip';
 import { evaluateCounterReservations } from './counter-appointment-reservation';
 import {
   callNextTicket,
@@ -35,7 +27,6 @@ import {
   resolveCounterShortcut,
   resolveServingShortcutTarget,
 } from './counter-keyboard-shortcuts';
-import { ServingServiceTimer } from './counter-serving-timer';
 import {
   MISSING_CALL_LABEL_MESSAGE,
   COUNTER_BUSY_MESSAGE,
@@ -68,12 +59,10 @@ import {
   type CounterSnapshot,
   type CounterTicketStatus,
 } from './counter-snapshot.schema';
-import type { CounterCardRenderSlots } from './counter-ticket-cards';
 import {
   MULTI_SERVING_COMPLETE_MESSAGE,
   NO_SHOW_LOCKED_MESSAGE,
   isNoShowUnlocked,
-  resolveTicketStandardDuration,
 } from './counter-workstation-timing';
 import { useCounterSnapshot } from './use-counter-snapshot';
 
@@ -107,12 +96,6 @@ interface CounterToast {
 export interface CounterConsoleProps {
   tenantCode: string;
   userId: string;
-  /** Wave 3 slot for the collapsible `Điểm phục vụ khả dụng` workload dock. */
-  rightDock?: ReactNode;
-  /** Wave 4 slot for the live `mm:ss` elapsed timer on SERVING cards. */
-  renderServingTimer?: (ticket: CounterBoardTicket) => ReactNode;
-  /** Wave 3/4 card extension slots keyed by column. */
-  cardSlots?: CounterCardRenderSlots;
 }
 
 /**
@@ -120,13 +103,7 @@ export interface CounterConsoleProps {
  * Active Desk strip, 3-column Kanban board, local claim persistence, and
  * optimistic-conflict recovery.
  */
-export function CounterConsole({
-  tenantCode,
-  userId,
-  rightDock,
-  renderServingTimer,
-  cardSlots,
-}: CounterConsoleProps) {
+export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const [urlServiceId, setUrlServiceId] = useQueryState(
     'serviceId',
     parseAsString.withOptions({ history: 'replace', shallow: true })
@@ -262,6 +239,11 @@ export function CounterConsole({
   );
   const autoCompletionEnabled = resolveBoardAutoCompletionEnabled(snapshot?.board);
 
+  const spotlight = useMemo(
+    () => resolveActiveDeskSpotlight(callingTickets, servingTickets, localClaim),
+    [callingTickets, servingTickets, localClaim]
+  );
+
   const specialists = useMemo(() => snapshot?.board.specialists ?? [], [snapshot]);
   const serverNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, clientNowMs);
   const reservationEvaluation = evaluateCounterReservations({
@@ -283,22 +265,6 @@ export function CounterConsole({
       nowMs: resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now()),
     });
   }, [snapshot, services, serverClockOffsetMs]);
-
-  const renderDefaultServingTimer = useCallback(
-    (ticket: CounterBoardTicket) => (
-      <ServingServiceTimer
-        ticket={ticket}
-        serviceStandardDuration={resolveTicketStandardDuration(
-          ticket,
-          snapshot?.tickets ?? EMPTY_FULL_TICKETS,
-          services
-        )}
-        serverNowMs={serverNowMs}
-        autoCompletionEnabled={autoCompletionEnabled}
-      />
-    ),
-    [snapshot, services, serverNowMs, autoCompletionEnabled]
-  );
 
   useEffect(() => {
     const pending = pendingConflictRef.current;
@@ -371,6 +337,7 @@ export function CounterConsole({
     (nextServiceId: string | null) => {
       setActionError(null);
       setConflictBanner(null);
+      setSelectedProviderId(null);
       pendingConflictRef.current = null;
       void setUrlServiceId(nextServiceId);
       writeRememberedCounterService(tenantCode, userId, nextServiceId);
@@ -467,6 +434,14 @@ export function CounterConsole({
           refresh();
           return;
         }
+        const callLabelFieldError = info?.fieldErrors?.counterLabel;
+        if (callLabelFieldError) {
+          setCallLabelError(callLabelFieldError);
+          setConflictBanner(null);
+          setActionError(null);
+          callLabelInputRef.current?.focus();
+          return;
+        }
         setConflictBanner(null);
         setActionError(resolveCounterErrorMessage(caught, CALL_NEXT_ERROR_FALLBACK));
       }
@@ -522,6 +497,17 @@ export function CounterConsole({
           setConflictBanner(null);
           pendingConflictRef.current = null;
         } catch (caught) {
+          if (action === 'recall') {
+            const info = readCounterErrorInfo(caught);
+            const callLabelFieldError = info?.fieldErrors?.counterLabel;
+            if (callLabelFieldError) {
+              setCallLabelError(callLabelFieldError);
+              setConflictBanner(null);
+              setActionError(null);
+              callLabelInputRef.current?.focus();
+              return;
+            }
+          }
           handleTransitionError(caught, ticket, expectedStatus);
         }
       });
@@ -712,6 +698,7 @@ export function CounterConsole({
         callLabelInputRef={callLabelInputRef}
         recentCallLabels={recentCallLabels}
         onSelectRecentCallLabel={handleSelectRecentCallLabel}
+        spotlight={spotlight}
         countdownSeconds={countdownSeconds}
         isRefreshing={isRefreshing}
         onRefresh={refresh}
@@ -769,15 +756,12 @@ export function CounterConsole({
                 onComplete={handleComplete}
                 onNoShow={handleNoShow}
                 registerCallingCard={registerCallingCard}
-                renderServingTimer={renderServingTimer ?? renderDefaultServingTimer}
-                cardSlots={cardSlots}
+                services={services}
+                fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
+                autoCompletionEnabled={autoCompletionEnabled}
               />
             </div>
-            {rightDock ? (
-              <aside className="w-[260px] shrink-0" aria-label="Điểm phục vụ khả dụng">
-                {rightDock}
-              </aside>
-            ) : selectedService ? (
+            {selectedService ? (
               <CounterServicePointDock
                 specialists={specialists}
                 evaluation={reservationEvaluation}

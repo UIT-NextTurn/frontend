@@ -189,19 +189,21 @@ describe('CounterKanbanBoard', () => {
     }
   });
 
-  it('renders internal Service Point names, timer slots, and COMPLETING action for SERVING cards', async () => {
+  it('renders internal Service Point names, live timer, and COMPLETE action for SERVING cards', async () => {
     const user = userEvent.setup();
+    const servingWithTime = { ...servingTicket, servedAt: '2026-12-20 09:59:00' };
     const props = buildBoardProps({
-      renderServingTimer: (ticket) => <span>timer-{ticket.ticketCode}</span>,
+      servingTickets: [servingWithTime],
+      serverNowMs: Date.UTC(2026, 11, 20, 10, 0, 0),
     });
     render(<CounterKanbanBoard {...props} />);
 
     const card = screen.getByTestId('serving-card-t-serve-1');
     expect(within(card).getByText('Bác sĩ Lan')).toBeInTheDocument();
-    expect(within(card).getByText('timer-C-001')).toBeInTheDocument();
+    expect(within(card).getByTestId('serving-timer-content-t-serve-1')).toHaveTextContent('01:00');
 
     await user.click(within(card).getByRole('button', { name: 'Hoàn thành' }));
-    expect(props.onComplete).toHaveBeenCalledWith(servingTicket);
+    expect(props.onComplete).toHaveBeenCalledWith(servingWithTime);
   });
 
   it('preserves backend priority order and marks APPOINTMENT or locked WAITING cards', () => {
@@ -262,30 +264,6 @@ describe('CounterKanbanBoard', () => {
     expect(screen.getByText('Hàng chờ trống')).toBeInTheDocument();
   });
 
-  it('renders extension slots supplied by later Counter Workstation waves', () => {
-    const { container } = render(
-      <CounterKanbanBoard
-        {...buildBoardProps({
-          cardSlots: {
-            calling: () => ({
-              headerExtra: <span>calling-header-slot</span>,
-              metaExtra: <span>calling-meta-slot</span>,
-              footerExtra: <span>calling-footer-slot</span>,
-            }),
-            serving: () => ({ metaExtra: <span>serving-meta-slot</span> }),
-            waiting: () => ({ footerExtra: <span>waiting-footer-slot</span> }),
-          },
-        })}
-      />
-    );
-
-    expect(container).toHaveTextContent('calling-header-slot');
-    expect(container).toHaveTextContent('calling-meta-slot');
-    expect(container).toHaveTextContent('calling-footer-slot');
-    expect(container).toHaveTextContent('serving-meta-slot');
-    expect(container).toHaveTextContent('waiting-footer-slot');
-  });
-
   it('shows the appointed Service Point on CALLING cards with providerId only', () => {
     const appointed = makeTicket({
       id: 't-call-app',
@@ -325,7 +303,7 @@ describe('CounterKanbanBoard', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders default timer placeholder and standalone card extension branches', async () => {
+  it('renders default timer placeholder and standalone card branches', () => {
     const onComplete = jest.fn();
     const registerRef = jest.fn();
     const { rerender } = render(
@@ -343,15 +321,12 @@ describe('CounterKanbanBoard', () => {
     expect(registerRef).toHaveBeenCalledWith('t-call-1', expect.any(HTMLDivElement));
     expect(screen.getByTestId('calling-card-t-call-1')).toBeInTheDocument();
 
-    rerender(
-      <ServingTicketCard
-        ticket={servingTicket}
-        isBusy={false}
-        onComplete={onComplete}
-        renderTimer={(ticket) => <span>custom-{ticket.ticketCode}</span>}
-      />
+    rerender(<ServingTicketCard ticket={servingTicket} isBusy={false} onComplete={onComplete} />);
+    expect(screen.getByTestId('serving-timer-t-serve-1')).toHaveTextContent('--:--');
+    expect(screen.getByTestId('serving-timer-content-t-serve-1')).toHaveAttribute(
+      'data-tone',
+      'normal'
     );
-    expect(screen.getByTestId('serving-timer-t-serve-1')).toHaveTextContent('custom-C-001');
 
     rerender(<WaitingTicketCard ticket={waitingLocked} />);
     expect(screen.getByText('Điểm phục vụ đặt hẹn đang bận')).toBeInTheDocument();

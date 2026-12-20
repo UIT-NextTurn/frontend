@@ -11,6 +11,7 @@ import {
   readIntakeErrorMetaString,
   resolveActiveReceptionPoint,
   resolveAppointmentCheckInBlockReason,
+  resolveLateCheckInServiceId,
   resolveWalkInServiceId,
   selectActiveReceptionPoints,
   validateCounterWalkInPhone,
@@ -121,6 +122,34 @@ describe('counter-intake-view', () => {
     expect(validateCounterWalkInPhone('0000000000')).toBe(
       'Vui lòng nhập số điện thoại thật gồm 10 chữ số (không dùng số giữ chỗ).'
     );
+  });
+
+  it('resolves the late TICKET_013 walk-in Service from meta or the matching Appointment', () => {
+    const appointment = makeAppointment({
+      id: 'apt-2',
+      appointmentCode: 'APT-20261220-0002',
+      serviceId: ' svc-2 ',
+    });
+
+    expect(
+      resolveLateCheckInServiceId(' svc-meta ', { appointmentId: 'apt-2' }, [appointment])
+    ).toBe('svc-meta');
+    expect(resolveLateCheckInServiceId(null, { appointmentId: 'apt-2' }, [appointment])).toBe(
+      'svc-2'
+    );
+    expect(
+      resolveLateCheckInServiceId(null, { appointmentId: 'APT-20261220-0002' }, [appointment])
+    ).toBe('svc-2');
+    expect(resolveLateCheckInServiceId(null, { qrToken: 'signed.qr' }, [appointment])).toBeNull();
+    expect(
+      resolveLateCheckInServiceId(null, { appointmentId: 'missing' }, [appointment])
+    ).toBeNull();
+    expect(
+      resolveLateCheckInServiceId(null, { appointmentId: 'apt-no-service' }, [
+        makeAppointment({ id: 'apt-no-service', serviceId: null }),
+      ])
+    ).toBeNull();
+    expect(resolveLateCheckInServiceId('   ', null, [])).toBeNull();
   });
 
   it('builds Appointment desk payloads from codes and QR tokens', () => {

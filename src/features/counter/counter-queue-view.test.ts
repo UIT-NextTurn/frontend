@@ -307,6 +307,25 @@ describe('counter queue view helpers', () => {
     });
 
     expect(
+      readCounterErrorInfo({
+        status: 400,
+        errorCode: 'SYS_002',
+        message: 'Dữ liệu không hợp lệ',
+        fieldErrors: { counterLabel: 'Sai nhãn', ignored: 5 },
+      })
+    ).toEqual({
+      status: 400,
+      errorCode: 'SYS_002',
+      message: 'Dữ liệu không hợp lệ',
+      fieldErrors: { counterLabel: 'Sai nhãn' },
+    });
+    expect(readCounterErrorInfo({ status: 400, errorCode: 'SYS_002', fieldErrors: [] })).toEqual({
+      status: 400,
+      errorCode: 'SYS_002',
+      message: undefined,
+    });
+
+    expect(
       resolveCounterErrorMessage(
         { status: 409, errorCode: 'QUEUE_010', message: 'Chuyên viên bận (QUEUE_010)' },
         TRANSITION_ERROR_FALLBACK

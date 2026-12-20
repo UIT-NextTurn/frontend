@@ -1,3 +1,5 @@
+import { isRecord } from '@/lib/sse/projection';
+
 import type { CounterAppointment, CounterAppointmentStatus } from './counter-snapshot.schema';
 import {
   COUNTER_APPOINTMENT_STATUSES,
@@ -13,10 +15,6 @@ export interface CounterIntakeErrorInfo {
   message?: string;
   fieldErrors?: Record<string, string>;
   meta?: Record<string, unknown>;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function readStringMap(value: unknown): Record<string, string> | undefined {
@@ -121,6 +119,37 @@ export function validateCounterWalkInPhone(rawPhone: string): string | null {
 export function isLikelyAppointmentQrToken(value: string): boolean {
   const trimmed = value.trim();
   return trimmed.includes('.') || trimmed.length > 48;
+}
+
+export interface DeskAppointmentAttemptReference {
+  appointmentId?: string;
+  qrToken?: string;
+}
+
+/**
+ * Resolves the Walk-in handoff Service for a late `TICKET_013` check-in:
+ * prefer the backend error `meta.serviceId`, then fall back to the matching
+ * loaded Appointment by id or Appointment code.
+ */
+export function resolveLateCheckInServiceId(
+  metaServiceId: string | null,
+  attempt: DeskAppointmentAttemptReference | null | undefined,
+  appointments: CounterAppointment[]
+): string | null {
+  const fromMeta = metaServiceId?.trim();
+  if (fromMeta) {
+    return fromMeta;
+  }
+  const reference = attempt?.appointmentId?.trim();
+  if (!reference) {
+    return null;
+  }
+  const matched = appointments.find(
+    (appointment) =>
+      appointment.id === reference || appointment.appointmentCode?.trim() === reference
+  );
+  const serviceId = matched?.serviceId?.trim();
+  return serviceId && serviceId.length > 0 ? serviceId : null;
 }
 
 export interface DeskAppointmentPayload {

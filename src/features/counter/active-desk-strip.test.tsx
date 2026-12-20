@@ -1,9 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 
 import type { CounterService } from './counter-snapshot.schema';
-import { ActiveDeskStrip, type ActiveDeskStripProps } from './active-desk-strip';
+import {
+  ActiveDeskStrip,
+  resolveActiveDeskSpotlight,
+  type ActiveDeskStripProps,
+} from './active-desk-strip';
+import type { CounterBoardTicket } from './counter-snapshot.schema';
 
 const services: CounterService[] = [
   {
@@ -41,6 +46,7 @@ function buildProps(overrides: Partial<ActiveDeskStripProps> = {}): ActiveDeskSt
     callLabelInputRef: inputRef,
     recentCallLabels: ['Quầy 01', 'Phòng 201'],
     onSelectRecentCallLabel: jest.fn(),
+    spotlight: null,
     countdownSeconds: 7,
     isRefreshing: false,
     onRefresh: jest.fn(),
@@ -103,6 +109,142 @@ describe('ActiveDeskStrip', () => {
 
     rerender(<ActiveDeskStrip {...props} recentCallLabels={[]} />);
     expect(screen.queryByRole('group', { name: 'Quầy phục vụ gần đây' })).not.toBeInTheDocument();
+  });
+
+  it('renders the compact keyboard shortcut legend for Space, R, S, C, and N', () => {
+    render(<ActiveDeskStrip {...buildProps()} />);
+
+    const legend = screen.getByTestId('shortcut-legend');
+    expect(legend).toHaveAttribute('aria-label', 'Phím tắt nhanh');
+    for (const key of ['Space', 'R', 'S', 'C', 'N']) {
+      expect(legend.querySelector('kbd')).toBeDefined();
+      expect(within(legend).getByText(key).tagName).toBe('KBD');
+    }
+  });
+
+  it('shows the CALLING spotlight card with the snapshotted Call Label', () => {
+    render(
+      <ActiveDeskStrip
+        {...buildProps({
+          spotlight: {
+            status: 'CALLING',
+            ticketCode: 'B-001',
+            counterLabel: 'Phòng 201',
+            providerName: null,
+          },
+        })}
+      />
+    );
+
+    const spotlight = screen.getByTestId('active-ticket-spotlight');
+    expect(spotlight).toHaveAttribute('data-spotlight-status', 'CALLING');
+    expect(within(spotlight).getByText('Đang gọi')).toBeInTheDocument();
+    expect(within(spotlight).getByText('B-001')).toBeInTheDocument();
+    expect(within(spotlight).getByText('Quầy phục vụ: Phòng 201')).toBeInTheDocument();
+  });
+
+  it('shows the SERVING spotlight card with the internal Service Point name', () => {
+    render(
+      <ActiveDeskStrip
+        {...buildProps({
+          spotlight: {
+            status: 'SERVING',
+            ticketCode: 'C-001',
+            counterLabel: 'Quầy 02',
+            providerName: '  Bác sĩ Lan  ',
+          },
+        })}
+      />
+    );
+
+    const spotlight = screen.getByTestId('active-ticket-spotlight');
+    expect(spotlight).toHaveAttribute('data-spotlight-status', 'SERVING');
+    expect(within(spotlight).getByText('Đang phục vụ')).toBeInTheDocument();
+    expect(within(spotlight).getByText('C-001')).toBeInTheDocument();
+    expect(within(spotlight).getByText('Điểm phục vụ: Bác sĩ Lan')).toBeInTheDocument();
+    expect(within(spotlight).queryByText(/Quầy phục vụ:/)).not.toBeInTheDocument();
+  });
+
+  it('omits optional spotlight metadata and hides the spotlight when no ticket is active', () => {
+    const { rerender } = render(
+      <ActiveDeskStrip
+        {...buildProps({
+          spotlight: {
+            status: 'CALLING',
+            ticketCode: 'B-002',
+            counterLabel: '   ',
+            providerName: null,
+          },
+        })}
+      />
+    );
+    const spotlight = screen.getByTestId('active-ticket-spotlight');
+    expect(within(spotlight).queryByText(/Quầy phục vụ:/)).not.toBeInTheDocument();
+    expect(within(spotlight).queryByText(/Điểm phục vụ:/)).not.toBeInTheDocument();
+
+    rerender(<ActiveDeskStrip {...buildProps({ spotlight: null })} />);
+    expect(screen.queryByTestId('active-ticket-spotlight')).not.toBeInTheDocument();
+  });
+
+  it('resolves the spotlight from the active CALLING ticket, then the first SERVING ticket', () => {
+    const makeTicket = (overrides: Partial<CounterBoardTicket> = {}): CounterBoardTicket => ({
+      id: 't-1',
+      ticketCode: 'A-001',
+      sequenceNumber: 1,
+      serviceId: 'svc-1',
+      serviceCode: 'SVC-0001',
+      serviceName: 'Khám tổng quát',
+      customerType: 'WALK_IN',
+      customerName: null,
+      customerPhone: null,
+      status: 'CALLING',
+      priorityScore: 0,
+      waitingMinutes: 0,
+      recallCount: 0,
+      version: 1,
+      autoCompleted: false,
+      actualDuration: null,
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      counterLabel: 'Quầy 02',
+      providerId: null,
+      providerName: null,
+      issuedAt: null,
+      calledAt: null,
+      servedAt: null,
+      completedAt: null,
+      callEligible: null,
+      callIneligibilityReason: null,
+      ...overrides,
+    });
+    const calling = makeTicket({ id: 't-call', ticketCode: 'B-001', counterLabel: 'Quầy 02' });
+    const serving = makeTicket({
+      id: 't-serve',
+      ticketCode: 'C-001',
+      status: 'SERVING',
+      providerName: 'Bác sĩ Lan',
+    });
+
+    expect(resolveActiveDeskSpotlight([calling], [serving], null)).toEqual({
+      status: 'CALLING',
+      ticketCode: 'B-001',
+      counterLabel: 'Quầy 02',
+      providerName: null,
+    });
+    expect(resolveActiveDeskSpotlight([], [serving], null)).toEqual({
+      status: 'SERVING',
+      ticketCode: 'C-001',
+      counterLabel: 'Quầy 02',
+      providerName: 'Bác sĩ Lan',
+    });
+    expect(resolveActiveDeskSpotlight([], [], null)).toBeNull();
+    expect(
+      resolveActiveDeskSpotlight(
+        [calling, makeTicket({ id: 't-call-2', ticketCode: 'B-002', counterStaffId: 'cs-2' })],
+        [],
+        null
+      )
+    ).toBeNull();
   });
 
   it('shows the Call Label validation message and marks the input invalid', () => {

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
+import { CounterApiError } from './counter-api';
 import { fetchCounterReceptionPoints, fetchCounterReceptionQr } from './counter-intake-api';
 import type { CounterReceptionPoint, CounterReceptionQr } from './counter-intake.schema';
 import { CounterQrStandScreen, type CounterQrStandScreenProps } from './counter-qr-stand-screen';
@@ -447,6 +448,27 @@ describe('CounterQrStandScreen', () => {
     await advanceTimers(1_000);
     expect(mockedFetchQr).toHaveBeenCalledTimes(4);
     expect(screen.queryByTestId('qr-error-notice')).not.toBeInTheDocument();
+  });
+
+  it('stops polling and reloads Reception Points when QR fetch returns CHECKIN_003', async () => {
+    mockedFetchPoints
+      .mockResolvedValueOnce([makePoint()])
+      .mockResolvedValueOnce([makePoint({ status: 'INACTIVE' })]);
+    mockedFetchQr.mockRejectedValueOnce(
+      new CounterApiError('Điểm tiếp đón đang tạm ngưng.', 409, { errorCode: 'CHECKIN_003' })
+    );
+
+    renderStand({}, { searchParams: 'pointId=rp-1' });
+    await flushPromises();
+
+    expect(mockedFetchPoints).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('qr-inactive-placeholder')).toHaveTextContent(
+      'Điểm tiếp đón đang tạm ngưng'
+    );
+    expect(screen.queryByTestId('qr-error-notice')).not.toBeInTheDocument();
+
+    await advanceTimers(30_000);
+    expect(mockedFetchQr).toHaveBeenCalledTimes(1);
   });
 
   it('shows the retry notice when the initial DYNAMIC fetch fails, then recovers on automatic retry', async () => {

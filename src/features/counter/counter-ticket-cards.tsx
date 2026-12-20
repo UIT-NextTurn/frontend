@@ -1,28 +1,13 @@
 'use client';
 
-import type { ReactNode } from 'react';
-
 import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { getCallLabelDiffNote, isWaitingTicketLocked } from './counter-queue-view';
 import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
+import { ServingServiceTimer } from './counter-serving-timer';
 import type { CounterBoardTicket } from './counter-snapshot.schema';
 import { isNoShowUnlocked, NO_SHOW_LOCKED_MESSAGE } from './counter-workstation-timing';
 import { cn } from '@/lib/utils';
-
-export interface CounterCardSlots {
-  headerExtra?: ReactNode;
-  metaExtra?: ReactNode;
-  footerExtra?: ReactNode;
-}
-
-export type CounterCardSlotBuilder = (ticket: CounterBoardTicket) => CounterCardSlots;
-
-export interface CounterCardRenderSlots {
-  calling?: CounterCardSlotBuilder;
-  serving?: CounterCardSlotBuilder;
-  waiting?: CounterCardSlotBuilder;
-}
 
 function CustomerTypeBadge({ ticket }: { ticket: CounterBoardTicket }) {
   if (!ticket.customerType) {
@@ -41,7 +26,6 @@ export interface CallingTicketCardProps {
   onServe: (ticket: CounterBoardTicket) => void;
   onNoShow: (ticket: CounterBoardTicket) => void;
   registerRef?: (ticketId: string, element: HTMLDivElement | null) => void;
-  slots?: CounterCardSlots;
 }
 
 /**
@@ -59,7 +43,6 @@ export function CallingTicketCard({
   onServe,
   onNoShow,
   registerRef,
-  slots,
 }: CallingTicketCardProps) {
   const label = ticket.counterLabel?.trim() || 'Chưa ghi nhận';
   const staffName = ticket.counterStaffName?.trim() || 'Chưa ghi nhận';
@@ -97,7 +80,6 @@ export function CallingTicketCard({
           )}
           <CustomerTypeBadge ticket={ticket} />
         </div>
-        {slots?.headerExtra}
       </div>
 
       <dl className="mt-2 space-y-1 text-xs text-nt-ink-muted">
@@ -121,7 +103,6 @@ export function CallingTicketCard({
             {diffNote}
           </p>
         )}
-        {slots?.metaExtra}
       </dl>
 
       {appointedProviderName && (
@@ -132,8 +113,6 @@ export function CallingTicketCard({
           Đặt hẹn: {appointedProviderName}
         </p>
       )}
-
-      {slots?.footerExtra}
 
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
@@ -190,20 +169,22 @@ export interface ServingTicketCardProps {
   ticket: CounterBoardTicket;
   isBusy: boolean;
   onComplete: (ticket: CounterBoardTicket) => void;
-  renderTimer?: (ticket: CounterBoardTicket) => ReactNode;
-  slots?: CounterCardSlots;
+  serviceStandardDuration?: number | null;
+  serverNowMs?: number;
+  autoCompletionEnabled?: boolean;
 }
 
 /**
- * SERVING column card with the internal Service Point name, an elapsed-timer
- * slot reserved for Wave 4, and the Complete action.
+ * SERVING column card with the internal Service Point name, the live elapsed
+ * service timer, and the Complete action.
  */
 export function ServingTicketCard({
   ticket,
   isBusy,
   onComplete,
-  renderTimer,
-  slots,
+  serviceStandardDuration = null,
+  serverNowMs = Number.NaN,
+  autoCompletionEnabled = true,
 }: ServingTicketCardProps) {
   const staffName = ticket.counterStaffName?.trim() || 'Chưa ghi nhận';
   const providerName = ticket.providerName?.trim() || 'Chưa phân công';
@@ -224,7 +205,6 @@ export function ServingTicketCard({
           </span>
           <CustomerTypeBadge ticket={ticket} />
         </div>
-        {slots?.headerExtra}
       </div>
 
       <dl className="mt-2 space-y-1 text-xs text-nt-ink-muted">
@@ -236,21 +216,19 @@ export function ServingTicketCard({
           <dt>Điểm phục vụ:</dt>
           <dd className="font-medium text-nt-ink">{providerName}</dd>
         </div>
-        {slots?.metaExtra}
       </dl>
 
       <div className="mt-2">
         <p className="text-[11px] font-medium text-nt-ink-subtle">Thời gian phục vụ</p>
-        <div
-          data-slot="serving-timer"
-          data-testid={`serving-timer-${ticket.id}`}
-          className="font-tabular font-mono text-lg font-semibold text-nt-brand"
-        >
-          {renderTimer ? renderTimer(ticket) : '--:--'}
+        <div data-slot="serving-timer" data-testid={`serving-timer-${ticket.id}`}>
+          <ServingServiceTimer
+            ticket={ticket}
+            serviceStandardDuration={serviceStandardDuration}
+            serverNowMs={serverNowMs}
+            autoCompletionEnabled={autoCompletionEnabled}
+          />
         </div>
       </div>
-
-      {slots?.footerExtra}
 
       <div className="mt-3">
         <Button
@@ -268,7 +246,6 @@ export function ServingTicketCard({
 
 export interface WaitingTicketCardProps {
   ticket: CounterBoardTicket;
-  slots?: CounterCardSlots;
 }
 
 /**
@@ -276,7 +253,7 @@ export interface WaitingTicketCardProps {
  * cards with the 3px pine-teal stripe and Đặt hẹn badge, and visually disables
  * cards only when the backend supplies `callEligible=false`.
  */
-export function WaitingTicketCard({ ticket, slots }: WaitingTicketCardProps) {
+export function WaitingTicketCard({ ticket }: WaitingTicketCardProps) {
   const locked = isWaitingTicketLocked(ticket);
   const appointment = ticket.customerType === 'APPOINTMENT';
 
@@ -300,7 +277,6 @@ export function WaitingTicketCard({ ticket, slots }: WaitingTicketCardProps) {
           </span>
           <CustomerTypeBadge ticket={ticket} />
         </div>
-        {slots?.headerExtra}
       </div>
 
       <div className="mt-2 space-y-1 text-xs text-nt-ink-muted">
@@ -308,10 +284,7 @@ export function WaitingTicketCard({ ticket, slots }: WaitingTicketCardProps) {
         {locked && ticket.callIneligibilityReason && (
           <p className="font-medium text-nt-crimson-ink">{ticket.callIneligibilityReason}</p>
         )}
-        {slots?.metaExtra}
       </div>
-
-      {slots?.footerExtra}
     </div>
   );
 }

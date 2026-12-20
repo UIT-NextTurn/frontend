@@ -1,4 +1,5 @@
 import { sanitizeCounterErrorText } from '@/lib/bff/counter-error-copy';
+import { isRecord } from '@/lib/sse/projection';
 
 import type {
   CounterBoardTicket,
@@ -20,6 +21,7 @@ export interface CounterErrorInfo {
   status?: number;
   errorCode?: string;
   message?: string;
+  fieldErrors?: Record<string, string>;
 }
 
 export interface SnapshotTicketState {
@@ -27,8 +29,17 @@ export interface SnapshotTicketState {
   autoCompleted: boolean;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function readFieldErrors(value: unknown): Record<string, string> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const result: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string') {
+      result[key] = entry;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 /**
@@ -176,8 +187,8 @@ export function resolveStaleTicketToast(ticketCode: string, state: SnapshotTicke
 }
 
 /**
- * Extracts `status`, `errorCode`, and `message` from a thrown Counter API error
- * without relying on a specific error class instance.
+ * Extracts `status`, `errorCode`, `message`, and `fieldErrors` from a thrown
+ * Counter API error without relying on a specific error class instance.
  */
 export function readCounterErrorInfo(error: unknown): CounterErrorInfo | null {
   if (!isRecord(error)) {
@@ -186,10 +197,11 @@ export function readCounterErrorInfo(error: unknown): CounterErrorInfo | null {
   const message = typeof error.message === 'string' ? error.message : undefined;
   const status = typeof error.status === 'number' ? error.status : undefined;
   const errorCode = typeof error.errorCode === 'string' ? error.errorCode : undefined;
+  const fieldErrors = readFieldErrors(error.fieldErrors);
   if (status === undefined && errorCode === undefined) {
     return null;
   }
-  return { status, errorCode, message };
+  return { status, errorCode, message, ...(fieldErrors ? { fieldErrors } : {}) };
 }
 
 /**

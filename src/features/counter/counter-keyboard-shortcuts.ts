@@ -51,7 +51,9 @@ export function isInteractiveShortcutTarget(target: EventTarget | null): boolean
 /**
  * Resolves a keyboard event into one of the workstation shortcuts, or null
  * during key auto-repeat, IME composition, with modifier keys, or inside
- * editable or interactive controls.
+ * editable controls. `Space` is also suppressed on interactive controls so it
+ * never hijacks native button/link/tab activation, while letter shortcuts stay
+ * available on focused non-text controls.
  */
 export function resolveCounterShortcut(
   event: CounterShortcutKeyEvent,
@@ -63,13 +65,14 @@ export function resolveCounterShortcut(
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
     return null;
   }
-  if (
-    isInteractiveShortcutTarget(event.target ?? null) ||
-    isInteractiveShortcutTarget(activeElement)
-  ) {
+  const target = event.target ?? null;
+  if (isEditableShortcutTarget(target) || isEditableShortcutTarget(activeElement)) {
     return null;
   }
   if (event.key === ' ' || event.code === 'Space') {
+    if (isInteractiveShortcutTarget(target) || isInteractiveShortcutTarget(activeElement)) {
+      return null;
+    }
     return 'call-next';
   }
   switch (event.key.toLowerCase()) {

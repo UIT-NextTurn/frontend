@@ -124,7 +124,7 @@ describe('counter keyboard shortcuts', () => {
     expect(resolveCounterShortcut({ key: 'Escape', target })).toBeNull();
   });
 
-  it('ignores IME composition, modifiers, key repeat, editable, and interactive focus targets', () => {
+  it('ignores IME composition, modifiers, key repeat, editable targets, and interactive focus targets for Space', () => {
     const target = document.createElement('div');
     expect(resolveCounterShortcut({ key: 's', isComposing: true, target })).toBeNull();
     expect(resolveCounterShortcut({ key: 's', repeat: true, target })).toBeNull();
@@ -143,14 +143,24 @@ describe('counter keyboard shortcuts', () => {
     const button = document.createElement('button');
     document.body.appendChild(button);
     expect(resolveCounterShortcut({ key: ' ', code: 'Space', target: button })).toBeNull();
-    expect(resolveCounterShortcut({ key: 's', target: button })).toBeNull();
-    expect(resolveCounterShortcut({ key: 's', target }, button)).toBeNull();
     expect(resolveCounterShortcut({ key: ' ', code: 'Space', target }, button)).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', target: button })).toBe('serve');
+    expect(resolveCounterShortcut({ key: 's', target }, button)).toBe('serve');
+    expect(resolveCounterShortcut({ key: 'r', target: button })).toBe('recall');
+    expect(resolveCounterShortcut({ key: 'c', target: button })).toBe('complete');
+    expect(resolveCounterShortcut({ key: 'n', target: button })).toBe('no-show');
 
     const link = document.createElement('a');
     link.setAttribute('href', '/counter');
     document.body.appendChild(link);
     expect(resolveCounterShortcut({ key: ' ', code: 'Space', target: link })).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', target: link })).toBe('serve');
+
+    const tab = document.createElement('div');
+    tab.setAttribute('role', 'tab');
+    document.body.appendChild(tab);
+    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target: tab })).toBeNull();
+    expect(resolveCounterShortcut({ key: 'c', target: tab })).toBe('complete');
   });
 
   it('resolves the sole SERVING card, or an explicitly focused SERVING card', () => {

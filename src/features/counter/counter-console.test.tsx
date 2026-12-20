@@ -333,6 +333,14 @@ describe('CounterConsole', () => {
     expect(screen.getByRole('heading', { name: 'Đang chờ' })).toBeInTheDocument();
     expect(screen.getByText('Trần Văn B')).toBeInTheDocument();
     expect(screen.getByText('Bác sĩ Lan')).toBeInTheDocument();
+    const legend = screen.getByTestId('shortcut-legend');
+    for (const key of ['Space', 'R', 'S', 'C', 'N']) {
+      expect(within(legend).getByText(key)).toBeInTheDocument();
+    }
+    const spotlight = screen.getByTestId('active-ticket-spotlight');
+    expect(spotlight).toHaveAttribute('data-spotlight-status', 'SERVING');
+    expect(within(spotlight).getByText('C-001')).toBeInTheDocument();
+    expect(within(spotlight).getByText('Điểm phục vụ: Bác sĩ Lan')).toBeInTheDocument();
 
     const callsBefore = mockedFetchSnapshot.mock.calls.length;
     await user.click(screen.getByRole('button', { name: 'Làm mới' }));
@@ -721,6 +729,52 @@ describe('CounterConsole', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
+  it('maps SYS_002 counterLabel field errors from call-next onto the Call Label input', async () => {
+    const user = userEvent.setup();
+    mockedCallNext.mockRejectedValueOnce(
+      Object.assign(makeApiError(400, 'SYS_002', 'Dữ liệu không hợp lệ.'), {
+        fieldErrors: { counterLabel: 'Quầy phục vụ tối đa 50 ký tự.' },
+      })
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    const input = screen.getByLabelText('Quầy phục vụ');
+    await user.type(input, 'Quầy 02');
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+
+    await waitFor(() => {
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+    });
+    expect(screen.getByText('Quầy phục vụ tối đa 50 ký tự.')).toBeInTheDocument();
+    expect(input).toHaveFocus();
+    expect(screen.queryByTestId('action-error-banner')).not.toBeInTheDocument();
+  });
+
+  it('maps SYS_002 counterLabel field errors from recall onto the Call Label input', async () => {
+    const user = userEvent.setup();
+    mockedRecall.mockRejectedValueOnce(
+      Object.assign(makeApiError(400, 'SYS_002', 'Dữ liệu không hợp lệ.'), {
+        fieldErrors: { counterLabel: 'Quầy phục vụ không hợp lệ.' },
+      })
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    const input = screen.getByLabelText('Quầy phục vụ');
+    await user.type(input, 'Quầy 02');
+    await user.click(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', { name: 'Gọi lại' })
+    );
+
+    await waitFor(() => {
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+    });
+    expect(screen.getByText('Quầy phục vụ không hợp lệ.')).toBeInTheDocument();
+    expect(input).toHaveFocus();
+    expect(screen.queryByTestId('action-error-banner')).not.toBeInTheDocument();
+  });
+
   it('shows a plain Vietnamese error banner without retrying on call-next failure', async () => {
     const user = userEvent.setup();
     mockedCallNext.mockRejectedValueOnce(
@@ -766,23 +820,6 @@ describe('CounterConsole', () => {
     });
     expect(screen.getByTestId('action-error-banner')).not.toHaveTextContent('QUEUE_010');
     expect(mockedServe).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders Wave 3/4 extension slots for the dock, serving timer, and card extras', async () => {
-    renderConsole({
-      props: {
-        rightDock: <div data-testid="service-point-dock">Điểm phục vụ khả dụng</div>,
-        renderServingTimer: (ticket) => <span>elapsed-{ticket.ticketCode}</span>,
-        cardSlots: {
-          calling: (ticket) => ({ metaExtra: <span>appointed-{ticket.ticketCode}</span> }),
-        },
-      },
-    });
-
-    await screen.findByTestId('serving-card-t-serve-1');
-    expect(screen.getByTestId('service-point-dock')).toBeInTheDocument();
-    expect(screen.getByText('elapsed-C-001')).toBeInTheDocument();
-    expect(screen.getByText('appointed-B-001')).toBeInTheDocument();
   });
 
   it('shows snapshot and services error banners and recovers through manual refresh', async () => {
@@ -1724,6 +1761,10 @@ describe('CounterConsole', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
     });
+    const spotlight = screen.getByTestId('active-ticket-spotlight');
+    expect(spotlight).toHaveAttribute('data-spotlight-status', 'CALLING');
+    expect(within(spotlight).getByText('B-002')).toBeInTheDocument();
+    expect(within(spotlight).getByText('Quầy phục vụ: Quầy 02')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 's' });
 
@@ -1871,7 +1912,7 @@ describe('CounterConsole', () => {
     expect(mockedServe).not.toHaveBeenCalled();
   });
 
-  it('does not hijack Space or letter shortcuts when an interactive control is focused', async () => {
+  it('suppresses Space on focused interactive controls while allowing letter shortcuts', async () => {
     renderConsole();
     await screen.findByTestId('calling-card-t-call-1');
     await screen.findByTestId('serving-card-t-serve-1');
@@ -1885,31 +1926,107 @@ describe('CounterConsole', () => {
     );
     completeButton.focus();
 
+    const spaceEvent = new KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    });
+    completeButton.dispatchEvent(spaceEvent);
+    expect(spaceEvent.defaultPrevented).toBe(false);
+    expect(mockedCallNext).not.toHaveBeenCalled();
+
     for (const [key, code] of [
-      [' ', 'Space'],
       ['r', 'KeyR'],
       ['s', 'KeyS'],
-      ['c', 'KeyC'],
       ['n', 'KeyN'],
     ] as const) {
-      const event = new KeyboardEvent('keydown', {
-        key,
-        code,
-        bubbles: true,
-        cancelable: true,
-      });
-      completeButton.dispatchEvent(event);
-      expect(event.defaultPrevented).toBe(false);
+      completeButton.dispatchEvent(
+        new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true })
+      );
     }
-
     await act(async () => {
       await Promise.resolve();
     });
-    expect(mockedCallNext).not.toHaveBeenCalled();
     expect(mockedRecall).not.toHaveBeenCalled();
     expect(mockedServe).not.toHaveBeenCalled();
-    expect(mockedComplete).not.toHaveBeenCalled();
     expect(mockedNoShow).not.toHaveBeenCalled();
+
+    completeButton.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', bubbles: true, cancelable: true })
+    );
+    await waitFor(() => {
+      expect(mockedComplete).toHaveBeenCalledWith('t-serve-1', { expectedVersion: 7 });
+    });
+  });
+
+  it('allows S immediately after clicking a Service Point dock button while keeping Space safe', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            counterLabel: 'Quầy 02',
+            version: 4,
+          }),
+        ],
+        servingTickets: [],
+        completedTickets: [],
+        specialists: [makeSpecialist()],
+      },
+    });
+    renderConsole();
+    await screen.findByTestId('service-point-sp-lan');
+
+    const pointButton = screen.getByTestId('service-point-sp-lan');
+    await user.click(pointButton);
+    expect(pointButton).toHaveFocus();
+
+    const spaceEvent = new KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    });
+    pointButton.dispatchEvent(spaceEvent);
+    expect(spaceEvent.defaultPrevented).toBe(false);
+    expect(mockedCallNext).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 's' });
+    await waitFor(() => {
+      expect(mockedServe).toHaveBeenCalledWith('t-call-1', {
+        expectedVersion: 4,
+        providerId: 'sp-lan',
+      });
+    });
+  });
+
+  it('resets the explicit Service Point selection when switching Services', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        specialists: [makeSpecialist()],
+      },
+    });
+    renderConsole();
+    await screen.findByTestId('service-point-sp-lan');
+
+    await user.click(screen.getByTestId('service-point-sp-lan'));
+    expect(screen.getByTestId('service-point-sp-lan')).toHaveAttribute('aria-pressed', 'true');
+
+    await user.selectOptions(screen.getByLabelText('Dịch vụ đang phụ trách'), 'svc-2');
+    await waitFor(() => {
+      expect(screen.getByTestId('service-point-auto')).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(screen.getByTestId('service-point-sp-lan')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('ignores key auto-repeat and only prevents default when a shortcut applies', async () => {

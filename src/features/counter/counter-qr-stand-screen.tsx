@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { fetchCounterReceptionPoints, fetchCounterReceptionQr } from './counter-intake-api';
 import type { CounterReceptionPoint, CounterReceptionQr } from './counter-intake.schema';
 import { selectActiveReceptionPoints } from './counter-intake-view';
+import { readCounterErrorInfo } from './counter-queue-view';
 import {
   DEFAULT_QR_ROTATION_SECONDS,
   QR_STAND_DYNAMIC_ERROR_MESSAGE,
@@ -58,11 +59,15 @@ interface CounterReceptionQrState {
   retryNow: () => void;
 }
 
-function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQrState {
+function useCounterReceptionQr(
+  point: CounterReceptionPoint,
+  onReceptionPointPaused: () => void
+): CounterReceptionQrState {
   const pointId = point.id;
 
   const [qr, setQr] = useState<CounterReceptionQr | null>(null);
   const [hasError, setHasError] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
   const [totalRotationSeconds, setTotalRotationSeconds] = useState(DEFAULT_QR_ROTATION_SECONDS);
@@ -95,13 +100,21 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
         const remaining = resolveQrRemainingSeconds(payload, nowMs);
         setQr(payload);
         setHasError(false);
+        setIsPaused(false);
         setFailureCount(0);
         setRemainingSeconds(remaining);
         setDeadlineMs(nowMs + remaining * 1_000);
         setTotalRotationSeconds(resolveQrRotationSeconds(payload));
       },
-      () => {
+      (error: unknown) => {
         if (!active) {
+          return;
+        }
+        if (readCounterErrorInfo(error)?.errorCode === 'CHECKIN_003') {
+          setHasError(false);
+          setIsPaused(true);
+          setFailureCount(0);
+          onReceptionPointPaused();
           return;
         }
         setHasError(true);
@@ -113,10 +126,10 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
       active = false;
       controller.abort();
     };
-  }, [pointId, reloadKey]);
+  }, [pointId, reloadKey, onReceptionPointPaused]);
 
   useEffect(() => {
-    if (!qr || effectiveMode !== 'DYNAMIC' || deadlineMs === null) {
+    if (isPaused || !qr || effectiveMode !== 'DYNAMIC' || deadlineMs === null) {
       return;
     }
     const remainingAtSchedule = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1_000));
@@ -127,10 +140,10 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [effectiveMode, qr, deadlineMs]);
+  }, [effectiveMode, qr, deadlineMs, isPaused]);
 
   useEffect(() => {
-    if (!hasError || effectiveMode !== 'DYNAMIC' || failureCount === 0) {
+    if (isPaused || !hasError || effectiveMode !== 'DYNAMIC' || failureCount === 0) {
       return;
     }
     const delayMs = resolveQrRetryDelayMs(failureCount);
@@ -143,10 +156,10 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
       window.clearTimeout(timerId);
       retryTimerRef.current = null;
     };
-  }, [effectiveMode, failureCount, hasError]);
+  }, [effectiveMode, failureCount, hasError, isPaused]);
 
   useEffect(() => {
-    if (!qr || effectiveMode !== 'DYNAMIC' || deadlineMs === null) {
+    if (isPaused || !qr || effectiveMode !== 'DYNAMIC' || deadlineMs === null) {
       return;
     }
     const updateRemaining = () => {
@@ -158,7 +171,7 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
     return () => {
       window.clearInterval(timerId);
     };
-  }, [effectiveMode, deadlineMs, qr, totalRotationSeconds]);
+  }, [effectiveMode, deadlineMs, qr, totalRotationSeconds, isPaused]);
 
   return { qr, hasError, remainingSeconds, totalRotationSeconds, retryNow };
 }
@@ -166,11 +179,18 @@ function useCounterReceptionQr(point: CounterReceptionPoint): CounterReceptionQr
 interface CounterQrDisplayCardProps {
   point: CounterReceptionPoint;
   tenantName: string;
+  onReceptionPointPaused: () => void;
 }
 
-function CounterQrDisplayCard({ point, tenantName }: CounterQrDisplayCardProps) {
-  const { qr, hasError, remainingSeconds, totalRotationSeconds, retryNow } =
-    useCounterReceptionQr(point);
+function CounterQrDisplayCard({
+  point,
+  tenantName,
+  onReceptionPointPaused,
+}: CounterQrDisplayCardProps) {
+  const { qr, hasError, remainingSeconds, totalRotationSeconds, retryNow } = useCounterReceptionQr(
+    point,
+    onReceptionPointPaused
+  );
   const effectiveMode = resolveCounterQrMode(point, qr);
 
   const displayPointName = qr?.pointName ?? point.pointName;
@@ -416,11 +436,11 @@ export function CounterQrStandScreen({
     void setUrlPointId(nextId);
   };
 
-  const handleReloadPoints = () => {
+  const handleReloadPoints = useCallback(() => {
     setIsLoadingPoints(true);
     setPointsError(false);
     setPointsReloadKey((key) => key + 1);
-  };
+  }, []);
 
   const displayTenantName = tenantName?.trim() || tenantCode;
 
@@ -509,6 +529,7 @@ export function CounterQrStandScreen({
             key={selectedPoint.id}
             point={selectedPoint}
             tenantName={displayTenantName}
+            onReceptionPointPaused={handleReloadPoints}
           />
         ) : activePoints.length === 0 ? (
           <Alert variant="warning" role="status" data-testid="qr-empty-points" className="max-w-xl">

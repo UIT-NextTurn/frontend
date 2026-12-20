@@ -638,6 +638,29 @@ describe('CounterIntakeScreen', () => {
     expect(await screen.findByTestId('intake-issued-ticket')).toBeInTheDocument();
   });
 
+  it('falls back to the loaded Appointment serviceId when TICKET_013 has data null or no meta serviceId', async () => {
+    const user = userEvent.setup();
+    mockedCheckIn.mockRejectedValueOnce(
+      Object.assign(makeApiError(400, 'TICKET_013', 'Lịch hẹn đã quá khung giờ.'), {
+        data: null,
+      })
+    );
+    renderScreen();
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+
+    const row = screen.getByTestId('appointment-row-APT-20261220-0002');
+    await user.click(within(row).getByRole('button', { name: 'Check-in nhanh' }));
+    expect(await screen.findByText('Đã quá khung giờ check-in')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+    expect(screen.getByRole('tab', { name: 'Khách vãng lai' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByLabelText('Dịch vụ')).toHaveValue('svc-2');
+  });
+
   it('handles Appointment CHECKIN_003, field errors, and plain general failures', async () => {
     const user = userEvent.setup();
     mockedCheckIn
@@ -923,7 +946,12 @@ describe('CounterIntakeScreen', () => {
 
     await user.click(within(row).getByRole('button', { name: 'Đổi khung giờ' }));
     await waitFor(() => {
-      expect(mockedFetchSlots).toHaveBeenCalledWith('pk-alpha', 'svc-1', TODAY);
+      expect(mockedFetchSlots).toHaveBeenCalledWith(
+        'pk-alpha',
+        'svc-1',
+        TODAY,
+        expect.any(AbortSignal)
+      );
     });
     const slotSelect = await within(row).findByLabelText('Khung giờ mới');
     await user.selectOptions(slotSelect, 'slot-1');
@@ -967,6 +995,85 @@ describe('CounterIntakeScreen', () => {
     const row2Feedback = await screen.findByTestId('row-feedback-apt-2');
     expect(row2Feedback).toHaveTextContent('Đổi khung giờ thất bại.');
     expect(row2Feedback).toHaveAttribute('role', 'alert');
+  });
+
+  it('aborts stale reschedule slot requests on re-open and row close and ignores late results', async () => {
+    const user = userEvent.setup();
+    let resolveFirst: (slots: TimeSlot[]) => void = () => {};
+    const firstRequest = new Promise<TimeSlot[]>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const secondSlot = makeSlot({
+      id: 'slot-2',
+      slotStart: '10:00:00',
+      slotEnd: '10:30:00',
+    });
+    mockedFetchSlots.mockReturnValueOnce(firstRequest).mockResolvedValueOnce([secondSlot]);
+    renderScreen();
+    await waitForRows();
+
+    const row1 = screen.getByTestId('appointment-row-APT-20261220-0001');
+    const row2 = screen.getByTestId('appointment-row-APT-20261220-0002');
+    await user.click(within(row1).getByRole('button', { name: 'Đổi khung giờ' }));
+    const firstSignal = mockedFetchSlots.mock.calls[0]?.[3];
+    expect(firstSignal?.aborted).toBe(false);
+
+    await user.click(within(row2).getByRole('button', { name: 'Đổi khung giờ' }));
+    expect(firstSignal?.aborted).toBe(true);
+    const secondSelect = await within(row2).findByLabelText('Khung giờ mới');
+    expect(
+      within(secondSelect).getByRole('option', { name: '10:00:00 - 10:30:00' })
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveFirst([makeSlot({ id: 'slot-stale', slotStart: '08:00:00', slotEnd: '08:30:00' })]);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(within(row2).queryByRole('option', { name: /08:00/ })).not.toBeInTheDocument();
+
+    let resolveClosed: (slots: TimeSlot[]) => void = () => {};
+    mockedFetchSlots.mockReturnValueOnce(
+      new Promise<TimeSlot[]>((resolve) => {
+        resolveClosed = resolve;
+      })
+    );
+    await user.click(within(row1).getByRole('button', { name: 'Đổi khung giờ' }));
+    const closedSignal = mockedFetchSlots.mock.calls.at(-1)?.[3];
+    expect(closedSignal?.aborted).toBe(false);
+    await user.click(within(row1).getByRole('button', { name: 'Đóng' }));
+    expect(closedSignal?.aborted).toBe(true);
+
+    await act(async () => {
+      resolveClosed([makeSlot({ id: 'slot-closed', slotStart: '11:00:00', slotEnd: '11:30:00' })]);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(within(row1).queryByLabelText('Khung giờ mới')).not.toBeInTheDocument();
+  });
+
+  it('aborts an in-flight reschedule slot request on unmount', async () => {
+    const user = userEvent.setup();
+    let resolveSlots: (slots: TimeSlot[]) => void = () => {};
+    mockedFetchSlots.mockReturnValueOnce(
+      new Promise<TimeSlot[]>((resolve) => {
+        resolveSlots = resolve;
+      })
+    );
+    const view = renderScreen();
+    await waitForRows();
+
+    const row = screen.getByTestId('appointment-row-APT-20261220-0001');
+    await user.click(within(row).getByRole('button', { name: 'Đổi khung giờ' }));
+    const signal = mockedFetchSlots.mock.calls.at(-1)?.[3];
+    expect(signal?.aborted).toBe(false);
+
+    view.unmount();
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      resolveSlots([makeSlot()]);
+      await Promise.resolve();
+    });
   });
 
   it('renders loading, service errors, points errors, appointments errors, and recovers on retry', async () => {

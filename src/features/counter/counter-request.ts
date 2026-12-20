@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isRecord } from '@/lib/sse/projection';
+
 const NETWORK_ERROR = 'Không thể kết nối đến máy chủ. Vui lòng thử lại.';
 
 const counterErrorEnvelopeSchema = z.object({
@@ -43,10 +45,6 @@ export function isAbortError(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export interface CounterJsonRequestOptions {
