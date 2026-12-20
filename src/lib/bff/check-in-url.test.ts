@@ -115,4 +115,16 @@ describe('check-in-url rewriter', () => {
       )
     ).toBeNull();
   });
+
+  it('returns null when the QR response checkInUrl cannot be rewritten', () => {
+    expect(
+      rewriteReceptionQrResponseUrl(
+        {
+          receptionPointId: 'rp-4',
+          checkInUrl: '/check-in?tenantCode=clinic-sai-gon',
+        },
+        { origin: 'https://app.nextturn.vn', tenantSlug: 'clinic-sai-gon' }
+      )
+    ).toBeNull();
+  });
 });

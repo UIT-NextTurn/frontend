@@ -448,6 +448,14 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       await expect(response.json()).resolves.toMatchObject({ errorCode: 'SYS_002' });
 
       response = await postIntakeAppointment(
+        mutationRequest('/api/counter/intake/appointment', 'POST', [])
+      );
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        message: 'Chưa xác định được điểm tiếp đón. Vui lòng quét mã tại quầy.',
+      });
+
+      response = await postIntakeAppointment(
         mutationRequest('/api/counter/intake/appointment', 'POST', {
           receptionPointId: '   ',
           appointmentId: 'APT-1',
@@ -650,6 +658,53 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       expect(body.meta).toEqual({ serviceId: 'svc-2' });
     });
 
+    it('defaults missing TICKET_012 and TICKET_013 metadata to null', async () => {
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr()))
+        .mockResolvedValueOnce(backendError('TICKET_012', 'Too early', 400));
+      let response = await postIntakeAppointment(
+        mutationRequest('/api/counter/intake/appointment', 'POST', {
+          receptionPointId: 'rp-1',
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(400);
+      let body = (await response.json()) as { meta: Record<string, unknown> };
+      expect(body.meta).toEqual({ slotStart: null, earliestCheckInAt: null, serviceId: null });
+
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr()))
+        .mockResolvedValueOnce(backendError('TICKET_013', 'Late', 400));
+      response = await postIntakeAppointment(
+        mutationRequest('/api/counter/intake/appointment', 'POST', {
+          receptionPointId: 'rp-1',
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(400);
+      body = (await response.json()) as typeof body;
+      expect(body.meta).toEqual({ serviceId: null });
+    });
+
+    it('maps a bare upstream failure without an error envelope', async () => {
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr()))
+        .mockResolvedValueOnce(jsonResponse({ unexpected: true }, 500));
+
+      const response = await postIntakeAppointment(
+        mutationRequest('/api/counter/intake/appointment', 'POST', {
+          receptionPointId: 'rp-1',
+          appointmentId: 'APT-1',
+        })
+      );
+
+      expect(response.status).toBe(500);
+      await expect(response.json()).resolves.toMatchObject({ errorCode: 'SYS_001' });
+    });
+
     it('maps CHECKIN_003, guards blank QR tokens, and handles malformed QR/ticket responses', async () => {
       jest
         .spyOn(global, 'fetch')
@@ -683,6 +738,18 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
 
       jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk({ receptionPointId: 'rp-1' }));
+      response = await postIntakeAppointment(
+        mutationRequest('/api/counter/intake/appointment', 'POST', {
+          receptionPointId: 'rp-1',
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        message: 'Chưa xác định được điểm tiếp đón. Vui lòng quét mã tại quầy.',
+      });
+
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(jsonResponse({ data: makeQr() }, 200));
       response = await postIntakeAppointment(
         mutationRequest('/api/counter/intake/appointment', 'POST', {
           receptionPointId: 'rp-1',
@@ -763,6 +830,12 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
         mutationRequest('/api/counter/intake/walk-in', 'POST', '{not-json')
       );
       expect(response.status).toBe(400);
+
+      response = await postIntakeWalkIn(mutationRequest('/api/counter/intake/walk-in', 'POST', []));
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        message: 'Chưa xác định được điểm tiếp đón. Vui lòng quét mã tại quầy.',
+      });
 
       response = await postIntakeWalkIn(
         mutationRequest('/api/counter/intake/walk-in', 'POST', {
@@ -881,6 +954,28 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       await expect(response.json()).resolves.toMatchObject({
         errorCode: 'SYS_002',
         data: { serviceId: 'Vui lòng chọn dịch vụ.' },
+      });
+    });
+
+    it('returns the retry payload mismatch when the refreshed QR is scoped to another Service', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr({ serviceId: 'svc-1' })))
+        .mockResolvedValueOnce(backendError('CHECKIN_005', 'QR expired', 400))
+        .mockResolvedValueOnce(backendOk(makeQr({ qrToken: 'token-2', serviceId: 'svc-2' })));
+
+      const response = await postIntakeWalkIn(
+        mutationRequest('/api/counter/intake/walk-in', 'POST', {
+          receptionPointId: 'rp-1',
+          serviceId: 'svc-1',
+          customerPhone: '0901234567',
+        })
+      );
+
+      expect(response.status).toBe(400);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      await expect(response.json()).resolves.toMatchObject({
+        errorCode: 'SERVICE_MISMATCH_WITH_RECEPTION',
       });
     });
 
