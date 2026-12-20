@@ -2,7 +2,12 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
-import { buildBffErrorResponse, buildMappedBackendErrorResponse } from '@/lib/bff/envelope';
+import {
+  buildBffErrorResponse,
+  buildMappedBackendErrorResponse,
+  parseBackendSuccessEnvelope,
+} from '@/lib/bff/envelope';
+import { projectPublicTicketResponse } from '@/lib/bff/public-projections';
 import { getServerEnv } from '@/lib/env';
 
 const ticketCodeSchema = z.string().trim().min(1);
@@ -81,10 +86,26 @@ export async function GET(
     });
   }
 
-  return NextResponse.json(payload, {
-    status: 200,
-    headers: {
-      'Cache-Control': 'no-store',
+  const envelope = parseBackendSuccessEnvelope(payload);
+  const projected = projectPublicTicketResponse(envelope ? envelope.data : payload);
+  if (!projected) {
+    return buildBffErrorResponse(
+      502,
+      'SYS_001',
+      'Phản hồi tra cứu phiếu không hợp lệ. Vui lòng thử lại sau.'
+    );
+  }
+
+  return NextResponse.json(
+    {
+      success: true,
+      data: projected,
     },
-  });
+    {
+      status: 200,
+      headers: {
+        'Cache-Control': 'no-store',
+      },
+    }
+  );
 }

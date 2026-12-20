@@ -1,0 +1,259 @@
+'use client';
+
+import { ArrowRight, CalendarCheck, Phone, Search, Ticket } from 'lucide-react';
+import Link from 'next/link';
+import { useState, type FormEvent } from 'react';
+
+import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
+import { readTicketLedger, type TicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
+
+export interface TicketRecoveryScreenProps {
+  tenantSlug: string;
+  tenantName: string;
+  todayWorkDate?: string;
+}
+
+interface RecoverErrorPayload {
+  errorCode?: string;
+  message?: string;
+}
+
+interface RecoverSuccessPayload {
+  success: true;
+  data: ProjectedPublicTicket[];
+}
+
+const PHONE_REGEX = /^[0-9]{10}$/;
+
+/**
+ * Queue Ticket recovery screen (`/<tenantSlug>/tickets/recover`).
+ * Renders same-day `Phiếu của bạn` entries from `nt.tickets.v1` first
+ * (partitioned by `tenantCode` and `workDate`), followed by a secondary
+ * 10-digit phone lookup calling `GET /api/public/[tenantSlug]/tickets/recover`.
+ */
+export function TicketRecoveryScreen({
+  tenantSlug,
+  tenantName,
+  todayWorkDate,
+}: TicketRecoveryScreenProps) {
+  const [deviceTickets] = useState<TicketLedgerEntry[]>(() =>
+    readTicketLedger(tenantSlug, { todayWorkDate })
+  );
+  const [phone, setPhone] = useState('');
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isEmptyResult, setIsEmptyResult] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [recoveredTickets, setRecoveredTickets] = useState<ProjectedPublicTicket[]>([]);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleaned = phone.trim();
+    setFieldError(null);
+    setSubmitError(null);
+    setIsEmptyResult(false);
+
+    if (!PHONE_REGEX.test(cleaned)) {
+      setFieldError('Vui lòng nhập số điện thoại gồm đúng 10 chữ số.');
+      return;
+    }
+
+    setIsSearching(true);
+    try {
+      const search = new URLSearchParams({ customerPhone: cleaned });
+      const response = await fetch(
+        `/api/public/${encodeURIComponent(tenantSlug)}/tickets/recover?${search.toString()}`,
+        {
+          method: 'GET',
+          cache: 'no-store',
+        }
+      );
+
+      const payload = (await response.json()) as RecoverSuccessPayload | RecoverErrorPayload;
+
+      if (!response.ok) {
+        const err = payload as RecoverErrorPayload;
+        if (response.status === 404 || err.errorCode === 'TICKET_009') {
+          setRecoveredTickets([]);
+          setIsEmptyResult(true);
+          return;
+        }
+        setRecoveredTickets([]);
+        setSubmitError(err.message ?? 'Không thể tra cứu phiếu lúc này. Vui lòng thử lại sau.');
+        return;
+      }
+
+      const list = (payload as RecoverSuccessPayload).data ?? [];
+      setRecoveredTickets(list);
+      setIsEmptyResult(list.length === 0);
+    } catch {
+      setRecoveredTickets([]);
+      setSubmitError('Không thể kết nối đến hệ thống tra cứu phiếu. Vui lòng thử lại sau.');
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
+      <div className="mx-auto w-full max-w-md space-y-6">
+        <header className="space-y-1">
+          <p className="text-sm font-semibold text-nt-ink-muted">{tenantName}</p>
+          <h1 className="text-2xl font-bold leading-snug text-nt-ink">Phiếu của bạn</h1>
+          <p className="text-sm leading-relaxed text-nt-ink-muted">
+            Mở lại phiếu thứ tự hôm nay trên thiết bị này hoặc tra cứu bằng số điện thoại đã đăng
+            ký.
+          </p>
+        </header>
+
+        {/* Primary Section: Same-Day Device Ledger (nt.tickets.v1) */}
+        <section
+          aria-labelledby="device-tickets-heading"
+          className="rounded-nt-pane border border-nt-rule bg-nt-customer-card p-5"
+        >
+          <div className="flex items-center gap-2">
+            <Ticket className="h-4 w-4 text-nt-brand" aria-hidden="true" />
+            <h2 id="device-tickets-heading" className="text-base font-semibold text-nt-ink">
+              Phiếu trên thiết bị hôm nay
+            </h2>
+          </div>
+
+          {deviceTickets.length === 0 ? (
+            <p className="mt-3 text-sm text-nt-ink-muted">
+              Chưa có phiếu thứ tự nào được lưu trên thiết bị này hôm nay.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-2.5" data-device-ticket-list="true">
+              {deviceTickets.map((entry) => (
+                <li key={entry.ticketCode}>
+                  <Link
+                    href={`/${encodeURIComponent(tenantSlug)}/tickets/${encodeURIComponent(entry.ticketCode)}`}
+                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-rule bg-nt-paper px-4 py-3 transition-colors hover:border-nt-brand"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-tabular text-lg font-bold text-nt-ink">
+                          {entry.ticketCode}
+                        </span>
+                        {entry.customerType ? (
+                          <SemanticStatusBadge status={entry.customerType} />
+                        ) : null}
+                      </div>
+                      <p className="truncate text-xs text-nt-ink-muted">{entry.serviceName}</p>
+                    </div>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-nt-ink-muted" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Secondary Section: 10-Digit Phone Lookup */}
+        <section
+          aria-labelledby="phone-recover-heading"
+          className="rounded-nt-pane border border-nt-rule bg-nt-customer-card p-5"
+        >
+          <div className="flex items-center gap-2">
+            <Phone className="h-4 w-4 text-nt-brand" aria-hidden="true" />
+            <h2 id="phone-recover-heading" className="text-base font-semibold text-nt-ink">
+              Tra cứu bằng số điện thoại
+            </h2>
+          </div>
+
+          <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4" noValidate>
+            <div className="space-y-1.5">
+              <label htmlFor="recover-phone" className="block text-sm font-medium text-nt-ink">
+                Số điện thoại (10 chữ số)
+              </label>
+              <input
+                id="recover-phone"
+                name="customerPhone"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel"
+                maxLength={10}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="0901234567"
+                className="min-h-12 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3.5 text-base text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+              />
+              {fieldError ? (
+                <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
+                  {fieldError}
+                </p>
+              ) : null}
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSearching}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{isSearching ? 'Đang tìm phiếu...' : 'Tìm phiếu đang hoạt động'}</span>
+            </button>
+          </form>
+
+          {submitError ? (
+            <div
+              role="alert"
+              className="mt-4 rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash p-3 text-sm text-nt-crimson-ink"
+            >
+              {submitError}
+            </div>
+          ) : null}
+
+          {isEmptyResult ? (
+            <div
+              data-recover-empty="true"
+              className="mt-4 space-y-3 rounded-nt-control border border-nt-rule bg-nt-paper p-4 text-sm"
+            >
+              <p className="font-semibold text-nt-ink">
+                Không tìm thấy phiếu đang hoạt động hôm nay
+              </p>
+              <p className="text-nt-ink-muted">
+                Bạn có thể quét mã QR tại điểm tiếp đón để lấy số trực tiếp hoặc đặt lịch hẹn cho
+                khung giờ phù hợp.
+              </p>
+              <Link
+                href={`/${encodeURIComponent(tenantSlug)}/book`}
+                className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-nt-brand hover:underline"
+              >
+                <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Đặt lịch hẹn</span>
+              </Link>
+            </div>
+          ) : null}
+
+          {recoveredTickets.length > 0 ? (
+            <ul className="mt-4 space-y-2.5" data-recovered-ticket-list="true">
+              {recoveredTickets.map((ticket) => (
+                <li key={ticket.ticketCode}>
+                  <Link
+                    href={`/${encodeURIComponent(tenantSlug)}/tickets/${encodeURIComponent(ticket.ticketCode)}`}
+                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash/40 px-4 py-3 transition-colors hover:border-nt-brand"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-tabular text-lg font-bold text-nt-ink">
+                          {ticket.ticketCode}
+                        </span>
+                        <SemanticStatusBadge status={ticket.status} />
+                      </div>
+                      <p className="truncate text-xs text-nt-ink-muted">
+                        {ticket.serviceName ?? 'Dịch vụ tại quầy'}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs font-semibold text-nt-brand">Mở phiếu</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      </div>
+    </main>
+  );
+}

@@ -15,17 +15,31 @@ Architecture overview of the Next.js App Router BFF and authentication scaffold 
 | `/[tenantSlug]/appointments/[appointmentCode]` | `src/app/[tenantSlug]/appointments/[appointmentCode]/page.tsx` | Appointment confirmation, memory-only QR reveal, verification gate, and Cancel / Reschedule controls (`AppointmentConfirmationExperience`). |
 | `/[tenantSlug]/account` | `src/app/[tenantSlug]/account/page.tsx` | Customer device-ledger account view (`AccountScreen`) listing locally recorded Appointments for the active Tenant session with live revalidation and inline lookup. |
 | `/[tenantSlug]/feedback/[token]` | `src/app/[tenantSlug]/feedback/[token]/page.tsx` | Single-use Customer Feedback page (`FeedbackExperience`) with `referrer: 'no-referrer'` metadata. |
+| `/[tenantSlug]/display` | `src/app/[tenantSlug]/display/page.tsx` | Unauthenticated waiting-room Lobby Display (`LobbyDisplayBoard`) with symmetric 50%-50% columns, 4-card 8-second paging, 3-second Signal Amber callouts, and coalesced Web Audio chimes. |
+| `/[tenantSlug]/check-in` | `src/app/[tenantSlug]/check-in/page.tsx` | Mobile-first Reception Point QR check-in landing (`CheckInLandingShell`) resolving `?token=`, restoring `sessionStorage` drafts on `CHECKIN_005`, and hosting Appointment and Walk-in check-in tabs. |
+| `/[tenantSlug]/tickets/[code]` | `src/app/[tenantSlug]/tickets/[code]/page.tsx` | Perforated digital Queue Ticket tracker (`PerforatedTicketView`) with live `queue-progress` SSE updates, same-day `nt.tickets.v1` recording, and transient `feedbackToken` CTA. |
+| `/[tenantSlug]/tickets/recover` | `src/app/[tenantSlug]/tickets/recover/page.tsx` | Queue Ticket recovery page (`TicketRecoveryScreen`) listing same-day device tickets (`nt.tickets.v1`) first and secondary 10-digit phone lookup. |
 | `/[tenantSlug]/widget` | `src/app/[tenantSlug]/widget/page.tsx` | Embeddable Widget entry route; verifies Tenant status server-side, passes only public `allowedOrigins` metadata to `WidgetShell`, and receives per-Tenant `frame-ancestors` CSP headers from `src/proxy.ts`. |
 | `/[tenantSlug]/tenant` | `src/app/[tenantSlug]/tenant/page.tsx` | Server-guarded Tenant Administrator portal (`TENANT_ADMIN`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` on mismatch or `TenantPortalShell` when authorized. |
 | `/[tenantSlug]/tenant/widget` | `src/app/[tenantSlug]/tenant/widget/page.tsx` | Server-guarded read-only Tenant Administrator Widget setup route (`TENANT_ADMIN`); renders `TenantWidgetSetupScreen` with `Widget Key`, normalized `allowedOrigins`, secret status, and pre-filled `<iframe>` embed markup without exposing `widgetSecretKey`. |
 | `/[tenantSlug]/counter` | `src/app/[tenantSlug]/counter/page.tsx` | Server-guarded Counter Staff portal (`COUNTER_STAFF`); verifies session and `tenantSlug` match via `getServerSession`, rendering `PortalAccessDenied` or `TenantPortalShell`. |
-| `/admin` | `src/app/admin/page.tsx` | `force-dynamic` Platform Administrator entry (`SUPERADMIN`); calls `admin-entry-service.ts` (`GET /api/v1/auth/superadmin/login-url` without `X-Tenant-Code`), renders the dark-mode placeholder (`#0B0F19` / `#111827` / `#6366F1`) with `LogoutButton`, returns `403` access-denied UI for Tenant roles, or renders `AdminRetryButton` (`Thử lại`) on upstream failure. |
+| `/register` | `src/app/register/page.tsx` | Public Tenant Registration portal (`TenantRegistrationScreen`) with left approval timeline, right two-group form, live regex validation, and dedicated `Chờ phê duyệt` confirmation sheet. |
+| `/admin` | `src/app/admin/(console)/page.tsx` | Platform Overview dashboard (`PlatformOverviewScreen`) inside `src/app/admin/(console)/layout.tsx` (`SUPERADMIN` guard + Deep Graphite/Maritime Steel `PlatformGovernanceShell`), using 60-second visible-tab refresh, zero-filled 3-series ticket chart, and derived `REJECTED` donut slice. |
+| `/admin/tenants` | `src/app/admin/(console)/tenants/page.tsx` | Tenant Lifecycle, Direct Provisioning (`ENTERPRISE_QUOTA_PRESET`), Approval Orchestration (`QUOTA_ELEVATION_FAILED` retry), and Tenant Quota Drawer (`TenantLifecycleScreen`). |
+| `/admin/quotas` | `src/app/admin/(console)/quotas/page.tsx` | Unpaged Platform Quota Watchboard (`QuotaWatchboardScreen`) with `nuqs` filter tabs, client-side search/sort, neutral `-1` unlimited bar, and deep-link to `/admin/tenants?tenant=<id>&drawer=quotas`. |
 
 ## BFF Route Handlers (`src/app/api/`)
 
 All browser-originated backend requests terminate in Next.js Route Handlers so `httpOnly` tokens and upstream headers stay server-side:
 
 - `src/app/api/health/route.ts`: Health probe endpoint (`/api/health`).
+- `src/app/api/register/route.ts`: Public Tenant Registration proxy (`POST /api/v1/public/tenants/register`) stripping upstream `status: 0` body quirk and mapping `409 TENANT_010` and `400 SYS_002`.
+- `src/app/api/admin/overview/route.ts`: Platform Overview proxy (`GET /api/v1/central/dashboard/overview?days=7|30|90`) gated by `requirePlatformAdminBff`.
+- `src/app/api/admin/tenants/route.ts`: Platform Tenants list (`GET`, 1-based page translation, sort whitelist, `PaginatedResult<TenantMonitoringRow>`) and Direct Provisioning (`POST`, `ENTERPRISE_QUOTA_PRESET` normalization, omits `initialPassword`).
+- `src/app/api/admin/tenants/[tenantId]/route.ts`: Tenant detail (`GET`) and soft-delete (`DELETE`, `409 TENANT_016` mapping).
+- `src/app/api/admin/tenants/[tenantId]/approve/route.ts`: Approval orchestration chaining `approve` → `PUT .../quotas` with `ENTERPRISE_QUOTA_PRESET` and returning HTTP `200` with `warning.code = "QUOTA_ELEVATION_FAILED"` on quota failure.
+- `src/app/api/admin/tenants/[tenantId]/reject/route.ts`, `suspend/route.ts`, `activate/route.ts`, `quotas/route.ts`: Lifecycle transitions and quota updates with mirrored `validateQuotaInputs` and `TENANT_012`/`TENANT_013`/`TENANT_014`/`TENANT_019`/`TENANT_020`/`SYS_005` mapping.
+- `src/app/api/admin/quotas/route.ts`: Unpaged Platform Quota Watchboard proxy (`GET /api/v1/central/dashboard/quotas`).
 - `src/app/api/auth/tenant/verify/route.ts`: Validates `tenantCode` requests and intentionally omits `X-Tenant-Code` when calling `POST /api/v1/auth/tenant/verify`, returning status recovery errors or tenant branding with `loginUrl`.
 - `src/app/api/auth/token/route.ts`: Exchanges an OIDC authorization code through `src/lib/bff/auth-token-proxy.ts`, normalizes auth domain errors (`AUTH_003`, `AUTH_004`, `AUTH_005`, `AUTH_007`, `AUTH_008`, `AUTH_010`, `AUTH_011`), writes `httpOnly` (`SameSite=Lax`, `Path=/`, `Secure` in production) auth cookies, and clears stale cookies on terminal auth errors.
 - `src/app/api/auth/refresh/route.ts`: Exchanges the refresh cookie through `src/lib/bff/auth-token-proxy.ts` and rotates or clears auth cookies.
@@ -37,7 +51,12 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `src/app/api/auth/customer/booking-contact/otp/send/route.ts`: Enforces CSRF, strict Email OTP input, and rate limits before sending a one-time OTP to a delegated booking or management contact email.
 - `src/app/api/auth/customer/booking-contact/otp/verify/route.ts`: Verifies the delegated contact OTP and mints a single-use, Tenant-scoped `nt_booking_contact` assertion cookie without replacing the initiating Customer session.
 - `src/app/api/dashboard/overview/bootstrap/route.ts`: Tenant Dashboard SSE bootstrap; requires a same-origin `Origin` and Tenant Staff session, derives `X-Tenant-Code` from the session, mints the 30-second `streamToken`, exchanges it through the JSON-body `stream-session` endpoint, forwards only the `nt_stream_session` `Set-Cookie`, and returns `204 no-store`. The browser never receives the token; Platform Dashboard bootstrap is intentionally absent (`ISS-009`).
-- `src/app/api/public/tickets/[ticketCode]/route.ts`: Public Queue Ticket snapshot proxy used by the single-restore recovery path; validates the query `tenantCode`, calls the backend without browser or staff credentials, and returns the JSON snapshot `no-store`.
+- `src/app/api/public/tickets/[ticketCode]/route.ts`: Public Queue Ticket snapshot proxy used by the single-restore recovery path; validates the query `tenantCode`, calls the backend without browser or staff credentials, enforces strict PII stripping via `projectPublicTicketResponse`, and returns the JSON snapshot `no-store`.
+- `src/app/api/public/[tenantSlug]/queue/display/route.ts`: Unauthenticated Lobby Display snapshot proxy deriving `X-Tenant-Code` from `[tenantSlug]` and applying `projectLobbyDisplayResponse`.
+- `src/app/api/public/[tenantSlug]/tickets/recover/route.ts`: Phone-lookup Queue Ticket recovery proxy enforcing per-IP and per-phone rate limits, PII stripping, and plain Vietnamese `TICKET_009` mapping.
+- `src/app/api/public/[tenantSlug]/check-in/resolve/route.ts`: Reception Point QR resolution proxy mapping `CHECKIN_005`, `CHECKIN_003`, `CHECKIN_004`, and `CHECKIN_001` to Vietnamese recovery copy.
+- `src/app/api/public/[tenantSlug]/check-in/appointment/route.ts`: Appointment check-in proxy enforcing `enforceReceptionPointToken`, `assertIssuedTicketReceptionPoint`, PII stripping, and `TICKET_012`/`TICKET_013`/`CHECKIN_005` mapping.
+- `src/app/api/public/[tenantSlug]/check-in/walk-in/route.ts`: Walk-in check-in proxy enforcing `enforceReceptionPointToken`, real 10-digit phone validation (blocking `0000000000`), `assertIssuedTicketReceptionPoint`, PII stripping, and `TICKET_015`/`TICKET_011`/`CHECKIN_005` mapping.
 - `src/app/api/public/[tenantSlug]/services/route.ts`: Public Service catalog proxy for `/<tenantSlug>`; derives `X-Tenant-Code` from the route segment, requests page `0` with `size=100` sorted by `serviceCode`, filters `INACTIVE` Services and non-catalog fields, and returns `no-store`.
 - `src/app/api/public/[tenantSlug]/calendar-settings/route.ts`: Public booking policy proxy for `/<tenantSlug>`; derives `X-Tenant-Code` from the route segment and forwards only `minLeadTimeHours`, `maxAdvanceBookingDays`, and `cancellationDeadlineHours` with `no-store`.
 - `src/app/api/public/[tenantSlug]/specialists/route.ts`: Public Service Point directory proxy (`GET /api/v1/public/specialists`) returning roster availability dates and booking policy settings for Step 1.
@@ -110,6 +129,19 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `widget-shell.tsx`: Interactive Widget shell at `/<tenantSlug>/widget` managing the `2500 ms` retry and `8000 ms` timeout `postMessage` SSO handshake, cookie probe, inline Email OTP fallback, host logout handling, `ResizeObserver` height reporting, and in-iframe `TRK-03` discovery and booking.
 - `tenant-widget-setup-screen.tsx`: Read-only Tenant Administrator Widget integration screen displaying `Widget Key`, `allowedOrigins`, secret configuration state, and copyable `<iframe>` snippet.
 
+## Feature Modules (`src/features/lobby/`, `src/features/tickets/`, & `src/features/check-in/`)
+
+- `src/features/lobby/`: `use-lobby-stream.ts`, `lobby-display-snapshot.ts`, `lobby-board-logic.ts` (4-card paging, newest-first calling, oldest-first serving), `lobby-chime.ts` (Web Audio unlock gate, 1.5-second coalescing, `lastEventId` ledger), and `lobby-display-board.tsx`.
+- `src/features/tickets/`: `use-public-ticket-stream.ts`, `public-ticket-connection-status.tsx`, `public-ticket-snapshot.ts`, `perforated-ticket-view.tsx`, and `ticket-recovery-screen.tsx`.
+- `src/features/check-in/`: `check-in.types.ts`, `check-in-draft.ts` (`sessionStorage` draft persistence keyed by `receptionPointId`), `check-in-recovery-views.tsx`, `appointment-check-in-tab.tsx`, `walk-in-check-in-tab.tsx`, and `check-in-landing-shell.tsx`.
+
+## Feature Modules (`src/features/platform/`)
+
+- `registration.schema.ts`, `tenant-registration-screen.tsx`: Public `/register` Zod schema and two-column registration experience.
+- `quota-preset.ts`, `tenant.types.ts`: Frozen `ENTERPRISE_QUOTA_PRESET`, `normalizeTenantQuotas`, `validateQuotaInputs`, and shared Platform Governance types.
+- `overview-telemetry.ts`, `platform-governance-shell.tsx`, `platform-overview-screen.tsx`: Platform Governance shell, sparse-date zero-fill, derived `REJECTED` donut, and 60-second visible-tab `/admin` dashboard.
+- `tenant-provisioning-modal.tsx`, `tenant-quota-drawer.tsx`, `tenant-lifecycle-dialogs.tsx`, `tenant-lifecycle-screen.tsx`, `quota-watchboard-screen.tsx`: `/admin/tenants` lifecycle management and `/admin/quotas` unpaged watchboard.
+
 ## Shared Infrastructure (`src/lib/`, `src/proxy.ts`, & `src/components/ui/`)
 
 - `src/proxy.ts`: Next.js Proxy emitting per-Tenant `Content-Security-Policy: frame-ancestors` headers on `/<tenantSlug>/widget` and `/<tenantSlug>/appointments/[appointmentCode]` and rejecting explicit untrusted framing requests with `403 WIDGET_ORIGIN_UNTRUSTED`.
@@ -119,6 +151,10 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `src/lib/auth/customer-session.ts`: HMAC-signed multi-Tenant Customer session codec (`sessionsByTenant`), `ledgerScope` derivation, fail-closed `mock-keycloak-*` guard, 400-day sliding TTL, and `nt_customer_*` cookie helpers strictly isolated from Staff OIDC cookies.
 - `src/lib/auth/booking-contact-assertion.ts`: HMAC-signed single-use `nt_booking_contact` assertion codec with replay protection for delegated booking and management flows.
 - `src/lib/ledger/customer-ledger.ts`: Browser `localStorage` device-ledger store partitioned by `ledgerScope` and `tenantCode`.
+- `src/lib/ledger/ticket-ledger.ts`: Same-day device-local Queue Ticket recovery ledger (`nt.tickets.v1`, cap 10 entries, partitioned by `tenantCode` and `workDate`).
+- `src/lib/bff/reception-guard.ts`: Shared BFF Reception Point pre-flight guard (`enforceReceptionPointToken`) and post-issuance telemetry assertion (`assertIssuedTicketReceptionPoint`) for Queue Ticket issuance paths.
+- `src/lib/bff/check-in-url.ts`: Shared `ReceptionQrResponse.checkInUrl` rewriter converting backend-relative paths into validated absolute `/<tenantSlug>/check-in?token=...` URLs.
+- `src/lib/bff/public-projections.ts`: Strict allowlist projections stripping customer and staff PII from Lobby Display and Public Queue Ticket BFF responses.
 - `src/lib/bff/csrf.ts`: Reusable same-origin `Origin` and `Sec-Fetch-Site` validation helpers (`validateCsrfHeaders`, `enforceCsrfProtection`) for state-changing BFF routes.
 - `src/lib/bff/rate-limit.ts`: Reusable bounded sliding-window rate limiter (`InMemoryRateLimitStore`, `checkRateLimits`, `enforceCustomerRateLimits`, `CUSTOMER_RATE_LIMIT_POLICIES`) enforcing per-IP, per-phone, per-code, and per-email limits with dynamic `Retry-After` responses.
 - `src/lib/bff/envelope.ts`: Normalized backend `{ success, errorCode, message, data, pagination? }` envelope handling and auth error catalog mapping.

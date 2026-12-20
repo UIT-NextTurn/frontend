@@ -1,0 +1,557 @@
+'use client';
+
+import { Bell, Volume2, VolumeX } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { ConnectionStatusBadge } from '@/components/ui/connection-status-badge';
+import {
+  LOBBY_AUDIO_GATE_DISMISS_MS,
+  LOBBY_CALL_HIGHLIGHT_MS,
+  LOBBY_PAGE_ROTATION_MS,
+  computeLobbyVisibleRowCount,
+  paginateLobbyColumn,
+  sortCallingTickets,
+  sortServingTickets,
+  type LobbyCallHighlightKind,
+} from '@/features/lobby/lobby-board-logic';
+import { LobbyChimeController, type AudioContextFactory } from '@/features/lobby/lobby-chime';
+import { useLobbyStream } from '@/features/lobby/use-lobby-stream';
+import type { SseEventSourceFactory, SseTimerApi } from '@/lib/sse/lifecycle';
+import type { LobbyDisplay, LobbyTicket } from '@/lib/sse/lobby';
+import { cn } from '@/lib/utils';
+
+export interface LobbyDisplayBoardProps {
+  tenantCode: string;
+  tenantName: string;
+  initialDisplay?: LobbyDisplay | null;
+  eventSourceFactory?: SseEventSourceFactory;
+  timers?: SseTimerApi;
+  gracePeriodMs?: number;
+  createAudioContext?: AudioContextFactory;
+}
+
+interface HighlightEntry {
+  kind: LobbyCallHighlightKind;
+  expiresAtMs: number;
+}
+
+function formatClockTime(date: Date): string {
+  return new Intl.DateTimeFormat('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+interface LobbyCardProps {
+  ticket: LobbyTicket;
+  column: 'calling' | 'serving';
+  highlightKind?: LobbyCallHighlightKind;
+}
+
+function LobbyTicketCard({ ticket, column, highlightKind }: LobbyCardProps) {
+  const isCalling = column === 'calling';
+  const destinationLabel = ticket.counterLabel?.trim() || 'Quầy phục vụ';
+
+  return (
+    <article
+      data-lobby-card={column}
+      data-ticket-code={ticket.ticketCode}
+      data-highlight={highlightKind ?? undefined}
+      className={cn(
+        'relative flex h-full min-h-0 items-center justify-between gap-4 rounded-nt-pane bg-nt-lobby-panel px-[clamp(1rem,2vw,2rem)] py-[clamp(0.75rem,1.4vw,1.5rem)] transition-colors duration-150',
+        highlightKind
+          ? 'border-[3px] border-nt-lobby-call-beacon shadow-nt-calling animate-pulse motion-reduce:animate-none'
+          : 'border border-nt-lobby-divider'
+      )}
+    >
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+        <div className="flex items-center gap-3">
+          <span className="font-tabular text-[clamp(2.25rem,3.8vw,3.5rem)] font-bold leading-[1.05] tracking-tight text-nt-lobby-ink">
+            {ticket.ticketCode}
+          </span>
+          {highlightKind ? (
+            <span
+              data-callout-tag={highlightKind}
+              className="inline-flex items-center gap-1 rounded-nt-control bg-nt-lobby-call-beacon px-2.5 py-1 text-[clamp(0.75rem,1vw,1rem)] font-semibold text-nt-ink"
+            >
+              <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{highlightKind === 'recalled' ? 'Gọi lại' : 'Mới gọi'}</span>
+            </span>
+          ) : null}
+        </div>
+        <p className="truncate text-[clamp(0.95rem,1.35vw,1.35rem)] font-medium leading-[1.35] text-nt-lobby-muted">
+          {ticket.serviceName}
+        </p>
+      </div>
+
+      <div className="shrink-0">
+        <span
+          className={cn(
+            'inline-flex items-center justify-center rounded-nt-control px-[clamp(0.85rem,1.4vw,1.5rem)] py-[clamp(0.5rem,0.9vw,0.9rem)] text-[clamp(1.1rem,1.8vw,1.75rem)] font-bold leading-tight whitespace-nowrap',
+            isCalling
+              ? 'bg-nt-lobby-call-beacon text-nt-ink'
+              : 'border-2 border-nt-lobby-serve-dot text-nt-lobby-serve-dot'
+          )}
+        >
+          {destinationLabel}
+        </span>
+      </div>
+    </article>
+  );
+}
+
+interface ColumnHeaderProps {
+  title: string;
+  totalCount: number;
+  pageIndex: number;
+  pageCount: number;
+  accent: 'calling' | 'serving';
+}
+
+function LobbyColumnHeader({ title, totalCount, pageIndex, pageCount, accent }: ColumnHeaderProps) {
+  return (
+    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-nt-lobby-divider pb-[clamp(0.6rem,1vw,1rem)]">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'h-3 w-3 shrink-0 rounded-full',
+            accent === 'calling' ? 'bg-nt-lobby-call-beacon' : 'bg-nt-lobby-serve-dot'
+          )}
+        />
+        <h2 className="text-[clamp(1.25rem,2vw,1.9rem)] font-bold leading-[1.2] text-nt-lobby-ink">
+          {title}
+        </h2>
+        <span
+          data-column-total={accent}
+          className="font-tabular rounded-nt-control border border-nt-lobby-divider bg-nt-lobby-panel px-2.5 py-0.5 text-[clamp(0.85rem,1.1vw,1.1rem)] font-semibold text-nt-lobby-ink"
+        >
+          {totalCount}
+        </span>
+      </div>
+
+      {pageCount > 1 ? (
+        <div
+          data-column-pager={accent}
+          className="flex items-center gap-2 text-[clamp(0.8rem,1vw,1rem)] font-semibold text-nt-lobby-muted"
+          aria-label={`Trang ${pageIndex + 1} trên ${pageCount}`}
+        >
+          <span className="flex items-center gap-1.5" aria-hidden="true">
+            {[...Array(pageCount).keys()].map((index) => (
+              <span
+                key={index}
+                className={cn(
+                  'h-2 w-2 rounded-full transition-colors',
+                  index === pageIndex
+                    ? accent === 'calling'
+                      ? 'bg-nt-lobby-call-beacon'
+                      : 'bg-nt-lobby-serve-dot'
+                    : 'bg-nt-lobby-divider'
+                )}
+              />
+            ))}
+          </span>
+          <span className="font-tabular">
+            {pageIndex + 1}/{pageCount}
+          </span>
+        </div>
+      ) : null}
+    </header>
+  );
+}
+
+/**
+ * Full-viewport Deep Spruce Lobby Display (`/<tenantSlug>/display`).
+ * Renders symmetric 50%-50% `Đang gọi số` and `Đang phục vụ` columns with
+ * equal-height 4-card paging, 3-second reduced-motion-safe Signal Amber
+ * highlights, an explicit Web Audio setup gate, and the ISS-005 connection
+ * badge without manual refresh.
+ */
+export function LobbyDisplayBoard({
+  tenantCode,
+  tenantName,
+  initialDisplay = null,
+  eventSourceFactory,
+  timers,
+  gracePeriodMs,
+  createAudioContext,
+}: LobbyDisplayBoardProps) {
+  const {
+    display: streamDisplay,
+    lastEvent,
+    label,
+  } = useLobbyStream({
+    tenantCode,
+    eventSourceFactory,
+    timers,
+    gracePeriodMs,
+  });
+
+  const activeDisplay = streamDisplay ?? initialDisplay;
+
+  const callingTickets = useMemo(
+    () => sortCallingTickets(activeDisplay?.callingTickets ?? []),
+    [activeDisplay]
+  );
+  const servingTickets = useMemo(
+    () => sortServingTickets(activeDisplay?.servingTickets ?? []),
+    [activeDisplay]
+  );
+
+  const [callingPage, setCallingPage] = useState(0);
+  const [servingPage, setServingPage] = useState(0);
+  const [callingTimerNonce, setCallingTimerNonce] = useState(0);
+  const [highlights, setHighlights] = useState<Record<string, HighlightEntry>>({});
+  const [audioGateOpen, setAudioGateOpen] = useState(true);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [clockText, setClockText] = useState<string>('--:--:--');
+
+  const chimeControllerRef = useRef<LobbyChimeController | null>(null);
+  const previousEventKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const controller = new LobbyChimeController({ createAudioContext });
+    chimeControllerRef.current = controller;
+    return () => {
+      controller.destroy();
+      chimeControllerRef.current = null;
+    };
+  }, [createAudioContext]);
+
+  // Auto-dismiss audio setup gate after 12 seconds so unattended reloads recover.
+  useEffect(() => {
+    if (!audioGateOpen) {
+      return;
+    }
+
+    const handle = window.setTimeout(() => {
+      setAudioGateOpen(false);
+    }, LOBBY_AUDIO_GATE_DISMISS_MS);
+
+    return () => window.clearTimeout(handle);
+  }, [audioGateOpen]);
+
+  // Live local-time clock in footer (initialized client-side to avoid SSR hydration mismatch).
+  useEffect(() => {
+    const initialHandle = window.setTimeout(() => {
+      setClockText(formatClockTime(new Date()));
+    }, 0);
+
+    const handle = window.setInterval(() => {
+      setClockText(formatClockTime(new Date()));
+    }, 1_000);
+
+    return () => {
+      window.clearTimeout(initialHandle);
+      window.clearInterval(handle);
+    };
+  }, []);
+
+  const callingSlice = useMemo(
+    () => paginateLobbyColumn(callingTickets, callingPage),
+    [callingTickets, callingPage]
+  );
+  const servingSlice = useMemo(
+    () => paginateLobbyColumn(servingTickets, servingPage),
+    [servingTickets, servingPage]
+  );
+
+  // Independent 8-second rotation for `Đang gọi số`.
+  useEffect(() => {
+    if (callingSlice.pageCount <= 1) {
+      return;
+    }
+
+    const handle = window.setInterval(() => {
+      setCallingPage((current) => (current + 1) % callingSlice.pageCount);
+    }, LOBBY_PAGE_ROTATION_MS);
+
+    return () => window.clearInterval(handle);
+  }, [callingSlice.pageCount, callingTimerNonce]);
+
+  // Independent 8-second rotation for `Đang phục vụ`.
+  useEffect(() => {
+    if (servingSlice.pageCount <= 1) {
+      return;
+    }
+
+    const handle = window.setInterval(() => {
+      setServingPage((current) => (current + 1) % servingSlice.pageCount);
+    }, LOBBY_PAGE_ROTATION_MS);
+
+    return () => window.clearInterval(handle);
+  }, [servingSlice.pageCount]);
+
+  // React to incoming SSE frames: chime audio, jump to page 1, and record 3-second highlights.
+  useEffect(() => {
+    if (!lastEvent) {
+      return;
+    }
+
+    const eventKey = `${lastEvent.eventName}:${lastEvent.lastEventId}:${String(lastEvent.isReset)}:${callingTickets[0]?.ticketCode ?? ''}`;
+    if (previousEventKeyRef.current === eventKey && lastEvent.lastEventId.length > 0) {
+      return;
+    }
+    previousEventKeyRef.current = eventKey;
+
+    chimeControllerRef.current?.handleStreamEvent(lastEvent);
+
+    let cancelled = false;
+    const newestTicketCode = callingTickets[0]?.ticketCode ?? null;
+
+    void Promise.resolve().then(() => {
+      if (cancelled) {
+        return;
+      }
+
+      if (lastEvent.isReset) {
+        setCallingPage(0);
+        setServingPage(0);
+        setHighlights({});
+        return;
+      }
+
+      if (lastEvent.eventName === 'TICKET_CALLED' || lastEvent.eventName === 'TICKET_RECALLED') {
+        const kind: LobbyCallHighlightKind =
+          lastEvent.eventName === 'TICKET_RECALLED' ? 'recalled' : 'called';
+        setCallingPage(0);
+        setCallingTimerNonce((nonce) => nonce + 1);
+        if (newestTicketCode) {
+          setHighlights((prev) => ({
+            ...prev,
+            [newestTicketCode]: {
+              kind,
+              expiresAtMs: Date.now() + LOBBY_CALL_HIGHLIGHT_MS,
+            },
+          }));
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lastEvent, callingTickets]);
+
+  // Sweep all expired highlights using a single timer scheduled for the earliest expiry.
+  useEffect(() => {
+    const entries = Object.values(highlights);
+    if (entries.length === 0) {
+      return;
+    }
+
+    const earliestExpiry = Math.min(...entries.map((entry) => entry.expiresAtMs));
+    const delayMs = Math.max(0, earliestExpiry - Date.now()) + 10;
+
+    const clearHandle = window.setTimeout(() => {
+      const now = Date.now();
+      setHighlights((prev) => {
+        const next: Record<string, HighlightEntry> = {};
+        let changed = false;
+        for (const [code, entry] of Object.entries(prev)) {
+          if (entry.expiresAtMs > now) {
+            next[code] = entry;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, delayMs);
+
+    return () => window.clearTimeout(clearHandle);
+  }, [highlights]);
+
+  const handleEnableAudio = useCallback(async () => {
+    const unlocked = (await chimeControllerRef.current?.unlock()) ?? false;
+    setAudioUnlocked(unlocked);
+    setAudioGateOpen(false);
+  }, []);
+
+  const handleSkipAudio = useCallback(() => {
+    chimeControllerRef.current?.mute();
+    setAudioUnlocked(false);
+    setAudioGateOpen(false);
+  }, []);
+
+  const handleToggleAudioChip = useCallback(async () => {
+    if (audioUnlocked) {
+      chimeControllerRef.current?.mute();
+      setAudioUnlocked(false);
+      return;
+    }
+
+    const unlocked = (await chimeControllerRef.current?.unlock()) ?? false;
+    setAudioUnlocked(unlocked);
+  }, [audioUnlocked]);
+
+  const visibleRowCount = computeLobbyVisibleRowCount(
+    callingSlice.items.length,
+    servingSlice.items.length
+  );
+
+  return (
+    <main
+      data-lobby-board="true"
+      className="relative flex h-screen w-screen flex-col overflow-hidden bg-nt-lobby-bg text-nt-lobby-ink select-none"
+    >
+      <div className="grid min-h-0 flex-1 grid-cols-2 gap-[clamp(1rem,2vw,2.25rem)] p-[clamp(1rem,2vw,2.25rem)]">
+        {/* Left Column: Đang gọi số */}
+        <section
+          aria-label="Đang gọi số"
+          className="flex min-h-0 flex-col gap-[clamp(0.75rem,1.2vw,1.25rem)] border-r border-nt-lobby-divider pr-[clamp(1rem,2vw,2.25rem)]"
+        >
+          <LobbyColumnHeader
+            title="Đang gọi số"
+            totalCount={callingSlice.totalCount}
+            pageIndex={callingSlice.pageIndex}
+            pageCount={callingSlice.pageCount}
+            accent="calling"
+          />
+
+          {callingSlice.items.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-nt-pane border border-dashed border-nt-lobby-divider bg-nt-lobby-panel/40 p-6 text-center">
+              <p className="text-[clamp(1rem,1.4vw,1.4rem)] font-medium text-nt-lobby-muted">
+                Chưa có số đang gọi
+              </p>
+            </div>
+          ) : (
+            <div
+              data-column-grid="calling"
+              data-visible-rows={visibleRowCount}
+              className="grid min-h-0 flex-1 gap-[clamp(0.75rem,1.2vw,1.25rem)]"
+              style={{ gridTemplateRows: `repeat(${visibleRowCount}, minmax(0, 1fr))` }}
+            >
+              {callingSlice.items.map((ticket) => (
+                <LobbyTicketCard
+                  key={ticket.ticketCode}
+                  ticket={ticket}
+                  column="calling"
+                  highlightKind={highlights[ticket.ticketCode]?.kind}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Right Column: Đang phục vụ */}
+        <section
+          aria-label="Đang phục vụ"
+          className="flex min-h-0 flex-col gap-[clamp(0.75rem,1.2vw,1.25rem)]"
+        >
+          <LobbyColumnHeader
+            title="Đang phục vụ"
+            totalCount={servingSlice.totalCount}
+            pageIndex={servingSlice.pageIndex}
+            pageCount={servingSlice.pageCount}
+            accent="serving"
+          />
+
+          {servingSlice.items.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-nt-pane border border-dashed border-nt-lobby-divider bg-nt-lobby-panel/40 p-6 text-center">
+              <p className="text-[clamp(1rem,1.4vw,1.4rem)] font-medium text-nt-lobby-muted">
+                Chưa có số đang phục vụ
+              </p>
+            </div>
+          ) : (
+            <div
+              data-column-grid="serving"
+              data-visible-rows={visibleRowCount}
+              className="grid min-h-0 flex-1 gap-[clamp(0.75rem,1.2vw,1.25rem)]"
+              style={{ gridTemplateRows: `repeat(${visibleRowCount}, minmax(0, 1fr))` }}
+            >
+              {servingSlice.items.map((ticket) => (
+                <LobbyTicketCard key={ticket.ticketCode} ticket={ticket} column="serving" />
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Footer Strip */}
+      <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-nt-lobby-divider bg-nt-lobby-panel px-[clamp(1rem,2vw,2.25rem)] py-[clamp(0.6rem,1vw,1rem)]">
+        <div className="flex min-w-0 items-center gap-3">
+          <h1 className="truncate text-[clamp(1rem,1.4vw,1.35rem)] font-bold text-nt-lobby-ink">
+            {tenantName}
+          </h1>
+          <span className="text-[clamp(0.8rem,1vw,0.95rem)] font-medium text-nt-lobby-muted">
+            Màn hình sảnh
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-4">
+          <span
+            data-lobby-clock="true"
+            className="font-mono font-tabular text-[clamp(0.95rem,1.25vw,1.2rem)] font-semibold text-nt-lobby-ink"
+          >
+            {clockText}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => void handleToggleAudioChip()}
+            className="inline-flex items-center gap-1.5 rounded-nt-control border border-nt-lobby-divider bg-nt-lobby-bg px-3 py-1.5 text-xs font-semibold text-nt-lobby-ink transition-colors hover:border-nt-lobby-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nt-lobby-call-beacon"
+          >
+            {audioUnlocked ? (
+              <Volume2 className="h-4 w-4 text-nt-lobby-serve-dot" aria-hidden="true" />
+            ) : (
+              <VolumeX className="h-4 w-4 text-nt-lobby-muted" aria-hidden="true" />
+            )}
+            <span>{audioUnlocked ? 'Âm thanh: Bật' : 'Âm thanh: Tắt'}</span>
+          </button>
+
+          <ConnectionStatusBadge label={label} />
+        </div>
+      </footer>
+
+      {/* Audio Setup Gate Overlay */}
+      {audioGateOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="lobby-audio-gate-title"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-nt-lobby-bg/85 p-6 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-lg rounded-nt-pane border border-nt-lobby-divider bg-nt-lobby-panel p-6 shadow-nt-modal">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nt-control bg-nt-lobby-call-beacon text-nt-ink">
+                <Volume2 className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h2
+                  id="lobby-audio-gate-title"
+                  className="text-lg font-bold leading-snug text-nt-lobby-ink"
+                >
+                  Bật âm thanh thông báo
+                </h2>
+                <p className="text-sm leading-relaxed text-nt-lobby-muted">
+                  Trình duyệt cần xác nhận một lần sau khi tải trang để phát chuông khi gọi số mới
+                  trên màn hình sảnh.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={handleSkipAudio}
+                className="inline-flex min-h-11 items-center justify-center rounded-nt-control border border-nt-lobby-divider bg-nt-lobby-bg px-4 text-sm font-semibold text-nt-lobby-muted transition-colors hover:text-nt-lobby-ink"
+              >
+                Tiếp tục không âm thanh
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleEnableAudio()}
+                className="inline-flex min-h-11 items-center justify-center rounded-nt-control bg-nt-lobby-call-beacon px-4 text-sm font-bold text-nt-ink transition-opacity hover:opacity-90"
+              >
+                Bật âm thanh
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </main>
+  );
+}

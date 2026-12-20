@@ -32,14 +32,19 @@ describe('GET /api/public/tickets/[ticketCode]', () => {
     jest.restoreAllMocks();
   });
 
-  it('proxies the public snapshot with the tenant code and returns JSON no-store', async () => {
+  it('proxies the public snapshot with the tenant code, strips PII, and returns JSON no-store', async () => {
     const body = {
       success: true,
       data: {
         ticketCode: 'A-001',
         status: 'WAITING',
         peopleAheadCount: 2,
+        customerName: 'Nguyễn Văn A',
         customerPhone: '0901234567',
+        providerId: 'prov-1',
+        providerName: 'Bác sĩ Lan',
+        counterStaffId: 'staff-1',
+        counterStaffName: 'Nhân viên B',
       },
     };
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
@@ -65,14 +70,27 @@ describe('GET /api/public/tickets/[ticketCode]', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    await expect(response.json()).resolves.toEqual(body);
+    const json = (await response.json()) as { success: boolean; data: Record<string, unknown> };
+    expect(json.success).toBe(true);
+    expect(json.data.ticketCode).toBe('A-001');
+    expect(json.data.status).toBe('WAITING');
+    expect(json.data.peopleAheadCount).toBe(2);
+    expect(json.data).not.toHaveProperty('customerName');
+    expect(json.data).not.toHaveProperty('customerPhone');
+    expect(json.data).not.toHaveProperty('providerId');
+    expect(json.data).not.toHaveProperty('providerName');
+    expect(json.data).not.toHaveProperty('counterStaffId');
+    expect(json.data).not.toHaveProperty('counterStaffName');
   });
 
   it('encodes the decoded route parameter as one backend path segment', async () => {
     const fetchSpy = jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ success: true, data: {} }), { status: 200 })
+        new Response(
+          JSON.stringify({ success: true, data: { ticketCode: 'A 001', status: 'WAITING' } }),
+          { status: 200 }
+        )
       );
 
     await GET(snapshotRequest('A 001'), routeContext('A 001'));

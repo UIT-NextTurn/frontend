@@ -1,0 +1,32 @@
+import { CheckInLandingShell } from '@/features/check-in/check-in-landing-shell';
+import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
+import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
+
+export const dynamic = 'force-dynamic';
+
+interface CheckInPageProps {
+  params: Promise<{ tenantSlug: string }>;
+  searchParams: Promise<{ token?: string; serviceId?: string }>;
+}
+
+/**
+ * Mobile Reception Point QR check-in landing page (`/<tenantSlug>/check-in`).
+ */
+export default async function CheckInPage({ params, searchParams }: CheckInPageProps) {
+  const { tenantSlug } = await params;
+  const resolvedSearchParams = await searchParams;
+  const profileResult = await fetchTenantProfile(tenantSlug);
+
+  if (!profileResult.ok) {
+    return <DiscoveryUnavailable message={profileResult.message} />;
+  }
+
+  return (
+    <CheckInLandingShell
+      tenantSlug={profileResult.profile.tenantCode}
+      tenantName={profileResult.profile.tenantName}
+      initialToken={resolvedSearchParams.token ?? ''}
+      initialServiceId={resolvedSearchParams.serviceId ?? ''}
+    />
+  );
+}
