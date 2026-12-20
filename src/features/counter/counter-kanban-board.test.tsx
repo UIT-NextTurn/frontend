@@ -46,6 +46,7 @@ const callingOther = makeTicket({
   counterStaffId: 'cs-2',
   counterStaffName: 'Trần Văn B',
   counterLabel: 'Phòng 201',
+  recallCount: 3,
 });
 const callingMine = makeTicket({
   id: 't-call-2',
@@ -354,5 +355,84 @@ describe('CounterKanbanBoard', () => {
 
     rerender(<WaitingTicketCard ticket={waitingLocked} />);
     expect(screen.getByText('Điểm phục vụ đặt hẹn đang bận')).toBeInTheDocument();
+  });
+
+  it('keeps Vắng mặt inside a locked aria-disabled wrapper with a hover tooltip until the gate unlocks', () => {
+    const lockedCall = makeTicket({
+      id: 't-call-locked',
+      ticketCode: 'B-020',
+      status: 'CALLING',
+      recallCount: 0,
+      calledAt: '2026-12-20 09:58:00',
+    });
+    const { rerender } = render(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          callingTickets: [lockedCall],
+          serverNowMs: Date.UTC(2026, 11, 20, 10, 0, 59),
+        })}
+      />
+    );
+
+    const lockedCard = screen.getByTestId('calling-card-t-call-locked');
+    const lockedWrapper = within(lockedCard).getByTestId('no-show-wrapper-t-call-locked');
+    expect(lockedWrapper).toHaveAttribute('aria-disabled', 'true');
+    expect(within(lockedCard).getByRole('button', { name: 'Vắng mặt' })).toBeDisabled();
+    const tooltip = within(lockedCard).getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    expect(tooltip.className).toContain('hidden');
+    expect(tooltip.className).toContain('group-hover:block');
+    expect(
+      within(lockedCard).queryByText('Chưa đủ điều kiện vắng mặt', { selector: 'p' })
+    ).toBeNull();
+
+    rerender(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          callingTickets: [lockedCall],
+          serverNowMs: Date.UTC(2026, 11, 20, 10, 1, 0),
+        })}
+      />
+    );
+    expect(
+      within(screen.getByTestId('calling-card-t-call-locked')).getByTestId(
+        'no-show-wrapper-t-call-locked'
+      )
+    ).not.toHaveAttribute('aria-disabled');
+    expect(
+      within(screen.getByTestId('calling-card-t-call-locked')).getByRole('button', {
+        name: 'Vắng mặt',
+      })
+    ).toBeEnabled();
+    expect(
+      within(screen.getByTestId('calling-card-t-call-locked')).queryByRole('tooltip')
+    ).not.toBeInTheDocument();
+  });
+
+  it('exposes aria-keyshortcuts and visible focus rings on workstation actions', () => {
+    render(<CounterKanbanBoard {...buildBoardProps()} />);
+
+    const callNext = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
+    expect(callNext).toHaveAttribute('aria-keyshortcuts', 'Space');
+    expect(callNext.className).toContain('focus-visible:ring');
+
+    const callingCard = screen.getByTestId('calling-card-t-call-1');
+    const recall = within(callingCard).getByRole('button', { name: 'Gọi lại' });
+    const serve = within(callingCard).getByRole('button', { name: 'Tiếp nhận phục vụ' });
+    const noShow = within(callingCard).getByRole('button', { name: 'Vắng mặt' });
+    expect(recall).toHaveAttribute('aria-keyshortcuts', 'R');
+    expect(serve).toHaveAttribute('aria-keyshortcuts', 'S');
+    expect(noShow).toHaveAttribute('aria-keyshortcuts', 'N');
+    expect(recall.className).toContain('focus-visible:ring');
+    expect(serve.className).toContain('focus-visible:ring');
+    expect(noShow.className).toContain('focus-visible:ring');
+
+    const servingCard = screen.getByTestId('serving-card-t-serve-1');
+    const complete = within(servingCard).getByRole('button', { name: 'Hoàn thành' });
+    expect(complete).toHaveAttribute('aria-keyshortcuts', 'C');
+    expect(complete.className).toContain('focus-visible:ring');
+    expect(servingCard).toHaveAttribute('data-card-status', 'SERVING');
+    expect(servingCard).toHaveAttribute('tabindex', '-1');
+    expect(servingCard.className).toContain('focus-visible:ring');
   });
 });

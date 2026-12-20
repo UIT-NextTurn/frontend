@@ -5,7 +5,9 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { getCallLabelDiffNote, isWaitingTicketLocked } from './counter-queue-view';
+import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import type { CounterBoardTicket } from './counter-snapshot.schema';
+import { isNoShowUnlocked, NO_SHOW_LOCKED_MESSAGE } from './counter-workstation-timing';
 import { cn } from '@/lib/utils';
 
 export interface CounterCardSlots {
@@ -34,6 +36,7 @@ export interface CallingTicketCardProps {
   isClaimed: boolean;
   deskCallLabel: string;
   isBusy: boolean;
+  serverNowMs?: number;
   onRecall: (ticket: CounterBoardTicket) => void;
   onServe: (ticket: CounterBoardTicket) => void;
   onNoShow: (ticket: CounterBoardTicket) => void;
@@ -51,6 +54,7 @@ export function CallingTicketCard({
   isClaimed,
   deskCallLabel,
   isBusy,
+  serverNowMs = Number.NaN,
   onRecall,
   onServe,
   onNoShow,
@@ -63,6 +67,7 @@ export function CallingTicketCard({
   const appointedProviderName = ticket.providerId
     ? ticket.providerName?.trim() || 'Chưa phân công'
     : null;
+  const noShowLocked = !isNoShowUnlocked(ticket, serverNowMs);
 
   return (
     <div
@@ -131,15 +136,47 @@ export function CallingTicketCard({
       {slots?.footerExtra}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button variant="secondary" size="sm" onClick={() => onRecall(ticket)} disabled={isBusy}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => onRecall(ticket)}
+          disabled={isBusy}
+          aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.recall}
+        >
           Gọi lại
         </Button>
-        <Button size="sm" onClick={() => onServe(ticket)} disabled={isBusy}>
+        <Button
+          size="sm"
+          onClick={() => onServe(ticket)}
+          disabled={isBusy}
+          aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.serve}
+        >
           Tiếp nhận phục vụ
         </Button>
-        <Button variant="outline" size="sm" onClick={() => onNoShow(ticket)} disabled={isBusy}>
-          Vắng mặt
-        </Button>
+        <span
+          data-testid={`no-show-wrapper-${ticket.id}`}
+          aria-disabled={noShowLocked ? 'true' : undefined}
+          className="group relative inline-flex"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onNoShow(ticket)}
+            disabled={isBusy || noShowLocked}
+            aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.noShow}
+          >
+            Vắng mặt
+          </Button>
+          {noShowLocked && (
+            <span
+              role="tooltip"
+              data-testid={`no-show-tooltip-${ticket.id}`}
+              className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden whitespace-nowrap rounded-nt-control border border-nt-rule-strong bg-nt-ink px-2 py-1 text-xs font-medium text-nt-surface shadow-nt-popover group-hover:block group-focus-within:block"
+            >
+              {NO_SHOW_LOCKED_MESSAGE}
+            </span>
+          )}
+        </span>
       </div>
     </div>
   );
@@ -171,7 +208,10 @@ export function ServingTicketCard({
     <div
       data-testid={`serving-card-${ticket.id}`}
       data-ticket-id={ticket.id}
-      className="rounded-nt-pane border border-nt-rule bg-nt-surface p-3"
+      data-card-status="SERVING"
+      tabIndex={-1}
+      aria-label={`Phiếu ${ticket.ticketCode}`}
+      className="rounded-nt-pane border border-nt-rule bg-nt-surface p-3 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/25"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -209,7 +249,12 @@ export function ServingTicketCard({
       {slots?.footerExtra}
 
       <div className="mt-3">
-        <Button size="sm" onClick={() => onComplete(ticket)} disabled={isBusy}>
+        <Button
+          size="sm"
+          onClick={() => onComplete(ticket)}
+          disabled={isBusy}
+          aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.complete}
+        >
           Hoàn thành
         </Button>
       </div>

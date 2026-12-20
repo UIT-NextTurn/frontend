@@ -148,6 +148,10 @@ export function findSnapshotTicketState(
   return { status: null, autoCompleted: false };
 }
 
+export function resolveAutoCompletedToast(ticketCode: string): string {
+  return `Hệ thống đã tự động hoàn thành vé ${ticketCode} (vượt 150% định mức).`;
+}
+
 /**
  * Explains via toast why a stale card left its expected column after a
  * conflict refresh.
@@ -158,7 +162,7 @@ export function resolveStaleTicketToast(ticketCode: string, state: SnapshotTicke
       return `Phiếu ${ticketCode} không còn trong hàng đợi hiện tại.`;
     case 'COMPLETED':
       return state.autoCompleted
-        ? `Hệ thống đã tự động hoàn thành vé ${ticketCode} (vượt 150% định mức).`
+        ? resolveAutoCompletedToast(ticketCode)
         : `Phiếu ${ticketCode} đã được hoàn thành bởi thao tác khác.`;
     case 'NO_SHOW':
       return `Phiếu ${ticketCode} đã được đánh dấu vắng mặt bởi thao tác khác.`;

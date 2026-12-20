@@ -4,6 +4,7 @@ import {
   counterServiceSchema,
   counterSnapshotSchema,
   counterTicketSchema,
+  resolveBoardAutoCompletionEnabled,
 } from './counter-snapshot.schema';
 
 const boardTicket = {
@@ -200,6 +201,27 @@ describe('counter snapshot schemas', () => {
     expect(locked.waitingTickets[0]?.callIneligibilityReason).toBe('Điểm phục vụ đặt hẹn đang bận');
     expect(locked.waitingTickets[1]?.callEligible).toBe(true);
     expect(locked.waitingTickets[1]?.callIneligibilityReason).toBeNull();
+  });
+
+  it('parses optional Tenant auto-completion flags and defaults enabled', () => {
+    const disabled = counterQueueBoardSchema.parse({
+      autoCompleteEnabled: false,
+      autoCompletionEnabled: false,
+    });
+    expect(disabled.autoCompleteEnabled).toBe(false);
+    expect(disabled.autoCompletionEnabled).toBe(false);
+    expect(resolveBoardAutoCompletionEnabled(disabled)).toBe(false);
+
+    const aliasDisabled = counterQueueBoardSchema.parse({ autoCompletionEnabled: false });
+    expect(resolveBoardAutoCompletionEnabled(aliasDisabled)).toBe(false);
+
+    const enabled = counterQueueBoardSchema.parse({ autoCompleteEnabled: true });
+    expect(resolveBoardAutoCompletionEnabled(enabled)).toBe(true);
+
+    const sparse = counterQueueBoardSchema.parse({});
+    expect(sparse.autoCompleteEnabled).toBeUndefined();
+    expect(resolveBoardAutoCompletionEnabled(sparse)).toBe(true);
+    expect(resolveBoardAutoCompletionEnabled(null)).toBe(true);
   });
 
   it('rejects malformed required identities and enum values', () => {

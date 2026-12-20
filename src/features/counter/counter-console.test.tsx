@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
@@ -317,6 +317,7 @@ describe('CounterConsole', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
   it('renders the Active Desk strip, three columns, shared countdown, and manual refresh', async () => {
@@ -533,6 +534,14 @@ describe('CounterConsole', () => {
 
   it('sends expectedVersion without counterLabel on serve, complete, and no-show', async () => {
     const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        callingTickets: currentSnapshot.board.callingTickets.map((ticket) =>
+          ticket.id === 't-call-1' ? { ...ticket, recallCount: 3 } : ticket
+        ),
+      },
+    });
     renderConsole();
     await screen.findByTestId('calling-card-t-call-1');
 
@@ -1202,5 +1211,649 @@ describe('CounterConsole', () => {
     expect(mockedServe).not.toHaveBeenCalled();
     expect(screen.getByTestId('service-point-sp-lan')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('service-point-auto')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('keeps Vắng mặt locked behind an aria-disabled wrapper and toasts when N is pressed while locked', async () => {
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            counterLabel: 'Quầy 02',
+            version: 4,
+            recallCount: 0,
+            calledAt: null,
+          }),
+        ],
+        servingTickets: [],
+        completedTickets: [],
+      },
+    });
+    renderConsole();
+
+    const card = await screen.findByTestId('calling-card-t-call-1');
+    expect(within(card).getByTestId('no-show-wrapper-t-call-1')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(within(card).getByRole('button', { name: 'Vắng mặt' })).toBeDisabled();
+    expect(within(card).getByRole('tooltip')).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+
+    fireEvent.keyDown(window, { key: 'n' });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    expect(mockedNoShow).not.toHaveBeenCalled();
+  });
+
+  it('unlocks Vắng mặt after three recalls and routes N to the sole CALLING card', async () => {
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            counterLabel: 'Quầy 02',
+            version: 4,
+            recallCount: 3,
+            calledAt: null,
+          }),
+        ],
+        servingTickets: [],
+        completedTickets: [],
+      },
+    });
+    renderConsole();
+
+    const card = await screen.findByTestId('calling-card-t-call-1');
+    expect(within(card).getByTestId('no-show-wrapper-t-call-1')).not.toHaveAttribute(
+      'aria-disabled'
+    );
+    expect(within(card).getByRole('button', { name: 'Vắng mặt' })).toBeEnabled();
+    expect(within(card).queryByRole('tooltip')).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'n' });
+
+    await waitFor(() => {
+      expect(mockedNoShow).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
+    });
+  });
+
+  it('uses the server Date offset rather than the skewed client clock for the no-show gate', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T09:55:00.000Z'));
+    currentSnapshot = makeSnapshot({
+      serverTimeUtc: '2026-12-20T10:00:00.000Z',
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            version: 4,
+            recallCount: 0,
+            calledAt: '2026-12-20 09:56:00',
+          }),
+        ],
+        servingTickets: [],
+        completedTickets: [],
+      },
+    });
+    renderConsole();
+
+    const slowCard = await screen.findByTestId('calling-card-t-call-1');
+    expect(within(slowCard).getByTestId('no-show-wrapper-t-call-1')).not.toHaveAttribute(
+      'aria-disabled'
+    );
+    expect(within(slowCard).getByRole('button', { name: 'Vắng mặt' })).toBeEnabled();
+  });
+
+  it('keeps Vắng mặt locked when a fast client clock disagrees with the server clock', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T10:05:00.000Z'));
+    currentSnapshot = makeSnapshot({
+      serverTimeUtc: '2026-12-20T10:00:00.000Z',
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            version: 4,
+            recallCount: 0,
+            calledAt: '2026-12-20 09:58:00',
+          }),
+        ],
+        servingTickets: [],
+        completedTickets: [],
+      },
+    });
+    renderConsole();
+
+    const fastCard = await screen.findByTestId('calling-card-t-call-1');
+    expect(within(fastCard).getByTestId('no-show-wrapper-t-call-1')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(within(fastCard).getByRole('button', { name: 'Vắng mặt' })).toBeDisabled();
+  });
+
+  it('renders a live serving timer that turns amber at 100% and crimson at 150%', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T10:00:00.000Z'));
+    mockedFetchServices.mockResolvedValue([
+      { ...services[0]!, standardDuration: 1 },
+      ...services.slice(1),
+    ]);
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [],
+        servingTickets: [
+          makeTicket({
+            id: 't-serve-1',
+            ticketCode: 'C-001',
+            status: 'SERVING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            providerName: 'Bác sĩ Lan',
+            version: 7,
+            servedAt: '2026-12-20 09:59:00',
+          }),
+        ],
+        completedTickets: [],
+      },
+    });
+    mockedFetchSnapshot.mockImplementation(async (serviceId) => {
+      const snapshot = currentSnapshot;
+      return {
+        ...snapshot,
+        serverTimeUtc: new Date(Date.now()).toISOString(),
+        board: {
+          ...snapshot.board,
+          serviceId: serviceId ?? snapshot.board.serviceId,
+          waitingTickets: [...snapshot.board.waitingTickets],
+          callingTickets: [...snapshot.board.callingTickets],
+          servingTickets: [...snapshot.board.servingTickets],
+          completedTickets: [...snapshot.board.completedTickets],
+        },
+        appointments: [...snapshot.appointments],
+        tickets: [...snapshot.tickets],
+      };
+    });
+    renderConsole();
+
+    await screen.findByTestId('serving-card-t-serve-1');
+    expect(screen.getByTestId('serving-timer-t-serve-1')).toHaveTextContent('00:59');
+    expect(screen.getByTestId('serving-timer-content-t-serve-1')).toHaveAttribute(
+      'data-tone',
+      'normal'
+    );
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1_000);
+    });
+    expect(screen.getByTestId('serving-elapsed-t-serve-1')).toHaveTextContent(/^01:0[01]$/);
+    expect(screen.getByText('Quá thời lượng chuẩn')).toBeInTheDocument();
+    expect(screen.getByTestId('serving-timer-content-t-serve-1')).toHaveAttribute(
+      'data-tone',
+      'overtime'
+    );
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(30_000);
+    });
+    expect(screen.getByTestId('serving-elapsed-t-serve-1')).toHaveTextContent(/^01:3[01]$/);
+    expect(screen.getByText('Sắp tự động hoàn thành')).toBeInTheDocument();
+    expect(screen.getByText('tối đa 60 giây')).toBeInTheDocument();
+    expect(screen.getByTestId('serving-timer-content-t-serve-1')).toHaveAttribute(
+      'data-tone',
+      'auto_complete_imminent'
+    );
+  });
+
+  it('retains amber overtime without auto-completion warning when the Tenant flag is disabled', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T10:00:00.000Z'));
+    mockedFetchServices.mockResolvedValue([
+      { ...services[0]!, standardDuration: 1 },
+      ...services.slice(1),
+    ]);
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [],
+        servingTickets: [
+          makeTicket({
+            id: 't-serve-1',
+            ticketCode: 'C-001',
+            status: 'SERVING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            providerName: 'Bác sĩ Lan',
+            version: 7,
+            servedAt: '2026-12-20 09:59:00',
+          }),
+        ],
+        completedTickets: [],
+        autoCompleteEnabled: false,
+      },
+    });
+    mockedFetchSnapshot.mockImplementation(async (serviceId) => {
+      const snapshot = currentSnapshot;
+      return {
+        ...snapshot,
+        serverTimeUtc: new Date(Date.now()).toISOString(),
+        board: {
+          ...snapshot.board,
+          serviceId: serviceId ?? snapshot.board.serviceId,
+          waitingTickets: [...snapshot.board.waitingTickets],
+          callingTickets: [...snapshot.board.callingTickets],
+          servingTickets: [...snapshot.board.servingTickets],
+          completedTickets: [...snapshot.board.completedTickets],
+        },
+        appointments: [...snapshot.appointments],
+        tickets: [...snapshot.tickets],
+      };
+    });
+    renderConsole();
+
+    await screen.findByTestId('serving-card-t-serve-1');
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(31_000);
+    });
+
+    expect(screen.getByTestId('serving-elapsed-t-serve-1')).toHaveTextContent(/^01:3[01]$/);
+    expect(screen.getByTestId('serving-timer-content-t-serve-1')).toHaveAttribute(
+      'data-tone',
+      'overtime'
+    );
+    expect(screen.getByText('Quá thời lượng chuẩn')).toBeInTheDocument();
+    expect(screen.queryByText('Sắp tự động hoàn thành')).not.toBeInTheDocument();
+    expect(screen.queryByText('tối đa 60 giây')).not.toBeInTheDocument();
+  });
+
+  it('shows the auto-complete toast when a SERVING card leaves on snapshot refresh with autoCompleted=true', async () => {
+    const user = userEvent.setup();
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+
+    const completedTicket = makeTicket({
+      id: 't-serve-1',
+      ticketCode: 'C-001',
+      status: 'COMPLETED',
+      autoCompleted: true,
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      version: 8,
+    });
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servingTickets: [],
+        completedTickets: [completedTicket],
+      },
+      tickets: [
+        makeTicketResponse({
+          id: 't-serve-1',
+          ticketCode: 'C-001',
+          status: 'COMPLETED',
+          autoCompleted: true,
+        }),
+      ],
+    });
+    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Hệ thống đã tự động hoàn thành vé C-001 (vượt 150% định mức).'
+    );
+  });
+
+  it('does not show an auto-complete toast for ordinary manual completion', async () => {
+    const user = userEvent.setup();
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+
+    const completedTicket = makeTicket({
+      id: 't-serve-1',
+      ticketCode: 'C-001',
+      status: 'COMPLETED',
+      autoCompleted: false,
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      version: 8,
+    });
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servingTickets: [],
+        completedTickets: [completedTicket],
+      },
+      tickets: [
+        makeTicketResponse({
+          id: 't-serve-1',
+          ticketCode: 'C-001',
+          status: 'COMPLETED',
+          autoCompleted: false,
+        }),
+      ],
+    });
+    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('serving-card-t-serve-1')).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('emits a single auto-complete toast when conflict recovery and the watcher observe the same disappearance', async () => {
+    const user = userEvent.setup();
+    const completedTicket = makeTicket({
+      id: 't-serve-1',
+      ticketCode: 'C-001',
+      status: 'COMPLETED',
+      autoCompleted: true,
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      version: 8,
+    });
+    mockedComplete.mockImplementationOnce(async () => {
+      currentSnapshot = makeSnapshot({
+        board: {
+          ...currentSnapshot.board,
+          servingTickets: [],
+          completedTickets: [completedTicket],
+        },
+        tickets: [
+          makeTicketResponse({
+            id: 't-serve-1',
+            ticketCode: 'C-001',
+            status: 'COMPLETED',
+            autoCompleted: true,
+          }),
+        ],
+      });
+      throw makeApiError(
+        409,
+        'QUEUE_012',
+        'Phiếu thứ tự đã được thay đổi bởi thao tác khác. Vui lòng kiểm tra lại trạng thái mới nhất trước khi thực hiện.'
+      );
+    });
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+
+    await user.click(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+        name: 'Hoàn thành',
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('conflict-banner')).toHaveTextContent('C-001');
+    });
+    const toasts = await screen.findAllByText(
+      'Hệ thống đã tự động hoàn thành vé C-001 (vượt 150% định mức).'
+    );
+    expect(toasts).toHaveLength(1);
+  });
+
+  it('routes Space, R, S, and N shortcuts to the sole CALLING card and call-next', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            counterLabel: 'Quầy 02',
+            version: 4,
+            recallCount: 3,
+          }),
+        ],
+        servingTickets: [],
+        completedTickets: [],
+      },
+    });
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    });
+
+    const input = screen.getByLabelText('Quầy phục vụ');
+    await user.type(input, 'Quầy 02');
+    act(() => {
+      input.blur();
+    });
+
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    await waitFor(() => {
+      expect(mockedCallNext).toHaveBeenCalledWith({
+        serviceId: 'svc-1',
+        counterLabel: 'Quầy 02',
+      });
+    });
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+          name: 'Gọi lại',
+        })
+      ).toBeEnabled();
+    });
+
+    fireEvent.keyDown(window, { key: 'r' });
+    await waitFor(() => {
+      expect(mockedRecall).toHaveBeenCalledWith('t-call-1', {
+        expectedVersion: 4,
+        counterLabel: 'Quầy 02',
+      });
+    });
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+          name: 'Tiếp nhận phục vụ',
+        })
+      ).toBeEnabled();
+    });
+
+    fireEvent.keyDown(window, { key: 's' });
+    await waitFor(() => {
+      expect(mockedServe).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
+    });
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+          name: 'Vắng mặt',
+        })
+      ).toBeEnabled();
+    });
+
+    fireEvent.keyDown(window, { key: 'n' });
+    await waitFor(() => {
+      expect(mockedNoShow).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
+    });
+  });
+
+  it('targets the locally claimed CALLING card when multiple CALLING cards exist', async () => {
+    writeCounterLocalClaim('pk-alpha', 'user-1', {
+      ticketId: 't-call-2',
+      counterStaffId: 'cs-1',
+    });
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-2');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    });
+
+    fireEvent.keyDown(window, { key: 's' });
+
+    await waitFor(() => {
+      expect(mockedServe).toHaveBeenCalledWith('t-call-2', { expectedVersion: 5 });
+    });
+  });
+
+  it('ignores R/S/N when multiple CALLING cards exist without a local claim', async () => {
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    });
+
+    fireEvent.keyDown(window, { key: 's' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockedServe).not.toHaveBeenCalled();
+  });
+
+  it('auto-targets C only when exactly one SERVING card exists', async () => {
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+
+    fireEvent.keyDown(window, { key: 'c' });
+
+    await waitFor(() => {
+      expect(mockedComplete).toHaveBeenCalledWith('t-serve-1', { expectedVersion: 7 });
+    });
+  });
+
+  it('shows a guard toast for C with multiple SERVING cards and completes an explicitly focused card', async () => {
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servingTickets: [
+          makeTicket({
+            id: 't-serve-1',
+            ticketCode: 'C-001',
+            status: 'SERVING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            providerName: 'Bác sĩ Lan',
+            version: 7,
+          }),
+          makeTicket({
+            id: 't-serve-2',
+            ticketCode: 'C-002',
+            status: 'SERVING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            providerName: 'Phòng 201',
+            version: 3,
+          }),
+        ],
+      },
+    });
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-2');
+
+    fireEvent.keyDown(window, { key: 'c' });
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Chọn một thẻ đang phục vụ để hoàn thành'
+    );
+    expect(mockedComplete).not.toHaveBeenCalled();
+
+    const completeButton = within(screen.getByTestId('serving-card-t-serve-2')).getByRole(
+      'button',
+      { name: 'Hoàn thành' }
+    );
+    completeButton.focus();
+    fireEvent.keyDown(completeButton, { key: 'c' });
+
+    await waitFor(() => {
+      expect(mockedComplete).toHaveBeenCalledWith('t-serve-2', { expectedVersion: 3 });
+    });
+  });
+
+  it('does nothing for C when no SERVING cards exist', async () => {
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servingTickets: [],
+      },
+    });
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    fireEvent.keyDown(window, { key: 'c' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockedComplete).not.toHaveBeenCalled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('ignores shortcuts inside editable elements, during IME composition, and with modifiers held', async () => {
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    });
+
+    const input = screen.getByLabelText('Quầy phục vụ');
+    act(() => {
+      input.focus();
+    });
+    fireEvent.keyDown(input, { key: 's' });
+
+    const select = screen.getByLabelText('Dịch vụ đang phụ trách');
+    act(() => {
+      select.focus();
+    });
+    fireEvent.keyDown(select, { key: 's' });
+
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    const editorChild = document.createElement('span');
+    editor.appendChild(editorChild);
+    document.body.appendChild(editor);
+    editorChild.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true })
+    );
+    editor.remove();
+
+    const imeEvent = new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true });
+    Object.defineProperty(imeEvent, 'isComposing', { value: true });
+    window.dispatchEvent(imeEvent);
+
+    for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey'] as const) {
+      const modifierEvent = new KeyboardEvent('keydown', {
+        key: 's',
+        bubbles: true,
+        cancelable: true,
+        [modifier]: true,
+      });
+      window.dispatchEvent(modifierEvent);
+    }
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockedServe).not.toHaveBeenCalled();
   });
 });

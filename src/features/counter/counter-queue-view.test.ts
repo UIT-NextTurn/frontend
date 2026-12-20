@@ -15,6 +15,7 @@ import {
   isWaitingTicketLocked,
   MISSING_CALL_LABEL_MESSAGE,
   readCounterErrorInfo,
+  resolveAutoCompletedToast,
   resolveCounterErrorMessage,
   resolveStaleTicketToast,
   selectActiveServices,
@@ -278,6 +279,9 @@ describe('counter queue view helpers', () => {
     );
     expect(resolveStaleTicketToast('A-001', { status: 'WAITING', autoCompleted: false })).toBe(
       'Phiếu A-001 đã trở lại hàng chờ.'
+    );
+    expect(resolveAutoCompletedToast('A-001')).toBe(
+      'Hệ thống đã tự động hoàn thành vé A-001 (vượt 150% định mức).'
     );
   });
 

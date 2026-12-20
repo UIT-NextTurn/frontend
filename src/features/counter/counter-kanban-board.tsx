@@ -9,6 +9,7 @@ import {
   WaitingTicketCard,
   type CounterCardRenderSlots,
 } from './counter-ticket-cards';
+import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import {
   getCallingColumnTickets,
   getStatusColumnTickets,
@@ -24,6 +25,7 @@ export interface CounterKanbanBoardProps {
   localClaim: CounterLocalClaim | null;
   deskCallLabel: string;
   isBusy: boolean;
+  serverNowMs?: number;
   canCallNext: boolean;
   callNextHint?: string | null;
   onCallNext: () => void;
@@ -79,6 +81,7 @@ export function CounterKanbanBoard({
   localClaim,
   deskCallLabel,
   isBusy,
+  serverNowMs = Number.NaN,
   canCallNext,
   callNextHint,
   onCallNext,
@@ -109,6 +112,7 @@ export function CounterKanbanBoard({
             isClaimed={isCallingTicketClaimed(ticket, localClaim)}
             deskCallLabel={deskCallLabel}
             isBusy={isBusy}
+            serverNowMs={serverNowMs}
             onRecall={onRecall}
             onServe={onServe}
             onNoShow={onNoShow}
@@ -143,7 +147,12 @@ export function CounterKanbanBoard({
         emptyMessage="Hàng chờ trống"
         footer={
           <>
-            <Button className="w-full" onClick={onCallNext} disabled={!canCallNext || isBusy}>
+            <Button
+              className="w-full"
+              onClick={onCallNext}
+              disabled={!canCallNext || isBusy}
+              aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.callNext}
+            >
               Gọi số tiếp theo
             </Button>
             {callNextHint && <p className="mt-1.5 text-xs text-nt-ink-muted">{callNextHint}</p>}

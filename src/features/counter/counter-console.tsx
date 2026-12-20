@@ -25,7 +25,17 @@ import {
 } from './counter-api';
 import { CounterKanbanBoard } from './counter-kanban-board';
 import { CounterServicePointDock } from './counter-service-point-dock';
-import { findAppointedCallingTicket, resolveServeDispatch } from './counter-service-point-dispatch';
+import {
+  findAppointedCallingTicket,
+  resolveActiveCallingTicket,
+  resolveServeDispatch,
+} from './counter-service-point-dispatch';
+import {
+  getFocusedServingTicketId,
+  resolveCounterShortcut,
+  resolveServingShortcutTarget,
+} from './counter-keyboard-shortcuts';
+import { ServingServiceTimer } from './counter-serving-timer';
 import {
   MISSING_CALL_LABEL_MESSAGE,
   COUNTER_BUSY_MESSAGE,
@@ -36,6 +46,7 @@ import {
   getStatusColumnTickets,
   isCallingTicketClaimed,
   readCounterErrorInfo,
+  resolveAutoCompletedToast,
   resolveCounterErrorMessage,
   resolveStaleTicketToast,
   selectActiveServices,
@@ -51,12 +62,19 @@ import {
   writeCounterLocalClaim,
   writeRememberedCounterService,
 } from './counter-queue-storage';
-import type {
-  CounterBoardTicket,
-  CounterSnapshot,
-  CounterTicketStatus,
+import {
+  resolveBoardAutoCompletionEnabled,
+  type CounterBoardTicket,
+  type CounterSnapshot,
+  type CounterTicketStatus,
 } from './counter-snapshot.schema';
 import type { CounterCardRenderSlots } from './counter-ticket-cards';
+import {
+  MULTI_SERVING_COMPLETE_MESSAGE,
+  NO_SHOW_LOCKED_MESSAGE,
+  isNoShowUnlocked,
+  resolveTicketStandardDuration,
+} from './counter-workstation-timing';
 import { useCounterSnapshot } from './use-counter-snapshot';
 
 const EMPTY_TICKETS: CounterBoardTicket[] = [];
@@ -151,6 +169,8 @@ export function CounterConsole({
   const toastTimersRef = useRef<Set<number>>(new Set());
   const callingCardRefs = useRef(new Map<string, HTMLDivElement>());
   const pendingConflictRef = useRef<PendingConflict | null>(null);
+  const announcedAutoCompleteIdsRef = useRef<Set<string>>(new Set());
+  const previousServingTicketsRef = useRef<Map<string, string> | null>(null);
 
   useEffect(() => {
     const timers = toastTimersRef.current;
@@ -186,6 +206,17 @@ export function CounterConsole({
   const dismissToast = useCallback((id: number) => {
     setToasts((previous) => previous.filter((toast) => toast.id !== id));
   }, []);
+
+  const announceAutoComplete = useCallback(
+    (ticketId: string, ticketCode: string) => {
+      if (announcedAutoCompleteIdsRef.current.has(ticketId)) {
+        return;
+      }
+      announcedAutoCompleteIdsRef.current.add(ticketId);
+      pushToast(resolveAutoCompletedToast(ticketCode));
+    },
+    [pushToast]
+  );
 
   const activeServices = useMemo(() => selectActiveServices(services), [services]);
   const selectedService = useMemo(
@@ -224,6 +255,12 @@ export function CounterConsole({
       snapshot ? getStatusColumnTickets(snapshot.board.callingTickets, 'CALLING') : EMPTY_TICKETS,
     [snapshot]
   );
+  const servingTickets = useMemo(
+    () =>
+      snapshot ? getStatusColumnTickets(snapshot.board.servingTickets, 'SERVING') : EMPTY_TICKETS,
+    [snapshot]
+  );
+  const autoCompletionEnabled = resolveBoardAutoCompletionEnabled(snapshot?.board);
 
   const specialists = useMemo(() => snapshot?.board.specialists ?? [], [snapshot]);
   const serverNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, clientNowMs);
@@ -247,6 +284,22 @@ export function CounterConsole({
     });
   }, [snapshot, services, serverClockOffsetMs]);
 
+  const renderDefaultServingTimer = useCallback(
+    (ticket: CounterBoardTicket) => (
+      <ServingServiceTimer
+        ticket={ticket}
+        serviceStandardDuration={resolveTicketStandardDuration(
+          ticket,
+          snapshot?.tickets ?? EMPTY_FULL_TICKETS,
+          services
+        )}
+        serverNowMs={serverNowMs}
+        autoCompletionEnabled={autoCompletionEnabled}
+      />
+    ),
+    [snapshot, services, serverNowMs, autoCompletionEnabled]
+  );
+
   useEffect(() => {
     const pending = pendingConflictRef.current;
     if (!pending || !snapshot || snapshot === pending.snapshotAtConflict) {
@@ -254,10 +307,38 @@ export function CounterConsole({
     }
     const state = findSnapshotTicketState(snapshot, pending.ticketId);
     if (state.status !== pending.expectedStatus) {
-      pushToast(resolveStaleTicketToast(pending.ticketCode, state));
+      if (state.status === 'COMPLETED' && state.autoCompleted) {
+        announceAutoComplete(pending.ticketId, pending.ticketCode);
+      } else {
+        pushToast(resolveStaleTicketToast(pending.ticketCode, state));
+      }
     }
     pendingConflictRef.current = null;
-  }, [snapshot, pushToast]);
+  }, [snapshot, pushToast, announceAutoComplete]);
+
+  useEffect(() => {
+    if (!snapshot) {
+      previousServingTicketsRef.current = null;
+      return;
+    }
+    const currentServing = new Map(
+      servingTickets.map((ticket) => [ticket.id, ticket.ticketCode] as const)
+    );
+    const previous = previousServingTicketsRef.current;
+    previousServingTicketsRef.current = currentServing;
+    if (!previous) {
+      return;
+    }
+    previous.forEach((ticketCode, ticketId) => {
+      if (currentServing.has(ticketId)) {
+        return;
+      }
+      const state = findSnapshotTicketState(snapshot, ticketId);
+      if (state.status === 'COMPLETED' && state.autoCompleted) {
+        announceAutoComplete(ticketId, ticketCode);
+      }
+    });
+  }, [snapshot, servingTickets, announceAutoComplete]);
 
   const registerCallingCard = useCallback((ticketId: string, element: HTMLDivElement | null) => {
     if (element) {
@@ -513,10 +594,70 @@ export function CounterConsole({
 
   const handleNoShow = useCallback(
     (ticket: CounterBoardTicket) => {
+      const actionNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now());
+      if (!isNoShowUnlocked(ticket, actionNowMs)) {
+        pushToast(NO_SHOW_LOCKED_MESSAGE);
+        return;
+      }
       void handleTicketTransition(ticket, 'no-show', 'CALLING');
     },
-    [handleTicketTransition]
+    [handleTicketTransition, serverClockOffsetMs, pushToast]
   );
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const shortcut = resolveCounterShortcut(event, document.activeElement);
+      if (!shortcut) {
+        return;
+      }
+      event.preventDefault();
+
+      if (shortcut === 'call-next') {
+        void handleCallNext();
+        return;
+      }
+
+      if (shortcut === 'complete') {
+        const resolution = resolveServingShortcutTarget(
+          servingTickets,
+          getFocusedServingTicketId(document.activeElement)
+        );
+        if (resolution.kind === 'target') {
+          handleComplete(resolution.ticket);
+        } else if (resolution.kind === 'ambiguous') {
+          pushToast(MULTI_SERVING_COMPLETE_MESSAGE);
+        }
+        return;
+      }
+
+      const activeCallingTicket = resolveActiveCallingTicket(callingTickets, localClaim);
+      if (!activeCallingTicket) {
+        return;
+      }
+      if (shortcut === 'recall') {
+        handleRecall(activeCallingTicket);
+      } else if (shortcut === 'serve') {
+        handleServe(activeCallingTicket);
+      } else if (shortcut === 'no-show') {
+        handleNoShow(activeCallingTicket);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [
+    handleCallNext,
+    servingTickets,
+    handleComplete,
+    pushToast,
+    callingTickets,
+    localClaim,
+    handleRecall,
+    handleServe,
+    handleNoShow,
+  ]);
 
   const callNextHint = !trimmedUrlServiceId
     ? 'Chọn dịch vụ đang phụ trách để gọi số tiếp theo.'
@@ -587,6 +728,7 @@ export function CounterConsole({
                 localClaim={localClaim}
                 deskCallLabel={callLabel}
                 isBusy={isMutationInFlight}
+                serverNowMs={serverNowMs}
                 canCallNext={Boolean(selectedService)}
                 callNextHint={callNextHint}
                 onCallNext={() => {
@@ -597,7 +739,7 @@ export function CounterConsole({
                 onComplete={handleComplete}
                 onNoShow={handleNoShow}
                 registerCallingCard={registerCallingCard}
-                renderServingTimer={renderServingTimer}
+                renderServingTimer={renderServingTimer ?? renderDefaultServingTimer}
                 cardSlots={cardSlots}
               />
             </div>

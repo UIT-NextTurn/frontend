@@ -109,9 +109,22 @@ export const counterQueueBoardSchema = z.object({
   servingTickets: nullishArray(counterBoardTicketSchema),
   completedTickets: nullishArray(counterBoardTicketSchema),
   specialists: nullishArray(counterSpecialistLoadSchema),
+  autoCompleteEnabled: z.boolean().nullish(),
+  autoCompletionEnabled: z.boolean().nullish(),
 });
 
 export type CounterQueueBoard = z.infer<typeof counterQueueBoardSchema>;
+
+/**
+ * Resolves the Tenant auto-completion policy from the board snapshot. Until
+ * the backend exposes a Counter Staff-readable setting, live backend behavior
+ * remains enabled at the fixed 150% threshold.
+ */
+export function resolveBoardAutoCompletionEnabled(
+  board: Pick<CounterQueueBoard, 'autoCompleteEnabled' | 'autoCompletionEnabled'> | null | undefined
+): boolean {
+  return board?.autoCompleteEnabled ?? board?.autoCompletionEnabled ?? true;
+}
 
 export const counterAppointmentSchema = z.object({
   id: z.string().min(1),
