@@ -1,0 +1,218 @@
+'use client';
+
+import {
+  ClipboardList,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
+  QrCode,
+  type LucideIcon,
+} from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { type ReactNode, useSyncExternalStore } from 'react';
+
+import { LogoutButton } from '@/features/auth/logout-button';
+import {
+  buildCounterNavItems,
+  isCounterNavActive,
+  type CounterNavIcon,
+} from '@/features/counter/counter-nav';
+import { cn } from '@/lib/utils';
+
+const RAIL_STORAGE_KEY = 'nt_counter_rail_collapsed';
+const RAIL_CHANGE_EVENT = 'nt-counter-rail-change';
+let memoryCollapsed: boolean | null = null;
+
+const NAV_ICON_MAP: Record<CounterNavIcon, LucideIcon> = {
+  console: LayoutDashboard,
+  intake: ClipboardList,
+  qr: QrCode,
+};
+
+export interface CounterShellProps {
+  tenantSlug: string;
+  tenantCode: string;
+  fullName: string;
+  email: string;
+  children: ReactNode;
+}
+
+function readPersistedCollapse(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    const raw = window.localStorage.getItem(RAIL_STORAGE_KEY);
+    if (raw === 'true' || raw === 'false') {
+      return raw === 'true';
+    }
+    return memoryCollapsed ?? false;
+  } catch {
+    return memoryCollapsed ?? false;
+  }
+}
+
+function subscribeCollapse(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === RAIL_STORAGE_KEY) {
+      onStoreChange();
+    }
+  };
+  window.addEventListener('storage', handleStorage);
+  window.addEventListener(RAIL_CHANGE_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener('storage', handleStorage);
+    window.removeEventListener(RAIL_CHANGE_EVENT, onStoreChange);
+  };
+}
+
+function getServerCollapseSnapshot(): boolean {
+  return false;
+}
+
+/**
+ * Persistent Operational layout shell for Counter Staff routes under
+ * `/<tenantSlug>/counter/*`. Renders the 220px/56px Deep Pine navigation rail
+ * alongside the Civic Porcelain main workspace.
+ */
+export function CounterShell({
+  tenantSlug,
+  tenantCode,
+  fullName,
+  email,
+  children,
+}: CounterShellProps) {
+  const pathname = usePathname() ?? '';
+  const collapsed = useSyncExternalStore(
+    subscribeCollapse,
+    readPersistedCollapse,
+    getServerCollapseSnapshot
+  );
+
+  const handleToggleCollapse = () => {
+    const next = !collapsed;
+    memoryCollapsed = next;
+    try {
+      window.localStorage.setItem(RAIL_STORAGE_KEY, String(next));
+    } catch {
+      // Storage unavailable (private browsing); keep in-memory state.
+    }
+    window.dispatchEvent(new Event(RAIL_CHANGE_EVENT));
+  };
+
+  const navItems = buildCounterNavItems(tenantSlug);
+
+  return (
+    <div data-mode="operational" className="flex min-h-screen w-full bg-nt-paper text-nt-ink">
+      <aside
+        aria-label="Điều hướng nhân viên quầy"
+        data-collapsed={collapsed ? 'true' : 'false'}
+        className={cn(
+          'flex shrink-0 flex-col border-r border-nt-rule bg-nt-rail-tenant text-nt-on-brand transition-[width] duration-150 motion-reduce:transition-none',
+          collapsed ? 'w-[56px]' : 'w-[220px]'
+        )}
+      >
+        <div
+          className={cn(
+            'flex h-14 items-center border-b border-nt-on-brand/15 px-3',
+            collapsed ? 'justify-center' : 'justify-between gap-2'
+          )}
+        >
+          {!collapsed && (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold tracking-tight text-nt-on-brand">
+                NextTurn
+              </p>
+              <p className="truncate text-[11px] text-nt-on-brand/70">Nhân viên quầy</p>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleToggleCollapse}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+            title={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-nt-control text-nt-on-brand/80 transition-colors hover:bg-nt-on-brand/10 hover:text-nt-on-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {!collapsed && (
+          <div className="border-b border-nt-on-brand/15 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 rounded-nt-instrument border border-nt-on-brand/20 bg-nt-on-brand/10 px-2.5 py-1.5">
+              <span className="text-[11px] text-nt-on-brand/75">Mã cơ sở</span>
+              <span className="truncate font-mono text-xs font-semibold text-nt-on-brand">
+                {tenantCode}
+              </span>
+            </div>
+          </div>
+        )}
+
+        <nav aria-label="Phân hệ quầy phục vụ" className="flex-1 overflow-y-auto px-2 py-3">
+          <ul className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = NAV_ICON_MAP[item.icon];
+              const active = isCounterNavActive(pathname, item);
+
+              return (
+                <li key={item.id}>
+                  <Link
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    title={collapsed ? item.label : undefined}
+                    className={cn(
+                      'group relative flex items-center rounded-nt-control text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border',
+                      collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-2.5 py-2',
+                      active
+                        ? 'bg-nt-brand text-nt-on-brand font-semibold'
+                        : 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand'
+                    )}
+                  >
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-nt-brand-border"
+                      />
+                    )}
+                    <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <div className="border-t border-nt-on-brand/15 p-2.5">
+          {!collapsed && (
+            <div className="mb-2.5 min-w-0 px-1">
+              <p className="truncate text-xs font-semibold text-nt-on-brand">{fullName}</p>
+              <p className="truncate font-mono text-[11px] text-nt-on-brand/70">{email}</p>
+            </div>
+          )}
+          <LogoutButton
+            variant="ghost"
+            className={cn(
+              'min-h-[36px] text-nt-on-brand/90 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
+              collapsed
+                ? 'mx-auto h-9 w-9 px-0 [&_span]:sr-only'
+                : 'w-full justify-start border border-nt-on-brand/20'
+            )}
+          />
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col bg-nt-paper">{children}</div>
+    </div>
+  );
+}
