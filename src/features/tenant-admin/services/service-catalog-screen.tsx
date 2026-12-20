@@ -23,6 +23,10 @@ import {
   updateServiceSchema,
 } from '@/features/tenant-admin/services/service-catalog.schema';
 import {
+  parseTenantAdminResponse,
+  TenantAdminApiError,
+} from '@/features/tenant-admin/tenant-admin-api';
+import {
   DEFAULT_PAGE_SIZE,
   normalizePageNumber,
   normalizePageSize,
@@ -42,45 +46,6 @@ const SERVICE_SORT_FIELDS = [
   'createdAt',
 ] as const;
 const SORT_DIRECTIONS = ['asc', 'desc'] as const;
-
-interface BffErrorPayload {
-  success?: false;
-  errorCode?: string;
-  message?: string;
-  data?: Record<string, string>;
-}
-
-class TenantApiError extends Error {
-  readonly status: number;
-  readonly fieldErrors?: Record<string, string>;
-
-  constructor(message: string, status: number, fieldErrors?: Record<string, string>) {
-    super(message);
-    this.name = 'TenantApiError';
-    this.status = status;
-    this.fieldErrors = fieldErrors;
-  }
-}
-
-async function parseApiResponse<T>(response: Response): Promise<T> {
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok) {
-    const err = (payload ?? {}) as BffErrorPayload;
-    throw new TenantApiError(
-      err.message ?? 'Không thể hoàn tất thao tác. Vui lòng thử lại.',
-      response.status,
-      err.data
-    );
-  }
-
-  return (payload as { data: T }).data;
-}
 
 const serviceQueryParsers = {
   keyword: parseAsString.withDefault(''),
@@ -189,7 +154,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
       const response = await fetch(`/api/tenant/services?${queryParams}`, {
         cache: 'no-store',
       });
-      return parseApiResponse<PaginatedResult<ServiceItem>>(response);
+      return parseTenantAdminResponse<PaginatedResult<ServiceItem>>(response);
     },
   });
 
@@ -276,14 +241,14 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      return parseApiResponse<ServiceItem>(response);
+      return parseTenantAdminResponse<ServiceItem>(response);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['tenant-services', tenantSlug] });
       closeDrawer();
     },
     onError: (error) => {
-      if (error instanceof TenantApiError) {
+      if (error instanceof TenantAdminApiError) {
         if (error.fieldErrors) {
           for (const [field, message] of Object.entries(error.fieldErrors)) {
             if (
@@ -308,7 +273,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
       const response = await fetch(`/api/tenant/services/${encodeURIComponent(serviceId)}`, {
         method: 'DELETE',
       });
-      await parseApiResponse<unknown>(response);
+      await parseTenantAdminResponse<unknown>(response);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['tenant-services', tenantSlug] });
@@ -317,7 +282,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
     },
     onError: (error) => {
       setDeleteError(
-        error instanceof TenantApiError
+        error instanceof TenantAdminApiError
           ? error.message
           : 'Không thể ngừng hoạt động dịch vụ. Vui lòng thử lại.'
       );
@@ -409,7 +374,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
         {servicesQuery.isError && (
           <Alert variant="destructive">
             <AlertDescription>
-              {servicesQuery.error instanceof TenantApiError
+              {servicesQuery.error instanceof TenantAdminApiError
                 ? servicesQuery.error.message
                 : 'Không thể tải danh mục dịch vụ. Vui lòng thử lại.'}
             </AlertDescription>

@@ -12,6 +12,7 @@ import { normalizePaginatedResult, resolvePageRequest } from '@/lib/bff/paginati
 import { buildSortQuery } from '@/lib/bff/sort';
 import {
   buildTenantProxyErrorResponse,
+  buildZodValidationErrorResponse,
   proxyTenantBackend,
   readJsonBody,
   requireTenantAdminSession,
@@ -81,18 +82,9 @@ export async function POST(request: Request) {
   const rawBody = await readJsonBody(request);
   const parsed = createStaffSchema.safeParse(rawBody);
   if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0];
-      if (typeof key === 'string' && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
-      }
-    }
-    return buildBffErrorResponse(
-      400,
-      'SYS_002',
-      'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại các trường được đánh dấu.',
-      { data: fieldErrors }
+    return buildZodValidationErrorResponse(
+      parsed.error,
+      'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại các trường được đánh dấu.'
     );
   }
 

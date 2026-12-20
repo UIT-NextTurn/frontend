@@ -10,6 +10,7 @@ import {
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import {
   buildTenantProxyErrorResponse,
+  buildZodValidationErrorResponse,
   proxyTenantBackend,
   readJsonBody,
   requireTenantAdminSession,
@@ -63,18 +64,9 @@ export async function POST(request: Request) {
   const rawBody = await readJsonBody(request);
   const parsed = createShiftSchema.safeParse(rawBody);
   if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0];
-      if (typeof key === 'string' && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
-      }
-    }
-    return buildBffErrorResponse(
-      400,
-      'SYS_002',
-      'Dữ liệu tạo ca làm việc không hợp lệ. Vui lòng kiểm tra lại.',
-      { data: fieldErrors }
+    return buildZodValidationErrorResponse(
+      parsed.error,
+      'Dữ liệu tạo ca làm việc không hợp lệ. Vui lòng kiểm tra lại.'
     );
   }
 

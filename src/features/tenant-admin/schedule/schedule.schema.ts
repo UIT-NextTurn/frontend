@@ -195,11 +195,40 @@ export function formatUtcDateIso(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-export function getTodayIso(now: Date = new Date()): string {
+export const DEFAULT_TENANT_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
+/**
+ * Returns today's ISO date (`YYYY-MM-DD`) in the Tenant's operational timezone
+ * so SSR (UTC) and browser (Vietnam) render the exact same initial day.
+ */
+export function getTenantTodayIso(
+  timeZone: string = DEFAULT_TENANT_TIMEZONE,
+  now: Date = new Date()
+): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const year = parts.find((part) => part.type === 'year')?.value;
+    const month = parts.find((part) => part.type === 'month')?.value;
+    const day = parts.find((part) => part.type === 'day')?.value;
+    if (year && month && day) {
+      return `${year}-${month}-${day}`;
+    }
+  } catch {
+    // Fall back to local wall-clock date when Intl timeZone data is unavailable.
+  }
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export function getTodayIso(now: Date = new Date()): string {
+  return getTenantTodayIso(DEFAULT_TENANT_TIMEZONE, now);
 }
 
 /**

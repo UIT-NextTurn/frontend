@@ -28,39 +28,11 @@ import {
   type ReceptionQrPayload,
 } from '@/features/tenant-admin/reception-points/reception-points.schema';
 import type { ServiceItem } from '@/features/tenant-admin/services/service-catalog.schema';
+import {
+  parseTenantAdminResponse,
+  TenantAdminApiError,
+} from '@/features/tenant-admin/tenant-admin-api';
 import type { PaginatedResult } from '@/lib/bff/pagination';
-
-class ReceptionApiError extends Error {
-  readonly status: number;
-  readonly fieldErrors?: Record<string, string>;
-
-  constructor(message: string, status: number, fieldErrors?: Record<string, string>) {
-    super(message);
-    this.name = 'ReceptionApiError';
-    this.status = status;
-    this.fieldErrors = fieldErrors;
-  }
-}
-
-async function parseReceptionResponse<T>(response: Response): Promise<T> {
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok) {
-    const err = (payload ?? {}) as { message?: string; data?: Record<string, string> };
-    throw new ReceptionApiError(
-      err.message ?? 'Không thể hoàn tất thao tác. Vui lòng thử lại.',
-      response.status,
-      err.data
-    );
-  }
-
-  return (payload as { data: T }).data;
-}
 
 export interface ReceptionPointsScreenProps {
   tenantSlug: string;
@@ -88,7 +60,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
     queryKey: ['tenant-reception-points', tenantSlug],
     queryFn: async () => {
       const response = await fetch('/api/tenant/reception-points', { cache: 'no-store' });
-      return parseReceptionResponse<ReceptionPointItem[]>(response);
+      return parseTenantAdminResponse<ReceptionPointItem[]>(response);
     },
   });
 
@@ -99,7 +71,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
       const response = await fetch('/api/tenant/services?status=ACTIVE&size=100&page=1', {
         cache: 'no-store',
       });
-      return parseReceptionResponse<PaginatedResult<ServiceItem>>(response);
+      return parseTenantAdminResponse<PaginatedResult<ServiceItem>>(response);
     },
   });
 
@@ -117,12 +89,12 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         `/api/tenant/reception-points/${encodeURIComponent(selectedPoint!.id)}/qr`,
         { cache: 'no-store' }
       );
-      return parseReceptionResponse<ReceptionQrPayload>(response);
+      return parseTenantAdminResponse<ReceptionQrPayload>(response);
     },
   });
 
   // Auto-refresh DYNAMIC QR before remainingSeconds reaches 0.
-  const { refetch: refetchQr } = qrQuery;
+  const { refetch: refetchQr, dataUpdatedAt: qrUpdatedAt } = qrQuery;
   const qrToken = qrQuery.data?.qrToken ?? null;
   const qrRemainingSeconds = qrQuery.data?.remainingSeconds ?? null;
   const qrMode = qrQuery.data?.qrMode ?? selectedPoint?.qrMode ?? null;
@@ -148,7 +120,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
       window.clearTimeout(refreshTimer);
       window.clearInterval(tickInterval);
     };
-  }, [canFetchQr, qrMode, qrRemainingSeconds, qrToken, refetchQr]);
+  }, [canFetchQr, qrMode, qrRemainingSeconds, qrToken, qrUpdatedAt, refetchQr]);
 
   const form = useForm<CreateReceptionPointPayload>({
     resolver: zodResolver(createReceptionPointSchema) as never,
@@ -171,7 +143,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(values),
       });
-      return parseReceptionResponse<ReceptionPointItem>(response);
+      return parseTenantAdminResponse<ReceptionPointItem>(response);
     },
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: ['tenant-reception-points', tenantSlug] });
@@ -180,7 +152,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
       setSelectedPointId(created.id);
     },
     onError: (error) => {
-      if (error instanceof ReceptionApiError) {
+      if (error instanceof TenantAdminApiError) {
         if (error.fieldErrors) {
           for (const [field, message] of Object.entries(error.fieldErrors)) {
             if (
@@ -212,7 +184,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
           body: JSON.stringify({ status }),
         }
       );
-      return parseReceptionResponse<ReceptionPointItem>(response);
+      return parseTenantAdminResponse<ReceptionPointItem>(response);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['tenant-reception-points', tenantSlug] });
@@ -221,7 +193,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
     },
     onError: (error) => {
       setStatusError(
-        error instanceof ReceptionApiError
+        error instanceof TenantAdminApiError
           ? error.message
           : 'Không thể cập nhật trạng thái điểm tiếp đón. Vui lòng thử lại.'
       );
@@ -234,7 +206,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         `/api/tenant/reception-points/${encodeURIComponent(id)}/rotate-static-qr`,
         { method: 'POST' }
       );
-      return parseReceptionResponse<ReceptionQrPayload>(response);
+      return parseTenantAdminResponse<ReceptionQrPayload>(response);
     },
     onSuccess: (rotatedQr, id) => {
       queryClient.setQueryData(['tenant-reception-point-qr', tenantSlug, id], rotatedQr);
@@ -243,7 +215,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
     },
     onError: (error) => {
       setRotateError(
-        error instanceof ReceptionApiError
+        error instanceof TenantAdminApiError
           ? error.message
           : 'Không thể làm mới mã QR. Vui lòng thử lại.'
       );
@@ -293,10 +265,16 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         {pointsQuery.isError && (
           <Alert variant="destructive">
             <AlertDescription>
-              {pointsQuery.error instanceof ReceptionApiError
+              {pointsQuery.error instanceof TenantAdminApiError
                 ? pointsQuery.error.message
                 : 'Không thể tải danh sách điểm tiếp đón. Vui lòng thử lại.'}
             </AlertDescription>
+          </Alert>
+        )}
+
+        {statusError && deactivatingPoint === null && (
+          <Alert variant="destructive">
+            <AlertDescription>{statusError}</AlertDescription>
           </Alert>
         )}
 
@@ -392,9 +370,10 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                                   className="min-h-[34px] px-2.5 text-xs"
                                   aria-label={`Mở lại điểm tiếp đón ${point.pointName}`}
                                   disabled={statusMutation.isPending}
-                                  onClick={() =>
-                                    statusMutation.mutate({ id: point.id, status: 'ACTIVE' })
-                                  }
+                                  onClick={() => {
+                                    setStatusError(null);
+                                    statusMutation.mutate({ id: point.id, status: 'ACTIVE' });
+                                  }}
                                 >
                                   <Power
                                     className="h-3.5 w-3.5"
@@ -491,7 +470,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                   ) : qrQuery.isError ? (
                     <Alert variant="destructive">
                       <AlertDescription>
-                        {qrQuery.error instanceof ReceptionApiError
+                        {qrQuery.error instanceof TenantAdminApiError
                           ? qrQuery.error.message
                           : 'Không thể tải mã QR. Vui lòng thử lại.'}
                       </AlertDescription>

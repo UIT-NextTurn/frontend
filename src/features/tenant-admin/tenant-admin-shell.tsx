@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 
 const RAIL_STORAGE_KEY = 'nt_tenant_admin_rail_collapsed';
 const RAIL_CHANGE_EVENT = 'nt-tenant-admin-rail-change';
+let memoryCollapsed: boolean | null = null;
 
 const NAV_ICON_MAP: Record<TenantAdminNavIcon, LucideIcon> = {
   activity: Activity,
@@ -54,9 +55,13 @@ function readPersistedCollapse(): boolean {
     return false;
   }
   try {
-    return window.localStorage.getItem(RAIL_STORAGE_KEY) === 'true';
+    const raw = window.localStorage.getItem(RAIL_STORAGE_KEY);
+    if (raw === 'true' || raw === 'false') {
+      return raw === 'true';
+    }
+    return memoryCollapsed ?? false;
   } catch {
-    return false;
+    return memoryCollapsed ?? false;
   }
 }
 
@@ -101,12 +106,13 @@ export function TenantAdminShell({
 
   const handleToggleCollapse = () => {
     const next = !collapsed;
+    memoryCollapsed = next;
     try {
       window.localStorage.setItem(RAIL_STORAGE_KEY, String(next));
-      window.dispatchEvent(new Event(RAIL_CHANGE_EVENT));
     } catch {
-      // Storage unavailable (private browsing).
+      // Storage unavailable (private browsing); keep in-memory state.
     }
+    window.dispatchEvent(new Event(RAIL_CHANGE_EVENT));
   };
 
   const navGroups = buildTenantAdminNavGroups(tenantSlug);
@@ -178,6 +184,30 @@ export function TenantAdminShell({
                 <ul className="space-y-0.5">
                   {group.items.map((item) => {
                     const Icon = NAV_ICON_MAP[item.icon];
+                    if (item.disabled) {
+                      return (
+                        <li key={item.id}>
+                          <span
+                            aria-disabled="true"
+                            title={
+                              collapsed ? `${item.label} (Sắp ra mắt)` : 'Tính năng sắp ra mắt'
+                            }
+                            className={cn(
+                              'flex cursor-not-allowed items-center rounded-nt-control text-xs font-medium text-nt-on-brand/40 select-none',
+                              collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-2.5 py-2'
+                            )}
+                          >
+                            <Icon
+                              className="h-4 w-4 shrink-0"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                            {!collapsed && <span className="truncate">{item.label}</span>}
+                          </span>
+                        </li>
+                      );
+                    }
+
                     const active = isTenantAdminNavActive(pathname, item);
 
                     return (

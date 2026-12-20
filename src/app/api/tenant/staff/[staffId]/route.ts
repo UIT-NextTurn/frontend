@@ -8,6 +8,7 @@ import {
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import {
   buildTenantProxyErrorResponse,
+  buildZodValidationErrorResponse,
   proxyTenantBackend,
   readJsonBody,
   requireTenantAdminSession,
@@ -53,18 +54,9 @@ export async function PUT(request: Request, context: StaffRouteContext) {
   const rawBody = await readJsonBody(request);
   const parsed = updateStaffSchema.safeParse(rawBody);
   if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0];
-      if (typeof key === 'string' && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
-      }
-    }
-    return buildBffErrorResponse(
-      400,
-      'SYS_002',
-      'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại các trường được đánh dấu.',
-      { data: fieldErrors }
+    return buildZodValidationErrorResponse(
+      parsed.error,
+      'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại các trường được đánh dấu.'
     );
   }
 

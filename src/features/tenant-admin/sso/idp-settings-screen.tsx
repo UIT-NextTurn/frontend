@@ -27,44 +27,20 @@ import {
   type IdpProviderType,
   type TenantIdpConfig,
 } from '@/features/tenant-admin/sso/idp-settings.schema';
+import {
+  parseTenantAdminResponse,
+  TenantAdminApiError,
+} from '@/features/tenant-admin/tenant-admin-api';
 
 interface IdpStatusPayload {
   configured: boolean;
   config: TenantIdpConfig | null;
 }
 
-interface BffErrorPayload {
-  message?: string;
-  data?: Record<string, string>;
-}
+const IDP_FALLBACK_ERROR = 'Không thể xử lý yêu cầu cấu hình đăng nhập doanh nghiệp.';
 
-class IdpApiError extends Error {
-  readonly fieldErrors?: Record<string, string>;
-
-  constructor(message: string, fieldErrors?: Record<string, string>) {
-    super(message);
-    this.name = 'IdpApiError';
-    this.fieldErrors = fieldErrors;
-  }
-}
-
-async function readIdpResponse(response: Response): Promise<IdpStatusPayload> {
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok) {
-    const err = (payload ?? {}) as BffErrorPayload;
-    throw new IdpApiError(
-      err.message ?? 'Không thể xử lý yêu cầu cấu hình đăng nhập doanh nghiệp.',
-      err.data
-    );
-  }
-
-  return (payload as { data: IdpStatusPayload }).data;
+function readIdpResponse(response: Response): Promise<IdpStatusPayload> {
+  return parseTenantAdminResponse<IdpStatusPayload>(response, IDP_FALLBACK_ERROR);
 }
 
 function inferProviderType(providerId: string | undefined): IdpProviderType {
@@ -141,7 +117,7 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
     },
     onError: (error) => {
       setSubmitSuccess(null);
-      if (error instanceof IdpApiError) {
+      if (error instanceof TenantAdminApiError) {
         if (error.fieldErrors) {
           for (const [field, message] of Object.entries(error.fieldErrors)) {
             if (
@@ -187,7 +163,7 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
     },
     onError: (error) => {
       setDeleteError(
-        error instanceof IdpApiError
+        error instanceof TenantAdminApiError
           ? error.message
           : 'Không thể gỡ cấu hình nhà cung cấp danh tính. Vui lòng thử lại.'
       );
@@ -236,7 +212,7 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
         {idpQuery.isError && (
           <Alert variant="destructive">
             <AlertDescription>
-              {idpQuery.error instanceof IdpApiError
+              {idpQuery.error instanceof TenantAdminApiError
                 ? idpQuery.error.message
                 : 'Không thể tải cấu hình nhà cung cấp danh tính. Vui lòng thử lại.'}
             </AlertDescription>

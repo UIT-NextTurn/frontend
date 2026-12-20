@@ -8,7 +8,7 @@ import {
   ArchitecturalPaneHeader,
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
-import { authorizeTenantPortal } from '@/features/auth/tenant-portal-shell';
+import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
 export const metadata: Metadata = {
   title: 'Quản trị viên cơ sở — NextTurn',
@@ -20,20 +20,14 @@ export interface TenantRouteProps {
 
 /**
  * Operational overview placeholder for `/<tenantSlug>/tenant` until TRK-08B live
- * analytics and command overview ship. Renders cleanly inside TenantAdminLayout.
+ * analytics and command overview ship. Authorization is enforced by `TenantAdminLayout`.
  */
 export default async function TenantAdminPage({ params }: TenantRouteProps) {
   const { tenantSlug } = await params;
-  const authorization = await authorizeTenantPortal({
-    tenantSlug,
-    requiredRole: 'TENANT_ADMIN',
-  });
-
-  if (!authorization.authorized) {
-    return authorization.deniedView;
-  }
-
-  const { session } = authorization;
+  const { session } = await getServerAuthCookies();
+  const tenantCode = session?.tenantCode ?? tenantSlug;
+  const fullName = session?.fullName ?? '';
+  const email = session?.email ?? '';
   const base = `/${encodeURIComponent(tenantSlug)}/tenant`;
 
   const quickLinks = [
@@ -80,16 +74,18 @@ export default async function TenantAdminPage({ params }: TenantRouteProps) {
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-nt-instrument border border-nt-rule bg-nt-well px-2 py-0.5 font-mono text-xs text-nt-ink-muted">
                 <span>Mã cơ sở:</span>
-                <strong className="font-semibold text-nt-ink">{session.tenantCode}</strong>
+                <strong className="font-semibold text-nt-ink">{tenantCode}</strong>
               </span>
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-nt-ink">Tổng quan cơ sở</h1>
           </div>
 
-          <div className="text-right text-xs text-nt-ink-muted">
-            <p className="font-semibold text-nt-ink">{session.fullName}</p>
-            <p className="font-mono">{session.email}</p>
-          </div>
+          {(fullName || email) && (
+            <div className="text-right text-xs text-nt-ink-muted">
+              {fullName && <p className="font-semibold text-nt-ink">{fullName}</p>}
+              {email && <p className="font-mono">{email}</p>}
+            </div>
+          )}
         </header>
 
         <ArchitecturalPane>

@@ -68,14 +68,10 @@ describe('TenantAdminShell', () => {
       'href',
       '/pk-alpha/tenant/reception-points'
     );
-    expect(screen.getByRole('link', { name: 'Đánh giá trải nghiệm' })).toHaveAttribute(
-      'href',
-      '/pk-alpha/tenant/feedback'
-    );
-    expect(screen.getByRole('link', { name: 'Thông báo' })).toHaveAttribute(
-      'href',
-      '/pk-alpha/tenant/notifications'
-    );
+    expect(screen.queryByRole('link', { name: 'Đánh giá trải nghiệm' })).not.toBeInTheDocument();
+    expect(screen.getByText('Đánh giá trải nghiệm').closest('[aria-disabled="true"]')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Thông báo' })).not.toBeInTheDocument();
+    expect(screen.getByText('Thông báo').closest('[aria-disabled="true"]')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Tích hợp Widget' })).toHaveAttribute(
       'href',
       '/pk-alpha/tenant/widget'
@@ -119,6 +115,36 @@ describe('TenantAdminShell', () => {
     await user.click(expandButton);
     expect(rail).toHaveAttribute('data-collapsed', 'false');
     expect(window.localStorage.getItem('nt_tenant_admin_rail_collapsed')).toBe('false');
+  });
+
+  it('still toggles rail collapse in memory when localStorage throws', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+
+    render(
+      <TenantAdminShell
+        tenantSlug="pk-alpha"
+        tenantCode="pk-alpha"
+        fullName="Nguyễn Văn An"
+        email="admin@pk-alpha.vn"
+      >
+        <div>Workspace content</div>
+      </TenantAdminShell>
+    );
+
+    const rail = screen.getByLabelText('Điều hướng quản trị cơ sở');
+    expect(rail).toHaveAttribute('data-collapsed', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' }));
+    expect(rail).toHaveAttribute('data-collapsed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Mở rộng thanh điều hướng' }));
+    expect(rail).toHaveAttribute('data-collapsed', 'false');
   });
 
   it('marks the overview link active only on exact match and signs out via LogoutButton', async () => {

@@ -212,4 +212,105 @@ describe('ReceptionPointsScreen', () => {
       jest.useRealTimers();
     }
   });
+
+  it('continues rescheduling dynamic QR refresh when backend returns the same token and remainingSeconds', async () => {
+    jest.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    let qrFetchCount = 0;
+
+    try {
+      jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url === '/api/tenant/reception-points') {
+          return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === '/api/tenant/reception-points/rp-active/qr') {
+          qrFetchCount += 1;
+          const token = qrFetchCount < 3 ? 'tok-same' : 'tok-rotated';
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                receptionPointId: 'rp-active',
+                pointCode: 'LOBBY-01',
+                pointName: 'Sảnh chính',
+                qrMode: 'DYNAMIC',
+                qrToken: token,
+                checkInUrl: `https://booking.nextturn.vn/pk-alpha/check-in?token=${token}`,
+                rotationSeconds: 15,
+                remainingSeconds: 1,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      });
+
+      renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+      expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Xem chi tiết Sảnh chính' }));
+      expect(
+        await screen.findByText('https://booking.nextturn.vn/pk-alpha/check-in?token=tok-same')
+      ).toBeInTheDocument();
+
+      // First refetch returns the exact same token and remainingSeconds=1.
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await waitFor(() => {
+        expect(qrFetchCount).toBe(2);
+      });
+
+      // Effect must still reschedule because dataUpdatedAt changed.
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await waitFor(() => {
+        expect(qrFetchCount).toBeGreaterThanOrEqual(3);
+      });
+      expect(
+        await screen.findByText('https://booking.nextturn.vn/pk-alpha/check-in?token=tok-rotated')
+      ).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('displays a top-level destructive alert when reopening an INACTIVE reception point fails', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/reception-points/rp-inactive/status' && init?.method === 'PATCH') {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: 'CHECKIN_002',
+            message: 'Không thể mở lại điểm tiếp đón đã đóng.',
+          }),
+          { status: 400, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Quầy phụ')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Mở lại điểm tiếp đón Quầy phụ' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Không thể mở lại điểm tiếp đón đã đóng.'
+    );
+  });
 });

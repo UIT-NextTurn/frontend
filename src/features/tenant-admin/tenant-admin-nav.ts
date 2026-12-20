@@ -15,6 +15,7 @@ export interface TenantAdminNavItem {
   href: string;
   icon: TenantAdminNavIcon;
   exact?: boolean;
+  disabled?: boolean;
 }
 
 export interface TenantAdminNavGroup {
@@ -83,12 +84,14 @@ export function buildTenantAdminNavGroups(tenantSlug: string): TenantAdminNavGro
           label: 'Đánh giá trải nghiệm',
           href: `${base}/feedback`,
           icon: 'messageSquare',
+          disabled: true,
         },
         {
           id: 'notifications',
           label: 'Thông báo',
           href: `${base}/notifications`,
           icon: 'bell',
+          disabled: true,
         },
         {
           id: 'widget',

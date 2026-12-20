@@ -8,6 +8,7 @@ import {
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import {
   buildTenantProxyErrorResponse,
+  buildZodValidationErrorResponse,
   proxyTenantBackend,
   readJsonBody,
   requireTenantAdminSession,
@@ -48,16 +49,10 @@ export async function PUT(request: Request) {
   const rawBody = await readJsonBody(request);
   const parsed = updateCalendarSettingsSchema.safeParse(rawBody);
   if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0];
-      if (typeof key === 'string' && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
-      }
-    }
-    return buildBffErrorResponse(400, 'SYS_002', 'Thông số chính sách đặt hẹn không hợp lệ.', {
-      data: fieldErrors,
-    });
+    return buildZodValidationErrorResponse(
+      parsed.error,
+      'Thông số chính sách đặt hẹn không hợp lệ.'
+    );
   }
 
   const result = await proxyTenantBackend({

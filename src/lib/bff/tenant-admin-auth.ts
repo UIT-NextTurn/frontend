@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { NextResponse } from 'next/server';
+import type { z } from 'zod';
 
 import type { AuthUserSummary } from '@/features/auth/auth-session.schema';
 import { getServerAuthCookies } from '@/lib/auth/session-cookies';
@@ -245,4 +246,20 @@ export async function readJsonBody(request: Request): Promise<unknown | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Formats a failed Zod parse into a standardized `400 SYS_002` BFF response
+ * carrying a `data: Record<string, string>` field-error map for React Hook Form.
+ */
+export function buildZodValidationErrorResponse(error: z.ZodError, message: string): NextResponse {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = issue.path[0];
+    if (typeof key === 'string' && !fieldErrors[key]) {
+      fieldErrors[key] = issue.message;
+    }
+  }
+
+  return buildBffErrorResponse(400, 'SYS_002', message, { data: fieldErrors });
 }

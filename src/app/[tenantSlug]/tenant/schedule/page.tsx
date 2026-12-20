@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
+import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.schema';
 import { ShiftScheduleScreen } from '@/features/tenant-admin/schedule/shift-schedule-screen';
 
 export const metadata: Metadata = {
@@ -13,12 +14,13 @@ export interface TenantSchedulePageProps {
 
 export default async function TenantSchedulePage({ params }: TenantSchedulePageProps) {
   const { tenantSlug } = await params;
+  const initialTodayIso = getTenantTodayIso();
 
   return (
     <Suspense
       fallback={<div className="p-6 text-sm text-nt-ink-muted">Đang tải lịch ca làm việc…</div>}
     >
-      <ShiftScheduleScreen tenantSlug={tenantSlug} />
+      <ShiftScheduleScreen tenantSlug={tenantSlug} initialTodayIso={initialTodayIso} />
     </Suspense>
   );
 }

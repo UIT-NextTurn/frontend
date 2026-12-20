@@ -42,33 +42,18 @@ describe('/[tenantSlug]/tenant overview placeholder', () => {
     mockRedirect.mockClear();
   });
 
-  it('redirects unauthenticated visitors to /login', async () => {
+  it('falls back to tenantSlug when rendered without a session cookie (layout owns auth guard)', async () => {
     mockCookieGet.mockReturnValue(undefined);
-
-    await expect(
-      TenantAdminPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) })
-    ).rejects.toThrow('NEXT_REDIRECT:/login');
-
-    expect(mockRedirect).toHaveBeenCalledWith('/login');
-  });
-
-  it('renders access-denied view linking back to /pk-alpha/counter for COUNTER_STAFF', async () => {
-    stubSessionCookie({
-      userId: 'cs-1',
-      email: 'counter@pk-alpha.vn',
-      fullName: 'Lê Minh',
-      primaryRole: 'COUNTER_STAFF',
-      roles: ['COUNTER_STAFF'],
-      tenantCode: 'pk-alpha',
-    });
 
     const ui = await TenantAdminPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
     render(ui);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Truy cập bị từ chối');
-    expect(screen.getByRole('link', { name: 'Quay lại cổng của bạn' })).toHaveAttribute(
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.getByRole('main')).toHaveAttribute('data-mode', 'operational');
+    expect(screen.getByText('pk-alpha')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Danh mục dịch vụ/i })).toHaveAttribute(
       'href',
-      '/pk-alpha/counter'
+      '/pk-alpha/tenant/services'
     );
   });
 

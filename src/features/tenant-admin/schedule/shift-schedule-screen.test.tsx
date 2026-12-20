@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import {
   addIsoDays,
   createShiftSchema,
+  getTenantTodayIso,
   getTodayIso,
   resolveRecurrenceDates,
   SHIFT_CANCEL_BOOKED_TOOLTIP,
@@ -77,6 +78,12 @@ describe('schedule.schema recurrence helpers', () => {
     });
     expect(overCap).toEqual([]);
   });
+
+  it('computes todayIso deterministically in Asia/Ho_Chi_Minh timezone across UTC midnight', () => {
+    const utcEveningBeforeMidnightVn = new Date('2026-12-20T18:30:00Z');
+    expect(getTenantTodayIso('Asia/Ho_Chi_Minh', utcEveningBeforeMidnightVn)).toBe('2026-12-21');
+    expect(getTenantTodayIso('UTC', utcEveningBeforeMidnightVn)).toBe('2026-12-20');
+  });
 });
 
 describe('ShiftScheduleScreen', () => {
@@ -137,8 +144,10 @@ describe('ShiftScheduleScreen', () => {
     },
   };
 
-  it('disables Hủy ca with tooltip when a slot has bookedCount > 0 and recovers from 500 SYS_005 with Chỉnh sửa giờ', async () => {
+  it('loads day slots on demand when cancelling, blocks booked shifts, renders COMPLETED read-only, and recovers from 500 SYS_005', async () => {
     const user = userEvent.setup();
+    let slotRequestCount = 0;
+
     jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.startsWith('/api/tenant/staff?')) {
@@ -182,12 +191,25 @@ describe('ShiftScheduleScreen', () => {
                 shiftEnd: '15:00:00',
                 status: 'SCHEDULED',
               },
+              {
+                id: 'sh-completed',
+                staffId: 'stf-1',
+                staffCode: 'STF-001',
+                staffFullName: 'Bác sĩ Lan',
+                serviceId: 'svc-1',
+                serviceName: 'Khám tổng quát',
+                workDate: today,
+                shiftStart: '06:00:00',
+                shiftEnd: '07:30:00',
+                status: 'COMPLETED',
+              },
             ],
           }),
           { status: 200, headers: { 'content-type': 'application/json' } }
         );
       }
       if (url.startsWith('/api/tenant/calendar/slots?')) {
+        slotRequestCount += 1;
         return new Response(
           JSON.stringify({
             success: true,
@@ -221,22 +243,42 @@ describe('ShiftScheduleScreen', () => {
       return new Response(JSON.stringify({ success: true, data: null }), { status: 200 });
     });
 
-    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" />);
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
 
     expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
 
-    const bookedCancelBtn = await screen.findByRole('button', { name: 'Hủy ca 08:00' });
+    // No upfront N×7 slot preload requests on week load.
+    expect(slotRequestCount).toBe(0);
+
+    // Completed shift on today's date is read-only with "Hoàn thành" label and no action buttons.
+    expect(screen.getByText('Hoàn thành')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Chỉnh sửa giờ ca 06:00' })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hủy ca 06:00' })).not.toBeInTheDocument();
+
+    // Clicking Hủy ca on booked shift loads slots on demand and disables confirmation with tooltip.
+    await user.click(screen.getByRole('button', { name: 'Hủy ca 08:00' }));
+    const bookedDialog = screen.getByRole('alertdialog');
     await waitFor(() => {
-      expect(bookedCancelBtn).toBeDisabled();
-      expect(bookedCancelBtn).toHaveAttribute('title', SHIFT_CANCEL_BOOKED_TOOLTIP);
+      expect(slotRequestCount).toBe(1);
+      const confirmBtn = within(bookedDialog).getByRole('button', { name: 'Xác nhận hủy ca' });
+      expect(confirmBtn).toBeDisabled();
+      expect(confirmBtn).toHaveAttribute('title', SHIFT_CANCEL_BOOKED_TOOLTIP);
+      expect(within(bookedDialog).getByRole('alert')).toHaveTextContent(
+        SHIFT_CANCEL_BOOKED_TOOLTIP
+      );
     });
+    await user.click(within(bookedDialog).getByRole('button', { name: 'Hủy' }));
 
-    const clearCancelBtn = screen.getByRole('button', { name: 'Hủy ca 13:00' });
-    expect(clearCancelBtn).not.toBeDisabled();
-    await user.click(clearCancelBtn);
-
+    // Clear shift opens confirmation, submits PUT /cancel, and recovers from 500 SYS_005.
+    await user.click(screen.getByRole('button', { name: 'Hủy ca 13:00' }));
     const dialog = screen.getByRole('alertdialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận hủy ca' }));
+    const clearConfirmBtn = within(dialog).getByRole('button', { name: 'Xác nhận hủy ca' });
+    await waitFor(() => {
+      expect(clearConfirmBtn).not.toBeDisabled();
+    });
+    await user.click(clearConfirmBtn);
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(SHIFT_CANCEL_SYS_005_MESSAGE);

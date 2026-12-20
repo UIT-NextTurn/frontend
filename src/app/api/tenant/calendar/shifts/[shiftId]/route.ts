@@ -8,6 +8,7 @@ import {
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import {
   buildTenantProxyErrorResponse,
+  buildZodValidationErrorResponse,
   proxyTenantBackend,
   readJsonBody,
   requireTenantAdminSession,
@@ -53,16 +54,7 @@ export async function PUT(request: Request, context: ShiftRouteContext) {
   const rawBody = await readJsonBody(request);
   const parsed = updateShiftSchema.safeParse(rawBody);
   if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0];
-      if (typeof key === 'string' && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
-      }
-    }
-    return buildBffErrorResponse(400, 'SYS_002', 'Khung giờ ca làm việc không hợp lệ.', {
-      data: fieldErrors,
-    });
+    return buildZodValidationErrorResponse(parsed.error, 'Khung giờ ca làm việc không hợp lệ.');
   }
 
   const { shiftId } = await context.params;

@@ -37,6 +37,10 @@ import {
   updateStaffSchema,
 } from '@/features/tenant-admin/staff/staff-directory.schema';
 import {
+  parseTenantAdminResponse,
+  TenantAdminApiError,
+} from '@/features/tenant-admin/tenant-admin-api';
+import {
   DEFAULT_PAGE_SIZE,
   normalizePageNumber,
   normalizePageSize,
@@ -55,38 +59,6 @@ interface StaffFormValues {
   role: StaffRole;
   status: StaffStatus;
   initialPassword?: string;
-}
-
-class StaffApiError extends Error {
-  readonly status: number;
-  readonly fieldErrors?: Record<string, string>;
-
-  constructor(message: string, status: number, fieldErrors?: Record<string, string>) {
-    super(message);
-    this.name = 'StaffApiError';
-    this.status = status;
-    this.fieldErrors = fieldErrors;
-  }
-}
-
-async function parseStaffResponse<T>(response: Response): Promise<T> {
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok) {
-    const err = (payload ?? {}) as { message?: string; data?: Record<string, string> };
-    throw new StaffApiError(
-      err.message ?? 'Không thể hoàn tất thao tác. Vui lòng thử lại.',
-      response.status,
-      err.data
-    );
-  }
-
-  return (payload as { data: T }).data;
 }
 
 const staffQueryParsers = {
@@ -198,7 +170,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
     queryKey: ['tenant-staff', tenantSlug, queryParams],
     queryFn: async () => {
       const response = await fetch(`/api/tenant/staff?${queryParams}`, { cache: 'no-store' });
-      return parseStaffResponse<PaginatedResult<StaffItem>>(response);
+      return parseTenantAdminResponse<PaginatedResult<StaffItem>>(response);
     },
   });
 
@@ -226,7 +198,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       const response = await fetch('/api/tenant/services?status=ACTIVE&size=100&page=1', {
         cache: 'no-store',
       });
-      return parseStaffResponse<PaginatedResult<ServiceItem>>(response);
+      return parseTenantAdminResponse<PaginatedResult<ServiceItem>>(response);
     },
   });
 
@@ -312,7 +284,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      return parseStaffResponse<StaffItem>(response);
+      return parseTenantAdminResponse<StaffItem>(response);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['tenant-staff', tenantSlug] });
@@ -321,7 +293,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       setDrawerError(null);
     },
     onError: (error) => {
-      if (error instanceof StaffApiError) {
+      if (error instanceof TenantAdminApiError) {
         if (error.fieldErrors) {
           for (const [field, message] of Object.entries(error.fieldErrors)) {
             if (
@@ -347,7 +319,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       const response = await fetch(`/api/tenant/staff/${encodeURIComponent(staffId)}`, {
         method: 'DELETE',
       });
-      await parseStaffResponse<unknown>(response);
+      await parseTenantAdminResponse<unknown>(response);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['tenant-staff', tenantSlug] });
@@ -356,7 +328,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
     },
     onError: (error) => {
       setDeleteError(
-        error instanceof StaffApiError
+        error instanceof TenantAdminApiError
           ? error.message
           : 'Không thể ngừng hoạt động nhân sự. Vui lòng thử lại.'
       );
@@ -371,7 +343,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ serviceIds: uniqueIds }),
       });
-      return parseStaffResponse<StaffItem>(response);
+      return parseTenantAdminResponse<StaffItem>(response);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['tenant-staff', tenantSlug] });
@@ -380,7 +352,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
     },
     onError: (error) => {
       setAssignError(
-        error instanceof StaffApiError
+        error instanceof TenantAdminApiError
           ? error.message
           : 'Không thể cập nhật phân công dịch vụ. Vui lòng thử lại.'
       );
@@ -489,7 +461,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
         {staffQuery.isError && (
           <Alert variant="destructive">
             <AlertDescription>
-              {staffQuery.error instanceof StaffApiError
+              {staffQuery.error instanceof TenantAdminApiError
                 ? staffQuery.error.message
                 : 'Không thể tải danh sách nhân sự. Vui lòng thử lại.'}
             </AlertDescription>

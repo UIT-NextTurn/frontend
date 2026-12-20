@@ -15,6 +15,8 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   variant?: 'default' | 'warning' | 'destructive';
   isPending?: boolean;
+  confirmDisabled?: boolean;
+  confirmTitle?: string;
   errorMessage?: string | null;
 }
 
@@ -32,6 +34,8 @@ export function ConfirmDialog({
   cancelLabel = 'Hủy',
   variant = 'default',
   isPending = false,
+  confirmDisabled = false,
+  confirmTitle,
   errorMessage = null,
 }: ConfirmDialogProps) {
   useEffect(() => {
@@ -109,7 +113,8 @@ export function ConfirmDialog({
             type="button"
             variant={variant === 'destructive' ? 'destructive' : 'default'}
             onClick={onConfirm}
-            disabled={isPending}
+            disabled={isPending || confirmDisabled}
+            title={confirmTitle}
           >
             {isPending ? 'Đang xử lý…' : confirmLabel}
           </Button>
