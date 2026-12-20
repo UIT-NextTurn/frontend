@@ -285,6 +285,45 @@ describe('CounterKanbanBoard', () => {
     expect(container).toHaveTextContent('waiting-footer-slot');
   });
 
+  it('shows the appointed Service Point on CALLING cards with providerId only', () => {
+    const appointed = makeTicket({
+      id: 't-call-app',
+      ticketCode: 'B-009',
+      status: 'CALLING',
+      customerType: 'APPOINTMENT',
+      providerId: 'sp-lan',
+      providerName: 'Bác sĩ Lan',
+    });
+    const appointedUnnamed = makeTicket({
+      id: 't-call-app-2',
+      ticketCode: 'B-010',
+      status: 'CALLING',
+      customerType: 'APPOINTMENT',
+      providerId: 'sp-other',
+      providerName: null,
+    });
+    render(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          callingTickets: [appointed, appointedUnnamed, callingOther],
+        })}
+      />
+    );
+
+    const appointedCard = screen.getByTestId('calling-card-t-call-app');
+    expect(appointedCard).toHaveAttribute('data-appointed', 'true');
+    expect(within(appointedCard).getByText('Đặt hẹn: Bác sĩ Lan')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('calling-card-t-call-app-2')).getByText('Đặt hẹn: Chưa phân công')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('calling-card-t-call-1')).toHaveAttribute('data-appointed', 'false');
+    expect(
+      within(screen.getByTestId('calling-card-t-call-1')).queryByTestId(
+        'calling-appointed-provider'
+      )
+    ).not.toBeInTheDocument();
+  });
+
   it('renders default timer placeholder and standalone card extension branches', async () => {
     const onComplete = jest.fn();
     const registerRef = jest.fn();

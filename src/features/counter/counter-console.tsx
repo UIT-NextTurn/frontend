@@ -12,7 +12,9 @@ import {
 } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { resolveServerAdjustedNowMs } from '@/lib/bff/server-clock';
 import { ActiveDeskStrip } from './active-desk-strip';
+import { evaluateCounterReservations } from './counter-appointment-reservation';
 import {
   callNextTicket,
   completeTicket,
@@ -22,6 +24,8 @@ import {
   type CounterTicketTransitionAction,
 } from './counter-api';
 import { CounterKanbanBoard } from './counter-kanban-board';
+import { CounterServicePointDock } from './counter-service-point-dock';
+import { findAppointedCallingTicket, resolveServeDispatch } from './counter-service-point-dispatch';
 import {
   MISSING_CALL_LABEL_MESSAGE,
   COUNTER_BUSY_MESSAGE,
@@ -56,6 +60,8 @@ import type { CounterCardRenderSlots } from './counter-ticket-cards';
 import { useCounterSnapshot } from './use-counter-snapshot';
 
 const EMPTY_TICKETS: CounterBoardTicket[] = [];
+const EMPTY_APPOINTMENTS: CounterSnapshot['appointments'] = [];
+const EMPTY_FULL_TICKETS: CounterSnapshot['tickets'] = [];
 const EMPTY_CALL_LABELS: string[] = [];
 const TOAST_DURATION_MS = 6_000;
 
@@ -117,12 +123,14 @@ export function CounterConsole({
     isMutationInFlight,
     error: snapshotError,
     countdownSeconds,
+    serverClockOffsetMs,
     refresh,
     runMutation,
   } = useCounterSnapshot(trimmedUrlServiceId);
 
   const [callLabel, setCallLabel] = useState('');
   const [callLabelError, setCallLabelError] = useState<string | null>(null);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const callLabelInputRef = useRef<HTMLInputElement>(null);
   const recentCallLabels = useSyncExternalStore(
     subscribeCounterStorage,
@@ -137,6 +145,7 @@ export function CounterConsole({
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [toasts, setToasts] = useState<CounterToast[]>([]);
+  const [clientNowMs, setClientNowMs] = useState(0);
 
   const toastIdRef = useRef(0);
   const toastTimersRef = useRef<Set<number>>(new Set());
@@ -148,6 +157,17 @@ export function CounterConsole({
     return () => {
       timers.forEach((timerId) => window.clearTimeout(timerId));
       timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateClock = () => {
+      setClientNowMs(Date.now());
+    };
+    updateClock();
+    const timerId = window.setInterval(updateClock, 1_000);
+    return () => {
+      window.clearInterval(timerId);
     };
   }, []);
 
@@ -205,6 +225,28 @@ export function CounterConsole({
     [snapshot]
   );
 
+  const specialists = useMemo(() => snapshot?.board.specialists ?? [], [snapshot]);
+  const serverNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, clientNowMs);
+  const reservationEvaluation = evaluateCounterReservations({
+    appointments: snapshot?.appointments ?? EMPTY_APPOINTMENTS,
+    services,
+    tickets: snapshot?.tickets ?? EMPTY_FULL_TICKETS,
+    nowMs: serverNowMs,
+  });
+  const isDockOverrideLocked = useMemo(
+    () => findAppointedCallingTicket(callingTickets, localClaim) !== null,
+    [callingTickets, localClaim]
+  );
+
+  const evaluateReservationsAtActionTime = useCallback(() => {
+    return evaluateCounterReservations({
+      appointments: snapshot?.appointments ?? EMPTY_APPOINTMENTS,
+      services,
+      tickets: snapshot?.tickets ?? EMPTY_FULL_TICKETS,
+      nowMs: resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now()),
+    });
+  }, [snapshot, services, serverClockOffsetMs]);
+
   useEffect(() => {
     const pending = pendingConflictRef.current;
     if (!pending || !snapshot || snapshot === pending.snapshotAtConflict) {
@@ -253,6 +295,17 @@ export function CounterConsole({
       writeRememberedCounterService(tenantCode, userId, nextServiceId);
     },
     [setUrlServiceId, tenantCode, userId]
+  );
+
+  const handleSelectProvider = useCallback(
+    (providerId: string | null) => {
+      if (isDockOverrideLocked) {
+        return;
+      }
+      setSelectedProviderId(providerId);
+      setActionError(null);
+    },
+    [isDockOverrideLocked]
   );
 
   const handleCallLabelChange = useCallback((value: string) => {
@@ -354,7 +407,7 @@ export function CounterConsole({
   const handleTicketTransition = useCallback(
     async (
       ticket: CounterBoardTicket,
-      action: CounterTicketTransitionAction,
+      action: Exclude<CounterTicketTransitionAction, 'serve'>,
       expectedStatus: CounterTicketStatus
     ) => {
       if (isMutationInFlight) {
@@ -374,8 +427,6 @@ export function CounterConsole({
             if (label) {
               saveCallLabel(label);
             }
-          } else if (action === 'serve') {
-            await serveTicket(ticket.id, expectedVersion !== undefined ? { expectedVersion } : {});
           } else if (action === 'complete') {
             await completeTicket(
               ticket.id,
@@ -406,9 +457,51 @@ export function CounterConsole({
 
   const handleServe = useCallback(
     (ticket: CounterBoardTicket) => {
-      void handleTicketTransition(ticket, 'serve', 'CALLING');
+      void (async () => {
+        if (isMutationInFlight) {
+          return;
+        }
+        const resolution = resolveServeDispatch({
+          ticket,
+          selectedProviderId,
+          specialists,
+          evaluation: evaluateReservationsAtActionTime(),
+        });
+        if (resolution.kind === 'blocked') {
+          setConflictBanner(null);
+          setActionError(resolution.message);
+          return;
+        }
+        setActionError(null);
+
+        await runMutation(async () => {
+          try {
+            const expectedVersion = ticket.version ?? undefined;
+            const providerId =
+              resolution.kind === 'appointed' || resolution.kind === 'explicit'
+                ? resolution.providerId
+                : null;
+            await serveTicket(ticket.id, {
+              ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+              ...(providerId !== null ? { providerId } : {}),
+            });
+            setSelectedProviderId(null);
+            setConflictBanner(null);
+            pendingConflictRef.current = null;
+          } catch (caught) {
+            handleTransitionError(caught, ticket, 'CALLING');
+          }
+        });
+      })();
     },
-    [handleTicketTransition]
+    [
+      isMutationInFlight,
+      selectedProviderId,
+      specialists,
+      evaluateReservationsAtActionTime,
+      runMutation,
+      handleTransitionError,
+    ]
   );
 
   const handleComplete = useCallback(
@@ -508,11 +601,19 @@ export function CounterConsole({
                 cardSlots={cardSlots}
               />
             </div>
-            {rightDock && (
+            {rightDock ? (
               <aside className="w-[260px] shrink-0" aria-label="Điểm phục vụ khả dụng">
                 {rightDock}
               </aside>
-            )}
+            ) : selectedService ? (
+              <CounterServicePointDock
+                specialists={specialists}
+                evaluation={reservationEvaluation}
+                selectedProviderId={selectedProviderId}
+                isOverrideLocked={isDockOverrideLocked}
+                onSelectProvider={handleSelectProvider}
+              />
+            ) : null}
           </div>
         </div>
       </div>

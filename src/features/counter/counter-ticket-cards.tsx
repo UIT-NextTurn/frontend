@@ -60,6 +60,9 @@ export function CallingTicketCard({
   const label = ticket.counterLabel?.trim() || 'Chưa ghi nhận';
   const staffName = ticket.counterStaffName?.trim() || 'Chưa ghi nhận';
   const diffNote = getCallLabelDiffNote(ticket, deskCallLabel);
+  const appointedProviderName = ticket.providerId
+    ? ticket.providerName?.trim() || 'Chưa phân công'
+    : null;
 
   return (
     <div
@@ -69,6 +72,7 @@ export function CallingTicketCard({
       data-testid={`calling-card-${ticket.id}`}
       data-ticket-id={ticket.id}
       data-claimed={isClaimed ? 'true' : 'false'}
+      data-appointed={appointedProviderName ? 'true' : 'false'}
       tabIndex={-1}
       aria-label={`Phiếu ${ticket.ticketCode}`}
       className={cn(
@@ -114,6 +118,15 @@ export function CallingTicketCard({
         )}
         {slots?.metaExtra}
       </dl>
+
+      {appointedProviderName && (
+        <p
+          data-testid="calling-appointed-provider"
+          className="mt-2 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-2 py-1 text-xs font-medium text-nt-brand"
+        >
+          Đặt hẹn: {appointedProviderName}
+        </p>
+      )}
 
       {slots?.footerExtra}
 
