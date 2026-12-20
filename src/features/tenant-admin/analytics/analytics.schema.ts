@@ -60,3 +60,41 @@ export const cancellationNoShowAnalyticsSchema = z.object({
 });
 
 export type CancellationNoShowAnalytics = z.infer<typeof cancellationNoShowAnalyticsSchema>;
+
+export const csatTrendPointSchema = z.object({
+  periodLabel: z.string(),
+  periodStart: z.string(),
+  totalFeedbacks: z.number(),
+  averageRating: z.number(),
+  csatPercentage: z.number(),
+});
+
+export type CsatTrendPoint = z.infer<typeof csatTrendPointSchema>;
+
+export const feedbackTrendAnalyticsSchema = z.object({
+  fromDate: z.string().nullable().optional(),
+  toDate: z.string().nullable().optional(),
+  serviceId: z.string().nullable().optional(),
+  providerId: z.string().nullable().optional(),
+  totalFeedbacks: z.number(),
+  averageRating: z.number(),
+  csatPercentage: z.number(),
+  negativeCount: z.number(),
+  ratingDistribution: z
+    .record(z.string(), z.number())
+    .nullable()
+    .optional()
+    .transform((value) => value ?? {}),
+  weeklyTrends: z
+    .array(csatTrendPointSchema)
+    .nullable()
+    .optional()
+    .transform((value) => value ?? []),
+  monthlyTrends: z
+    .array(csatTrendPointSchema)
+    .nullable()
+    .optional()
+    .transform((value) => value ?? []),
+});
+
+export type FeedbackTrendAnalytics = z.infer<typeof feedbackTrendAnalyticsSchema>;

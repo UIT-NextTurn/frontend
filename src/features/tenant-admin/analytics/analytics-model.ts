@@ -5,6 +5,11 @@ import {
 } from '@/features/tenant-admin/overview/overview.schema';
 import { isValidIsoDate } from '@/features/tenant-admin/overview/overview-model';
 
+import type {
+  HourlyServeTrendPoint,
+  StaffLeaderboardRow,
+} from '@/features/tenant-admin/overview/overview.schema';
+
 import {
   ANALYTICS_TABS,
   type AnalyticsExportFormat,
@@ -38,6 +43,10 @@ export interface AnalyticsExportError {
 export const EXPORT_RETRY_MESSAGE = 'Không thể xuất báo cáo. Vui lòng thử lại.';
 export const EXPORT_XLSX_FALLBACK_MESSAGE =
   'Không thể tạo báo cáo định dạng Excel. Vui lòng thử xuất CSV.';
+export const PERFORMANCE_ERROR_FALLBACK =
+  'Không thể tải dữ liệu hiệu suất dịch vụ và nhân sự. Vui lòng thử lại.';
+export const FEEDBACK_TRENDS_ERROR_FALLBACK =
+  'Không thể tải dữ liệu xu hướng hài lòng. Vui lòng thử lại.';
 
 export const ANALYTICS_TAB_LABELS: Record<AnalyticsTab, string> = {
   cancellations: 'Hủy lịch và vắng mặt',
@@ -211,6 +220,104 @@ export function zeroFillHourlyBreakdown(
       }
     );
   });
+}
+
+/**
+ * Zero-fills missing `hourSlot` values 0..23 so hourly serve trend charts always
+ * render all 24 buckets.
+ */
+export function zeroFillHourlyServeTrend(
+  points: ReadonlyArray<HourlyServeTrendPoint>
+): HourlyServeTrendPoint[] {
+  const byHour = new Map<number, HourlyServeTrendPoint>();
+  for (const point of points) {
+    if (Number.isInteger(point.hourSlot) && point.hourSlot >= 0 && point.hourSlot <= 23) {
+      byHour.set(point.hourSlot, point);
+    }
+  }
+
+  return Array.from({ length: 24 }, (item, hour) => {
+    void item;
+    return (
+      byHour.get(hour) ?? {
+        hourSlot: hour,
+        completedCount: 0,
+        avgServeMinutes: 0,
+        avgWaitMinutes: 0,
+      }
+    );
+  });
+}
+
+function compareStaffCodeAsc(left: StaffLeaderboardRow, right: StaffLeaderboardRow): number {
+  const leftCode = left.staffCode?.trim() ?? '';
+  const rightCode = right.staffCode?.trim() ?? '';
+  if (leftCode < rightCode) {
+    return -1;
+  }
+  if (leftCode > rightCode) {
+    return 1;
+  }
+  return 0;
+}
+
+function comparePositiveFeedbackRateDesc(
+  left: StaffLeaderboardRow,
+  right: StaffLeaderboardRow
+): number {
+  const leftRate = left.positiveFeedbackRate;
+  const rightRate = right.positiveFeedbackRate;
+  if (leftRate === null || leftRate === undefined) {
+    return rightRate === null || rightRate === undefined ? 0 : 1;
+  }
+  if (rightRate === null || rightRate === undefined) {
+    return -1;
+  }
+  return rightRate - leftRate;
+}
+
+/**
+ * Sorts `staffLeaderboard` client-side to fix the verified backend inverted
+ * comparator: `servedCount` descending, then `positiveFeedbackRate` descending
+ * with null/undefined last, then `staffCode` ascending. Zero-served rows stay
+ * at the bottom.
+ */
+export function sortStaffLeaderboard(
+  rows: ReadonlyArray<StaffLeaderboardRow>
+): StaffLeaderboardRow[] {
+  return [...rows].sort((left, right) => {
+    if (right.servedCount !== left.servedCount) {
+      return right.servedCount - left.servedCount;
+    }
+    const rateComparison = comparePositiveFeedbackRateDesc(left, right);
+    if (rateComparison !== 0) {
+      return rateComparison;
+    }
+    return compareStaffCodeAsc(left, right);
+  });
+}
+
+export const RATING_STARS = [1, 2, 3, 4, 5] as const;
+export type RatingStar = (typeof RATING_STARS)[number];
+export type NormalizedRatingDistribution = Record<RatingStar, number>;
+
+/**
+ * Normalizes backend `ratingDistribution` string keys `"1"` through `"5"` into
+ * non-negative integer counts, defaulting absent or malformed keys to 0.
+ */
+export function normalizeRatingDistribution(
+  distribution: Record<string, number> | null | undefined
+): NormalizedRatingDistribution {
+  const normalized: NormalizedRatingDistribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  if (!distribution) {
+    return normalized;
+  }
+  for (const star of RATING_STARS) {
+    const value = distribution[String(star)];
+    normalized[star] =
+      typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+  }
+  return normalized;
 }
 
 function shiftIsoDate(isoDate: string, deltaDays: number): string {

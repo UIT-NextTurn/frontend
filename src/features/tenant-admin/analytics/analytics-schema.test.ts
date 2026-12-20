@@ -2,6 +2,8 @@ import {
   ANALYTICS_EXPORT_FORMATS,
   ANALYTICS_TABS,
   cancellationNoShowAnalyticsSchema,
+  csatTrendPointSchema,
+  feedbackTrendAnalyticsSchema,
   hourlyTrafficPointSchema,
   serviceOutcomeBreakdownSchema,
 } from './analytics.schema';
@@ -107,5 +109,69 @@ describe('cancellationNoShowAnalyticsSchema', () => {
         cancellationRate: 5,
       }).serviceCode
     ).toBe('SVC-001');
+  });
+});
+
+describe('feedbackTrendAnalyticsSchema', () => {
+  const baseTrend = {
+    periodLabel: '2026-W49',
+    periodStart: '2026-11-30',
+    totalFeedbacks: 4,
+    averageRating: 4.5,
+    csatPercentage: 75,
+  };
+
+  const baseFeedback = {
+    fromDate: '2026-12-20',
+    toDate: '2026-12-20',
+    serviceId: null,
+    providerId: null,
+    totalFeedbacks: 9,
+    averageRating: 4.4,
+    csatPercentage: 77.8,
+    negativeCount: 1,
+  };
+
+  it('parses CSAT trend points and full feedback trend payloads', () => {
+    expect(csatTrendPointSchema.parse(baseTrend).periodLabel).toBe('2026-W49');
+    const parsed = feedbackTrendAnalyticsSchema.parse({
+      ...baseFeedback,
+      ratingDistribution: { '1': 1, '5': 5 },
+      weeklyTrends: [baseTrend],
+      monthlyTrends: [{ ...baseTrend, periodLabel: '2026-12', periodStart: '2026-12-01' }],
+    });
+
+    expect(parsed.ratingDistribution).toEqual({ '1': 1, '5': 5 });
+    expect(parsed.weeklyTrends).toHaveLength(1);
+    expect(parsed.monthlyTrends).toHaveLength(1);
+  });
+
+  it('defaults missing or null rating distribution and trend arrays', () => {
+    expect(
+      feedbackTrendAnalyticsSchema.parse({
+        ...baseFeedback,
+        ratingDistribution: null,
+        weeklyTrends: null,
+        monthlyTrends: null,
+      })
+    ).toMatchObject({ ratingDistribution: {}, weeklyTrends: [], monthlyTrends: [] });
+
+    expect(feedbackTrendAnalyticsSchema.parse(baseFeedback)).toMatchObject({
+      ratingDistribution: {},
+      weeklyTrends: [],
+      monthlyTrends: [],
+    });
+  });
+
+  it('rejects malformed feedback trend payloads', () => {
+    expect(
+      feedbackTrendAnalyticsSchema.safeParse({ ...baseFeedback, totalFeedbacks: 'wrong' }).success
+    ).toBe(false);
+    expect(
+      feedbackTrendAnalyticsSchema.safeParse({
+        ...baseFeedback,
+        ratingDistribution: { '1': 'wrong' },
+      }).success
+    ).toBe(false);
   });
 });

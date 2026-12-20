@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
+  FEEDBACK_TRENDS_ERROR_FALLBACK,
+  PERFORMANCE_ERROR_FALLBACK,
   buildAnalyticsQueryString,
   buildAnalyticsUrlPatch,
   getCustomDateRangeError,
@@ -21,6 +23,7 @@ import type {
   AnalyticsExportFormat,
   AnalyticsTab,
   CancellationNoShowAnalytics,
+  FeedbackTrendAnalytics,
 } from '@/features/tenant-admin/analytics/analytics.schema';
 import {
   FeedbackTabMount,
@@ -37,7 +40,10 @@ import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
-import type { DashboardPreset } from '@/features/tenant-admin/overview/overview.schema';
+import type {
+  DashboardPreset,
+  ServicePerformanceAnalytics,
+} from '@/features/tenant-admin/overview/overview.schema';
 import type { PaginatedResult } from '@/lib/bff/pagination';
 
 const analyticsQueryParsers = {
@@ -218,6 +224,36 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
     retry: false,
   });
 
+  const performanceQuery = useQuery({
+    queryKey: ['tenant-analytics-performance', tenantSlug, queryString],
+    enabled: canQuery && filters.tab === 'performance',
+    queryFn: async () => {
+      const response = await fetch(`/api/tenant/analytics/service-performance?${queryString}`, {
+        cache: 'no-store',
+      });
+      return parseTenantAdminResponse<ServicePerformanceAnalytics>(
+        response,
+        PERFORMANCE_ERROR_FALLBACK
+      );
+    },
+    retry: false,
+  });
+
+  const feedbackQuery = useQuery({
+    queryKey: ['tenant-analytics-feedback', tenantSlug, queryString],
+    enabled: canQuery && filters.tab === 'feedback',
+    queryFn: async () => {
+      const response = await fetch(`/api/tenant/analytics/feedback-trends?${queryString}`, {
+        cache: 'no-store',
+      });
+      return parseTenantAdminResponse<FeedbackTrendAnalytics>(
+        response,
+        FEEDBACK_TRENDS_ERROR_FALLBACK
+      );
+    },
+    retry: false,
+  });
+
   const [exportState, setExportState] = useState<{
     isExporting: boolean;
     error: AnalyticsExportError | null;
@@ -318,6 +354,20 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
         ? CANCELLATIONS_ERROR_FALLBACK
         : null;
 
+  const performanceErrorMessage =
+    performanceQuery.error instanceof TenantAdminApiError
+      ? performanceQuery.error.message
+      : performanceQuery.isError
+        ? PERFORMANCE_ERROR_FALLBACK
+        : null;
+
+  const feedbackErrorMessage =
+    feedbackQuery.error instanceof TenantAdminApiError
+      ? feedbackQuery.error.message
+      : feedbackQuery.isError
+        ? FEEDBACK_TRENDS_ERROR_FALLBACK
+        : null;
+
   return (
     <div className="space-y-5">
       <AnalyticsToolbar
@@ -358,8 +408,20 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
             errorMessage={cancellationsErrorMessage}
           />
         )}
-        {filters.tab === 'performance' && <PerformanceTabMount />}
-        {filters.tab === 'feedback' && <FeedbackTabMount />}
+        {filters.tab === 'performance' && (
+          <PerformanceTabMount
+            analytics={performanceQuery.data}
+            isLoading={performanceQuery.isLoading}
+            errorMessage={performanceErrorMessage}
+          />
+        )}
+        {filters.tab === 'feedback' && (
+          <FeedbackTabMount
+            analytics={feedbackQuery.data}
+            isLoading={feedbackQuery.isLoading}
+            errorMessage={feedbackErrorMessage}
+          />
+        )}
       </div>
     </div>
   );

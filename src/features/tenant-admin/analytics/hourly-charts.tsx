@@ -1,6 +1,7 @@
 'use client';
 
 import type { HourlyTrafficPoint } from '@/features/tenant-admin/analytics/analytics.schema';
+import type { HourlyServeTrendPoint } from '@/features/tenant-admin/overview/overview.schema';
 
 const CHART_WIDTH = 960;
 const CHART_HEIGHT = 220;
@@ -105,6 +106,109 @@ export function HourlyTrafficChart({ points }: HourlyTrafficChartProps) {
         .map((point) => (
           <text
             key={`label-${point.hourSlot}`}
+            x={PADDING_LEFT + point.hourSlot * slotWidth + slotWidth / 2}
+            y={CHART_HEIGHT - 8}
+            textAnchor="middle"
+            className="fill-nt-ink-muted text-[10px]"
+          >
+            {String(point.hourSlot).padStart(2, '0')}
+          </text>
+        ))}
+    </svg>
+  );
+}
+
+export interface HourlyServeTrendChartProps {
+  points: ReadonlyArray<HourlyServeTrendPoint>;
+}
+
+/**
+ * Zero-filled 0..23 hourly serve trend chart: bars for completed tickets and a
+ * line for average serve minutes.
+ */
+export function HourlyServeTrendChart({ points }: HourlyServeTrendChartProps) {
+  const plotWidth = CHART_WIDTH - PADDING_LEFT - PADDING_RIGHT;
+  const plotHeight = CHART_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
+  const maxCompleted = Math.max(1, ...points.map((point) => point.completedCount));
+  const maxServe = Math.max(1, ...points.map((point) => point.avgServeMinutes));
+  const slotWidth = plotWidth / 24;
+  const barWidth = Math.max(4, slotWidth - 5);
+  const baselineY = PADDING_TOP + plotHeight;
+
+  const lineCoordinates = points.map((point) => {
+    const x = PADDING_LEFT + point.hourSlot * slotWidth + slotWidth / 2;
+    const y = baselineY - (point.avgServeMinutes / maxServe) * plotHeight;
+    return { point, x, y };
+  });
+  const polyline = lineCoordinates.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+
+  return (
+    <svg
+      data-testid="hourly-serve-chart"
+      role="img"
+      aria-label="Biểu đồ xu hướng phục vụ theo giờ"
+      viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+      className="h-56 w-full"
+    >
+      <line
+        x1={PADDING_LEFT}
+        y1={baselineY}
+        x2={CHART_WIDTH - PADDING_RIGHT}
+        y2={baselineY}
+        className="stroke-nt-rule"
+      />
+      {points.map((point) => {
+        const x = PADDING_LEFT + point.hourSlot * slotWidth + (slotWidth - barWidth) / 2;
+        const barHeight = (point.completedCount / maxCompleted) * plotHeight;
+        return (
+          <g
+            key={point.hourSlot}
+            data-testid="hourly-serve-bar-group"
+            data-hour-slot={point.hourSlot}
+          >
+            <title>
+              {`${hourLabel(point.hourSlot)}: ${point.completedCount} vé hoàn thành, phục vụ TB ${point.avgServeMinutes} phút, chờ TB ${point.avgWaitMinutes} phút`}
+            </title>
+            {barHeight > 0 && (
+              <rect
+                data-segment="completed-count"
+                x={x}
+                y={baselineY - barHeight}
+                width={barWidth}
+                height={barHeight}
+                className="fill-nt-brand-wash"
+              />
+            )}
+          </g>
+        );
+      })}
+      <polyline
+        data-testid="hourly-serve-avg-line"
+        points={polyline}
+        fill="none"
+        strokeWidth={2}
+        className="stroke-nt-brand"
+        vectorEffect="non-scaling-stroke"
+      />
+      {lineCoordinates.map(({ point, x, y }) => (
+        <circle
+          key={`serve-point-${point.hourSlot}`}
+          data-testid="hourly-serve-avg-point"
+          data-hour-slot={point.hourSlot}
+          cx={x}
+          cy={y}
+          r={2.5}
+          className="fill-nt-surface stroke-nt-brand"
+          strokeWidth={1.5}
+        >
+          <title>{`${hourLabel(point.hourSlot)}: ${point.avgServeMinutes} phút`}</title>
+        </circle>
+      ))}
+      {points
+        .filter((point) => point.hourSlot % 3 === 0)
+        .map((point) => (
+          <text
+            key={`serve-label-${point.hourSlot}`}
             x={PADDING_LEFT + point.hourSlot * slotWidth + slotWidth / 2}
             y={CHART_HEIGHT - 8}
             textAnchor="middle"

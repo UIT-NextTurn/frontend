@@ -90,8 +90,102 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 interface FetchScript {
   cancellations?: (url: URL) => Response | Promise<Response>;
+  performance?: (url: URL) => Response | Promise<Response>;
+  feedback?: (url: URL) => Response | Promise<Response>;
   exportResponse?: (url: URL) => Response | Promise<Response>;
 }
+
+const samplePerformance = {
+  fromDate: '2026-12-20',
+  toDate: '2026-12-20',
+  serviceId: null,
+  staffId: null,
+  totalCompletedServed: 30,
+  overallAvgServeMinutes: 18,
+  hourlyServeTrend: [{ hourSlot: 9, completedCount: 12, avgServeMinutes: 17, avgWaitMinutes: 6.5 }],
+  serviceVariances: [
+    {
+      serviceId: 'svc-1',
+      serviceCode: 'SVC-001',
+      serviceName: 'Khám tổng quát',
+      standardDurationMinutes: 15,
+      actualAvgServeMinutes: 18,
+      varianceMinutes: 3,
+      servedCount: 30,
+      overtimeCount: 4,
+      overtimeRate: 13.3,
+    },
+  ],
+  staffLeaderboard: [
+    {
+      staffId: 'staff-1',
+      staffCode: 'STAFF-0001',
+      staffName: 'Bác sĩ Lan',
+      servedCount: 30,
+      avgServeMinutes: 18,
+      overtimeCount: 4,
+      totalFeedbackCount: 9,
+      positiveFeedbackCount: 8,
+      positiveFeedbackRate: 88.9,
+    },
+    {
+      staffId: 'staff-2',
+      staffCode: 'STAFF-0002',
+      staffName: 'Lê Minh',
+      servedCount: 0,
+      avgServeMinutes: 0,
+      overtimeCount: 0,
+      totalFeedbackCount: 0,
+      positiveFeedbackCount: 0,
+      positiveFeedbackRate: null,
+    },
+  ],
+  counterOvertimeAlerts: [
+    {
+      counterKey: 'counter:Quầy 02',
+      counterLabel: 'Quầy 02',
+      providerId: 'staff-1',
+      providerName: 'Bác sĩ Lan',
+      serviceName: 'Khám tổng quát',
+      consecutiveOvertimeCount: 3,
+      standardDurationMinutes: 15,
+      thresholdMinutes: 30,
+      lastTicketCode: 'A-015',
+      lastActualMinutes: 25,
+      severity: 'YELLOW',
+    },
+  ],
+};
+
+const sampleFeedbackTrends = {
+  fromDate: '2026-12-20',
+  toDate: '2026-12-20',
+  serviceId: null,
+  providerId: null,
+  totalFeedbacks: 9,
+  averageRating: 4.4,
+  csatPercentage: 77.8,
+  negativeCount: 1,
+  ratingDistribution: { '1': 1, '2': 0, '3': 1, '4': 2, '5': 5 },
+  weeklyTrends: [
+    {
+      periodLabel: '2026-W51',
+      periodStart: '2026-12-14',
+      totalFeedbacks: 9,
+      averageRating: 4.4,
+      csatPercentage: 77.8,
+    },
+  ],
+  monthlyTrends: [
+    {
+      periodLabel: '2026-12',
+      periodStart: '2026-12-01',
+      totalFeedbacks: 9,
+      averageRating: 4.4,
+      csatPercentage: 77.8,
+    },
+  ],
+};
 
 function installFetchMock(script: FetchScript = {}) {
   return jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
@@ -109,6 +203,18 @@ function installFetchMock(script: FetchScript = {}) {
         return script.cancellations(parsed);
       }
       return jsonResponse({ success: true, data: sampleCancellations });
+    }
+    if (parsed.pathname === '/api/tenant/analytics/service-performance') {
+      if (script.performance) {
+        return script.performance(parsed);
+      }
+      return jsonResponse({ success: true, data: samplePerformance });
+    }
+    if (parsed.pathname === '/api/tenant/analytics/feedback-trends') {
+      if (script.feedback) {
+        return script.feedback(parsed);
+      }
+      return jsonResponse({ success: true, data: sampleFeedbackTrends });
     }
     if (parsed.pathname === '/api/tenant/analytics/export') {
       if (script.exportResponse) {
@@ -316,11 +422,18 @@ describe('TenantAnalyticsScreen', () => {
       'aria-selected',
       'true'
     );
+    expect(await screen.findByTestId('hourly-serve-chart')).toBeInTheDocument();
     expect(screen.getByTestId('performance-tab-mount')).toBeInTheDocument();
     expect(screen.getByLabelText('Nhân sự')).toHaveValue('staff-1');
     expect(
       screen.getByText('Lọc theo Điểm phục vụ hoặc Nhân viên quầy (hệ thống khớp cả hai).')
     ).toBeInTheDocument();
+    const performanceUrl = fetchSpy.mock.calls
+      .map(([input]) => new URL(String(input), 'http://localhost:3000'))
+      .find((url) => url.pathname === '/api/tenant/analytics/service-performance');
+    expect(performanceUrl?.searchParams.get('preset')).toBe('LAST_7_DAYS');
+    expect(performanceUrl?.searchParams.get('serviceId')).toBe('svc-1');
+    expect(performanceUrl?.searchParams.get('staffId')).toBe('staff-1');
 
     await user.click(screen.getByRole('tab', { name: 'Xu hướng hài lòng' }));
 
@@ -328,6 +441,7 @@ describe('TenantAnalyticsScreen', () => {
       'aria-selected',
       'true'
     );
+    expect(await screen.findByTestId('weekly-csat-chart')).toBeInTheDocument();
     expect(screen.getByTestId('feedback-tab-mount')).toBeInTheDocument();
     expect(screen.getByLabelText('Điểm phục vụ')).toHaveValue('staff-1');
     expect(screen.queryByLabelText('Nhân sự')).not.toBeInTheDocument();
@@ -336,6 +450,12 @@ describe('TenantAnalyticsScreen', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText('Dịch vụ')).toHaveValue('svc-1');
     expect(screen.getByLabelText('Khoảng thời gian')).toHaveValue('LAST_7_DAYS');
+    const feedbackTrendsUrl = fetchSpy.mock.calls
+      .map(([input]) => new URL(String(input), 'http://localhost:3000'))
+      .find((url) => url.pathname === '/api/tenant/analytics/feedback-trends');
+    expect(feedbackTrendsUrl?.searchParams.get('preset')).toBe('LAST_7_DAYS');
+    expect(feedbackTrendsUrl?.searchParams.get('serviceId')).toBe('svc-1');
+    expect(feedbackTrendsUrl?.searchParams.get('staffId')).toBe('staff-1');
 
     const feedbackUrl = onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
     expect(feedbackUrl.get('tab')).toBe('feedback');
@@ -700,5 +820,94 @@ describe('TenantAnalyticsScreen', () => {
     expect(await screen.findByTestId('cancellations-error')).toHaveTextContent(
       'Không thể tải dữ liệu hủy lịch và vắng mặt. Vui lòng thử lại.'
     );
+  });
+
+  it('renders service performance BFF errors in plain Vietnamese without raw codes', async () => {
+    installFetchMock({
+      performance: () =>
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'SYS_005',
+            message: 'Không thể tải dữ liệu hiệu suất dịch vụ và nhân sự. Vui lòng thử lại.',
+          },
+          500
+        ),
+    });
+
+    renderScreen({ searchParams: 'tab=performance' });
+
+    const alert = await screen.findByTestId('performance-error');
+    expect(alert).toHaveTextContent(
+      'Không thể tải dữ liệu hiệu suất dịch vụ và nhân sự. Vui lòng thử lại.'
+    );
+    expect(alert).not.toHaveTextContent('SYS_005');
+  });
+
+  it('surfaces the plain fallback when the performance request rejects', async () => {
+    installFetchMock({
+      performance: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+
+    renderScreen({ searchParams: 'tab=performance' });
+
+    expect(await screen.findByTestId('performance-error')).toHaveTextContent(
+      'Không thể tải dữ liệu hiệu suất dịch vụ và nhân sự. Vui lòng thử lại.'
+    );
+  });
+
+  it('renders feedback trends BFF errors in plain Vietnamese without raw codes', async () => {
+    installFetchMock({
+      feedback: () =>
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'SYS_005',
+            message: 'Không thể tải dữ liệu xu hướng hài lòng. Vui lòng thử lại.',
+          },
+          500
+        ),
+    });
+
+    renderScreen({ searchParams: 'tab=feedback' });
+
+    const alert = await screen.findByTestId('feedback-error');
+    expect(alert).toHaveTextContent('Không thể tải dữ liệu xu hướng hài lòng. Vui lòng thử lại.');
+    expect(alert).not.toHaveTextContent('SYS_005');
+  });
+
+  it('surfaces the plain fallback when the feedback trends request rejects', async () => {
+    installFetchMock({
+      feedback: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+
+    renderScreen({ searchParams: 'tab=feedback' });
+
+    expect(await screen.findByTestId('feedback-error')).toHaveTextContent(
+      'Không thể tải dữ liệu xu hướng hài lòng. Vui lòng thử lại.'
+    );
+  });
+
+  it('blocks performance and feedback queries until an incomplete CUSTOM range is fixed', async () => {
+    const fetchSpy = installFetchMock();
+
+    renderScreen({ searchParams: 'tab=performance&preset=CUSTOM&fromDate=2026-12-01' });
+
+    expect(screen.getByTestId('custom-date-error')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        fetchSpy.mock.calls.some(([input]) =>
+          String(input).includes('/api/tenant/analytics/service-performance')
+        )
+      ).toBe(false);
+    });
+
+    fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '2026-12-31' } });
+
+    expect(await screen.findByTestId('hourly-serve-chart')).toBeInTheDocument();
   });
 });

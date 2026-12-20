@@ -2,18 +2,23 @@ import { ANALYTICS_INVALID_DATE_RANGE_MESSAGE } from '@/features/tenant-admin/ov
 
 import {
   EXPORT_RETRY_MESSAGE,
+  FEEDBACK_TRENDS_ERROR_FALLBACK,
+  PERFORMANCE_ERROR_FALLBACK,
   buildAnalyticsQueryString,
   buildAnalyticsUrlPatch,
   extractContentDispositionFilename,
   getCustomDateRangeError,
   mapExportError,
+  normalizeRatingDistribution,
   parseAnalyticsExportFormat,
   parseAnalyticsFilterState,
   readExportErrorCode,
   resolveAnalyticsDateRange,
   resolveReportFilename,
   sanitizeReportFilename,
+  sortStaffLeaderboard,
   zeroFillHourlyBreakdown,
+  zeroFillHourlyServeTrend,
   type RawAnalyticsUrlState,
 } from './analytics-model';
 
@@ -344,6 +349,159 @@ describe('export filename sanitization and fallback', () => {
         format: 'XLSX',
       })
     ).toBe('nextturn-report-pk-alpha-2026-12-01_to_2026-12-31.xlsx');
+  });
+});
+
+describe('performance and feedback model helpers', () => {
+  it('exposes plain Vietnamese fallback messages', () => {
+    expect(PERFORMANCE_ERROR_FALLBACK).toBe(
+      'Không thể tải dữ liệu hiệu suất dịch vụ và nhân sự. Vui lòng thử lại.'
+    );
+    expect(FEEDBACK_TRENDS_ERROR_FALLBACK).toBe(
+      'Không thể tải dữ liệu xu hướng hài lòng. Vui lòng thử lại.'
+    );
+  });
+
+  it('zero-fills missing hourly serve trend slots 0..23 and drops out-of-range slots', () => {
+    const result = zeroFillHourlyServeTrend([
+      { hourSlot: 9, completedCount: 12, avgServeMinutes: 17, avgWaitMinutes: 6.5 },
+      { hourSlot: 24, completedCount: 5, avgServeMinutes: 9, avgWaitMinutes: 1 },
+      { hourSlot: -1, completedCount: 2, avgServeMinutes: 4, avgWaitMinutes: 1 },
+    ]);
+
+    expect(result).toHaveLength(24);
+    expect(result.map((point) => point.hourSlot)).toEqual(
+      Array.from({ length: 24 }, (item, hour) => {
+        void item;
+        return hour;
+      })
+    );
+    expect(result[9]).toEqual({
+      hourSlot: 9,
+      completedCount: 12,
+      avgServeMinutes: 17,
+      avgWaitMinutes: 6.5,
+    });
+    expect(result[0]).toEqual({
+      hourSlot: 0,
+      completedCount: 0,
+      avgServeMinutes: 0,
+      avgWaitMinutes: 0,
+    });
+    expect(result[23].completedCount).toBe(0);
+  });
+
+  it('sorts staff leaderboard by servedCount desc, positive rate desc with null last, then staffCode asc', () => {
+    const rows = [
+      {
+        staffId: 's-zero',
+        staffCode: 'STAFF-0001',
+        staffName: 'Chưa phục vụ A',
+        servedCount: 0,
+        avgServeMinutes: 0,
+        overtimeCount: 0,
+        totalFeedbackCount: 2,
+        positiveFeedbackCount: 2,
+        positiveFeedbackRate: 100,
+      },
+      {
+        staffId: 's-2',
+        staffCode: 'STAFF-0002',
+        staffName: 'Lan',
+        servedCount: 10,
+        avgServeMinutes: 12,
+        overtimeCount: 1,
+        totalFeedbackCount: 5,
+        positiveFeedbackCount: 3,
+        positiveFeedbackRate: 60,
+      },
+      {
+        staffId: 's-null',
+        staffCode: 'STAFF-0005',
+        staffName: 'Không đánh giá',
+        servedCount: 10,
+        avgServeMinutes: 14,
+        overtimeCount: 2,
+        totalFeedbackCount: 0,
+        positiveFeedbackCount: 0,
+        positiveFeedbackRate: null,
+      },
+      {
+        staffId: 's-3',
+        staffCode: 'STAFF-0003',
+        staffName: 'Minh',
+        servedCount: 10,
+        avgServeMinutes: 11,
+        overtimeCount: 0,
+        totalFeedbackCount: 8,
+        positiveFeedbackCount: 7,
+        positiveFeedbackRate: 87.5,
+      },
+      {
+        staffId: 's-1',
+        staffCode: 'STAFF-0001',
+        staffName: 'An',
+        servedCount: 10,
+        avgServeMinutes: 10,
+        overtimeCount: 0,
+        totalFeedbackCount: 5,
+        positiveFeedbackCount: 3,
+        positiveFeedbackRate: 60,
+      },
+      {
+        staffId: 's-4',
+        staffCode: 'STAFF-0004',
+        staffName: 'Bình',
+        servedCount: 15,
+        avgServeMinutes: 13,
+        overtimeCount: 3,
+        totalFeedbackCount: 9,
+        positiveFeedbackCount: 5,
+        positiveFeedbackRate: 55.6,
+      },
+      {
+        staffId: 's-zero-2',
+        staffCode: 'STAFF-0000',
+        staffName: 'Chưa phục vụ B',
+        servedCount: 0,
+        avgServeMinutes: 0,
+        overtimeCount: 0,
+        totalFeedbackCount: 0,
+        positiveFeedbackCount: 0,
+        positiveFeedbackRate: null,
+      },
+    ];
+    const originalOrder = rows.map((row) => row.staffId);
+
+    const sorted = sortStaffLeaderboard(rows);
+
+    expect(sorted.map((row) => row.staffId)).toEqual([
+      's-4',
+      's-3',
+      's-1',
+      's-2',
+      's-null',
+      's-zero',
+      's-zero-2',
+    ]);
+    expect(rows.map((row) => row.staffId)).toEqual(originalOrder);
+  });
+
+  it('normalizes ratingDistribution string keys 1..5 to safe integers and defaults missing keys to 0', () => {
+    expect(
+      normalizeRatingDistribution({
+        '1': 1,
+        '2': 0,
+        '3': 2.9,
+        '4': -3,
+        '5': Number.NaN,
+        '9': 99,
+      })
+    ).toEqual({ 1: 1, 2: 0, 3: 2, 4: 0, 5: 0 });
+
+    expect(normalizeRatingDistribution({ '5': 7 })).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 7 });
+    expect(normalizeRatingDistribution(null)).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
+    expect(normalizeRatingDistribution(undefined)).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
   });
 });
 
