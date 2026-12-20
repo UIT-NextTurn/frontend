@@ -1,0 +1,513 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Settings2, XCircle } from 'lucide-react';
+import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { useEffect, useMemo, useState } from 'react';
+
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
+import { BookingPolicyDrawer } from '@/features/tenant-admin/schedule/booking-policy-drawer';
+import { CancelShiftDialog } from '@/features/tenant-admin/schedule/cancel-shift-dialog';
+import { CreateShiftDrawer } from '@/features/tenant-admin/schedule/create-shift-drawer';
+import { EditShiftDrawer } from '@/features/tenant-admin/schedule/edit-shift-drawer';
+import {
+  addIsoDays,
+  formatShortTime,
+  getMondayIso,
+  getTenantTodayIso,
+  getWeekDates,
+  type ShiftItem,
+} from '@/features/tenant-admin/schedule/schedule.schema';
+import { SlotInspectorDrawer } from '@/features/tenant-admin/schedule/slot-inspector-drawer';
+import type { ServiceItem } from '@/features/tenant-admin/services/service-catalog.schema';
+import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
+import {
+  parseTenantAdminResponse,
+  TenantAdminApiError,
+} from '@/features/tenant-admin/tenant-admin-api';
+import type { PaginatedResult } from '@/lib/bff/pagination';
+import { cn } from '@/lib/utils';
+
+const PIVOT_MODES = ['staff', 'service'] as const;
+const WEEKDAY_SHORT_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+const scheduleQueryParsers = {
+  pivot: parseAsStringLiteral(PIVOT_MODES).withDefault('staff'),
+  week: parseAsString,
+};
+
+const NUQS_OPTIONS = {
+  history: 'replace' as const,
+  shallow: true,
+  clearOnDefault: true,
+};
+
+function formatDayHeader(isoDate: string): string {
+  const [, month, day] = isoDate.split('-');
+  return `${day}/${month}`;
+}
+
+export interface ShiftScheduleScreenProps {
+  tenantSlug: string;
+  initialTodayIso?: string;
+}
+
+/**
+ * Pivotable Shift Schedule matrix, recurring shift builder, slot inspector, and
+ * booking policy workspace at `/<tenantSlug>/tenant/schedule`.
+ */
+export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftScheduleScreenProps) {
+  const todayIso = useMemo(() => initialTodayIso ?? getTenantTodayIso(), [initialTodayIso]);
+  const currentMondayIso = useMemo(() => getMondayIso(todayIso), [todayIso]);
+
+  const [urlState, setUrlState] = useQueryStates(scheduleQueryParsers, NUQS_OPTIONS);
+
+  const mondayIso = useMemo(() => {
+    if (!urlState.week || !/^\d{4}-\d{2}-\d{2}$/.test(urlState.week)) {
+      return currentMondayIso;
+    }
+    return getMondayIso(urlState.week);
+  }, [urlState.week, currentMondayIso]);
+
+  useEffect(() => {
+    if (urlState.week && urlState.week !== mondayIso) {
+      void setUrlState({ week: mondayIso === currentMondayIso ? null : mondayIso });
+    }
+  }, [urlState.week, mondayIso, currentMondayIso, setUrlState]);
+
+  const weekDates = useMemo(() => getWeekDates(mondayIso), [mondayIso]);
+  const weekStart = weekDates[0];
+  const weekEnd = weekDates[6];
+
+  const shiftsQuery = useQuery({
+    queryKey: ['tenant-shifts', tenantSlug, weekStart, weekEnd],
+    queryFn: async () => {
+      const response = await fetch(
+        `/api/tenant/calendar/shifts?startDate=${encodeURIComponent(weekStart)}&endDate=${encodeURIComponent(weekEnd)}`,
+        { cache: 'no-store' }
+      );
+      return parseTenantAdminResponse<ShiftItem[]>(
+        response,
+        'Không thể tải lịch ca làm việc. Vui lòng thử lại.'
+      );
+    },
+  });
+
+  const specialistsQuery = useQuery({
+    queryKey: ['tenant-specialists-for-schedule', tenantSlug],
+    queryFn: async () => {
+      const response = await fetch('/api/tenant/staff?role=SPECIALIST&size=100&page=1', {
+        cache: 'no-store',
+      });
+      return parseTenantAdminResponse<PaginatedResult<StaffItem>>(
+        response,
+        'Không thể tải danh sách Điểm phục vụ. Vui lòng thử lại.'
+      );
+    },
+  });
+
+  const servicesQuery = useQuery({
+    queryKey: ['tenant-services-for-schedule', tenantSlug],
+    queryFn: async () => {
+      const response = await fetch('/api/tenant/services?size=100&page=1', {
+        cache: 'no-store',
+      });
+      return parseTenantAdminResponse<PaginatedResult<ServiceItem>>(
+        response,
+        'Không thể tải danh sách dịch vụ. Vui lòng thử lại.'
+      );
+    },
+  });
+
+  const shifts = useMemo(() => shiftsQuery.data ?? [], [shiftsQuery.data]);
+  const allSpecialists = useMemo(() => specialistsQuery.data?.items ?? [], [specialistsQuery.data]);
+  const activeSpecialists = useMemo(
+    () => allSpecialists.filter((staff) => staff.status === 'ACTIVE'),
+    [allSpecialists]
+  );
+  const allServices = useMemo(() => servicesQuery.data?.items ?? [], [servicesQuery.data]);
+
+  // Build matrix rows: active records + inactive records that still have shifts in this week.
+  const matrixRows = useMemo(() => {
+    if (urlState.pivot === 'staff') {
+      const staffIdsWithShifts = new Set(shifts.map((shift) => shift.staffId));
+      const rows = allSpecialists
+        .filter((staff) => staff.status === 'ACTIVE' || staffIdsWithShifts.has(staff.id))
+        .map((staff) => ({
+          id: staff.id,
+          title: staff.fullName,
+          subtitle: staff.staffCode,
+          inactive: staff.status !== 'ACTIVE',
+        }));
+
+      const knownIds = new Set(rows.map((row) => row.id));
+      for (const shift of shifts) {
+        if (!knownIds.has(shift.staffId)) {
+          knownIds.add(shift.staffId);
+          rows.push({
+            id: shift.staffId,
+            title: shift.staffFullName ?? 'Điểm phục vụ',
+            subtitle: shift.staffCode ?? '',
+            inactive: true,
+          });
+        }
+      }
+      return rows;
+    }
+
+    const serviceIdsWithShifts = new Set(shifts.map((shift) => shift.serviceId));
+    const rows = allServices
+      .filter((service) => service.status === 'ACTIVE' || serviceIdsWithShifts.has(service.id))
+      .map((service) => ({
+        id: service.id,
+        title: service.serviceName,
+        subtitle: `${service.serviceCode} · ${service.standardDuration} phút`,
+        inactive: service.status !== 'ACTIVE',
+      }));
+
+    const knownIds = new Set(rows.map((row) => row.id));
+    for (const shift of shifts) {
+      if (!knownIds.has(shift.serviceId)) {
+        knownIds.add(shift.serviceId);
+        rows.push({
+          id: shift.serviceId,
+          title: shift.serviceName ?? 'Dịch vụ',
+          subtitle: '',
+          inactive: true,
+        });
+      }
+    }
+    return rows;
+  }, [urlState.pivot, shifts, allSpecialists, allServices]);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editingShift, setEditingShift] = useState<ShiftItem | null>(null);
+  const [cancellingShift, setCancellingShift] = useState<ShiftItem | null>(null);
+  const [slotsDrawerOpen, setSlotsDrawerOpen] = useState(false);
+  const [policyDrawerOpen, setPolicyDrawerOpen] = useState(false);
+
+  return (
+    <main data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
+      <div className="mx-auto max-w-[1320px] space-y-5">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-nt-rule pb-4">
+          <div className="space-y-1">
+            <h1 className="text-xl font-semibold tracking-tight text-nt-ink">Lịch ca làm việc</h1>
+            <p className="text-sm text-nt-ink-muted">
+              Phân bổ ca làm việc theo Điểm phục vụ hoặc dịch vụ, kiểm tra khung giờ và thiết lập
+              chính sách đặt hẹn.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="secondary" onClick={() => setSlotsDrawerOpen(true)}>
+              <Clock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <span>Kiểm tra khung giờ</span>
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setPolicyDrawerOpen(true)}>
+              <Settings2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              <span>Chính sách đặt hẹn</span>
+            </Button>
+            <Button type="button" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>Tạo ca làm việc</span>
+            </Button>
+          </div>
+        </header>
+
+        <section
+          aria-label="Điều khiển lịch ca làm việc"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-nt-pane border border-nt-rule bg-nt-surface p-3.5"
+        >
+          <div className="inline-flex rounded-nt-control border border-nt-rule bg-nt-paper p-0.5">
+            <button
+              type="button"
+              onClick={() => void setUrlState({ pivot: 'staff' })}
+              aria-pressed={urlState.pivot === 'staff'}
+              className={cn(
+                'rounded-nt-instrument px-3 py-1.5 text-xs font-semibold transition-colors',
+                urlState.pivot === 'staff'
+                  ? 'bg-nt-brand text-nt-on-brand'
+                  : 'text-nt-ink-muted hover:text-nt-ink'
+              )}
+            >
+              Điểm phục vụ x Ngày
+            </button>
+            <button
+              type="button"
+              onClick={() => void setUrlState({ pivot: 'service' })}
+              aria-pressed={urlState.pivot === 'service'}
+              className={cn(
+                'rounded-nt-instrument px-3 py-1.5 text-xs font-semibold transition-colors',
+                urlState.pivot === 'service'
+                  ? 'bg-nt-brand text-nt-on-brand'
+                  : 'text-nt-ink-muted hover:text-nt-ink'
+              )}
+            >
+              Dịch vụ x Ngày
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="min-h-[36px] px-2.5"
+              aria-label="Tuần trước"
+              onClick={() => {
+                const prevWeek = addIsoDays(mondayIso, -7);
+                void setUrlState({ week: prevWeek === currentMondayIso ? null : prevWeek });
+              }}
+            >
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            </Button>
+            <span className="font-tabular px-2 text-xs font-semibold text-nt-ink">
+              {formatDayHeader(weekStart)} – {formatDayHeader(weekEnd)} ({weekStart.slice(0, 4)})
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="min-h-[36px] px-2.5"
+              aria-label="Tuần sau"
+              onClick={() => {
+                const nextWeek = addIsoDays(mondayIso, 7);
+                void setUrlState({ week: nextWeek === currentMondayIso ? null : nextWeek });
+              }}
+            >
+              <ChevronRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-[36px] text-xs"
+              onClick={() => void setUrlState({ week: null })}
+            >
+              Hôm nay
+            </Button>
+          </div>
+        </section>
+
+        {shiftsQuery.isError && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {shiftsQuery.error instanceof TenantAdminApiError
+                ? shiftsQuery.error.message
+                : 'Không thể tải lịch ca làm việc. Vui lòng thử lại.'}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[920px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-nt-rule bg-nt-paper text-nt-ink-muted">
+                  <th className="w-[210px] border-r border-nt-rule px-3 py-3 font-semibold">
+                    {urlState.pivot === 'staff' ? 'Điểm phục vụ' : 'Dịch vụ'}
+                  </th>
+                  {weekDates.map((dateIso, index) => {
+                    const isToday = dateIso === todayIso;
+                    const isPast = dateIso < todayIso;
+                    return (
+                      <th
+                        key={dateIso}
+                        className={cn(
+                          'border-r border-nt-rule px-2.5 py-2.5 text-center font-semibold last:border-r-0',
+                          isToday && 'bg-nt-brand-wash/60 text-nt-brand',
+                          isPast && 'opacity-70'
+                        )}
+                      >
+                        <div>{WEEKDAY_SHORT_LABELS[index]}</div>
+                        <div className="font-tabular text-[11px] font-normal">
+                          {formatDayHeader(dateIso)}
+                        </div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-nt-rule">
+                {shiftsQuery.isLoading ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-nt-ink-muted">
+                      Đang tải lịch ca làm việc…
+                    </td>
+                  </tr>
+                ) : matrixRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-nt-ink-muted">
+                      Chưa có Điểm phục vụ hoặc dịch vụ hoạt động để hiển thị lịch.
+                    </td>
+                  </tr>
+                ) : (
+                  matrixRows.map((row) => (
+                    <tr key={row.id} className="align-top">
+                      <td className="border-r border-nt-rule bg-nt-paper/40 px-3 py-3">
+                        <p className="font-semibold text-nt-ink">{row.title}</p>
+                        {row.subtitle && (
+                          <p className="mt-0.5 font-mono text-[11px] text-nt-ink-muted">
+                            {row.subtitle}
+                          </p>
+                        )}
+                        {row.inactive && (
+                          <div className="mt-1.5">
+                            <TenantStatusBadge status="INACTIVE" />
+                          </div>
+                        )}
+                      </td>
+
+                      {weekDates.map((dateIso) => {
+                        const isPast = dateIso < todayIso;
+                        const cellShifts = shifts.filter((shift) =>
+                          urlState.pivot === 'staff'
+                            ? shift.staffId === row.id && shift.workDate === dateIso
+                            : shift.serviceId === row.id && shift.workDate === dateIso
+                        );
+
+                        return (
+                          <td
+                            key={dateIso}
+                            className={cn(
+                              'border-r border-nt-rule p-2 last:border-r-0',
+                              isPast && 'bg-nt-well/40'
+                            )}
+                          >
+                            <div className="space-y-1.5">
+                              {cellShifts.map((shift) => {
+                                const isCancelled = shift.status === 'CANCELLED';
+                                const isCompleted = shift.status === 'COMPLETED';
+                                const isReadOnly = isPast || shift.status !== 'SCHEDULED';
+
+                                return (
+                                  <div
+                                    key={shift.id}
+                                    data-shift-status={shift.status}
+                                    className={cn(
+                                      'rounded-nt-control border p-2 transition-colors',
+                                      isCancelled
+                                        ? 'border-dashed border-nt-rule-strong bg-nt-well/60 text-nt-ink-muted opacity-65'
+                                        : isCompleted
+                                          ? 'border-nt-rule bg-nt-well/70 text-nt-ink-muted'
+                                          : 'border-nt-brand-border bg-nt-brand-wash/50 text-nt-ink'
+                                    )}
+                                  >
+                                    <div className="font-tabular font-semibold">
+                                      {formatShortTime(shift.shiftStart)}–
+                                      {formatShortTime(shift.shiftEnd)}
+                                    </div>
+                                    <div className="truncate text-[11px] text-nt-ink-muted">
+                                      {urlState.pivot === 'staff'
+                                        ? (shift.serviceName ?? 'Dịch vụ')
+                                        : (shift.staffFullName ?? 'Điểm phục vụ')}
+                                    </div>
+                                    {isCancelled && (
+                                      <p className="mt-0.5 text-[10px] font-medium text-nt-ink-subtle">
+                                        Đã hủy
+                                      </p>
+                                    )}
+                                    {isCompleted && (
+                                      <p className="mt-0.5 text-[10px] font-medium text-nt-ink-subtle">
+                                        Hoàn thành
+                                      </p>
+                                    )}
+
+                                    {!isReadOnly && (
+                                      <div className="mt-1.5 flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingShift(shift)}
+                                          aria-label={`Chỉnh sửa giờ ca ${formatShortTime(shift.shiftStart)}`}
+                                          className="inline-flex items-center gap-0.5 rounded-nt-instrument border border-nt-rule bg-nt-surface px-1.5 py-0.5 text-[11px] font-medium text-nt-ink hover:bg-nt-paper"
+                                        >
+                                          <Pencil
+                                            className="h-3 w-3"
+                                            strokeWidth={1.5}
+                                            aria-hidden="true"
+                                          />
+                                          <span>Sửa</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          title="Hủy ca làm việc"
+                                          aria-label={`Hủy ca ${formatShortTime(shift.shiftStart)}`}
+                                          onClick={() => setCancellingShift(shift)}
+                                          className="inline-flex items-center gap-0.5 rounded-nt-instrument border border-nt-crimson-border bg-nt-surface px-1.5 py-0.5 text-[11px] font-medium text-nt-crimson-ink hover:bg-nt-crimson-wash"
+                                        >
+                                          <XCircle
+                                            className="h-3 w-3"
+                                            strokeWidth={1.5}
+                                            aria-hidden="true"
+                                          />
+                                          <span>Hủy ca</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      {createOpen && (
+        <CreateShiftDrawer
+          tenantSlug={tenantSlug}
+          open
+          todayIso={todayIso}
+          activeSpecialists={activeSpecialists}
+          onClose={() => setCreateOpen(false)}
+        />
+      )}
+
+      {editingShift && (
+        <EditShiftDrawer
+          key={editingShift.id}
+          tenantSlug={tenantSlug}
+          shift={editingShift}
+          onClose={() => setEditingShift(null)}
+        />
+      )}
+
+      {cancellingShift && (
+        <CancelShiftDialog
+          key={cancellingShift.id}
+          tenantSlug={tenantSlug}
+          shift={cancellingShift}
+          onClose={() => setCancellingShift(null)}
+          onFallbackToEdit={(shift) => setEditingShift(shift)}
+        />
+      )}
+
+      {slotsDrawerOpen && (
+        <SlotInspectorDrawer
+          tenantSlug={tenantSlug}
+          open
+          todayIso={todayIso}
+          allServices={allServices}
+          onClose={() => setSlotsDrawerOpen(false)}
+        />
+      )}
+
+      {policyDrawerOpen && (
+        <BookingPolicyDrawer
+          tenantSlug={tenantSlug}
+          open
+          onClose={() => setPolicyDrawerOpen(false)}
+        />
+      )}
+    </main>
+  );
+}

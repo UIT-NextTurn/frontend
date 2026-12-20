@@ -165,8 +165,7 @@ describe('/[tenantSlug]/tenant/widget', () => {
 
     const main = screen.getByRole('main');
     expect(main).toHaveAttribute('data-mode', 'operational');
-    expect(screen.getByText('Quản trị viên cơ sở')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Đăng xuất' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đăng xuất' })).not.toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Tích hợp Widget đặt lịch' })
     ).toBeInTheDocument();
