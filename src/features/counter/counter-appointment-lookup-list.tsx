@@ -446,7 +446,7 @@ export function CounterAppointmentLookupList({
                       <button
                         type="button"
                         onClick={() => void openReschedule(appointment)}
-                        className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-crimson-border bg-nt-surface px-3 text-xs font-semibold text-nt-ink"
+                        className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-crimson-ink bg-nt-surface px-3 text-xs font-semibold text-nt-ink"
                       >
                         Thử lại
                       </button>

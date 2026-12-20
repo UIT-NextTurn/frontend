@@ -198,7 +198,7 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
             Đăng nhập doanh nghiệp
           </h1>
           <p className="mt-1 text-sm text-nt-ink-muted">
-            Liên kết nhà cung cấp danh tính của tổ chức để nhân sự đăng nhập bằng tài khoản doanh
+            Liên kết nhà cung cấp danh tính của cơ sở để nhân sự đăng nhập bằng tài khoản doanh
             nghiệp.
           </p>
         </header>
@@ -342,7 +342,7 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
                     <select
                       id="providerType"
                       {...form.register('providerType')}
-                      className="h-11 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+                      className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
                     >
                       {IDP_PROVIDER_TYPES.map((type) => (
                         <option key={type} value={type}>

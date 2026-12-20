@@ -253,7 +253,7 @@ export function TenantQuotaDrawer({
                   type="button"
                   disabled={isSaving}
                   onClick={() => void submitQuotas()}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-nt-control border border-nt-crimson-border bg-nt-surface px-3 text-xs font-semibold text-nt-ink"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-nt-control border border-nt-crimson-ink bg-nt-surface px-3 text-xs font-semibold text-nt-ink"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Thử lại</span>

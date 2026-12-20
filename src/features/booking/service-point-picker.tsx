@@ -56,7 +56,7 @@ export function ServicePointDirectoryPicker({
             'flex min-h-[48px] w-full flex-col items-start justify-center rounded-nt-control border px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60',
             selectedServicePointId === null
               ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
-              : 'border-nt-rule bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
+              : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
           )}
         >
           <span className="text-sm font-semibold">{POOLED_SERVICE_POINT_LABEL}</span>
@@ -77,7 +77,7 @@ export function ServicePointDirectoryPicker({
                 'flex min-h-[48px] w-full flex-col items-start justify-center rounded-nt-control border px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60',
                 isSelected
                   ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
-                  : 'border-nt-rule bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
+                  : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
               )}
             >
               <span className="text-sm font-semibold">{specialist.fullName}</span>

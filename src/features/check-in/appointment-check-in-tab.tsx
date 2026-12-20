@@ -227,7 +227,7 @@ export function AppointmentCheckInTab({
             type="button"
             disabled={isSubmitting}
             onClick={() => void submitCheckIn()}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-border bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Thử lại</span>

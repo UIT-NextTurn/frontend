@@ -212,7 +212,7 @@ export function CounterShell({
               'min-h-[36px] text-nt-on-brand/90 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
               collapsed
                 ? 'mx-auto h-9 w-9 px-0 [&_span]:sr-only'
-                : 'w-full justify-start border border-nt-on-brand/20'
+                : 'w-full justify-start border border-nt-on-brand/50'
             )}
           />
         </div>

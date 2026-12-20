@@ -213,7 +213,7 @@ export function ContactDetailsForm({
                   size="default"
                   disabled={isSubmitting}
                   onClick={() => appt017Recovery.onChooseReplacement(specialist.id)}
-                  className="min-h-[44px] border-nt-amber-border bg-nt-customer-card text-nt-ink"
+                  className="min-h-[44px] border-nt-amber-ink bg-nt-customer-card text-nt-ink"
                 >
                   {specialist.fullName}
                 </Button>

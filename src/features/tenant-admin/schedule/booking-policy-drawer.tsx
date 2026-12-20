@@ -203,7 +203,7 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
           <select
             id="policy-specialistSelectionMode"
             {...policyForm.register('specialistSelectionMode')}
-            className="h-11 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+            className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
           >
             <option value="NONE">Không hiển thị lựa chọn Điểm phục vụ</option>
             <option value="OPTIONAL">Cho phép khách tùy chọn Điểm phục vụ</option>

@@ -113,7 +113,7 @@ export function TimeSlotGrid({
                 'flex min-h-[48px] flex-col items-start justify-center rounded-nt-control border px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:border-nt-rule disabled:bg-nt-well disabled:text-nt-ink-subtle disabled:opacity-65',
                 isSelected
                   ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
-                  : 'border-nt-rule bg-nt-customer-card text-nt-ink hover:border-nt-tenant-brand'
+                  : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-tenant-brand'
               )}
             >
               <span className="inline-flex items-center gap-1.5 font-tabular text-sm font-semibold">

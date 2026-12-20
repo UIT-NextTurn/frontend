@@ -72,7 +72,7 @@ describe('SemanticStatusBadge', () => {
     expect(classesFor('COMPLETED')).toContain('border-nt-moss-border');
     expect(classesFor('COMPLETED')).toContain('bg-nt-moss-wash');
     expect(classesFor('COMPLETED')).toContain('text-nt-moss-ink');
-    expect(classesFor('COMPLETED')).toContain('opacity-85');
+    expect(classesFor('COMPLETED')).not.toContain('opacity-85');
 
     expect(classesFor('NO_SHOW')).toContain('border-nt-crimson-border');
     expect(classesFor('NO_SHOW')).toContain('bg-nt-crimson-wash');

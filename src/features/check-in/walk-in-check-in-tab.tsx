@@ -227,7 +227,7 @@ export function WalkInCheckInTab({
                         'flex min-h-12 w-full items-center justify-between gap-3 rounded-nt-control border px-3.5 py-2.5 text-left transition-colors',
                         selected
                           ? 'border-nt-brand bg-nt-brand-wash text-nt-ink'
-                          : 'border-nt-rule bg-nt-surface text-nt-ink hover:border-nt-rule-strong'
+                          : 'border-nt-rule-strong bg-nt-surface text-nt-ink hover:border-nt-rule-strong'
                       )}
                     >
                       <span className="min-w-0">
@@ -267,7 +267,7 @@ export function WalkInCheckInTab({
             <button
               type="button"
               onClick={() => setShowPhoneLessHelp((open) => !open)}
-              className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-nt-brand hover:underline"
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-nt-brand hover:underline"
             >
               <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Không có số điện thoại?</span>

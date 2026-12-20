@@ -491,7 +491,7 @@ export function PlatformOverviewScreen() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Link
           href="/admin/tenants?status=PENDING_APPROVAL"
-          className="flex items-center justify-between rounded-nt-pane border border-nt-rule bg-nt-platform-surface p-4 transition-colors hover:border-nt-platform-accent"
+          className="flex items-center justify-between rounded-nt-pane border border-nt-rule-strong bg-nt-platform-surface p-4 transition-colors hover:border-nt-platform-accent"
         >
           <div>
             <p className="text-sm font-semibold text-nt-ink">Duyệt hồ sơ cơ sở chờ phê duyệt</p>
@@ -504,7 +504,7 @@ export function PlatformOverviewScreen() {
 
         <Link
           href="/admin/quotas"
-          className="flex items-center justify-between rounded-nt-pane border border-nt-rule bg-nt-platform-surface p-4 transition-colors hover:border-nt-platform-accent"
+          className="flex items-center justify-between rounded-nt-pane border border-nt-rule-strong bg-nt-platform-surface p-4 transition-colors hover:border-nt-platform-accent"
         >
           <div>
             <p className="text-sm font-semibold text-nt-ink">Giám sát hạn ngạch toàn nền tảng</p>

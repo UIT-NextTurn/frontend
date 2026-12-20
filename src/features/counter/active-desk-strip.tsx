@@ -162,7 +162,7 @@ export function ActiveDeskStrip({
               key={label}
               type="button"
               onClick={() => onSelectRecentCallLabel(label)}
-              className="rounded-nt-instrument border border-nt-rule bg-nt-well px-1.5 py-0.5 text-[11px] font-medium text-nt-ink-muted transition-colors hover:bg-nt-brand-wash hover:text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none"
+              className="rounded-nt-instrument border border-nt-rule-strong bg-nt-well px-1.5 py-0.5 text-[11px] font-medium text-nt-ink-muted transition-colors hover:bg-nt-brand-wash hover:text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none"
             >
               {label}
             </button>
