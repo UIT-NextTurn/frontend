@@ -56,17 +56,23 @@ export class CounterApiError extends Error {
   readonly status: number;
   readonly errorCode?: string;
   readonly fieldErrors?: Record<string, string>;
+  readonly meta?: Record<string, unknown>;
 
   constructor(
     message: string,
     status: number,
-    options: { errorCode?: string; fieldErrors?: Record<string, string> } = {}
+    options: {
+      errorCode?: string;
+      fieldErrors?: Record<string, string>;
+      meta?: Record<string, unknown>;
+    } = {}
   ) {
     super(message);
     this.name = 'CounterApiError';
     this.status = status;
     this.errorCode = options.errorCode;
     this.fieldErrors = options.fieldErrors;
+    this.meta = options.meta;
   }
 }
 

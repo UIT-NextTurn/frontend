@@ -29,6 +29,31 @@ export interface ReceptionPointGuardFailure {
 
 export type ReceptionPointGuardResult = ReceptionPointGuardSuccess | ReceptionPointGuardFailure;
 
+export interface ReceptionPointSelectionGuardSuccess {
+  ok: true;
+  receptionPointId: string;
+}
+
+export type ReceptionPointSelectionGuardResult =
+  ReceptionPointSelectionGuardSuccess | ReceptionPointGuardFailure;
+
+export function enforceReceptionPointSelection(
+  rawPointId: unknown
+): ReceptionPointSelectionGuardResult {
+  const receptionPointId = readNonEmptyString(rawPointId);
+  if (!receptionPointId) {
+    return {
+      ok: false,
+      response: buildBffErrorResponse(400, 'CHECKIN_004', MISSING_RECEPTION_POINT_MESSAGE),
+    };
+  }
+
+  return {
+    ok: true,
+    receptionPointId,
+  };
+}
+
 export interface ReceptionPointMissingTelemetry {
   event: 'reception_point_missing';
   path: ReceptionPointIssuancePath;

@@ -6,6 +6,8 @@ import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 export interface RewriteCheckInUrlOptions {
   origin: string;
   tenantSlug: string;
+  /** Fallback Reception QR token used when `checkInUrl` omits its `token` parameter. */
+  fallbackToken?: string;
 }
 
 /**
@@ -48,7 +50,8 @@ export function rewriteReceptionCheckInUrl(
     return null;
   }
 
-  const token = parsedUpstream.searchParams.get('token')?.trim();
+  const token =
+    parsedUpstream.searchParams.get('token')?.trim() || options.fallbackToken?.trim() || '';
   if (!token) {
     return null;
   }

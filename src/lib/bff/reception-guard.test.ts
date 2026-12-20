@@ -3,6 +3,7 @@
 import {
   MISSING_RECEPTION_POINT_MESSAGE,
   assertIssuedTicketReceptionPoint,
+  enforceReceptionPointSelection,
   enforceReceptionPointToken,
   type ReceptionPointMissingTelemetry,
 } from './reception-guard';
@@ -39,6 +40,31 @@ describe('reception-guard', () => {
       expect(result).toEqual({
         ok: true,
         receptionQrToken: 'qr-token-123',
+      });
+    });
+  });
+
+  describe('enforceReceptionPointSelection', () => {
+    it.each([undefined, null, '', '   ', '\t\n', 123, {}])(
+      'rejects missing or blank receptionPointId %p with the Reception Point message',
+      async (rawPointId) => {
+        const result = enforceReceptionPointSelection(rawPointId);
+        expect(result.ok).toBe(false);
+        if (result.ok) {
+          throw new Error('Expected guard failure');
+        }
+
+        expect(result.response.status).toBe(400);
+        const body = (await result.response.json()) as { success: boolean; message: string };
+        expect(body.success).toBe(false);
+        expect(body.message).toBe(MISSING_RECEPTION_POINT_MESSAGE);
+      }
+    );
+
+    it('accepts and trims a non-empty receptionPointId', () => {
+      expect(enforceReceptionPointSelection('  rp-1  ')).toEqual({
+        ok: true,
+        receptionPointId: 'rp-1',
       });
     });
   });

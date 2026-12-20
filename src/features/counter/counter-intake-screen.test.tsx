@@ -1,0 +1,899 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+
+import { toUtcWorkDate } from '@/lib/bff/server-clock';
+
+import {
+  cancelCounterAppointment,
+  checkInDeskAppointment,
+  fetchCounterAppointments,
+  fetchCounterReceptionPoints,
+  fetchCounterRescheduleSlots,
+  issueDeskWalkIn,
+  rescheduleCounterAppointment,
+} from './counter-intake-api';
+import { CounterIntakeScreen, type CounterIntakeScreenProps } from './counter-intake-screen';
+import type { CounterReceptionPoint } from './counter-intake.schema';
+import { CounterApiError, fetchCounterServices } from './counter-api';
+import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
+import {
+  COUNTER_RECEPTION_POINT_STORAGE_KEY,
+  readRememberedReceptionPointId,
+  writeRememberedReceptionPointId,
+} from './counter-reception-storage';
+import type { TimeSlot } from '@/features/booking/booking.schema';
+
+jest.mock('./counter-api', () => {
+  const actual = jest.requireActual('./counter-api');
+  return {
+    ...actual,
+    fetchCounterServices: jest.fn(),
+  };
+});
+
+jest.mock('./counter-intake-api', () => ({
+  fetchCounterReceptionPoints: jest.fn(),
+  fetchCounterReceptionQr: jest.fn(),
+  checkInDeskAppointment: jest.fn(),
+  issueDeskWalkIn: jest.fn(),
+  fetchCounterAppointments: jest.fn(),
+  cancelCounterAppointment: jest.fn(),
+  rescheduleCounterAppointment: jest.fn(),
+  fetchCounterRescheduleSlots: jest.fn(),
+}));
+
+const mockedFetchPoints = fetchCounterReceptionPoints as jest.MockedFunction<
+  typeof fetchCounterReceptionPoints
+>;
+const mockedFetchServices = fetchCounterServices as jest.MockedFunction<
+  typeof fetchCounterServices
+>;
+const mockedFetchAppointments = fetchCounterAppointments as jest.MockedFunction<
+  typeof fetchCounterAppointments
+>;
+const mockedCheckIn = checkInDeskAppointment as jest.MockedFunction<typeof checkInDeskAppointment>;
+const mockedIssueWalkIn = issueDeskWalkIn as jest.MockedFunction<typeof issueDeskWalkIn>;
+const mockedCancel = cancelCounterAppointment as jest.MockedFunction<
+  typeof cancelCounterAppointment
+>;
+const mockedReschedule = rescheduleCounterAppointment as jest.MockedFunction<
+  typeof rescheduleCounterAppointment
+>;
+const mockedFetchSlots = fetchCounterRescheduleSlots as jest.MockedFunction<
+  typeof fetchCounterRescheduleSlots
+>;
+
+const TODAY = toUtcWorkDate();
+
+function makePoint(overrides: Partial<CounterReceptionPoint> = {}): CounterReceptionPoint {
+  return {
+    id: 'rp-1',
+    pointCode: 'LOBBY-01',
+    pointName: 'Sảnh chính',
+    locationLabel: 'Tầng 1',
+    serviceId: null,
+    serviceCode: null,
+    serviceName: null,
+    qrMode: 'DYNAMIC',
+    rotationSeconds: 60,
+    status: 'ACTIVE',
+    createdAt: null,
+    updatedAt: null,
+    ...overrides,
+  };
+}
+
+function makeService(overrides: Partial<CounterService> = {}): CounterService {
+  return {
+    id: 'svc-1',
+    serviceCode: 'SVC-0001',
+    serviceName: 'Khám tổng quát',
+    standardDuration: 15,
+    price: 150000,
+    status: 'ACTIVE',
+    createdAt: null,
+    updatedAt: null,
+    ...overrides,
+  };
+}
+
+function makeAppointment(overrides: Partial<CounterAppointment> = {}): CounterAppointment {
+  return {
+    id: 'apt-1',
+    appointmentCode: 'APT-20261220-0001',
+    tenantCode: 'pk-alpha',
+    tenantName: 'Phòng khám Alpha',
+    userId: 'u-1',
+    serviceId: 'svc-1',
+    serviceCode: 'SVC-0001',
+    serviceName: 'Khám tổng quát',
+    slotId: 'slot-1',
+    workDate: TODAY,
+    slotStart: '09:00:00',
+    slotEnd: '09:30:00',
+    customerName: 'Nguyễn Văn A',
+    customerPhone: '0901234567',
+    customerEmail: 'a@example.com',
+    notes: null,
+    cancellationReason: null,
+    requestedProviderId: null,
+    requestedProviderCode: null,
+    requestedProviderName: null,
+    qrToken: null,
+    status: 'CONFIRMED',
+    canModify: true,
+    createdAt: null,
+    updatedAt: null,
+    ...overrides,
+  };
+}
+
+function makeTicket(overrides: Partial<CounterTicket> = {}): CounterTicket {
+  return {
+    id: 't-1',
+    ticketCode: 'A-001',
+    sequenceNumber: 1,
+    workDate: TODAY,
+    serviceId: 'svc-1',
+    serviceCode: 'SVC-0001',
+    serviceName: 'Khám tổng quát',
+    serviceStandardDuration: 15,
+    appointmentId: 'apt-1',
+    appointmentCode: 'APT-20261220-0001',
+    receptionPointId: 'rp-1',
+    receptionPointName: 'Sảnh chính',
+    counterStaffId: null,
+    counterStaffName: null,
+    counterLabel: null,
+    providerId: null,
+    providerName: null,
+    recallCount: 0,
+    version: 1,
+    autoCompleted: false,
+    actualDuration: null,
+    customerType: 'APPOINTMENT',
+    customerName: 'Nguyễn Văn A',
+    customerPhone: '0901234567',
+    status: 'WAITING',
+    currentServingNumber: null,
+    queuePosition: 1,
+    peopleAheadCount: 0,
+    estimatedWaitMinutes: 0,
+    approachingTurnAlert: false,
+    feedbackToken: null,
+    feedbackExpiresAt: null,
+    issuedAt: null,
+    calledAt: null,
+    servedAt: null,
+    completedAt: null,
+    ...overrides,
+  };
+}
+
+function makeSlot(overrides: Partial<TimeSlot> = {}): TimeSlot {
+  return {
+    id: 'slot-1',
+    serviceId: 'svc-1',
+    serviceName: 'Khám tổng quát',
+    workDate: TODAY,
+    slotStart: '09:00:00',
+    slotEnd: '09:30:00',
+    capacityPerSlot: 2,
+    bookedCount: 0,
+    availableCount: 2,
+    status: 'AVAILABLE',
+    ...overrides,
+  };
+}
+
+function makeApiError(
+  status: number,
+  errorCode: string,
+  message: string,
+  options: {
+    fieldErrors?: Record<string, string>;
+    meta?: Record<string, unknown>;
+  } = {}
+): CounterApiError {
+  return new CounterApiError(message, status, {
+    errorCode,
+    fieldErrors: options.fieldErrors,
+    meta: options.meta,
+  });
+}
+
+const points: CounterReceptionPoint[] = [
+  makePoint({ id: 'rp-1', pointName: 'Sảnh chính', locationLabel: 'Tầng 1' }),
+  makePoint({
+    id: 'rp-2',
+    pointCode: 'DESK-01',
+    pointName: 'Quầy Dịch vụ',
+    locationLabel: null,
+    serviceId: 'svc-1',
+    serviceCode: 'SVC-0001',
+    serviceName: 'Khám tổng quát',
+  }),
+  makePoint({
+    id: 'rp-inactive',
+    pointCode: 'OLD-01',
+    pointName: 'Quầy cũ',
+    status: 'INACTIVE',
+  }),
+];
+
+const services: CounterService[] = [
+  makeService({ id: 'svc-1', serviceName: 'Khám tổng quát' }),
+  makeService({ id: 'svc-2', serviceCode: 'SVC-0002', serviceName: 'Tư vấn' }),
+  makeService({ id: 'svc-inactive', serviceName: 'Dịch vụ cũ', status: 'INACTIVE' }),
+];
+
+const appointments: CounterAppointment[] = [
+  makeAppointment({
+    id: 'apt-1',
+    appointmentCode: 'APT-20261220-0001',
+    customerName: 'Nguyễn Văn A',
+    customerPhone: '0901234567',
+    serviceId: 'svc-1',
+    serviceName: 'Khám tổng quát',
+    status: 'CONFIRMED',
+  }),
+  makeAppointment({
+    id: 'apt-2',
+    appointmentCode: 'APT-20261220-0002',
+    customerName: 'Trần Thị B',
+    customerPhone: '0912345678',
+    serviceId: 'svc-2',
+    serviceName: 'Tư vấn',
+    status: 'CONFIRMED',
+  }),
+  makeAppointment({
+    id: 'apt-3',
+    appointmentCode: 'APT-20261220-0003',
+    customerName: 'Lê Văn C',
+    customerPhone: '0923456789',
+    serviceId: 'svc-1',
+    serviceName: 'Khám tổng quát',
+    status: 'CANCELLED',
+  }),
+  makeAppointment({
+    id: 'apt-missing',
+    appointmentCode: 'APT-20261220-0004',
+    customerName: 'Phạm Thị D',
+    serviceId: null,
+    serviceName: null,
+    status: 'CONFIRMED',
+  }),
+  makeAppointment({
+    id: 'apt-other',
+    appointmentCode: 'APT-20261221-0001',
+    workDate: '2099-01-01',
+    customerName: 'Khách ngày khác',
+  }),
+];
+
+function renderScreen(
+  props: Partial<CounterIntakeScreenProps> = {},
+  options: { searchParams?: string; onUrlUpdate?: (event: { queryString: string }) => void } = {}
+) {
+  return render(
+    <NuqsTestingAdapter
+      searchParams={options.searchParams ?? ''}
+      onUrlUpdate={options.onUrlUpdate}
+      hasMemory
+    >
+      <CounterIntakeScreen tenantSlug="pk-alpha" tenantCode="pk-alpha" userId="cs-1" {...props} />
+    </NuqsTestingAdapter>
+  );
+}
+
+async function waitForRows() {
+  await screen.findByTestId('appointment-row-APT-20261220-0001');
+}
+
+describe('CounterIntakeScreen', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    mockedFetchPoints.mockResolvedValue(points);
+    mockedFetchServices.mockResolvedValue(services);
+    mockedFetchAppointments.mockResolvedValue(appointments);
+    mockedFetchSlots.mockResolvedValue([makeSlot()]);
+    mockedCheckIn.mockResolvedValue(makeTicket());
+    mockedIssueWalkIn.mockResolvedValue(
+      makeTicket({ id: 't-2', ticketCode: 'B-002', customerType: 'WALK_IN' })
+    );
+    mockedCancel.mockResolvedValue(
+      makeAppointment({ id: 'apt-1', appointmentCode: 'APT-20261220-0001', status: 'CANCELLED' })
+    );
+    mockedReschedule.mockResolvedValue(
+      makeAppointment({
+        id: 'apt-1',
+        appointmentCode: 'APT-20261220-0001',
+        slotId: 'slot-1',
+        slotStart: '10:00:00',
+        slotEnd: '10:30:00',
+      })
+    );
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('requires an active Reception Point before enabling intake and hides non-today Appointments', async () => {
+    renderScreen();
+    await waitForRows();
+
+    const pointSelect = screen.getByLabelText('Điểm tiếp đón');
+    expect(pointSelect).toHaveValue('');
+    expect(screen.getByTestId('intake-point-required')).toBeInTheDocument();
+    expect(screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Check-in lịch hẹn' })).toBeDisabled();
+    expect(screen.queryByTestId('appointment-row-APT-20261221-0001')).not.toBeInTheDocument();
+    expect(screen.getByTestId('appointment-row-APT-20261220-0001')).toBeInTheDocument();
+
+    fireEvent.submit(screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn').closest('form')!);
+    expect(await screen.findByTestId('appointment-general-error')).toHaveTextContent(
+      'Chưa xác định được điểm tiếp đón. Vui lòng quét mã tại quầy.'
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Khách vãng lai' }));
+    expect(screen.getByLabelText('Dịch vụ')).toBeDisabled();
+    expect(screen.getByLabelText('Số điện thoại (bắt buộc, 10 chữ số)')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Lấy số vãng lai' })).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText('Số điện thoại (bắt buộc, 10 chữ số)').closest('form')!);
+    expect(await screen.findByTestId('walkin-general-error')).toHaveTextContent(
+      'Chưa xác định được điểm tiếp đón. Vui lòng quét mã tại quầy.'
+    );
+
+    const user = userEvent.setup();
+    await user.selectOptions(pointSelect, 'rp-1');
+    expect(pointSelect).toHaveValue('rp-1');
+    expect(readRememberedReceptionPointId('pk-alpha', 'cs-1')).toBe('rp-1');
+    expect(screen.getByTestId('appointment-row-APT-20261220-0001')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Lịch hẹn' }));
+    expect(screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn')).toBeEnabled();
+  });
+
+  it('restores a remembered ACTIVE Reception Point and clears an INACTIVE remembered point', async () => {
+    writeRememberedReceptionPointId('pk-alpha', 'cs-1', 'rp-1');
+    const first = renderScreen();
+    await waitForRows();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Điểm tiếp đón')).toHaveValue('rp-1');
+    });
+    expect(screen.getByText('Tầng 1')).toBeInTheDocument();
+    first.unmount();
+
+    window.localStorage.clear();
+    writeRememberedReceptionPointId('pk-alpha', 'cs-1', 'rp-inactive');
+    renderScreen();
+    await waitForRows();
+    expect(screen.getByLabelText('Điểm tiếp đón')).toHaveValue('');
+    await waitFor(() => {
+      expect(readRememberedReceptionPointId('pk-alpha', 'cs-1')).toBeNull();
+    });
+    expect(window.localStorage.getItem(COUNTER_RECEPTION_POINT_STORAGE_KEY)).toContain('{}');
+  });
+
+  it('shows an empty Reception Point notice when none are ACTIVE', async () => {
+    mockedFetchPoints.mockResolvedValueOnce([makePoint({ id: 'rp-inactive', status: 'INACTIVE' })]);
+    renderScreen();
+    await waitForRows();
+    expect(
+      screen.getByText(
+        'Chưa có Điểm tiếp đón đang hoạt động. Vui lòng liên hệ Quản trị viên cơ sở.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Điểm tiếp đón')).toBeDisabled();
+  });
+
+  it('scopes and locks the Service picker for a Reception Point carrying serviceId', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await waitForRows();
+
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-2');
+    await user.click(screen.getByRole('tab', { name: 'Khách vãng lai' }));
+    expect(screen.queryByLabelText('Dịch vụ')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-scoped-service="true"]')).toHaveTextContent(
+      'Khám tổng quát'
+    );
+
+    const row2 = screen.getByTestId('appointment-row-APT-20261220-0002');
+    expect(within(row2).getByRole('button', { name: 'Check-in nhanh' })).toBeDisabled();
+    expect(within(row2).getByRole('button', { name: 'Check-in nhanh' })).toHaveAttribute(
+      'title',
+      'Lịch hẹn không thuộc dịch vụ gắn với Điểm tiếp đón.'
+    );
+    expect(
+      within(screen.getByTestId('appointment-row-APT-20261220-0001')).getByRole('button', {
+        name: 'Check-in nhanh',
+      })
+    ).toBeEnabled();
+
+    await user.click(screen.getByRole('tab', { name: 'Khách vãng lai' }));
+    await user.type(screen.getByLabelText('Số điện thoại (bắt buộc, 10 chữ số)'), '0901234567');
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+
+    await waitFor(() => {
+      expect(mockedIssueWalkIn).toHaveBeenCalledWith({
+        receptionPointId: 'rp-2',
+        serviceId: 'svc-1',
+        customerPhone: '0901234567',
+      });
+    });
+  });
+
+  it('submits Appointment check-in by code and QR token, validates empty input, and shows the issued ticket', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    expect(
+      await screen.findByText('Vui lòng nhập mã lịch hẹn hoặc mã QR lịch hẹn.')
+    ).toBeInTheDocument();
+    expect(mockedCheckIn).not.toHaveBeenCalled();
+
+    const appointmentInput = screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn');
+    await user.type(appointmentInput, '  APT-20261220-0001  ');
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+
+    await waitFor(() => {
+      expect(mockedCheckIn).toHaveBeenCalledWith({
+        receptionPointId: 'rp-1',
+        appointmentId: 'APT-20261220-0001',
+      });
+    });
+    const notice = await screen.findByTestId('intake-issued-ticket');
+    expect(notice).toHaveTextContent('Đã check-in lịch hẹn');
+    expect(notice).toHaveTextContent('A-001');
+    expect(notice).toHaveTextContent('Sảnh chính');
+    expect(appointmentInput).toHaveValue('');
+    await waitFor(() => {
+      expect(mockedFetchAppointments.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    await user.type(
+      appointmentInput,
+      'signed.appointment.qr.token.with.more.characters.than.forty.eight'
+    );
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    await waitFor(() => {
+      expect(mockedCheckIn).toHaveBeenLastCalledWith({
+        receptionPointId: 'rp-1',
+        qrToken: 'signed.appointment.qr.token.with.more.characters.than.forty.eight',
+      });
+    });
+  });
+
+  it('handles TICKET_012 early retry, TICKET_013 late walk-in offer, and CHECKIN_005 expired retry', async () => {
+    const user = userEvent.setup();
+    mockedCheckIn
+      .mockRejectedValueOnce(
+        makeApiError(400, 'TICKET_012', 'Chưa đến thời điểm check-in.', {
+          meta: {
+            slotStart: '09:00:00',
+            earliestCheckInAt: '08:45:00',
+          },
+        })
+      )
+      .mockRejectedValueOnce(
+        makeApiError(400, 'TICKET_013', 'Lịch hẹn đã quá khung giờ.', {
+          meta: { serviceId: 'svc-2' },
+        })
+      )
+      .mockRejectedValueOnce(makeApiError(400, 'CHECKIN_005', 'Mã QR điểm tiếp đón đã hết hạn.'))
+      .mockResolvedValueOnce(makeTicket());
+    renderScreen();
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+    const appointmentInput = screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn');
+
+    await user.type(appointmentInput, 'APT-20261220-0001');
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    const early = await screen.findByText('Chưa đến giờ check-in');
+    expect(early).toBeInTheDocument();
+    expect(screen.getByText('Giờ hẹn: 09:00:00')).toBeInTheDocument();
+    expect(screen.getByText('Thời điểm check-in sớm nhất: 08:45:00')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => {
+      expect(mockedCheckIn).toHaveBeenCalledTimes(2);
+    });
+
+    const latePanel = await screen.findByText('Đã quá khung giờ check-in');
+    expect(latePanel).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+    expect(screen.getByRole('tab', { name: 'Khách vãng lai' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByLabelText('Dịch vụ')).toHaveValue('svc-2');
+
+    await user.click(screen.getByRole('tab', { name: 'Lịch hẹn' }));
+    await user.type(appointmentInput, 'APT-20261220-0001');
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    expect(await screen.findByText('Mã QR Điểm tiếp đón đã hết hạn')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => {
+      expect(mockedCheckIn).toHaveBeenCalledTimes(4);
+    });
+    expect(await screen.findByTestId('intake-issued-ticket')).toBeInTheDocument();
+  });
+
+  it('handles Appointment CHECKIN_003, field errors, and plain general failures', async () => {
+    const user = userEvent.setup();
+    mockedCheckIn
+      .mockRejectedValueOnce(makeApiError(400, 'CHECKIN_003', 'Điểm tiếp đón đang tạm ngưng.'))
+      .mockRejectedValueOnce(
+        makeApiError(400, 'SYS_002', 'Dữ liệu không hợp lệ.', {
+          fieldErrors: { appointmentId: 'Mã lịch hẹn không hợp lệ.' },
+        })
+      )
+      .mockRejectedValueOnce(
+        makeApiError(500, 'SYS_001', 'Chuyên viên quầy đang bận.', {
+          fieldErrors: {},
+        })
+      )
+      .mockRejectedValueOnce(new Error('Chuyên viên lỗi hệ thống'));
+    renderScreen();
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+    const appointmentInput = screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn');
+
+    const callsBeforePointsRefresh = mockedFetchPoints.mock.calls.length;
+    await user.type(appointmentInput, 'APT-1');
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    expect(await screen.findByText('Điểm tiếp đón đang tạm ngưng')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tải lại Điểm tiếp đón' }));
+    await waitFor(() => {
+      expect(mockedFetchPoints.mock.calls.length).toBeGreaterThan(callsBeforePointsRefresh);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    expect(await screen.findByText('Mã lịch hẹn không hợp lệ.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    expect(await screen.findByTestId('appointment-general-error')).toHaveTextContent(
+      'Điểm phục vụ quầy đang bận.'
+    );
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    const general = await screen.findByTestId('appointment-general-error');
+    expect(general).toHaveTextContent('Điểm phục vụ lỗi hệ thống');
+    expect(general).not.toHaveTextContent('chuyên viên');
+  });
+
+  it('validates Walk-in Service, strict 10-digit phone, placeholder, and companion-phone guidance before issuing', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+    await user.click(screen.getByRole('tab', { name: 'Khách vãng lai' }));
+
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+    expect(await screen.findByText('Vui lòng chọn dịch vụ.')).toBeInTheDocument();
+    expect(mockedIssueWalkIn).not.toHaveBeenCalled();
+
+    await user.selectOptions(screen.getByLabelText('Dịch vụ'), 'svc-1');
+    const phoneInput = screen.getByLabelText('Số điện thoại (bắt buộc, 10 chữ số)');
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+    expect(
+      await screen.findByText('Vui lòng nhập số điện thoại gồm đúng 10 chữ số.')
+    ).toBeInTheDocument();
+
+    await user.type(phoneInput, '123');
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+    expect(screen.getByText('Vui lòng nhập số điện thoại gồm đúng 10 chữ số.')).toBeInTheDocument();
+
+    await user.clear(phoneInput);
+    await user.type(phoneInput, '0000000000');
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+    expect(
+      await screen.findByText(
+        'Vui lòng nhập số điện thoại thật gồm 10 chữ số (không dùng số giữ chỗ).'
+      )
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Không có số điện thoại?' }));
+    const guidance = document.querySelector('[data-phoneless-guidance="true"]');
+    expect(guidance).toHaveTextContent(
+      'MVP hiện chưa hỗ trợ cấp phiếu vãng lai không có số điện thoại'
+    );
+    expect(guidance).toHaveTextContent('0000000000');
+    await user.click(screen.getByRole('button', { name: 'Dùng số của người đi cùng' }));
+    expect(document.querySelector('[data-phoneless-guidance="true"]')).not.toBeInTheDocument();
+    expect(phoneInput).toHaveFocus();
+
+    await user.clear(phoneInput);
+    await user.type(phoneInput, '0901234567');
+    await user.type(screen.getByLabelText('Họ và tên (không bắt buộc)'), 'Nguyễn Văn A');
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+
+    await waitFor(() => {
+      expect(mockedIssueWalkIn).toHaveBeenCalledWith({
+        receptionPointId: 'rp-1',
+        serviceId: 'svc-1',
+        customerPhone: '0901234567',
+        customerName: 'Nguyễn Văn A',
+      });
+    });
+    const notice = await screen.findByTestId('intake-issued-ticket');
+    expect(notice).toHaveTextContent('Đã phát hành phiếu vãng lai');
+    expect(notice).toHaveTextContent('B-002');
+    expect(phoneInput).toHaveValue('');
+  });
+
+  it('handles Walk-in TICKET_015 filtered recovery link and CHECKIN_005 retry', async () => {
+    const user = userEvent.setup();
+    mockedIssueWalkIn
+      .mockRejectedValueOnce(makeApiError(400, 'CHECKIN_005', 'Mã QR điểm tiếp đón đã hết hạn.'))
+      .mockResolvedValueOnce(
+        makeTicket({ id: 't-2', ticketCode: 'B-002', customerType: 'WALK_IN' })
+      )
+      .mockRejectedValueOnce(
+        makeApiError(409, 'TICKET_015', 'Số điện thoại này đã có phiếu đang hoạt động.')
+      );
+    renderScreen();
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+    await user.click(screen.getByRole('tab', { name: 'Khách vãng lai' }));
+    await user.selectOptions(screen.getByLabelText('Dịch vụ'), 'svc-1');
+    const phoneInput = screen.getByLabelText('Số điện thoại (bắt buộc, 10 chữ số)');
+    await user.type(phoneInput, '0901234567');
+
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+    expect(await screen.findByText('Mã QR Điểm tiếp đón đã hết hạn')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByTestId('intake-issued-ticket')).toHaveTextContent('B-002');
+
+    await user.type(phoneInput, '0912345678');
+    await user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+    const duplicate = await screen.findByText('Số điện thoại đã có phiếu đang hoạt động');
+    expect(duplicate).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Mở phiếu đang hoạt động' });
+    expect(link).toHaveAttribute(
+      'href',
+      '/pk-alpha/tickets/recover?customerPhone=0912345678&serviceId=svc-1'
+    );
+    expect(screen.queryByText('TICKET_015')).not.toBeInTheDocument();
+  });
+
+  it('handles Walk-in TICKET_011, CHECKIN_003, field errors, and general failures', async () => {
+    const user = userEvent.setup();
+    mockedIssueWalkIn
+      .mockRejectedValueOnce(
+        makeApiError(400, 'TICKET_011', 'Hiện chưa thể lấy số trực tiếp cho dịch vụ này.')
+      )
+      .mockRejectedValueOnce(makeApiError(400, 'CHECKIN_003', 'Điểm tiếp đón hiện đang tạm ngưng.'))
+      .mockRejectedValueOnce(
+        makeApiError(400, 'SYS_002', 'Sai số điện thoại.', {
+          fieldErrors: { customerPhone: 'Số điện thoại không hợp lệ.' },
+        })
+      )
+      .mockRejectedValueOnce(
+        makeApiError(400, 'SYS_002', 'Sai dịch vụ.', {
+          fieldErrors: { serviceId: 'Dịch vụ không hợp lệ.' },
+        })
+      )
+      .mockRejectedValueOnce(makeApiError(500, 'SYS_001', 'Chuyên viên quầy đang bận.'));
+    renderScreen();
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+    await user.click(screen.getByRole('tab', { name: 'Khách vãng lai' }));
+    await user.selectOptions(screen.getByLabelText('Dịch vụ'), 'svc-1');
+    await user.type(screen.getByLabelText('Số điện thoại (bắt buộc, 10 chữ số)'), '0901234567');
+    const submit = () => user.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
+
+    await submit();
+    const capacity = await screen.findByText('Hiện chưa thể lấy số trực tiếp');
+    expect(capacity.closest('[data-walkin-recovery="capacity_full"]')).not.toBeNull();
+    expect(screen.queryByText('TICKET_011')).not.toBeInTheDocument();
+
+    await submit();
+    expect(await screen.findByText('Điểm tiếp đón đang tạm ngưng')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tải lại Điểm tiếp đón' }));
+
+    await submit();
+    expect(await screen.findByText('Số điện thoại không hợp lệ.')).toBeInTheDocument();
+
+    await submit();
+    expect(await screen.findByText('Dịch vụ không hợp lệ.')).toBeInTheDocument();
+
+    await submit();
+    const general = await screen.findByTestId('walkin-general-error');
+    expect(general).toHaveTextContent('Điểm phục vụ quầy đang bận.');
+    expect(general).not.toHaveTextContent('chuyên viên');
+  });
+
+  it('filters today’s Appointments through URL state and disables actions for non-confirmed rows', async () => {
+    const onUrlUpdate = jest.fn();
+    const user = userEvent.setup();
+    renderScreen({}, { onUrlUpdate });
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+
+    expect(screen.queryByTestId('appointment-row-APT-20261221-0001')).not.toBeInTheDocument();
+    const cancelledRow = screen.getByTestId('appointment-row-APT-20261220-0003');
+    expect(within(cancelledRow).getByRole('button', { name: 'Hủy lịch hẹn' })).toBeDisabled();
+    expect(within(cancelledRow).getByRole('button', { name: 'Đổi khung giờ' })).toBeDisabled();
+
+    await user.type(
+      screen.getByLabelText('Tìm theo mã lịch hẹn, tên, số điện thoại hoặc dịch vụ'),
+      'nguyễn'
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId('appointment-row-APT-20261220-0002')).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId('appointment-row-APT-20261220-0001')).toBeInTheDocument();
+    expect(onUrlUpdate).toHaveBeenCalled();
+
+    await user.clear(
+      screen.getByLabelText('Tìm theo mã lịch hẹn, tên, số điện thoại hoặc dịch vụ')
+    );
+    await user.type(
+      screen.getByLabelText('Tìm theo mã lịch hẹn, tên, số điện thoại hoặc dịch vụ'),
+      'zzz'
+    );
+    expect(await screen.findByTestId('appointments-filtered-empty')).toBeInTheDocument();
+    await user.clear(
+      screen.getByLabelText('Tìm theo mã lịch hẹn, tên, số điện thoại hoặc dịch vụ')
+    );
+
+    await user.selectOptions(screen.getByLabelText('Trạng thái lịch hẹn'), 'CANCELLED');
+    await waitFor(() => {
+      expect(screen.getByTestId('appointment-row-APT-20261220-0003')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('appointment-row-APT-20261220-0001')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Trạng thái lịch hẹn'), 'ALL');
+  });
+
+  it('checks in an Appointment row with one click under the selected Reception Point', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+
+    const row = screen.getByTestId('appointment-row-APT-20261220-0001');
+    await user.click(within(row).getByRole('button', { name: 'Check-in nhanh' }));
+    await waitFor(() => {
+      expect(mockedCheckIn).toHaveBeenCalledWith({
+        receptionPointId: 'rp-1',
+        appointmentId: 'apt-1',
+      });
+    });
+    expect(await screen.findByTestId('intake-issued-ticket')).toHaveTextContent('A-001');
+    expect(screen.queryByTestId('appointment-general-error')).not.toBeInTheDocument();
+  });
+
+  it('cancels Appointments with staff bypass and reports success and failure feedback', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await waitForRows();
+    const row = screen.getByTestId('appointment-row-APT-20261220-0001');
+
+    await user.click(within(row).getByRole('button', { name: 'Hủy lịch hẹn' }));
+    const textarea = within(row).getByLabelText('Lý do hủy (không bắt buộc)');
+    await user.type(textarea, 'Khách bận');
+    await user.click(within(row).getByRole('button', { name: 'Đóng' }));
+    expect(within(row).queryByLabelText('Lý do hủy (không bắt buộc)')).not.toBeInTheDocument();
+
+    await user.click(within(row).getByRole('button', { name: 'Hủy lịch hẹn' }));
+    await user.type(within(row).getByLabelText('Lý do hủy (không bắt buộc)'), 'Khách bận');
+    await user.click(within(row).getByRole('button', { name: 'Xác nhận hủy' }));
+
+    await waitFor(() => {
+      expect(mockedCancel).toHaveBeenCalledWith('apt-1', { cancellationReason: 'Khách bận' });
+    });
+    expect(await screen.findByTestId('row-feedback-apt-1')).toHaveTextContent(
+      'Đã hủy lịch hẹn APT-20261220-0001.'
+    );
+    expect(within(row).getByText('Đã hủy')).toBeInTheDocument();
+
+    mockedCancel.mockRejectedValueOnce(new Error('Không thể hủy lịch hẹn. Vui lòng thử lại.'));
+    const row2 = screen.getByTestId('appointment-row-APT-20261220-0002');
+    await user.click(within(row2).getByRole('button', { name: 'Hủy lịch hẹn' }));
+    await user.click(within(row2).getByRole('button', { name: 'Xác nhận hủy' }));
+    const feedback = await screen.findByTestId('row-feedback-apt-2');
+    expect(feedback).toHaveTextContent('Không thể hủy lịch hẹn. Vui lòng thử lại.');
+    expect(feedback).toHaveAttribute('role', 'alert');
+  });
+
+  it('reschedules Appointments with available slots and handles slot load errors and empty slots', async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await waitForRows();
+    const row = screen.getByTestId('appointment-row-APT-20261220-0001');
+
+    await user.click(within(row).getByRole('button', { name: 'Đổi khung giờ' }));
+    await waitFor(() => {
+      expect(mockedFetchSlots).toHaveBeenCalledWith('pk-alpha', 'svc-1', TODAY);
+    });
+    const slotSelect = await within(row).findByLabelText('Khung giờ mới');
+    await user.selectOptions(slotSelect, 'slot-1');
+    await user.click(within(row).getByRole('button', { name: 'Xác nhận đổi khung giờ' }));
+    await waitFor(() => {
+      expect(mockedReschedule).toHaveBeenCalledWith('apt-1', { newSlotId: 'slot-1' });
+    });
+    expect(await screen.findByTestId('row-feedback-apt-1')).toHaveTextContent(
+      'Đã đổi khung giờ lịch hẹn APT-20261220-0001.'
+    );
+
+    mockedFetchSlots.mockRejectedValueOnce(
+      new Error('Không thể tải khung giờ trống. Vui lòng thử lại.')
+    );
+    const row2 = screen.getByTestId('appointment-row-APT-20261220-0002');
+    await user.click(within(row2).getByRole('button', { name: 'Đổi khung giờ' }));
+    expect(
+      await within(row2).findByText('Không thể tải khung giờ trống. Vui lòng thử lại.')
+    ).toBeInTheDocument();
+
+    mockedFetchSlots.mockResolvedValueOnce([]);
+    await user.click(within(row2).getByRole('button', { name: 'Thử lại' }));
+    expect(
+      await within(row2).findByText('Không có khung giờ trống cho ngày này.')
+    ).toBeInTheDocument();
+    await user.click(within(row2).getByRole('button', { name: 'Đóng' }));
+
+    const missingRow = screen.getByTestId('appointment-row-APT-20261220-0004');
+    await user.click(within(missingRow).getByRole('button', { name: 'Đổi khung giờ' }));
+    expect(
+      await within(missingRow).findByText(
+        'Lịch hẹn thiếu thông tin dịch vụ hoặc ngày để tìm khung giờ mới.'
+      )
+    ).toBeInTheDocument();
+
+    mockedFetchSlots.mockResolvedValueOnce([makeSlot()]);
+    await user.click(within(row2).getByRole('button', { name: 'Đổi khung giờ' }));
+    await user.selectOptions(await within(row2).findByLabelText('Khung giờ mới'), 'slot-1');
+    mockedReschedule.mockRejectedValueOnce(new Error('Đổi khung giờ thất bại.'));
+    await user.click(within(row2).getByRole('button', { name: 'Xác nhận đổi khung giờ' }));
+    const row2Feedback = await screen.findByTestId('row-feedback-apt-2');
+    expect(row2Feedback).toHaveTextContent('Đổi khung giờ thất bại.');
+    expect(row2Feedback).toHaveAttribute('role', 'alert');
+  });
+
+  it('renders loading, service errors, points errors, appointments errors, and recovers on retry', async () => {
+    let resolvePoints: (value: CounterReceptionPoint[]) => void = () => {};
+    let resolveAppointments: (value: CounterAppointment[]) => void = () => {};
+    mockedFetchPoints.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolvePoints = resolve;
+      })
+    );
+    mockedFetchAppointments.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveAppointments = resolve;
+      })
+    );
+    mockedFetchServices.mockRejectedValueOnce(new Error('Lỗi danh mục dịch vụ.'));
+
+    renderScreen();
+    expect(await screen.findByText('Đang tải danh sách Điểm tiếp đón...')).toBeInTheDocument();
+    expect(await screen.findByText('Đang tải lịch hẹn...')).toBeInTheDocument();
+
+    resolvePoints([]);
+    resolveAppointments([]);
+    await waitFor(() => {
+      expect(screen.getByText('Hôm nay chưa có lịch hẹn nào.')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('services-error')).toHaveTextContent('Lỗi danh mục dịch vụ.');
+
+    mockedFetchPoints.mockRejectedValueOnce(new Error('Không tải được Điểm tiếp đón.'));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Làm mới' }));
+    expect(await screen.findByTestId('points-error')).toHaveTextContent(
+      'Không tải được Điểm tiếp đón.'
+    );
+
+    mockedFetchAppointments.mockRejectedValueOnce(new Error('Không tải được lịch hẹn.'));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tải lại lịch hẹn' }));
+    expect(await screen.findByTestId('appointments-error')).toHaveTextContent(
+      'Không tải được lịch hẹn.'
+    );
+
+    mockedFetchAppointments.mockResolvedValueOnce(appointments);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tải lại lịch hẹn' }));
+    await waitForRows();
+  });
+});
