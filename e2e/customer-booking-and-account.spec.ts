@@ -1,0 +1,424 @@
+import { expect, type Page, test } from '@playwright/test';
+
+import {
+  type E2eServerHandle,
+  type MockAppointmentRecord,
+  startE2eServers,
+} from './support/e2e-harness';
+import { installLoopbackNetworkGuard, type LoopbackNetworkGuard } from './support/network-guard';
+
+let servers: E2eServerHandle;
+let networkGuard: LoopbackNetworkGuard;
+
+test.beforeAll(async () => {
+  servers = await startE2eServers();
+});
+
+test.afterAll(async () => {
+  await servers?.stop();
+});
+
+test.beforeEach(async ({ context }) => {
+  servers.resetState();
+  await context.clearCookies();
+  networkGuard = await installLoopbackNetworkGuard(context);
+});
+
+test.afterEach(() => {
+  networkGuard?.assertNoExternalRequests();
+});
+
+function getTomorrowIsoUtc(): string {
+  return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+async function selectBookingDate(page: Page, targetIso: string): Promise<void> {
+  const dateGroup = page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' });
+  await expect(dateGroup).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
+    timeout: 15_000,
+  });
+
+  const dateRadio = dateGroup.getByRole('radio', { name: new RegExp(targetIso) });
+  if ((await dateRadio.count()) === 0) {
+    const nextMonthBtn = page.getByRole('button', { name: /Tháng sau/i });
+    if ((await nextMonthBtn.count()) > 0 && (await nextMonthBtn.isEnabled())) {
+      await nextMonthBtn.click();
+      await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
+        timeout: 15_000,
+      });
+    }
+  }
+  await expect(dateRadio).toBeEnabled({ timeout: 15_000 });
+  await dateRadio.click();
+}
+
+async function completeEmailOtpModal(page: Page, email: string, otp: string): Promise<void> {
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Email nhận mã').fill(email);
+  await dialog.getByRole('button', { name: 'Gửi mã xác minh' }).click();
+  await dialog.getByLabel('Mã xác minh (6 chữ số)').fill(otp);
+  await dialog.getByRole('button', { name: 'Xác nhận mã' }).click();
+}
+
+test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, and Account Ledger E2E', () => {
+  test('enforces Email OTP before hold, creates a Service Point-first Appointment, and reveals memory-only QR', async ({
+    page,
+  }) => {
+    const tomorrowIso = getTomorrowIsoUtc();
+    servers.state.services = [
+      {
+        id: 'svc-sp-general',
+        serviceCode: 'SVC-0101',
+        serviceName: 'Khám nội tổng quát',
+        standardDuration: 30,
+        price: 250000,
+        status: 'ACTIVE',
+      },
+      {
+        id: 'svc-sp-lab',
+        serviceCode: 'SVC-0102',
+        serviceName: 'Xét nghiệm máu',
+        standardDuration: 20,
+        price: 150000,
+        status: 'ACTIVE',
+      },
+    ];
+    servers.state.calendarSettings = {
+      minLeadTimeHours: 2,
+      maxAdvanceBookingDays: 14,
+      cancellationDeadlineHours: 12,
+      specialistSelectionMode: 'OPTIONAL',
+    };
+    servers.state.specialists = [
+      {
+        id: 'sp-lan',
+        staffCode: 'SP-01',
+        fullName: 'Bác sĩ Lan',
+        availableDates: [tomorrowIso],
+      },
+      {
+        id: 'sp-c302',
+        staffCode: 'SP-02',
+        fullName: 'Phòng C302',
+        availableDates: [tomorrowIso],
+      },
+    ];
+    servers.state.slotServicePointMap = {
+      '09:00:00': ['sp-lan'],
+      '10:00:00': ['sp-lan', 'sp-c302'],
+    };
+
+    // 1. Service Discovery on /<tenantSlug>
+    await page.goto(`${servers.baseUrl}/pk-alpha`);
+    await expect(page.getByRole('heading', { name: 'Chọn dịch vụ đặt hẹn' })).toBeVisible();
+    await expect(page.getByText('Khám nội tổng quát')).toBeVisible();
+    await expect(page.getByText('Xét nghiệm máu')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Đặt lịch hẹn cho Khám nội tổng quát' }).click();
+    await page.waitForURL('**/pk-alpha/book?serviceId=svc-sp-general');
+
+    // 2. Step 1: Service Point-first selection before date
+    const servicePointGroup = page.getByRole('radiogroup', { name: 'Điểm phục vụ' });
+    await expect(servicePointGroup).toBeVisible();
+    await servicePointGroup.getByRole('radio', { name: /Phòng C302/ }).click();
+    await selectBookingDate(page, tomorrowIso);
+
+    // Only 10:00 - 10:30 includes Phòng C302; 09:00 - 09:30 is filtered out.
+    await expect(page.getByRole('button', { name: /10:00 - 10:30/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /09:00 - 09:30/ })).toHaveCount(0);
+
+    // Switch back to Step 1 and pick Bác sĩ Lan, who covers 09:00 - 09:30.
+    await page.getByRole('button', { name: 'Thay đổi' }).click();
+    await page
+      .getByRole('radiogroup', { name: 'Điểm phục vụ' })
+      .getByRole('radio', { name: /Bác sĩ Lan/ })
+      .click();
+    await selectBookingDate(page, tomorrowIso);
+
+    // 3. Step 2: Clicking a slot without a session opens Email OTP BEFORE any POST .../hold
+    expect(servers.state.holdCalls).toHaveLength(0);
+    await page.getByRole('button', { name: /09:00 - 09:30/ }).click();
+
+    await expect(page.getByRole('dialog')).toContainText('Xác minh email để giữ chỗ');
+    expect(servers.state.holdCalls).toHaveLength(0);
+
+    await completeEmailOtpModal(page, 'khach.self@example.vn', '123456');
+
+    // Hold fires strictly AFTER Email OTP verification succeeds.
+    await expect(page.getByLabel('Email xác nhận')).toBeVisible({ timeout: 15_000 });
+    expect(servers.state.otpSendCalls).toHaveLength(1);
+    expect(servers.state.otpVerifyCalls).toHaveLength(1);
+    expect(servers.state.holdCalls).toHaveLength(1);
+
+    // 4. Step 3: Contact details and Appointment creation with requestedProviderId
+    await expect(page.getByText('Bác sĩ Lan')).toBeVisible();
+    const emailInput = page.getByLabel('Email xác nhận');
+    await expect(emailInput).toHaveAttribute('readonly', '');
+    await expect(emailInput).toHaveValue('khach.self@example.vn');
+
+    await page.getByLabel('Họ và tên').fill('Nguyễn Minh Khang');
+    await page.getByLabel('Số điện thoại liên hệ').fill('0901234567');
+    await page.getByLabel('Nhập lại số điện thoại').fill('0901234567');
+    await page
+      .getByRole('checkbox', {
+        name: /Tôi xác nhận số điện thoại này dùng để liên hệ và tra cứu lịch hẹn/i,
+      })
+      .click();
+    await page.getByRole('button', { name: 'Xác nhận đặt hẹn' }).click();
+
+    // 5. Confirmation and memory-only QR reveal
+    await page.waitForURL('**/pk-alpha/appointments/APT-20261220-0001');
+    expect(servers.state.createAppointmentCalls).toHaveLength(1);
+    expect(servers.state.createAppointmentCalls[0]?.requestedProviderId).toBe('sp-lan');
+
+    await expect(page.getByText('Đặt lịch thành công')).toBeVisible();
+    await expect(page.getByText('Bác sĩ Lan')).toBeVisible();
+    await expect(page.getByTestId('appointment-qr-blurred')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Xác minh để hiện mã' }).click();
+    await expect(page.getByTestId('appointment-qr-token')).toHaveText('qr-e2e-0001');
+
+    // Assert QR token and raw phone never leak to storage, cookies, or URL, and ledger stays 8-field clean.
+    const clientStorageAudit = await page.evaluate(() => {
+      const ledgerRaw = window.localStorage.getItem('nt.ledger.v1');
+      return {
+        href: window.location.href,
+        documentCookie: document.cookie,
+        ledgerRaw,
+        sessionStorageJoined: Object.values(window.sessionStorage).join('|'),
+      };
+    });
+
+    expect(clientStorageAudit.href).not.toContain('qr-e2e-0001');
+    expect(clientStorageAudit.documentCookie).not.toContain('qr-e2e-0001');
+    expect(clientStorageAudit.sessionStorageJoined).not.toContain('qr-e2e-0001');
+    expect(clientStorageAudit.ledgerRaw).toBeTruthy();
+    expect(clientStorageAudit.ledgerRaw).toContain('APT-20261220-0001');
+    expect(clientStorageAudit.ledgerRaw).not.toContain('qr-e2e-0001');
+    expect(clientStorageAudit.ledgerRaw).not.toContain('0901234567');
+    expect(clientStorageAudit.ledgerRaw).not.toContain('khach.self@example.vn');
+  });
+
+  test('isolates delegated booking via nt_booking_contact, requires recipient OTP, and excludes it from initiator nt.ledger.v1', async ({
+    page,
+    context,
+  }) => {
+    const tomorrowIso = getTomorrowIsoUtc();
+
+    // 1. Initiator creates a self Appointment first so initiator has an active session + ledger partition.
+    await page.goto(`${servers.baseUrl}/pk-alpha/book?serviceId=svc-1`);
+    await selectBookingDate(page, tomorrowIso);
+    await page.getByRole('button', { name: /09:00 - 09:30/ }).click();
+    await completeEmailOtpModal(page, 'initiator@example.vn', '111111');
+
+    await page.getByLabel('Họ và tên').fill('Nguyễn Chủ Phiên');
+    await page.getByLabel('Số điện thoại liên hệ').fill('0901112222');
+    await page.getByLabel('Nhập lại số điện thoại').fill('0901112222');
+    await page
+      .getByRole('checkbox', {
+        name: /Tôi xác nhận số điện thoại này dùng để liên hệ và tra cứu lịch hẹn/i,
+      })
+      .click();
+    await page.getByRole('button', { name: 'Xác nhận đặt hẹn' }).click();
+    await page.waitForURL('**/pk-alpha/appointments/APT-20261220-0001');
+
+    // 2. Initiator returns to /book and switches on Đặt cho người khác.
+    await page.goto(`${servers.baseUrl}/pk-alpha/book?serviceId=svc-1`);
+    await selectBookingDate(page, tomorrowIso);
+
+    const delegatedSwitch = page.getByRole('switch', { name: 'Đặt cho người khác' });
+    await delegatedSwitch.click();
+    await expect(delegatedSwitch).toHaveAttribute('aria-checked', 'true');
+
+    // Clicking a slot must still demand recipient OTP BEFORE POST .../hold even though initiator is logged in.
+    const holdsBeforeDelegated = servers.state.holdCalls.length;
+    await page.getByRole('button', { name: /10:00 - 10:30/ }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Xác minh email người nhận');
+    expect(servers.state.holdCalls).toHaveLength(holdsBeforeDelegated);
+
+    // Initiator's own email must be rejected for delegated booking.
+    await dialog.getByLabel('Email nhận mã').fill('initiator@example.vn');
+    await dialog.getByRole('button', { name: 'Gửi mã xác minh' }).click();
+    await expect(dialog).toContainText('Email người nhận phải khác email phiên hiện tại.');
+
+    // Verify recipient OTP -> mints single-use httpOnly nt_booking_contact cookie.
+    await dialog.getByLabel('Email nhận mã').fill('recipient@example.vn');
+    await dialog.getByRole('button', { name: 'Gửi mã xác minh' }).click();
+    await dialog.getByLabel('Mã xác minh (6 chữ số)').fill('654321');
+    await dialog.getByRole('button', { name: 'Xác nhận mã' }).click();
+
+    await expect(page.getByLabel('Email xác nhận')).toHaveValue('recipient@example.vn', {
+      timeout: 15_000,
+    });
+    expect(servers.state.holdCalls).toHaveLength(holdsBeforeDelegated + 1);
+
+    const cookiesBeforeSubmit = await context.cookies();
+    const bookingContactCookie = cookiesBeforeSubmit.find((c) => c.name === 'nt_booking_contact');
+    expect(bookingContactCookie?.httpOnly).toBe(true);
+
+    // Fill recipient details and confirm delegated Appointment.
+    await page.getByLabel('Họ và tên').fill('Trần Thị Nhận');
+    await page.getByLabel('Số điện thoại liên hệ').fill('0903334444');
+    await page.getByLabel('Nhập lại số điện thoại').fill('0903334444');
+    await page
+      .getByRole('checkbox', {
+        name: /Tôi xác nhận số điện thoại này dùng để liên hệ và tra cứu lịch hẹn/i,
+      })
+      .click();
+    await page.getByRole('button', { name: 'Xác nhận đặt hẹn' }).click();
+    await page.waitForURL('**/pk-alpha/appointments/APT-20261220-0002');
+
+    // Single-use nt_booking_contact cookie is cleared after consumption.
+    const cookiesAfterSubmit = await context.cookies();
+    expect(cookiesAfterSubmit.find((c) => c.name === 'nt_booking_contact')).toBeUndefined();
+
+    // 3. Initiator's /account remains authenticated as initiator and excludes delegated APT-20261220-0002.
+    await page.goto(`${servers.baseUrl}/pk-alpha/account`);
+    await expect(page.getByTestId('ledger-card-APT-20261220-0001')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('ledger-card-APT-20261220-0001')).toContainText('Đã xác nhận');
+    await expect(page.getByTestId('ledger-card-APT-20261220-0002')).toHaveCount(0);
+
+    // Inspect raw nt.ledger.v1 scopes directly to confirm strict partition isolation.
+    const ledgerSnapshot = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('nt.ledger.v1');
+      return raw
+        ? (JSON.parse(raw) as {
+            scopes: Record<string, Array<{ appointmentCode: string; bookedFor: string }>>;
+          })
+        : null;
+    });
+    expect(ledgerSnapshot).not.toBeNull();
+    const scopes = Object.values(ledgerSnapshot!.scopes);
+    const initiatorScope = scopes.find((entries) =>
+      entries.some((entry) => entry.appointmentCode === 'APT-20261220-0001')
+    );
+    expect(initiatorScope).toBeDefined();
+    expect(initiatorScope!.some((entry) => entry.appointmentCode === 'APT-20261220-0002')).toBe(
+      false
+    );
+  });
+
+  test('auto-syncs /account nt.ledger.v1, recovers stale entries via Thử đồng bộ lại, and clears device via Xóa thiết bị này', async ({
+    page,
+    context,
+  }) => {
+    const tomorrowIso = getTomorrowIsoUtc();
+
+    // 1. Create a real self Appointment to establish session + ledgerScope.
+    await page.goto(`${servers.baseUrl}/pk-alpha/book?serviceId=svc-1`);
+    await selectBookingDate(page, tomorrowIso);
+    await page.getByRole('button', { name: /09:00 - 09:30/ }).click();
+    await completeEmailOtpModal(page, 'account.sync@example.vn', '222222');
+
+    await page.getByLabel('Họ và tên').fill('Lê Đồng Bộ');
+    await page.getByLabel('Số điện thoại liên hệ').fill('0905556666');
+    await page.getByLabel('Nhập lại số điện thoại').fill('0905556666');
+    await page
+      .getByRole('checkbox', {
+        name: /Tôi xác nhận số điện thoại này dùng để liên hệ và tra cứu lịch hẹn/i,
+      })
+      .click();
+    await page.getByRole('button', { name: 'Xác nhận đặt hẹn' }).click();
+    await page.waitForURL('**/pk-alpha/appointments/APT-20261220-0001');
+
+    // 2. Seed a second Appointment in backend + initiator's nt.ledger.v1 scope, initially failing lookup.
+    const staleCode = 'APT-20261220-0099';
+    const secondRecord: MockAppointmentRecord = {
+      id: 'appt-uuid-0099',
+      appointmentCode: staleCode,
+      tenantCode: 'pk-alpha',
+      tenantName: 'Phòng khám Alpha',
+      serviceId: 'svc-1',
+      serviceCode: 'SVC-0001',
+      serviceName: 'Khám tổng quát',
+      slotId: `slot-${tomorrowIso}-1000`,
+      workDate: tomorrowIso,
+      slotStart: '10:00:00',
+      slotEnd: '10:30:00',
+      customerName: 'Lê Đồng Bộ',
+      customerPhone: '0905556666',
+      customerEmail: 'account.sync@example.vn',
+      requestedProviderId: null,
+      requestedProviderName: null,
+      qrToken: 'qr-e2e-0099',
+      status: 'CONFIRMED',
+      canModify: true,
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+    };
+    servers.state.appointments.set(staleCode, secondRecord);
+    servers.state.appointmentLookupFailCodes.add(staleCode);
+
+    await page.evaluate(
+      ({ code, workDate, createdAt }) => {
+        const raw = window.localStorage.getItem('nt.ledger.v1');
+        if (!raw) {
+          return;
+        }
+        const store = JSON.parse(raw) as {
+          v: number;
+          scopes: Record<string, Array<Record<string, unknown>>>;
+        };
+        const firstScopeKey = Object.keys(store.scopes)[0];
+        if (!firstScopeKey) {
+          return;
+        }
+        store.scopes[firstScopeKey].push({
+          appointmentCode: code,
+          tenantCode: 'pk-alpha',
+          serviceName: 'Khám tổng quát',
+          workDate,
+          slotStart: '10:00:00',
+          slotEnd: '10:30:00',
+          createdAt,
+          bookedFor: 'self',
+        });
+        window.localStorage.setItem('nt.ledger.v1', JSON.stringify(store));
+      },
+      { code: staleCode, workDate: tomorrowIso, createdAt: secondRecord.createdAt }
+    );
+
+    // 3. Visit /account -> first entry syncs live, second shows neutral stale state with Thử đồng bộ lại.
+    await page.goto(`${servers.baseUrl}/pk-alpha/account`);
+
+    const liveCard = page.getByTestId('ledger-card-APT-20261220-0001');
+    const staleCard = page.getByTestId(`ledger-card-${staleCode}`);
+
+    await expect(liveCard).toContainText('Đã xác nhận', { timeout: 15_000 });
+    await expect(staleCard).toContainText('Chưa đồng bộ', { timeout: 15_000 });
+    await expect(staleCard).toContainText('Không thể đồng bộ trạng thái');
+
+    const retryButton = staleCard.getByRole('button', { name: 'Thử đồng bộ lại' });
+    await expect(retryButton).toBeVisible();
+
+    // 4. Restore backend lookup and click Thử đồng bộ lại -> recovers in-place without navigating away.
+    servers.state.appointmentLookupFailCodes.delete(staleCode);
+    await retryButton.click();
+
+    await expect(staleCard).toContainText('Đã xác nhận', { timeout: 15_000 });
+    await expect(staleCard.getByRole('button', { name: 'Thử đồng bộ lại' })).toHaveCount(0);
+    expect(page.url()).toContain('/pk-alpha/account');
+
+    // 5. Click Xóa thiết bị này -> clears Customer session cookies and nt.ledger.v1 cleanly.
+    await page.getByRole('button', { name: 'Xóa thiết bị này' }).click();
+    await expect(
+      page.getByText(
+        'Đã xóa phiên khách hàng và lịch hẹn lưu trên thiết bị này. Lịch hẹn của bạn vẫn hoạt động và không bị hủy.'
+      )
+    ).toBeVisible();
+
+    const ledgerAfterClear = await page.evaluate(() => window.localStorage.getItem('nt.ledger.v1'));
+    expect(ledgerAfterClear).toBeNull();
+
+    const cookiesAfterClear = await context.cookies();
+    const remainingCustomerCookies = cookiesAfterClear.filter((c) =>
+      c.name.startsWith('nt_customer_')
+    );
+    expect(remainingCustomerCookies).toHaveLength(0);
+  });
+});

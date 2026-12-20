@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type FrameLocator, type Page, test } from '@playwright/test';
 
 import {
   E2E_WIDGET_HOST_ORIGIN,
@@ -6,6 +6,7 @@ import {
   signE2eWidgetSsoPayload,
   startE2eServers,
 } from './support/e2e-harness';
+import { installLoopbackNetworkGuard, type LoopbackNetworkGuard } from './support/network-guard';
 
 const WIDGET_ORIGIN = 'https://nextturn.example';
 
@@ -27,6 +28,7 @@ interface ObservedWidgetMessage {
 type BookingHostMode = 'email-only' | 'phone-only' | 'timeout';
 
 let servers: E2eServerHandle;
+let networkGuard: LoopbackNetworkGuard;
 
 test.beforeAll(async () => {
   servers = await startE2eServers();
@@ -39,10 +41,40 @@ test.afterAll(async () => {
 test.beforeEach(async ({ context }) => {
   servers.resetState();
   await context.clearCookies();
+  networkGuard = await installLoopbackNetworkGuard(context, [
+    E2E_WIDGET_HOST_ORIGIN,
+    WIDGET_ORIGIN,
+  ]);
+});
+
+test.afterEach(() => {
+  networkGuard?.assertNoExternalRequests();
 });
 
 function getTomorrowIsoUtc(): string {
   return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+async function selectBookingDate(widgetFrame: FrameLocator, targetIso: string): Promise<void> {
+  const dateGroup = widgetFrame.getByRole('radiogroup', { name: 'Chọn ngày hẹn' });
+  await expect(dateGroup).toBeVisible({ timeout: 15_000 });
+  await expect(widgetFrame.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
+    timeout: 15_000,
+  });
+
+  const dateRadio = dateGroup.getByRole('radio', { name: new RegExp(targetIso) });
+  if ((await dateRadio.count()) === 0) {
+    const nextMonthBtn = widgetFrame.getByRole('button', { name: /Tháng sau/i });
+    if ((await nextMonthBtn.count()) > 0 && (await nextMonthBtn.isEnabled())) {
+      await nextMonthBtn.click();
+      await expect(widgetFrame.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(
+        0,
+        { timeout: 15_000 }
+      );
+    }
+  }
+  await expect(dateRadio).toBeEnabled({ timeout: 15_000 });
+  await dateRadio.click();
 }
 
 async function setupWidgetBookingHost(
@@ -53,8 +85,14 @@ async function setupWidgetBookingHost(
     mode: BookingHostMode;
     throwStorageSecurityError?: boolean;
   }
-): Promise<{ confirmationCspHeaders: string[] }> {
+): Promise<{
+  confirmationCspHeaders: string[];
+  sessionProbeStatuses: number[];
+  widgetSessionFallbackPaths: string[];
+}> {
   const confirmationCspHeaders: string[] = [];
+  const sessionProbeStatuses: number[] = [];
+  const widgetSessionFallbackPaths: string[] = [];
 
   if (options.throwStorageSecurityError) {
     await context.addInitScript(() => {
@@ -107,6 +145,10 @@ async function setupWidgetBookingHost(
         delete forwardHeaders['cookie'];
       }
 
+      if (request.headers()['x-nextturn-widget-session']) {
+        widgetSessionFallbackPaths.push(requestUrl.pathname);
+      }
+
       const method = request.method();
       const postBody = method !== 'GET' && method !== 'HEAD' ? request.postDataBuffer() : null;
 
@@ -116,6 +158,10 @@ async function setupWidgetBookingHost(
         body: postBody ? new Uint8Array(postBody) : undefined,
         redirect: 'manual',
       });
+
+      if (requestUrl.pathname === '/api/widget/pk-alpha/session') {
+        sessionProbeStatuses.push(upstream.status);
+      }
 
       const responseHeaders: Record<string, string> = {};
       upstream.headers.forEach((value, key) => {
@@ -220,7 +266,7 @@ async function setupWidgetBookingHost(
     });
   });
 
-  return { confirmationCspHeaders };
+  return { confirmationCspHeaders, sessionProbeStatuses, widgetSessionFallbackPaths };
 }
 
 test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion Event E2E', () => {
@@ -229,24 +275,18 @@ test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion
     page,
   }) => {
     const tomorrowIso = getTomorrowIsoUtc();
-    const { confirmationCspHeaders } = await setupWidgetBookingHost(context, page, {
-      blockThirdPartyCookies: true,
-      mode: 'email-only',
-    });
+    const { confirmationCspHeaders, sessionProbeStatuses, widgetSessionFallbackPaths } =
+      await setupWidgetBookingHost(context, page, {
+        blockThirdPartyCookies: true,
+        mode: 'email-only',
+      });
 
     await page.goto(`${E2E_WIDGET_HOST_ORIGIN}/booking`);
     const widgetFrame = page.frameLocator('#nextturn-widget');
 
     await widgetFrame.getByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' }).click();
 
-    const dateRadio = widgetFrame.getByRole('radio', { name: new RegExp(tomorrowIso) });
-    if ((await dateRadio.count()) === 0) {
-      const nextMonthBtn = widgetFrame.getByRole('button', { name: /Tháng sau/i });
-      if ((await nextMonthBtn.count()) > 0) {
-        await nextMonthBtn.click();
-      }
-    }
-    await dateRadio.click();
+    await selectBookingDate(widgetFrame, tomorrowIso);
 
     await widgetFrame.getByRole('button', { name: /09:00 - 09:30/ }).click();
 
@@ -310,7 +350,11 @@ test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion
       )
     ).toBe(true);
 
-    // QR reveal & Cancel work inside the cookie-blocked iframe
+    // QR reveal & Cancel work inside the cookie-blocked iframe via closure-only X-NextTurn-Widget-Session
+    expect(sessionProbeStatuses).toEqual([401]);
+    expect(
+      widgetSessionFallbackPaths.some((path) => path.includes('/api/public/pk-alpha/appointments'))
+    ).toBe(true);
     await widgetFrame.getByRole('button', { name: 'Xác minh để hiện mã' }).click();
     await expect(widgetFrame.getByTestId('appointment-qr-token')).toHaveText('qr-e2e-0001');
 
@@ -337,14 +381,7 @@ test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion
     const widgetFrame = page.frameLocator('#nextturn-widget');
 
     await widgetFrame.getByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' }).click();
-    const dateRadio = widgetFrame.getByRole('radio', { name: new RegExp(tomorrowIso) });
-    if ((await dateRadio.count()) === 0) {
-      const nextMonthBtn = widgetFrame.getByRole('button', { name: /Tháng sau/i });
-      if ((await nextMonthBtn.count()) > 0) {
-        await nextMonthBtn.click();
-      }
-    }
-    await dateRadio.click();
+    await selectBookingDate(widgetFrame, tomorrowIso);
     await widgetFrame.getByRole('button', { name: /09:00 - 09:30/ }).click();
 
     const phoneInput = widgetFrame.getByLabel('Số điện thoại liên hệ');
@@ -390,14 +427,7 @@ test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion
     await widgetFrame.getByRole('button', { name: 'Xác nhận mã' }).click();
 
     await widgetFrame.getByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' }).click();
-    const dateRadio = widgetFrame.getByRole('radio', { name: new RegExp(tomorrowIso) });
-    if ((await dateRadio.count()) === 0) {
-      const nextMonthBtn = widgetFrame.getByRole('button', { name: /Tháng sau/i });
-      if ((await nextMonthBtn.count()) > 0) {
-        await nextMonthBtn.click();
-      }
-    }
-    await dateRadio.click();
+    await selectBookingDate(widgetFrame, tomorrowIso);
     await widgetFrame.getByRole('button', { name: /09:00 - 09:30/ }).click();
 
     const emailInput = widgetFrame.getByLabel('Email xác nhận');
