@@ -100,7 +100,7 @@ export const semanticStatusBadgeVariants = cva(
         waiting: 'border-nt-rule bg-nt-well text-nt-ink-muted',
         attention: 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink',
         positive: 'border-nt-brand-border bg-nt-brand-wash text-nt-brand',
-        completed: 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink opacity-85',
+        completed: 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink',
         negative: 'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink',
         appointment: 'border-nt-brand bg-nt-brand text-nt-on-brand',
         walkIn: 'border-nt-rule-strong bg-nt-surface text-nt-ink-muted',

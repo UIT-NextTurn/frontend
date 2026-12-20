@@ -15,7 +15,7 @@ export const FILTER_OPTIONS_PAGE_SIZE = 100;
 export const INACTIVE_OPTION_LABEL_SUFFIX = ' (Ngừng hoạt động)';
 
 export const SELECT_CLASSNAME =
-  'h-11 rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none';
+  'h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none';
 
 export const BADGE_CLASSNAME =
   'inline-flex items-center rounded-nt-control border px-2 py-0.5 text-xs font-semibold leading-[1.45] whitespace-nowrap';

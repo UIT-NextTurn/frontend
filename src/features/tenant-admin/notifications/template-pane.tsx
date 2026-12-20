@@ -78,7 +78,7 @@ export function TemplatePane({
                       className={cn(
                         'w-full space-y-1 rounded-nt-control border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30',
                         active
-                          ? 'border-nt-brand-border bg-nt-brand-wash'
+                          ? 'border-nt-brand bg-nt-brand-wash'
                           : 'border-transparent hover:border-nt-rule hover:bg-nt-well'
                       )}
                     >

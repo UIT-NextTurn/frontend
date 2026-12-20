@@ -90,7 +90,7 @@ function HoldCountdownBannerContent({
         onClick={() => {
           void onRelease();
         }}
-        className="min-h-[44px] border-nt-amber-border bg-nt-customer-card text-nt-ink hover:bg-nt-well"
+        className="min-h-[44px] border-nt-amber-ink bg-nt-customer-card text-nt-ink hover:bg-nt-well"
       >
         <XCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         <span>{isReleasing ? 'Đang hủy...' : 'Hủy giữ chỗ'}</span>

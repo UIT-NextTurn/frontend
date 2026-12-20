@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ArrowUpDown, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -37,23 +37,16 @@ import { sanitizeSort, SERVICE_SORT_CONFIG, type SortDirection } from '@/lib/bff
 import { formatVnd } from '@/lib/format/vnd';
 
 const SERVICE_STATUS_FILTER = ['ACTIVE', 'INACTIVE'] as const;
-const SERVICE_SORT_FIELDS = [
-  'serviceCode',
-  'serviceName',
-  'standardDuration',
-  'price',
-  'status',
-  'createdAt',
-] as const;
-const SORT_DIRECTIONS = ['asc', 'desc'] as const;
+type ServiceSortField =
+  'serviceCode' | 'serviceName' | 'standardDuration' | 'price' | 'status' | 'createdAt';
 
 const serviceQueryParsers = {
   keyword: parseAsString.withDefault(''),
   status: parseAsStringLiteral(SERVICE_STATUS_FILTER),
-  page: parseAsInteger.withDefault(1),
-  size: parseAsInteger.withDefault(DEFAULT_PAGE_SIZE),
-  sort: parseAsStringLiteral(SERVICE_SORT_FIELDS).withDefault('serviceCode'),
-  dir: parseAsStringLiteral(SORT_DIRECTIONS).withDefault('asc'),
+  page: parseAsString,
+  size: parseAsString,
+  sort: parseAsString,
+  dir: parseAsString,
 };
 
 const NUQS_OPTIONS = {
@@ -84,19 +77,18 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
     [urlState.sort, urlState.dir]
   );
 
-  // Silent URL normalization if page/size/sort/dir were out-of-range.
+  // Silent URL normalization when raw page/size/sort/dir params are invalid or out-of-range.
   useEffect(() => {
-    if (
-      urlState.page !== normalizedPage ||
-      urlState.size !== normalizedSize ||
-      urlState.sort !== sanitizedSort.sort ||
-      urlState.dir !== sanitizedSort.direction
-    ) {
+    const pageDirty = urlState.page !== null && urlState.page !== String(normalizedPage);
+    const sizeDirty = urlState.size !== null && urlState.size !== String(normalizedSize);
+    const sortDirty = urlState.sort !== null && urlState.sort !== sanitizedSort.sort;
+    const dirDirty = urlState.dir !== null && urlState.dir !== sanitizedSort.direction;
+    if (pageDirty || sizeDirty || sortDirty || dirDirty) {
       void setUrlState({
-        page: normalizedPage,
-        size: normalizedSize,
-        sort: sanitizedSort.sort as (typeof SERVICE_SORT_FIELDS)[number],
-        dir: sanitizedSort.direction,
+        page: normalizedPage === 1 ? null : String(normalizedPage),
+        size: normalizedSize === DEFAULT_PAGE_SIZE ? null : String(normalizedSize),
+        sort: sanitizedSort.sort === 'serviceCode' ? null : sanitizedSort.sort,
+        dir: sanitizedSort.direction === 'asc' ? null : sanitizedSort.direction,
       });
     }
   }, [
@@ -126,7 +118,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
     const timer = window.setTimeout(() => {
       void setUrlState({
         keyword: trimmed || null,
-        page: 1,
+        page: null,
       });
     }, 300);
 
@@ -161,7 +153,9 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
   // Clamp out-of-range page after load.
   useEffect(() => {
     if (servicesQuery.data?.clamped && servicesQuery.data.page !== normalizedPage) {
-      void setUrlState({ page: servicesQuery.data.page });
+      void setUrlState({
+        page: servicesQuery.data.page === 1 ? null : String(servicesQuery.data.page),
+      });
     }
   }, [servicesQuery.data, normalizedPage, setUrlState]);
 
@@ -289,13 +283,17 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
     },
   });
 
-  const handleSortToggle = (field: (typeof SERVICE_SORT_FIELDS)[number]) => {
+  const handleSortToggle = (field: ServiceSortField) => {
     const nextDir: SortDirection =
       sanitizedSort.sort === field && sanitizedSort.direction === 'asc' ? 'desc' : 'asc';
-    void setUrlState({ sort: field, dir: nextDir, page: 1 });
+    void setUrlState({
+      sort: field === 'serviceCode' && nextDir === 'asc' ? null : field,
+      dir: field === 'serviceCode' && nextDir === 'asc' ? null : nextDir,
+      page: null,
+    });
   };
 
-  const renderSortIcon = (field: (typeof SERVICE_SORT_FIELDS)[number]) => {
+  const renderSortIcon = (field: ServiceSortField) => {
     if (sanitizedSort.sort !== field) {
       return (
         <ArrowUpDown
@@ -359,10 +357,10 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                 const value = event.target.value as ServiceStatus | '';
                 void setUrlState({
                   status: value === '' ? null : value,
-                  page: 1,
+                  page: null,
                 });
               }}
-              className="h-11 rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
             >
               <option value="">Tất cả trạng thái</option>
               <option value="ACTIVE">Hoạt động</option>
@@ -516,8 +514,15 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
               size={normalizedSize}
               totalElements={servicesQuery.data.totalElements}
               totalPages={servicesQuery.data.totalPages}
-              onPageChange={(nextPage) => void setUrlState({ page: nextPage })}
-              onSizeChange={(nextSize) => void setUrlState({ size: nextSize, page: 1 })}
+              onPageChange={(nextPage) =>
+                void setUrlState({ page: nextPage === 1 ? null : String(nextPage) })
+              }
+              onSizeChange={(nextSize) =>
+                void setUrlState({
+                  size: nextSize === DEFAULT_PAGE_SIZE ? null : String(nextSize),
+                  page: null,
+                })
+              }
             />
           )}
         </section>
@@ -623,7 +628,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
               <select
                 id="status"
                 {...form.register('status')}
-                className="h-11 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+                className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
               >
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>

@@ -166,16 +166,16 @@ export function PlatformGovernanceShell({
           </div>
           <LogoutButton
             variant="outline"
-            className="w-full border-nt-platform-banner bg-nt-platform-banner text-nt-on-brand hover:bg-nt-platform-accent"
+            className="w-full border-nt-lobby-muted bg-nt-platform-banner text-nt-on-brand hover:bg-nt-platform-accent"
             redirectTo="/admin/login"
           />
         </div>
       </aside>
 
       {/* Main Governance Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-auto">
         {/* Top Global Scope Banner */}
-        <header className="flex items-center justify-between gap-4 bg-nt-platform-banner px-6 py-3 text-nt-on-brand">
+        <header className="flex flex-wrap items-center justify-between gap-4 bg-nt-platform-banner px-6 py-3 text-nt-on-brand">
           <div className="flex items-center gap-2.5">
             <span className="rounded-nt-control bg-nt-platform-accent px-2.5 py-1 text-xs font-semibold">
               Toàn nền tảng

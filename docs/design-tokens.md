@@ -22,10 +22,10 @@ Used by `/login`, `/register`, `/tenantSlug/counter/...`, and `/tenantSlug/tenan
 | `--nt-surface` | `#ffffff` | Primary pane, form, and table surface |
 | `--nt-well` | `#e8ecea` | Recessed summary strip, table header, inactive toggle track |
 | `--nt-rule` | `#d4dcd8` | Structural pane and table dividers |
-| `--nt-rule-strong` | `#b5c2bc` | Input borders and hover pane borders |
+| `--nt-rule-strong` | `#748880` | Input borders and hover pane borders |
 | `--nt-ink` | `#13221d` | Primary text, headings, and tabular key performance indicators |
 | `--nt-ink-muted` | `#465952` | Supporting descriptions and table metadata |
-| `--nt-ink-subtle` | `#6c7e77` | Helper text, disabled captions, placeholders |
+| `--nt-ink-subtle` | `#5b6d66` | Helper text, disabled captions, placeholders |
 | `--nt-rail-tenant` | `#0f2925` | Tenant portal navigation rail |
 | `--nt-brand` | `#0e5a4f` | Primary buttons, active navigation pills, focus indicators |
 | `--nt-brand-strong` | `#094038` | Primary hover and pressed state |

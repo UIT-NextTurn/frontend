@@ -12,7 +12,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -49,8 +49,7 @@ import {
 } from '@/lib/bff/pagination';
 import { sanitizeSort, STAFF_SORT_CONFIG, type SortDirection } from '@/lib/bff/sort';
 
-const STAFF_SORT_FIELDS = ['staffCode', 'fullName', 'role', 'status', 'createdAt'] as const;
-const SORT_DIRECTIONS = ['asc', 'desc'] as const;
+type StaffSortField = 'staffCode' | 'fullName' | 'role' | 'status' | 'createdAt';
 
 interface StaffFormValues {
   fullName: string;
@@ -65,10 +64,10 @@ const staffQueryParsers = {
   keyword: parseAsString.withDefault(''),
   role: parseAsStringLiteral(STAFF_ROLES),
   status: parseAsStringLiteral(STAFF_STATUSES),
-  page: parseAsInteger.withDefault(1),
-  size: parseAsInteger.withDefault(DEFAULT_PAGE_SIZE),
-  sort: parseAsStringLiteral(STAFF_SORT_FIELDS).withDefault('staffCode'),
-  dir: parseAsStringLiteral(SORT_DIRECTIONS).withDefault('asc'),
+  page: parseAsString,
+  size: parseAsString,
+  sort: parseAsString,
+  dir: parseAsString,
 };
 
 const NUQS_OPTIONS = {
@@ -99,18 +98,18 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
     [urlState.sort, urlState.dir]
   );
 
+  // Silent URL normalization when raw page/size/sort/dir params are invalid or out-of-range.
   useEffect(() => {
-    if (
-      urlState.page !== normalizedPage ||
-      urlState.size !== normalizedSize ||
-      urlState.sort !== sanitizedSort.sort ||
-      urlState.dir !== sanitizedSort.direction
-    ) {
+    const pageDirty = urlState.page !== null && urlState.page !== String(normalizedPage);
+    const sizeDirty = urlState.size !== null && urlState.size !== String(normalizedSize);
+    const sortDirty = urlState.sort !== null && urlState.sort !== sanitizedSort.sort;
+    const dirDirty = urlState.dir !== null && urlState.dir !== sanitizedSort.direction;
+    if (pageDirty || sizeDirty || sortDirty || dirDirty) {
       void setUrlState({
-        page: normalizedPage,
-        size: normalizedSize,
-        sort: sanitizedSort.sort as (typeof STAFF_SORT_FIELDS)[number],
-        dir: sanitizedSort.direction,
+        page: normalizedPage === 1 ? null : String(normalizedPage),
+        size: normalizedSize === DEFAULT_PAGE_SIZE ? null : String(normalizedSize),
+        sort: sanitizedSort.sort === 'staffCode' ? null : sanitizedSort.sort,
+        dir: sanitizedSort.direction === 'asc' ? null : sanitizedSort.direction,
       });
     }
   }, [
@@ -136,7 +135,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       return;
     }
     const timer = window.setTimeout(() => {
-      void setUrlState({ keyword: trimmed || null, page: 1 });
+      void setUrlState({ keyword: trimmed || null, page: null });
     }, 300);
     return () => window.clearTimeout(timer);
   }, [searchInput, urlState.keyword, setUrlState]);
@@ -176,7 +175,9 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
   useEffect(() => {
     if (staffQuery.data?.clamped && staffQuery.data.page !== normalizedPage) {
-      void setUrlState({ page: staffQuery.data.page });
+      void setUrlState({
+        page: staffQuery.data.page === 1 ? null : String(staffQuery.data.page),
+      });
     }
   }, [staffQuery.data, normalizedPage, setUrlState]);
 
@@ -359,13 +360,17 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
     },
   });
 
-  const handleSortToggle = (field: (typeof STAFF_SORT_FIELDS)[number]) => {
+  const handleSortToggle = (field: StaffSortField) => {
     const nextDir: SortDirection =
       sanitizedSort.sort === field && sanitizedSort.direction === 'asc' ? 'desc' : 'asc';
-    void setUrlState({ sort: field, dir: nextDir, page: 1 });
+    void setUrlState({
+      sort: field === 'staffCode' && nextDir === 'asc' ? null : field,
+      dir: field === 'staffCode' && nextDir === 'asc' ? null : nextDir,
+      page: null,
+    });
   };
 
-  const renderSortIcon = (field: (typeof STAFF_SORT_FIELDS)[number]) => {
+  const renderSortIcon = (field: StaffSortField) => {
     if (sanitizedSort.sort !== field) {
       return (
         <ArrowUpDown
@@ -427,9 +432,9 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               value={urlState.role ?? ''}
               onChange={(event) => {
                 const value = event.target.value as StaffRole | '';
-                void setUrlState({ role: value === '' ? null : value, page: 1 });
+                void setUrlState({ role: value === '' ? null : value, page: null });
               }}
-              className="h-11 rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
             >
               <option value="">Tất cả vai trò</option>
               {STAFF_ROLES.map((role) => (
@@ -447,9 +452,9 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               value={urlState.status ?? ''}
               onChange={(event) => {
                 const value = event.target.value as StaffStatus | '';
-                void setUrlState({ status: value === '' ? null : value, page: 1 });
+                void setUrlState({ status: value === '' ? null : value, page: null });
               }}
-              className="h-11 rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
             >
               <option value="">Tất cả trạng thái</option>
               <option value="ACTIVE">Hoạt động</option>
@@ -635,8 +640,15 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               size={normalizedSize}
               totalElements={staffQuery.data.totalElements}
               totalPages={staffQuery.data.totalPages}
-              onPageChange={(nextPage) => void setUrlState({ page: nextPage })}
-              onSizeChange={(nextSize) => void setUrlState({ size: nextSize, page: 1 })}
+              onPageChange={(nextPage) =>
+                void setUrlState({ page: nextPage === 1 ? null : String(nextPage) })
+              }
+              onSizeChange={(nextSize) =>
+                void setUrlState({
+                  size: nextSize === DEFAULT_PAGE_SIZE ? null : String(nextSize),
+                  page: null,
+                })
+              }
             />
           )}
         </section>
@@ -743,7 +755,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
             <select
               id="staff-role"
               {...form.register('role')}
-              className="h-11 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
             >
               {STAFF_ROLES.map((role) => (
                 <option key={role} value={role}>
@@ -771,7 +783,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               <select
                 id="staff-status"
                 {...form.register('status')}
-                className="h-11 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+                className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
               >
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
@@ -845,7 +857,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                 const checked = selectedServiceIds.includes(service.id);
                 return (
                   <li key={service.id}>
-                    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-nt-control border border-nt-rule bg-nt-paper px-3 py-2.5 text-sm hover:border-nt-brand-border">
+                    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-nt-control border border-nt-rule-strong bg-nt-paper px-3 py-2.5 text-sm hover:border-nt-brand-border">
                       <span className="flex items-center gap-2.5">
                         <input
                           type="checkbox"

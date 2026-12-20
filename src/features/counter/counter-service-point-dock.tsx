@@ -57,7 +57,7 @@ export function CounterServicePointDock({
           aria-expanded={false}
           aria-label={`Mở ${SERVICE_POINT_DOCK_TITLE}`}
           onClick={() => setIsCollapsed(false)}
-          className="h-24 w-10 rounded-nt-pane border border-nt-rule bg-nt-surface px-1 text-xs font-semibold text-nt-ink-muted transition-colors hover:bg-nt-brand-wash hover:text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none"
+          className="h-24 w-10 rounded-nt-pane border border-nt-rule-strong bg-nt-surface px-1 text-xs font-semibold text-nt-ink-muted transition-colors hover:bg-nt-brand-wash hover:text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none"
         >
           Mở
         </button>
@@ -80,7 +80,7 @@ export function CounterServicePointDock({
           aria-expanded={true}
           aria-label={`Thu gọn ${SERVICE_POINT_DOCK_TITLE}`}
           onClick={() => setIsCollapsed(true)}
-          className="shrink-0 rounded-nt-control border border-nt-rule px-1.5 py-0.5 text-[11px] font-medium text-nt-ink-muted transition-colors hover:bg-nt-brand-wash hover:text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none"
+          className="shrink-0 rounded-nt-control border border-nt-rule-strong px-1.5 py-0.5 text-[11px] font-medium text-nt-ink-muted transition-colors hover:bg-nt-brand-wash hover:text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none"
         >
           Thu gọn
         </button>
@@ -107,7 +107,7 @@ export function CounterServicePointDock({
             'w-full rounded-nt-control border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none',
             selectedProviderId === null
               ? 'border-nt-brand bg-nt-brand-wash font-semibold text-nt-brand'
-              : 'border-nt-rule bg-nt-well text-nt-ink hover:bg-nt-brand-wash',
+              : 'border-nt-rule-strong bg-nt-well text-nt-ink hover:bg-nt-brand-wash',
             isOverrideLocked && 'cursor-not-allowed opacity-60'
           )}
         >
@@ -149,7 +149,7 @@ export function CounterServicePointDock({
                     'w-full rounded-nt-control border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none',
                     item.selected
                       ? 'border-nt-brand bg-nt-brand-wash'
-                      : 'border-nt-rule bg-nt-well',
+                      : 'border-nt-rule-strong bg-nt-well',
                     item.selectable ? 'hover:bg-nt-brand-wash' : 'cursor-not-allowed opacity-70'
                   )}
                 >

@@ -44,7 +44,7 @@ export function TablePagination({
             aria-label="Số bản ghi mỗi trang"
             value={size}
             onChange={(event) => onSizeChange(Number(event.target.value) as PageSize)}
-            className="h-8 rounded-nt-control border border-nt-rule bg-nt-surface px-2 text-xs text-nt-ink focus:border-nt-brand focus:outline-none"
+            className="h-8 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2 text-xs text-nt-ink focus:border-nt-brand focus:outline-none"
           >
             {PAGE_SIZE_OPTIONS.map((option) => (
               <option key={option} value={option}>

@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:e2e": "playwright test",
+    "test:e2e:live": "playwright test --config=playwright.live.config.ts",
+    "preflight:live": "playwright test --config=playwright.live.config.ts staging-preflight",
     "smoke:lobby": "playwright test --config=playwright.caddy.config.ts"
   },
   "dependencies": {

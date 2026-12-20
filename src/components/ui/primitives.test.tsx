@@ -29,7 +29,7 @@ describe('UI primitives', () => {
     const linkButton = screen.getByRole('link', { name: 'Quay lại' });
     expect(linkButton).toHaveAttribute('href', '/login');
     expect(linkButton.className).toContain('min-h-[44px]');
-    expect(linkButton.className).toContain('border-nt-rule');
+    expect(linkButton.className).toContain('border-nt-rule-strong');
     expect(linkButton.className).toContain('bg-nt-surface');
   });
 

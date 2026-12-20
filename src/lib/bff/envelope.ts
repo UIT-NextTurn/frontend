@@ -74,7 +74,7 @@ const backendErrorCatalog: Record<string, ErrorCatalogEntry> = {
   },
   AUTH_003: {
     defaultStatus: 404,
-    message: 'Không tìm thấy cơ sở hoặc tổ chức liên kết với tài khoản này.',
+    message: 'Không tìm thấy cơ sở liên kết với tài khoản này.',
   },
   AUTH_004: {
     defaultStatus: 403,

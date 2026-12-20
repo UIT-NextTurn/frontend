@@ -14,7 +14,7 @@ export const buttonVariants = cva(
         platform:
           'bg-nt-platform-accent text-nt-on-brand hover:bg-nt-platform-accent-strong focus-visible:ring-nt-platform-accent/35 disabled:bg-nt-platform-rail disabled:text-nt-ink-subtle',
         secondary:
-          'border border-nt-rule bg-nt-surface text-nt-ink hover:bg-nt-paper focus-visible:ring-nt-brand/20 disabled:bg-nt-well disabled:text-nt-ink-subtle',
+          'border border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-paper focus-visible:ring-nt-brand/20 disabled:bg-nt-well disabled:text-nt-ink-subtle',
         outline:
           'border border-nt-rule-strong bg-transparent text-nt-ink hover:bg-nt-well focus-visible:ring-nt-brand/20 disabled:opacity-60',
         destructive:

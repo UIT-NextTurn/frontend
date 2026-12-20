@@ -242,7 +242,7 @@ export function TenantAdminShell({
           </div>
         </nav>
 
-        <div className="border-t border-nt-on-brand/15 p-2.5">
+        <div className={cn('border-t border-nt-on-brand/15', collapsed ? 'p-1.5' : 'p-2.5')}>
           {!collapsed && (
             <div className="mb-2.5 min-w-0 px-1">
               <p className="truncate text-xs font-semibold text-nt-on-brand">{fullName}</p>
@@ -252,16 +252,16 @@ export function TenantAdminShell({
           <LogoutButton
             variant="ghost"
             className={cn(
-              'min-h-[36px] text-nt-on-brand/90 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
+              'min-h-[44px] text-nt-on-brand/90 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
               collapsed
-                ? 'mx-auto h-9 w-9 px-0 [&_span]:sr-only'
-                : 'w-full justify-start border border-nt-on-brand/20'
+                ? 'mx-auto h-11 w-11 px-0 [&_span]:sr-only'
+                : 'w-full justify-start border border-nt-on-brand/50'
             )}
           />
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col bg-nt-paper">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-auto bg-nt-paper">{children}</div>
     </div>
   );
 }

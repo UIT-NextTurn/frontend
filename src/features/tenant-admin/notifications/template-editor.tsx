@@ -215,7 +215,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
   );
 
   const inputClassName =
-    'h-10 w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none read-only:bg-nt-well read-only:text-nt-ink-muted';
+    'h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none read-only:bg-nt-well read-only:text-nt-ink-muted';
 
   const bodyRegistration = register('bodyTemplate');
   const { ref: registerBodyRef, ...bodyField } = bodyRegistration;
@@ -361,7 +361,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
             readOnly={isReadOnly}
             rows={8}
             {...bodyField}
-            className="w-full rounded-nt-control border border-nt-rule bg-nt-surface px-3 py-2 text-sm leading-relaxed text-nt-ink focus:border-nt-brand focus:outline-none read-only:bg-nt-well read-only:text-nt-ink-muted"
+            className="w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm leading-relaxed text-nt-ink focus:border-nt-brand focus:outline-none read-only:bg-nt-well read-only:text-nt-ink-muted"
           />
           {errors.bodyTemplate?.message && (
             <p
@@ -384,7 +384,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
                     type="button"
                     aria-label={`Chèn {{${key}}}`}
                     onClick={() => handleInsertPlaceholder(key)}
-                    className="rounded-nt-instrument border border-nt-rule bg-nt-well px-2 py-1 font-mono text-xs text-nt-ink transition-colors hover:border-nt-brand-border hover:bg-nt-brand-wash focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30"
+                    className="rounded-nt-instrument border border-nt-rule-strong bg-nt-well px-2 py-1 font-mono text-xs text-nt-ink transition-colors hover:border-nt-brand-border hover:bg-nt-brand-wash focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30"
                   >
                     {`{{${key}}}`}
                   </button>

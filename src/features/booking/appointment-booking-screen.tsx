@@ -137,19 +137,23 @@ function DelegatedBookingSwitchCard({
           aria-labelledby={labelId}
           disabled={disabled}
           onClick={() => onToggle(!enabled)}
-          className={cn(
-            'relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60',
-            enabled
-              ? 'border-nt-tenant-brand bg-nt-tenant-brand'
-              : 'border-nt-rule-strong bg-nt-well'
-          )}
+          className="relative inline-flex h-11 w-14 shrink-0 cursor-pointer items-center justify-center rounded-nt-control focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <span
             className={cn(
-              'inline-block h-5 w-5 transform rounded-full bg-nt-customer-card transition-transform',
-              enabled ? 'translate-x-6' : 'translate-x-1'
+              'relative flex h-7 w-12 items-center rounded-full border transition-colors motion-reduce:transition-none',
+              enabled
+                ? 'border-nt-tenant-brand bg-nt-tenant-brand'
+                : 'border-nt-rule-strong bg-nt-well'
             )}
-          />
+          >
+            <span
+              className={cn(
+                'inline-block h-5 w-5 transform rounded-full bg-nt-customer-card transition-transform motion-reduce:transition-none',
+                enabled ? 'translate-x-6' : 'translate-x-1'
+              )}
+            />
+          </span>
         </button>
       </div>
       {enabled ? (
@@ -772,7 +776,7 @@ export function AppointmentBookingScreen({
                           'flex min-h-[48px] w-full items-center justify-between gap-3 rounded-nt-control border px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25',
                           isSelected
                             ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
-                            : 'border-nt-rule bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
+                            : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
                         )}
                       >
                         <div>
