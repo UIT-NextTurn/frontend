@@ -2,6 +2,10 @@ export type TurnAlertEvent = 'approaching' | 'calling';
 
 export type TurnAlertPermissionState = 'unsupported' | 'default' | 'granted' | 'denied';
 
+export type TurnAlertPreference = 'enabled' | 'disabled' | 'unset';
+
+export const TURN_ALERT_PREFERENCE_STORAGE_KEY = 'nt.turn-alerts.v1';
+
 export interface TurnAlertPayload {
   ticketCode: string;
   event: TurnAlertEvent;
@@ -10,6 +14,8 @@ export interface TurnAlertPayload {
 
 export interface TurnAlertNotifier {
   getPermission(): TurnAlertPermissionState;
+  getPreference(): TurnAlertPreference;
+  setPreference(preference: 'enabled' | 'disabled'): void;
   requestPermission(): Promise<TurnAlertPermissionState>;
   notify(payload: TurnAlertPayload): boolean;
   subscribe(listener: () => void): () => void;
@@ -49,6 +55,34 @@ function readPermission(): TurnAlertPermissionState {
   }
 }
 
+function readPreference(): TurnAlertPreference {
+  if (typeof window === 'undefined') {
+    return 'unset';
+  }
+
+  try {
+    const raw = window.localStorage.getItem(TURN_ALERT_PREFERENCE_STORAGE_KEY);
+    if (raw === 'enabled' || raw === 'disabled') {
+      return raw;
+    }
+    return 'unset';
+  } catch {
+    return 'unset';
+  }
+}
+
+function writePreference(preference: 'enabled' | 'disabled'): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(TURN_ALERT_PREFERENCE_STORAGE_KEY, preference);
+  } catch {
+    // Storage may be unavailable in private browsing; ignore and keep in-memory state.
+  }
+}
+
 function buildAlertTitle(event: TurnAlertEvent): string {
   return event === 'approaching' ? 'Sắp đến lượt của bạn' : 'Đến lượt bạn';
 }
@@ -72,8 +106,9 @@ function buildAlertBody({ ticketCode, event, counterLabel }: TurnAlertPayload): 
 export function createTurnAlertNotifier(): TurnAlertNotifier {
   const notifiedKeys = new Set<string>();
   const listeners = new Set<() => void>();
+  let fallbackPreference: TurnAlertPreference | null = null;
 
-  function notifyPermissionListeners(): void {
+  function notifyListeners(): void {
     for (const listener of [...listeners]) {
       listener();
     }
@@ -82,6 +117,20 @@ export function createTurnAlertNotifier(): TurnAlertNotifier {
   return {
     getPermission() {
       return readPermission();
+    },
+
+    getPreference() {
+      const stored = readPreference();
+      if (stored !== 'unset') {
+        return stored;
+      }
+      return fallbackPreference ?? 'unset';
+    },
+
+    setPreference(preference) {
+      fallbackPreference = preference;
+      writePreference(preference);
+      notifyListeners();
     },
 
     subscribe(listener) {
@@ -99,14 +148,14 @@ export function createTurnAlertNotifier(): TurnAlertNotifier {
 
       try {
         const result: unknown = await notificationApi.requestPermission();
-        notifyPermissionListeners();
+        notifyListeners();
         if (result === 'granted' || result === 'denied' || result === 'default') {
           return result;
         }
 
         return readPermission();
       } catch {
-        notifyPermissionListeners();
+        notifyListeners();
         return readPermission();
       }
     },

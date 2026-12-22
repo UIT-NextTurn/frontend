@@ -9,6 +9,7 @@ import { PublicTicketConnectionStatus } from '@/features/tickets/public-ticket-c
 import {
   createTurnAlertNotifier,
   type TurnAlertPermissionState,
+  type TurnAlertPreference,
 } from '@/features/tickets/turn-alert-notifier';
 import { usePublicTicketStream } from '@/features/tickets/use-public-ticket-stream';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
@@ -69,6 +70,10 @@ function getServerTurnAlertPermission(): TurnAlertPermissionState {
   return 'unsupported';
 }
 
+function getServerTurnAlertPreference(): TurnAlertPreference {
+  return 'unset';
+}
+
 /**
  * Perforated digital Queue Ticket tracker (`/<tenantSlug>/tickets/[code]`).
  * Separates identity/state (upper zone) from live wait metrics and SSE
@@ -120,7 +125,12 @@ export function PerforatedTicketView({
     turnAlertNotifier.getPermission,
     getServerTurnAlertPermission
   );
-  const [turnAlertsEnabled, setTurnAlertsEnabled] = useState(false);
+  const turnAlertPreference = useSyncExternalStore(
+    turnAlertNotifier.subscribe,
+    turnAlertNotifier.getPreference,
+    getServerTurnAlertPreference
+  );
+  const turnAlertsEnabled = turnAlertPermission === 'granted' && turnAlertPreference !== 'disabled';
 
   useEffect(() => {
     if (!turnAlertsEnabled || turnAlertPermission !== 'granted') {
@@ -159,17 +169,19 @@ export function PerforatedTicketView({
     }
 
     if (turnAlertsEnabled) {
-      setTurnAlertsEnabled(false);
+      turnAlertNotifier.setPreference('disabled');
       return;
     }
 
     if (turnAlertPermission === 'granted') {
-      setTurnAlertsEnabled(true);
+      turnAlertNotifier.setPreference('enabled');
       return;
     }
 
     const nextPermission = await turnAlertNotifier.requestPermission();
-    setTurnAlertsEnabled(nextPermission === 'granted');
+    if (nextPermission === 'granted') {
+      turnAlertNotifier.setPreference('enabled');
+    }
   }, [turnAlertNotifier, turnAlertPermission, turnAlertsEnabled]);
 
   // Record this ticket in the same-day device ledger (`nt.tickets.v1`) without feedbackToken or PII.

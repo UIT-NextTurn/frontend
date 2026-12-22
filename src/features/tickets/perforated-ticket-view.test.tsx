@@ -272,12 +272,12 @@ describe('PerforatedTicketView', () => {
     expect(instances[0]?.title).toBe('Sắp đến lượt của bạn');
   });
 
-  it('fires approaching and CALLING Turn Alerts once when granted and opted in, ignoring SSE reconnects', async () => {
+  it('fires approaching and CALLING Turn Alerts once when granted, persists across reloads, and unsubscribes on click', async () => {
     const { MockNotification, instances } = installMockNotification('granted');
     const harness = createMockEventSourceHarness();
     const user = userEvent.setup();
 
-    render(
+    const { unmount } = render(
       <PerforatedTicketView
         tenantSlug="clinic-sai-gon"
         tenantName="Phòng khám Sài Gòn"
@@ -287,12 +287,10 @@ describe('PerforatedTicketView', () => {
     );
 
     const toggle = screen.getByRole('button', { name: 'Thông báo đến lượt' });
-    await user.click(toggle);
-
     expect(MockNotification.requestPermission).not.toHaveBeenCalled();
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect(
-      await screen.findByText('Thông báo đến lượt đang bật trên trình duyệt này.')
+      screen.getByText('Thông báo đến lượt đang bật trên trình duyệt này.')
     ).toBeInTheDocument();
 
     const source = harness.sources[0];
@@ -329,8 +327,33 @@ describe('PerforatedTicketView', () => {
     });
     expect(instances).toHaveLength(1);
 
+    // Clicking while enabled unsubscribes even though permission stays granted.
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(window.localStorage.getItem('nt.turn-alerts.v1')).toBe('disabled');
+
+    // Remounting preserves the unsubscribed state.
+    unmount();
+    const remountHarness = createMockEventSourceHarness();
+    render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({ approachingTurnAlert: false })}
+        eventSourceFactory={remountHarness.factory}
+      />
+    );
+    const remountedToggle = screen.getByRole('button', { name: 'Thông báo đến lượt' });
+    expect(remountedToggle).toHaveAttribute('aria-pressed', 'false');
+
+    // Re-subscribing persists enabled and fires CALLING once.
+    await user.click(remountedToggle);
+    expect(remountedToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(window.localStorage.getItem('nt.turn-alerts.v1')).toBe('enabled');
+
     act(() => {
-      source?.emitEvent('TICKET_CALLED', callingPayload, 'boot-1:3');
+      remountHarness.sources[0]?.emitOpen();
+      remountHarness.sources[0]?.emitEvent('TICKET_CALLED', callingPayload, 'boot-2:1');
     });
     expect(instances).toHaveLength(2);
     expect(instances[1]?.title).toBe('Đến lượt bạn');
@@ -338,9 +361,9 @@ describe('PerforatedTicketView', () => {
 
     // Reconnect and redeliver the same CALLING frame: no duplicate alert.
     act(() => {
-      source?.emitError(0);
-      source?.emitOpen();
-      source?.emitEvent('TICKET_CALLED', callingPayload, 'boot-1:4');
+      remountHarness.sources[0]?.emitError(0);
+      remountHarness.sources[0]?.emitOpen();
+      remountHarness.sources[0]?.emitEvent('TICKET_CALLED', callingPayload, 'boot-2:2');
     });
     expect(instances).toHaveLength(2);
   });
