@@ -2,10 +2,14 @@
 
 import { BellRing, Check, Copy, Star, Ticket } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { PublicTicketConnectionStatus } from '@/features/tickets/public-ticket-connection-status';
+import {
+  createTurnAlertNotifier,
+  type TurnAlertPermissionState,
+} from '@/features/tickets/turn-alert-notifier';
 import { usePublicTicketStream } from '@/features/tickets/use-public-ticket-stream';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatLocalWorkDate, recordTicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
@@ -44,6 +48,25 @@ function getStatusBannerCopy(status: PublicTicketStatus, counterLabel: string | 
     case 'NO_SHOW':
       return 'Phiếu đã chuyển trạng thái vắng mặt. Vui lòng liên hệ nhân viên quầy nếu cần hỗ trợ.';
   }
+}
+
+function getTurnAlertFeedback(permission: TurnAlertPermissionState, enabled: boolean): string {
+  switch (permission) {
+    case 'denied':
+      return 'Trình duyệt đang chặn thông báo đến lượt. Bạn vẫn sẽ thấy cảnh báo trên trang này.';
+    case 'granted':
+      return enabled
+        ? 'Thông báo đến lượt đang bật trên trình duyệt này.'
+        : 'Trình duyệt đã cho phép thông báo đến lượt.';
+    case 'default':
+      return 'Bật để nhận thông báo trên trình duyệt khi sắp đến lượt hoặc đến lượt.';
+    case 'unsupported':
+      return '';
+  }
+}
+
+function getServerTurnAlertPermission(): TurnAlertPermissionState {
+  return 'unsupported';
 }
 
 /**
@@ -91,6 +114,63 @@ export function PerforatedTicketView({
   const feedbackToken = liveTicket?.feedbackToken ?? initialTicket.feedbackToken;
 
   const [copied, setCopied] = useState(false);
+  const [turnAlertNotifier] = useState(createTurnAlertNotifier);
+  const turnAlertPermission = useSyncExternalStore(
+    turnAlertNotifier.subscribe,
+    turnAlertNotifier.getPermission,
+    getServerTurnAlertPermission
+  );
+  const [turnAlertsEnabled, setTurnAlertsEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!turnAlertsEnabled || turnAlertPermission !== 'granted') {
+      return;
+    }
+
+    if (status === 'WAITING' && approachingTurnAlert) {
+      turnAlertNotifier.notify({
+        ticketCode: initialTicket.ticketCode,
+        event: 'approaching',
+        counterLabel,
+      });
+      return;
+    }
+
+    if (status === 'CALLING') {
+      turnAlertNotifier.notify({
+        ticketCode: initialTicket.ticketCode,
+        event: 'calling',
+        counterLabel,
+      });
+    }
+  }, [
+    approachingTurnAlert,
+    counterLabel,
+    initialTicket.ticketCode,
+    status,
+    turnAlertNotifier,
+    turnAlertPermission,
+    turnAlertsEnabled,
+  ]);
+
+  const handleToggleTurnAlerts = useCallback(async () => {
+    if (turnAlertPermission === 'denied' || turnAlertPermission === 'unsupported') {
+      return;
+    }
+
+    if (turnAlertsEnabled) {
+      setTurnAlertsEnabled(false);
+      return;
+    }
+
+    if (turnAlertPermission === 'granted') {
+      setTurnAlertsEnabled(true);
+      return;
+    }
+
+    const nextPermission = await turnAlertNotifier.requestPermission();
+    setTurnAlertsEnabled(nextPermission === 'granted');
+  }, [turnAlertNotifier, turnAlertPermission, turnAlertsEnabled]);
 
   // Record this ticket in the same-day device ledger (`nt.tickets.v1`) without feedbackToken or PII.
   useEffect(() => {
@@ -124,6 +204,8 @@ export function PerforatedTicketView({
 
   const isCalling = status === 'CALLING';
   const isCompleted = status === 'COMPLETED';
+  const isActiveTicket = status === 'WAITING' || status === 'CALLING' || status === 'SERVING';
+  const showTurnAlertControl = isActiveTicket && turnAlertPermission !== 'unsupported';
   const showFeedbackCta = isCompleted && Boolean(feedbackToken && feedbackToken.trim().length > 0);
 
   return (
@@ -208,6 +290,38 @@ export function PerforatedTicketView({
               >
                 <BellRing className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Sắp đến lượt của bạn. Vui lòng có mặt gần khu vực quầy phục vụ.</span>
+              </div>
+            ) : null}
+
+            {showTurnAlertControl ? (
+              <div
+                data-turn-alert-control="true"
+                className="space-y-2 rounded-nt-pane border border-nt-rule bg-nt-paper p-3"
+              >
+                <button
+                  type="button"
+                  aria-pressed={turnAlertsEnabled}
+                  disabled={turnAlertPermission === 'denied'}
+                  onClick={() => void handleToggleTurnAlerts()}
+                  className={cn(
+                    'inline-flex min-h-11 min-w-11 w-full items-center justify-center gap-2 rounded-nt-control border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                    turnAlertsEnabled
+                      ? 'border-nt-brand-border bg-nt-brand-wash text-nt-brand'
+                      : 'border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-well'
+                  )}
+                >
+                  <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Thông báo đến lượt</span>
+                </button>
+                <p
+                  data-turn-alert-status={turnAlertPermission}
+                  className={cn(
+                    'text-xs leading-relaxed',
+                    turnAlertPermission === 'denied' ? 'text-nt-amber-ink' : 'text-nt-ink-muted'
+                  )}
+                >
+                  {getTurnAlertFeedback(turnAlertPermission, turnAlertsEnabled)}
+                </p>
               </div>
             ) : null}
 

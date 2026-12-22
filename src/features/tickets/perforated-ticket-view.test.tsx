@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { TICKET_LEDGER_STORAGE_KEY } from '@/lib/ledger/ticket-ledger';
@@ -40,10 +41,55 @@ function makeTicket(overrides: Partial<ProjectedPublicTicket> = {}): ProjectedPu
   };
 }
 
+interface RecordedNotification {
+  title: string;
+  options: NotificationOptions | undefined;
+}
+
+const originalNotificationDescriptor = Object.getOwnPropertyDescriptor(window, 'Notification');
+
+function restoreNotification(): void {
+  if (originalNotificationDescriptor) {
+    Object.defineProperty(window, 'Notification', originalNotificationDescriptor);
+    return;
+  }
+
+  Object.defineProperty(window, 'Notification', {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+}
+
+function installMockNotification(initialPermission: NotificationPermission) {
+  const instances: RecordedNotification[] = [];
+
+  class MockNotification {
+    static permission: NotificationPermission = initialPermission;
+    static requestPermission = jest.fn(async () => MockNotification.permission);
+
+    constructor(title: string, options?: NotificationOptions) {
+      instances.push({ title, options });
+    }
+  }
+
+  Object.defineProperty(window, 'Notification', {
+    value: MockNotification,
+    configurable: true,
+    writable: true,
+  });
+
+  return { MockNotification, instances };
+}
+
 describe('PerforatedTicketView', () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    restoreNotification();
   });
 
   it('renders perforated card metrics, approaching alert, and updates live via SSE to COMPLETED with transient feedbackToken', () => {
@@ -170,4 +216,241 @@ describe('PerforatedTicketView', () => {
       expect(screen.queryByRole('link', { name: /Đánh giá trải nghiệm/ })).not.toBeInTheDocument();
     }
   );
+
+  it('shows the Turn Alert toggle while active and requests permission only after an explicit click', async () => {
+    const { MockNotification, instances } = installMockNotification('default');
+    const harness = createMockEventSourceHarness();
+    const user = userEvent.setup();
+
+    render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({ approachingTurnAlert: false })}
+        eventSourceFactory={harness.factory}
+      />
+    );
+
+    const toggle = screen.getByRole('button', { name: 'Thông báo đến lượt' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle.className).toContain('min-h-11');
+    expect(toggle.className).toContain('min-w-11');
+    expect(screen.getByText(/Bật để nhận thông báo trên trình duyệt/)).toBeInTheDocument();
+    expect(MockNotification.requestPermission).not.toHaveBeenCalled();
+    expect(instances).toHaveLength(0);
+
+    MockNotification.permission = 'granted';
+    MockNotification.requestPermission.mockResolvedValueOnce('granted');
+
+    await user.click(toggle);
+
+    expect(MockNotification.requestPermission).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByText('Thông báo đến lượt đang bật trên trình duyệt này.')
+    ).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+    const source = harness.sources[0];
+    act(() => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'queue-progress',
+        JSON.stringify({
+          ticketCode: 'A-042',
+          status: 'WAITING',
+          approachingTurnAlert: true,
+          counterLabel: null,
+          peopleAheadCount: 1,
+          estimatedWaitMinutes: 15,
+          currentServingNumber: 'A-041',
+        }),
+        'boot-1:1'
+      );
+    });
+
+    expect(instances).toHaveLength(1);
+    expect(instances[0]?.title).toBe('Sắp đến lượt của bạn');
+  });
+
+  it('fires approaching and CALLING Turn Alerts once when granted and opted in, ignoring SSE reconnects', async () => {
+    const { MockNotification, instances } = installMockNotification('granted');
+    const harness = createMockEventSourceHarness();
+    const user = userEvent.setup();
+
+    render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({ approachingTurnAlert: false })}
+        eventSourceFactory={harness.factory}
+      />
+    );
+
+    const toggle = screen.getByRole('button', { name: 'Thông báo đến lượt' });
+    await user.click(toggle);
+
+    expect(MockNotification.requestPermission).not.toHaveBeenCalled();
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      await screen.findByText('Thông báo đến lượt đang bật trên trình duyệt này.')
+    ).toBeInTheDocument();
+
+    const source = harness.sources[0];
+    const approachingPayload = JSON.stringify({
+      ticketCode: 'A-042',
+      status: 'WAITING',
+      approachingTurnAlert: true,
+      counterLabel: null,
+      peopleAheadCount: 1,
+      estimatedWaitMinutes: 15,
+      currentServingNumber: 'A-041',
+    });
+    const callingPayload = JSON.stringify({
+      ticketCode: 'A-042',
+      status: 'CALLING',
+      approachingTurnAlert: false,
+      counterLabel: 'Phòng 201',
+      peopleAheadCount: 0,
+      estimatedWaitMinutes: 0,
+      currentServingNumber: 'A-042',
+    });
+
+    act(() => {
+      source?.emitOpen();
+      source?.emitEvent('queue-progress', approachingPayload, 'boot-1:1');
+    });
+    expect(instances).toHaveLength(1);
+
+    // Reconnect and redeliver the same approaching frame: no duplicate alert.
+    act(() => {
+      source?.emitError(0);
+      source?.emitOpen();
+      source?.emitEvent('queue-progress', approachingPayload, 'boot-1:2');
+    });
+    expect(instances).toHaveLength(1);
+
+    act(() => {
+      source?.emitEvent('TICKET_CALLED', callingPayload, 'boot-1:3');
+    });
+    expect(instances).toHaveLength(2);
+    expect(instances[1]?.title).toBe('Đến lượt bạn');
+    expect(instances[1]?.options?.body).toContain('Phòng 201');
+
+    // Reconnect and redeliver the same CALLING frame: no duplicate alert.
+    act(() => {
+      source?.emitError(0);
+      source?.emitOpen();
+      source?.emitEvent('TICKET_CALLED', callingPayload, 'boot-1:4');
+    });
+    expect(instances).toHaveLength(2);
+  });
+
+  it('shows blocked permission feedback and falls back to the in-page banner when denied', () => {
+    const { MockNotification, instances } = installMockNotification('denied');
+    const harness = createMockEventSourceHarness();
+
+    render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({ approachingTurnAlert: true })}
+        eventSourceFactory={harness.factory}
+      />
+    );
+
+    const toggle = screen.getByRole('button', { name: 'Thông báo đến lượt' });
+    expect(toggle).toBeDisabled();
+    expect(
+      screen.getByText(
+        'Trình duyệt đang chặn thông báo đến lượt. Bạn vẫn sẽ thấy cảnh báo trên trang này.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Sắp đến lượt của bạn/)).toBeInTheDocument();
+
+    const source = harness.sources[0];
+    act(() => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_CALLED',
+        JSON.stringify({
+          ticketCode: 'A-042',
+          status: 'CALLING',
+          approachingTurnAlert: false,
+          counterLabel: 'Phòng 201',
+          peopleAheadCount: 0,
+          estimatedWaitMinutes: 0,
+          currentServingNumber: 'A-042',
+        }),
+        'boot-1:1'
+      );
+    });
+
+    expect(instances).toHaveLength(0);
+    expect(MockNotification.requestPermission).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/Đến lượt bạn\. Vui lòng di chuyển tới Phòng 201\./)
+    ).toBeInTheDocument();
+  });
+
+  it('degrades silently to the in-page banner when browser notifications are unsupported', () => {
+    Object.defineProperty(window, 'Notification', {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    const harness = createMockEventSourceHarness();
+
+    render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({ approachingTurnAlert: true })}
+        eventSourceFactory={harness.factory}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Thông báo đến lượt' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Sắp đến lượt của bạn/)).toBeInTheDocument();
+
+    const source = harness.sources[0];
+    act(() => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_CALLED',
+        JSON.stringify({
+          ticketCode: 'A-042',
+          status: 'CALLING',
+          approachingTurnAlert: false,
+          counterLabel: 'Phòng 201',
+          peopleAheadCount: 0,
+          estimatedWaitMinutes: 0,
+          currentServingNumber: 'A-042',
+        }),
+        'boot-1:1'
+      );
+    });
+
+    expect(
+      screen.getByText(/Đến lượt bạn\. Vui lòng di chuyển tới Phòng 201\./)
+    ).toBeInTheDocument();
+  });
+
+  it('hides the Turn Alert toggle for a completed ticket', () => {
+    installMockNotification('granted');
+
+    render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({
+          status: 'COMPLETED',
+          approachingTurnAlert: false,
+          peopleAheadCount: 0,
+          estimatedWaitMinutes: 0,
+        })}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Thông báo đến lượt' })).not.toBeInTheDocument();
+  });
 });
