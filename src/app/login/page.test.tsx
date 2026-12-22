@@ -363,4 +363,29 @@ describe('/login Tenant Selection', () => {
       expect(mockRedirect).toHaveBeenCalledWith(expectedPath);
     }
   );
+
+  it('redirects directly to portal when access token expired but refresh token and session metadata remain', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_refresh_token') {
+        return { name, value: 'active-refresh-jwt' };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'u-2',
+            email: 'counter@nextturn.vn',
+            fullName: 'Nhân viên quầy',
+            primaryRole: 'COUNTER_STAFF',
+            roles: ['COUNTER_STAFF'],
+            tenantCode: 'spa-a',
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    await expect(LoginPage()).rejects.toThrow('NEXT_REDIRECT:/spa-a/counter');
+    expect(mockRedirect).toHaveBeenCalledWith('/spa-a/counter');
+  });
 });

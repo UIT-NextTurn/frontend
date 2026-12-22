@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, Loader2, LogOut, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -115,15 +115,40 @@ function resolveQueryRecoveryState(oauthError: string, code: string): CallbackAl
   return null;
 }
 
-function RecoveryActions({ onRetry }: { onRetry: (() => void) | null }) {
+function RecoveryActions({
+  onRetry,
+  onSignOut,
+  isSigningOut,
+}: {
+  onRetry: (() => void) | null;
+  onSignOut: () => void;
+  isSigningOut: boolean;
+}) {
   return (
     <div className="space-y-3">
       {onRetry ? (
-        <Button type="button" size="lg" className="w-full" onClick={onRetry}>
+        <Button
+          type="button"
+          size="lg"
+          className="w-full"
+          onClick={onRetry}
+          disabled={isSigningOut}
+        >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           <span>Thử lại</span>
         </Button>
       ) : null}
+      <Button
+        type="button"
+        variant="secondary"
+        size="lg"
+        className="w-full"
+        onClick={onSignOut}
+        disabled={isSigningOut}
+      >
+        <LogOut className="h-4 w-4" aria-hidden="true" />
+        <span>{isSigningOut ? 'Đang xóa phiên đăng nhập…' : 'Đăng xuất và xóa phiên'}</span>
+      </Button>
       <Button asChild variant="secondary" size="lg" className="w-full">
         <Link href="/login">Quay lại chọn cơ sở</Link>
       </Button>
@@ -178,6 +203,7 @@ export function OidcCallbackClient() {
   const startedCodeRef = useRef<string | null>(null);
   const clearedStaleSessionRef = useRef(false);
   const [exchangeError, setExchangeError] = useState<ScopedExchangeError | null>(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   const runExchange = useCallback(
     async (authCode: string) => {
@@ -304,6 +330,23 @@ export function OidcCallbackClient() {
     void runExchange(code);
   }, [code, runExchange]);
 
+  const handleSignOut = useCallback(async () => {
+    setIsSigningOut(true);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Proceed to /login even if logout request fails.
+    }
+
+    try {
+      window.sessionStorage.clear();
+    } catch {
+      // Ignore storage access errors.
+    }
+
+    router.replace('/login');
+  }, [router]);
+
   if (activeError) {
     return (
       <Card className="w-full max-w-[420px]">
@@ -319,6 +362,10 @@ export function OidcCallbackClient() {
           </Alert>
           <RecoveryActions
             onRetry={activeError.retryable && !queryRecoveryError ? handleRetry : null}
+            onSignOut={() => {
+              void handleSignOut();
+            }}
+            isSigningOut={isSigningOut}
           />
         </CardContent>
       </Card>
