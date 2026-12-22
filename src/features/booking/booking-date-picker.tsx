@@ -1,8 +1,8 @@
-import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { Calendar as CalendarIcon } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { Labels } from 'react-day-picker';
 
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Calendar } from '@/components/ui/calendar';
 
 export interface BookingDatePickerProps {
   windowDates: readonly string[];
@@ -17,30 +17,60 @@ export interface BookingDatePickerProps {
 
 interface MonthPage {
   month: string;
-  label: string;
   dates: string[];
 }
 
-function formatMonthLabel(monthKey: string): string {
-  const parts = monthKey.split('-');
-  if (parts.length !== 2) {
-    return monthKey;
+function formatMonthKey(date: Date): string {
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
+function parseMonthKey(monthKey: string): Date | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+  if (!match) {
+    return null;
   }
-  const monthNumber = Number(parts[1]);
-  return `Tháng ${monthNumber}/${parts[0]}`;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) {
+    return null;
+  }
+  return new Date(year, month - 1, 1);
+}
+
+function formatIsoDate(date: Date): string {
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function parseIsoDate(dateIso: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return date;
 }
 
 function groupDatesByMonth(windowDates: readonly string[]): MonthPage[] {
   const pages: MonthPage[] = [];
   const byMonth = new Map<string, MonthPage>();
 
-  for (const dateIso of windowDates) {
+  for (const dateIso of [...windowDates].sort()) {
     const month = dateIso.slice(0, 7);
     let page = byMonth.get(month);
     if (!page) {
       page = {
         month,
-        label: formatMonthLabel(month),
         dates: [],
       };
       byMonth.set(month, page);
@@ -66,10 +96,19 @@ function formatDateOptionLabel(dateIso: string): { weekday: string; dayMonth: st
   return { weekday, dayMonth };
 }
 
+const bookingCalendarLabels: Partial<Labels> = {
+  labelDayButton: (date) => {
+    const isoDate = formatIsoDate(date);
+    const { weekday, dayMonth } = formatDateOptionLabel(isoDate);
+    return `${weekday} ${dayMonth} (${isoDate})`;
+  },
+};
+
 /**
- * Date picker placed after `Điểm phục vụ` in Step 1. Pages dates by calendar
- * month (at most one month per page) bounded by `maxAdvanceBookingDays` and
- * disables dates that have no eligible Time Slots or Service Point shift.
+ * Date picker placed after `Điểm phục vụ` in Step 1. Renders one calendar
+ * month per page through the themed `Calendar` primitive, bounded by the
+ * `windowDates` window generated from `maxAdvanceBookingDays`, and disables
+ * dates that have no eligible Time Slots or Service Point shift.
  */
 export function BookingDatePicker({
   windowDates,
@@ -83,66 +122,83 @@ export function BookingDatePicker({
 }: BookingDatePickerProps) {
   const headingId = useId();
   const monthPages = useMemo(() => groupDatesByMonth(windowDates), [windowDates]);
-  const [requestedPageIndex, setRequestedPageIndex] = useState(0);
+  const windowDateSet = useMemo(() => new Set(windowDates), [windowDates]);
+  const [visibleMonth, setVisibleMonth] = useState<string | null>(null);
+  const reportedMonthRef = useRef<string | null>(null);
 
-  const activePageIndex =
-    monthPages.length === 0 ? 0 : Math.min(requestedPageIndex, monthPages.length - 1);
-  const activePage = monthPages[activePageIndex] ?? null;
-  const activeMonth = activePage?.month ?? null;
+  const monthKeys = useMemo(() => new Set(monthPages.map((page) => page.month)), [monthPages]);
+  const selectedMonth = selectedDate ? selectedDate.slice(0, 7) : null;
+  const firstMonth = monthPages[0]?.month ?? null;
+  const lastMonth = monthPages[monthPages.length - 1]?.month ?? null;
+
+  const activeMonth =
+    visibleMonth && monthKeys.has(visibleMonth)
+      ? visibleMonth
+      : selectedMonth && monthKeys.has(selectedMonth)
+        ? selectedMonth
+        : firstMonth;
 
   useEffect(() => {
-    if (activeMonth && onVisibleMonthChange) {
-      onVisibleMonthChange(activeMonth);
+    if (!activeMonth) {
+      reportedMonthRef.current = null;
+      return;
     }
+    if (!onVisibleMonthChange || reportedMonthRef.current === activeMonth) {
+      return;
+    }
+    reportedMonthRef.current = activeMonth;
+    onVisibleMonthChange(activeMonth);
   }, [activeMonth, onVisibleMonthChange]);
 
-  const visibleDates = activePage?.dates ?? [];
-  const hasEnabledDateInWindow =
-    enabledDates === null ? windowDates.length > 0 : windowDates.some((d) => enabledDates.has(d));
+  const activeMonthDate = activeMonth ? parseMonthKey(activeMonth) : null;
+  const startMonth = firstMonth ? parseMonthKey(firstMonth) : null;
+  const endMonth = lastMonth ? parseMonthKey(lastMonth) : null;
+  const selectedDateValue = selectedDate ? parseIsoDate(selectedDate) : null;
+
+  function isDateAvailable(dateIso: string): boolean {
+    if (!windowDateSet.has(dateIso)) {
+      return false;
+    }
+    if (enabledDates !== null && !enabledDates.has(dateIso)) {
+      return false;
+    }
+    return true;
+  }
+
+  function isDayDisabled(date: Date): boolean {
+    if (disabled || isLoadingAvailability) {
+      return true;
+    }
+    return !isDateAvailable(formatIsoDate(date));
+  }
+
+  function handleCalendarSelect(triggerDate: Date): void {
+    const dateIso = formatIsoDate(triggerDate);
+    if (disabled || isLoadingAvailability || !isDateAvailable(dateIso)) {
+      return;
+    }
+    onSelectDate(dateIso);
+  }
+
+  const visibleMonthDates = activeMonth
+    ? (monthPages.find((page) => page.month === activeMonth)?.dates ?? [])
+    : [];
   const hasEnabledDateInMonth =
-    enabledDates === null ? visibleDates.length > 0 : visibleDates.some((d) => enabledDates.has(d));
+    enabledDates === null
+      ? visibleMonthDates.length > 0
+      : visibleMonthDates.some((dateIso) => enabledDates.has(dateIso));
 
   return (
     <section aria-labelledby={headingId} className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-4 w-4 text-nt-tenant-brand" strokeWidth={1.5} aria-hidden="true" />
-          <h2 id={headingId} className="text-sm font-semibold text-nt-ink">
-            Chọn ngày hẹn
-          </h2>
-        </div>
-
-        {monthPages.length > 1 && activePage ? (
-          <div className="flex items-center gap-1" aria-label="Chuyển tháng">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="min-h-[44px] min-w-[44px] px-2"
-              aria-label="Tháng trước"
-              disabled={activePageIndex === 0}
-              onClick={() => setRequestedPageIndex(Math.max(0, activePageIndex - 1))}
-            >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            </Button>
-            <span className="font-tabular min-w-[104px] text-center text-xs font-semibold text-nt-ink">
-              {activePage.label}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="min-h-[44px] min-w-[44px] px-2"
-              aria-label="Tháng sau"
-              disabled={activePageIndex >= monthPages.length - 1}
-              onClick={() =>
-                setRequestedPageIndex(Math.min(monthPages.length - 1, activePageIndex + 1))
-              }
-            >
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </div>
-        ) : null}
+      <div className="flex items-center gap-2">
+        <CalendarIcon
+          className="h-4 w-4 text-nt-tenant-brand"
+          strokeWidth={1.5}
+          aria-hidden="true"
+        />
+        <h2 id={headingId} className="text-sm font-semibold text-nt-ink">
+          Chọn ngày hẹn
+        </h2>
       </div>
 
       {isLoadingAvailability ? (
@@ -151,10 +207,12 @@ export function BookingDatePicker({
         </p>
       ) : null}
 
-      {!isLoadingAvailability && !hasEnabledDateInWindow && monthPages.length <= 1 ? (
-        <p className="rounded-nt-pane border border-nt-rule bg-nt-well px-3.5 py-3 text-sm text-nt-ink-muted">
-          {emptyMessage}
-        </p>
+      {monthPages.length === 0 ? (
+        !isLoadingAvailability ? (
+          <p className="rounded-nt-pane border border-nt-rule bg-nt-well px-3.5 py-3 text-sm text-nt-ink-muted">
+            {emptyMessage}
+          </p>
+        ) : null
       ) : (
         <>
           {!isLoadingAvailability && !hasEnabledDateInMonth ? (
@@ -162,40 +220,26 @@ export function BookingDatePicker({
               {emptyMessage}
             </p>
           ) : null}
-          <div
-            role="radiogroup"
-            aria-labelledby={headingId}
-            className="grid grid-cols-3 gap-2 sm:grid-cols-4"
-          >
-            {visibleDates.map((dateIso) => {
-              const isDateAvailable = enabledDates === null || enabledDates.has(dateIso);
-              const isSelected = selectedDate === dateIso;
-              const { weekday, dayMonth } = formatDateOptionLabel(dateIso);
-
-              return (
-                <button
-                  key={dateIso}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  aria-label={`${weekday} ${dayMonth} (${dateIso})`}
-                  disabled={disabled || isLoadingAvailability || !isDateAvailable}
-                  onClick={() => onSelectDate(dateIso)}
-                  className={cn(
-                    'flex min-h-[48px] flex-col items-center justify-center rounded-nt-control border px-2 py-2 text-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:border-nt-rule disabled:bg-nt-well disabled:text-nt-ink-subtle disabled:opacity-60',
-                    isSelected
-                      ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
-                      : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
-                  )}
-                >
-                  <span className="text-[11px] font-medium capitalize text-nt-ink-muted">
-                    {weekday}
-                  </span>
-                  <span className="font-tabular text-sm font-semibold">{dayMonth}</span>
-                </button>
-              );
-            })}
-          </div>
+          {activeMonthDate && startMonth && endMonth ? (
+            <Calendar
+              mode="single"
+              selected={selectedDateValue ?? undefined}
+              month={activeMonthDate}
+              startMonth={startMonth}
+              endMonth={endMonth}
+              numberOfMonths={1}
+              weekStartsOn={1}
+              showOutsideDays={false}
+              disabled={isDayDisabled}
+              labels={bookingCalendarLabels}
+              aria-labelledby={headingId}
+              onMonthChange={(nextMonth) => setVisibleMonth(formatMonthKey(nextMonth))}
+              onSelect={(selected, triggerDate) => {
+                void selected;
+                handleCalendarSelect(triggerDate);
+              }}
+            />
+          ) : null}
         </>
       )}
     </section>
