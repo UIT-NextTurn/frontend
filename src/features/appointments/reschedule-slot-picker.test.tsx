@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event';
 
 import {
   fetchAvailableSlots,
+  fetchMonthSlotAvailability,
   fetchSpecialistDirectory,
   holdBookingSlot,
 } from '@/features/booking/booking-client';
+import type { MonthSlotAvailability } from '@/features/booking/booking-client';
 import type { SpecialistDirectoryData, TimeSlot } from '@/features/booking/booking.schema';
 
 import { AppointmentApiError, rescheduleAppointment } from './appointment-api';
@@ -18,6 +20,7 @@ jest.mock('@/features/booking/booking-client', () => {
     ...actual,
     fetchSpecialistDirectory: jest.fn(),
     fetchAvailableSlots: jest.fn(),
+    fetchMonthSlotAvailability: jest.fn(),
     holdBookingSlot: jest.fn(),
   };
 });
@@ -63,6 +66,7 @@ jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
 
 const mockFetchDirectory = jest.mocked(fetchSpecialistDirectory);
 const mockFetchSlots = jest.mocked(fetchAvailableSlots);
+const mockFetchMonthAvailability = jest.mocked(fetchMonthSlotAvailability);
 const mockHoldSlot = jest.mocked(holdBookingSlot);
 const mockReschedule = jest.mocked(rescheduleAppointment);
 
@@ -141,8 +145,14 @@ describe('RescheduleSlotPicker', () => {
   beforeEach(() => {
     mockFetchDirectory.mockReset();
     mockFetchSlots.mockReset();
+    mockFetchMonthAvailability.mockReset();
     mockHoldSlot.mockReset();
     mockReschedule.mockReset();
+    mockFetchMonthAvailability.mockResolvedValue({
+      month: '2099-01',
+      checkedDates: baseDirectory.windowDates,
+      availableDates: baseDirectory.windowDates,
+    });
   });
 
   it('preserves appointed Service Point by default, shows no-hold notice, performs no hold, and requires two-tap confirmation', async () => {
@@ -176,8 +186,10 @@ describe('RescheduleSlotPicker', () => {
     const day12Btn = await screen.findByRole('radio', { name: /12\/01/ });
     const day13Btn = screen.getByRole('radio', { name: /13\/01/ });
     const day14Btn = screen.getByRole('radio', { name: /14\/01/ });
+    await waitFor(() => {
+      expect(day13Btn).toBeEnabled();
+    });
     expect(day12Btn).toBeDisabled();
-    expect(day13Btn).toBeEnabled();
     expect(day14Btn).toBeDisabled();
 
     // Only slots containing staff-lan are shown (09:00 - 09:30 shown, 10:00 - 10:30 filtered out)
@@ -509,5 +521,145 @@ describe('RescheduleSlotPicker', () => {
       within(alert).queryByRole('button', { name: 'BS. Trần Văn Minh' })
     ).not.toBeInTheDocument();
     expect(within(alert).getByRole('button', { name: 'Để cơ sở sắp xếp' })).toBeInTheDocument();
+  });
+
+  it('prefetches availability per visible month across maxAdvanceBookingDays, disables no-slot dates for the preserved Service Point, and blocks selecting them', async () => {
+    const user = userEvent.setup();
+    mockFetchDirectory.mockResolvedValueOnce({
+      ...baseDirectory,
+      maxAdvanceBookingDays: 4,
+      windowDates: ['2099-01-30', '2099-01-31', '2099-02-01', '2099-02-02'],
+      specialists: [
+        {
+          id: 'staff-lan',
+          staffCode: 'SP-01',
+          fullName: 'BS. Nguyễn Thị Lan',
+          availableDates: ['2099-01-30', '2099-01-31', '2099-02-01', '2099-02-02'],
+        },
+      ],
+    });
+    mockFetchMonthAvailability.mockImplementation(
+      async (requestTenantSlug, requestServiceId, month) => {
+        if (requestTenantSlug !== 'pk-alpha' || requestServiceId !== 'svc-1') {
+          throw new Error('Unexpected month availability request.');
+        }
+        return month === '2099-01'
+          ? {
+              month: '2099-01',
+              checkedDates: ['2099-01-30', '2099-01-31'],
+              availableDates: ['2099-01-31'],
+            }
+          : {
+              month: '2099-02',
+              checkedDates: ['2099-02-01', '2099-02-02'],
+              availableDates: ['2099-02-02'],
+            };
+      }
+    );
+    mockFetchSlots.mockResolvedValue([]);
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment({ workDate: '2099-01-31' })}
+        onClose={jest.fn()}
+        onRescheduled={jest.fn()}
+      />
+    );
+
+    expect(await screen.findByText('Tháng 1/2099')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-01');
+    });
+
+    const jan30 = await screen.findByRole('radio', { name: /30\/01/ });
+    const jan31 = screen.getByRole('radio', { name: /31\/01/ });
+    await waitFor(() => {
+      expect(jan31).toBeEnabled();
+    });
+    expect(jan30).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Tháng trước' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+
+    await user.click(jan30);
+    expect(mockFetchSlots).not.toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-01-30');
+
+    await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
+    expect(await screen.findByText('Tháng 2/2099')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-02');
+    });
+
+    const feb1 = screen.getByRole('radio', { name: /01\/02/ });
+    const feb2 = screen.getByRole('radio', { name: /02\/02/ });
+    await waitFor(() => {
+      expect(feb2).toBeEnabled();
+    });
+    expect(feb1).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Tháng sau' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+
+    await user.click(feb1);
+    expect(mockFetchSlots).not.toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-02-01');
+
+    await user.click(feb2);
+    await waitFor(() => {
+      expect(mockFetchSlots).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-02-02');
+    });
+  });
+
+  it('keeps the calendar visible with progressive availability fill instead of blocking behind an empty spinner', async () => {
+    let resolveAvailability: (value: MonthSlotAvailability) => void = () => undefined;
+    const pendingAvailability = new Promise<MonthSlotAvailability>((resolve) => {
+      resolveAvailability = resolve;
+    });
+    mockFetchDirectory.mockResolvedValueOnce(baseDirectory);
+    mockFetchMonthAvailability.mockImplementationOnce(() => pendingAvailability);
+    mockFetchSlots.mockResolvedValue([]);
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment({
+          requestedProviderId: 'staff-minh',
+          requestedProviderName: 'BS. Trần Minh',
+          workDate: '2099-01-12',
+        })}
+        onClose={jest.fn()}
+        onRescheduled={jest.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-01');
+    });
+
+    expect(screen.getByText('Tháng 1/2099')).toBeInTheDocument();
+    expect(screen.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toBeInTheDocument();
+    expect(screen.queryByText('Đang tải lịch phục vụ...')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /12\/01/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /13\/01/ })).toBeDisabled();
+    expect(
+      screen.queryByText(/chưa có lịch trực phù hợp trong khoảng thời gian mở đặt/i)
+    ).not.toBeInTheDocument();
+
+    resolveAvailability({
+      month: '2099-01',
+      checkedDates: ['2099-01-12', '2099-01-13', '2099-01-14'],
+      availableDates: ['2099-01-13'],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: /13\/01/ })).toBeEnabled();
+    });
+    expect(screen.queryByText('Đang kiểm tra ngày còn khung giờ trống...')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /12\/01/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /14\/01/ })).toBeDisabled();
   });
 });

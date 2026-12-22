@@ -1,13 +1,14 @@
 'use client';
 
 import { AlertTriangle, CalendarClock, Info, RefreshCw, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   BookingApiError,
   fetchAvailableSlots,
+  fetchMonthSlotAvailability,
   fetchSpecialistDirectory,
   sendDelegatedBookingOtp,
   verifyDelegatedBookingOtp,
@@ -68,6 +69,11 @@ interface SlotsState {
   error: string | null;
 }
 
+interface MonthAvailabilityEntry {
+  status: 'loading' | 'ready' | 'error';
+  availableDates: ReadonlySet<string>;
+}
+
 function pickInitialDate(
   directory: SpecialistDirectoryData,
   servicePointId: string | null,
@@ -124,6 +130,19 @@ function RescheduleSlotPickerContent({
     initialProviderId
   );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [visibleMonthOverride, setVisibleMonthOverride] = useState<string | null>(null);
+  const [monthAvailability, setMonthAvailability] = useState<
+    Record<string, MonthAvailabilityEntry>
+  >({});
+  const requestedMonthsRef = useRef<Set<string>>(new Set());
+  const isMountedRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const [slotsReloadKey, setSlotsReloadKey] = useState<number>(0);
   const [slotsState, setSlotsState] = useState<SlotsState>({
@@ -146,6 +165,32 @@ function RescheduleSlotPickerContent({
 
   const activeSlotsFetchKey = selectedDate ? `${selectedDate}:${slotsReloadKey}` : null;
   const slotsLoading = activeSlotsFetchKey !== null && slotsState.fetchKey !== activeSlotsFetchKey;
+
+  const firstWindowMonth = directory?.windowDates[0]?.slice(0, 7) ?? null;
+  const activeVisibleMonth = useMemo(() => {
+    if (!directory || directory.windowDates.length === 0) {
+      return null;
+    }
+    const isMonthInWindow = (month: string) =>
+      directory.windowDates.some((dateIso) => dateIso.startsWith(`${month}-`));
+    if (visibleMonthOverride && isMonthInWindow(visibleMonthOverride)) {
+      return visibleMonthOverride;
+    }
+    const selectedMonth = selectedDate?.slice(0, 7) ?? null;
+    if (selectedMonth && isMonthInWindow(selectedMonth)) {
+      return selectedMonth;
+    }
+    return firstWindowMonth;
+  }, [directory, visibleMonthOverride, selectedDate, firstWindowMonth]);
+
+  const activeMonthAvailability = activeVisibleMonth
+    ? (monthAvailability[activeVisibleMonth] ?? null)
+    : null;
+  const availabilityLoading =
+    Boolean(activeVisibleMonth) &&
+    (!activeMonthAvailability || activeMonthAvailability.status === 'loading');
+  const monthAvailableDates =
+    activeMonthAvailability?.status === 'ready' ? activeMonthAvailability.availableDates : null;
   const slots = useMemo(
     () =>
       activeSlotsFetchKey !== null && slotsState.fetchKey === activeSlotsFetchKey
@@ -236,6 +281,47 @@ function RescheduleSlotPickerContent({
   }, [tenantSlug, appointment.serviceId, selectedDate, activeSlotsFetchKey]);
 
   useEffect(() => {
+    if (!activeVisibleMonth) {
+      return;
+    }
+
+    const requestKey = `${tenantSlug}:${appointment.serviceId}:${activeVisibleMonth}`;
+    if (requestedMonthsRef.current.has(requestKey)) {
+      return;
+    }
+    requestedMonthsRef.current.add(requestKey);
+
+    const requestedMonth = activeVisibleMonth;
+    setMonthAvailability((prev) => ({
+      ...prev,
+      [requestedMonth]: { status: 'loading', availableDates: new Set() },
+    }));
+
+    fetchMonthSlotAvailability(tenantSlug, appointment.serviceId, requestedMonth)
+      .then((data) => {
+        if (!isMountedRef.current) {
+          return;
+        }
+        setMonthAvailability((prev) => ({
+          ...prev,
+          [requestedMonth]: {
+            status: 'ready',
+            availableDates: new Set(data.availableDates),
+          },
+        }));
+      })
+      .catch(() => {
+        if (!isMountedRef.current) {
+          return;
+        }
+        setMonthAvailability((prev) => ({
+          ...prev,
+          [requestedMonth]: { status: 'error', availableDates: new Set() },
+        }));
+      });
+  }, [activeVisibleMonth, tenantSlug, appointment.serviceId]);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !isSubmitting && verificationStep === 'idle') {
         onClose();
@@ -254,14 +340,24 @@ function RescheduleSlotPickerContent({
 
   const enabledDates = useMemo<ReadonlySet<string> | null>(() => {
     if (selectedServicePointId === null) {
-      return null;
+      return monthAvailableDates;
     }
     if (!selectedSpecialist) {
       // Explicit Service Point has zero shifts in the window: block all dates rather than falling back to pooled.
       return new Set<string>();
     }
-    return new Set(selectedSpecialist.availableDates);
-  }, [selectedServicePointId, selectedSpecialist]);
+    const specialistDates = new Set(selectedSpecialist.availableDates);
+    if (!monthAvailableDates) {
+      return specialistDates;
+    }
+    const intersection = new Set<string>();
+    for (const dateIso of specialistDates) {
+      if (monthAvailableDates.has(dateIso)) {
+        intersection.add(dateIso);
+      }
+    }
+    return intersection;
+  }, [selectedServicePointId, selectedSpecialist, monthAvailableDates]);
 
   const isExplicitProviderUnavailableForWindow = Boolean(
     directory &&
@@ -586,6 +682,13 @@ function RescheduleSlotPickerContent({
               enabledDates={enabledDates}
               selectedDate={selectedDate}
               disabled={isSubmitting}
+              isLoadingAvailability={availabilityLoading}
+              emptyMessage={
+                selectedSpecialist
+                  ? undefined
+                  : 'Chưa có khung giờ trống trong tháng này. Vui lòng chọn tháng khác hoặc thử lại sau.'
+              }
+              onVisibleMonthChange={setVisibleMonthOverride}
               onSelectDate={handleSelectDate}
             />
 

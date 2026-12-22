@@ -75,6 +75,7 @@ function createInitialMockState(): MockBackendState {
     },
     specialists: [],
     slotServicePointMap: {},
+    noSlotDates: new Set(),
     otpSendCalls: [],
     otpVerifyCalls: [],
     holdCalls: [],
@@ -115,6 +116,7 @@ function resetMockState(state: MockBackendState): void {
   };
   state.specialists = [];
   state.slotServicePointMap = {};
+  state.noSlotDates.clear();
   state.otpSendCalls = [];
   state.otpVerifyCalls = [];
   state.holdCalls = [];

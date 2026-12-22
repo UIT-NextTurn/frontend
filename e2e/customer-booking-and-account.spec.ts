@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import {
   type E2eServerHandle,
@@ -28,29 +28,71 @@ test.afterEach(() => {
   networkGuard?.assertNoExternalRequests();
 });
 
+function getIsoDateUtcOffset(daysOffset: number): string {
+  return new Date(Date.now() + daysOffset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 function getTomorrowIsoUtc(): string {
-  return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return getIsoDateUtcOffset(1);
+}
+
+type CalendarScope = Page | Locator;
+
+async function revealCalendarDate(scope: CalendarScope, targetIso: string): Promise<Locator> {
+  const dateGroup = scope.getByRole('radiogroup', { name: 'Chọn ngày hẹn' });
+  await expect(dateGroup).toBeVisible({ timeout: 15_000 });
+  const loadingText = scope.getByText('Đang kiểm tra ngày còn khung giờ trống...');
+  await expect(loadingText).toHaveCount(0, { timeout: 15_000 });
+  const targetMonthKey = targetIso.slice(0, 7);
+
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const targetRadio = dateGroup.getByRole('radio', { name: new RegExp(targetIso) });
+    if ((await targetRadio.count()) > 0) {
+      return targetRadio;
+    }
+    const captionText = (await dateGroup.getByText(/Tháng \d+\/\d{4}/).textContent()) ?? '';
+    const captionMatch = /Tháng (\d+)\/(\d{4})/.exec(captionText);
+    if (!captionMatch) {
+      break;
+    }
+    const visibleMonthKey = `${captionMatch[2]}-${captionMatch[1]!.padStart(2, '0')}`;
+    const navButton = dateGroup.getByRole('button', {
+      name: visibleMonthKey < targetMonthKey ? 'Tháng sau' : 'Tháng trước',
+    });
+    await expect(navButton).not.toHaveAttribute('aria-disabled', 'true');
+    await navButton.click();
+    await expect(loadingText).toHaveCount(0, { timeout: 15_000 });
+  }
+
+  throw new Error(`Calendar date ${targetIso} was not reachable within the booking window.`);
+}
+
+async function selectCalendarDate(scope: CalendarScope, targetIso: string): Promise<void> {
+  const targetRadio = await revealCalendarDate(scope, targetIso);
+  await expect(targetRadio).toBeEnabled({ timeout: 15_000 });
+  await targetRadio.click();
+}
+
+async function expectCalendarAvailabilitySettled(scope: CalendarScope): Promise<void> {
+  const dateGroup = scope.getByRole('radiogroup', { name: 'Chọn ngày hẹn' });
+  await expect(scope.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  await expect(dateGroup.locator('[role="radio"]:not([disabled])').first()).toBeVisible({
+    timeout: 15_000,
+  });
 }
 
 async function selectBookingDate(page: Page, targetIso: string): Promise<void> {
-  const dateGroup = page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' });
-  await expect(dateGroup).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
-    timeout: 15_000,
-  });
+  await selectCalendarDate(page, targetIso);
+}
 
-  const dateRadio = dateGroup.getByRole('radio', { name: new RegExp(targetIso) });
-  if ((await dateRadio.count()) === 0) {
-    const nextMonthBtn = page.getByRole('button', { name: /Tháng sau/i });
-    if ((await nextMonthBtn.count()) > 0 && (await nextMonthBtn.isEnabled())) {
-      await nextMonthBtn.click();
-      await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
-        timeout: 15_000,
-      });
-    }
-  }
-  await expect(dateRadio).toBeEnabled({ timeout: 15_000 });
-  await dateRadio.click();
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const widths = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth);
 }
 
 async function completeEmailOtpModal(page: Page, email: string, otp: string): Promise<void> {
@@ -420,5 +462,80 @@ test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, an
       c.name.startsWith('nt_customer_')
     );
     expect(remainingCustomerCookies).toHaveLength(0);
+  });
+
+  test('selects bookable calendar dates, blocks no-slot dates, and reschedules on appointment detail without horizontal overflow', async ({
+    page,
+  }) => {
+    const tomorrowIso = getTomorrowIsoUtc();
+    const noSlotIso = getIsoDateUtcOffset(2);
+    const rescheduleTargetIso = getIsoDateUtcOffset(3);
+    servers.state.calendarSettings = {
+      minLeadTimeHours: 3,
+      maxAdvanceBookingDays: 14,
+      cancellationDeadlineHours: 12,
+    };
+    servers.state.noSlotDates.add(noSlotIso);
+
+    // 1. Booking flow: select a bookable date via calendar grid and reject disabled no-slot dates.
+    await page.goto(`${servers.baseUrl}/pk-alpha/book?serviceId=svc-1`);
+
+    const noSlotBookingDate = await revealCalendarDate(page, noSlotIso);
+    await expectCalendarAvailabilitySettled(page);
+    await expect(noSlotBookingDate).toBeDisabled();
+    await noSlotBookingDate.click({ force: true });
+    await expect(noSlotBookingDate).not.toBeChecked();
+    await expect(
+      page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' }).getByRole('radio', { checked: true })
+    ).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+
+    await selectBookingDate(page, tomorrowIso);
+    await page.getByRole('button', { name: /09:00 - 09:30/ }).click();
+    await completeEmailOtpModal(page, 'calendar.parity@example.vn', '333333');
+
+    await page.getByLabel('Họ và tên').fill('Phạm Lịch');
+    await page.getByLabel('Số điện thoại liên hệ').fill('0907778888');
+    await page.getByLabel('Nhập lại số điện thoại').fill('0907778888');
+    await page
+      .getByRole('checkbox', {
+        name: /Tôi xác nhận số điện thoại này dùng để liên hệ và tra cứu lịch hẹn/i,
+      })
+      .click();
+    await page.getByRole('button', { name: 'Xác nhận đặt hẹn' }).click();
+    await page.waitForURL('**/pk-alpha/appointments/APT-20261220-0001');
+
+    // 2. Reschedule on /<tenantSlug>/appointments/[appointmentCode]: same calendar parity.
+    await expect(page.getByRole('button', { name: 'Đổi lịch hẹn' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('button', { name: 'Đổi lịch hẹn' }).click();
+    const rescheduleDialog = page.getByRole('dialog');
+    await expect(rescheduleDialog).toBeVisible();
+
+    const noSlotRescheduleDate = await revealCalendarDate(rescheduleDialog, noSlotIso);
+    await expectCalendarAvailabilitySettled(rescheduleDialog);
+    await expect(noSlotRescheduleDate).toBeDisabled();
+    await noSlotRescheduleDate.click({ force: true });
+    await expect(noSlotRescheduleDate).not.toBeChecked();
+    await expectNoHorizontalOverflow(page);
+
+    await selectCalendarDate(rescheduleDialog, rescheduleTargetIso);
+    const rescheduleSlot = rescheduleDialog.getByRole('button', { name: /09:00 - 09:30/ });
+    await expect(rescheduleSlot).toBeVisible({ timeout: 15_000 });
+
+    const confirmReschedule = rescheduleDialog.getByRole('button', {
+      name: 'Xác nhận đổi lịch',
+    });
+    await expect(confirmReschedule).toBeDisabled();
+    await rescheduleSlot.click();
+    await expect(confirmReschedule).toBeEnabled();
+    await expect(rescheduleDialog).toBeVisible();
+    await confirmReschedule.click();
+
+    await expect(page.getByText('Đổi lịch hẹn thành công.')).toBeVisible({ timeout: 15_000 });
+    await expect(rescheduleDialog).toHaveCount(0);
+    expect(servers.state.appointments.get('APT-20261220-0001')?.workDate).toBe(rescheduleTargetIso);
+    await expectNoHorizontalOverflow(page);
   });
 });
