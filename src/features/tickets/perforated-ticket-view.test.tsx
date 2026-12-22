@@ -109,8 +109,65 @@ describe('PerforatedTicketView', () => {
     expect(feedbackLink).toHaveAttribute('href', '/clinic-sai-gon/feedback/fb-one-time-999');
     expect(feedbackLink).toHaveAttribute('rel', 'noreferrer');
 
+    // Prominent primary button-styled link with >= 44px (min-h-12 = 48px) touch target
+    expect(feedbackLink).toHaveTextContent(/Đánh giá trải nghiệm/);
+    expect(feedbackLink.className).toContain('min-h-12');
+    expect(feedbackLink.className).toContain('w-full');
+    expect(feedbackLink.className).toContain('justify-center');
+    expect(feedbackLink.className).toContain('bg-nt-tenant-brand');
+    expect(feedbackLink.className).toContain('text-nt-tenant-brand-contrast');
+    expect(feedbackLink.className).toContain('font-semibold');
+
     // Verify feedbackToken is NEVER persisted in localStorage or sessionStorage
     expect(window.localStorage.getItem(TICKET_LEDGER_STORAGE_KEY)).not.toContain('fb-one-time-999');
     expect(window.sessionStorage.length).toBe(0);
   });
+
+  it('renders the COMPLETED feedback CTA as a prominent accessible link for an initial completed ticket', () => {
+    render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({
+          status: 'COMPLETED',
+          currentServingNumber: 'A-042',
+          peopleAheadCount: 0,
+          estimatedWaitMinutes: 0,
+          approachingTurnAlert: false,
+          feedbackToken: 'fb-direct-123',
+        })}
+      />
+    );
+
+    const feedbackLink = screen.getByRole('link', { name: /Đánh giá trải nghiệm/ });
+    expect(feedbackLink).toHaveAttribute('href', '/clinic-sai-gon/feedback/fb-direct-123');
+    expect(feedbackLink).toHaveTextContent('Đánh giá trải nghiệm');
+    expect(feedbackLink.className).toContain('min-h-12');
+    expect(feedbackLink.className).toContain('bg-nt-tenant-brand');
+    expect(feedbackLink.className).toContain('text-nt-tenant-brand-contrast');
+    expect(window.localStorage.getItem(TICKET_LEDGER_STORAGE_KEY)).not.toContain('fb-direct-123');
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it.each([null, '', '   '])(
+    'hides the COMPLETED feedback CTA when feedbackToken is %j',
+    (feedbackToken) => {
+      render(
+        <PerforatedTicketView
+          tenantSlug="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialTicket={makeTicket({
+            status: 'COMPLETED',
+            currentServingNumber: 'A-042',
+            peopleAheadCount: 0,
+            estimatedWaitMinutes: 0,
+            approachingTurnAlert: false,
+            feedbackToken,
+          })}
+        />
+      );
+
+      expect(screen.queryByRole('link', { name: /Đánh giá trải nghiệm/ })).not.toBeInTheDocument();
+    }
+  );
 });
