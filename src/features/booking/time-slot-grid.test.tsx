@@ -21,7 +21,7 @@ function makeSlot(overrides: Partial<TimeSlot> = {}): TimeSlot {
 }
 
 describe('TimeSlotGrid', () => {
-  it('renders eligible slots with >=48px touch targets and filters by explicit Service Point', async () => {
+  it('renders eligible slots with >=48px touch targets, filters when availableServicePointIds is present, and keeps slots when omitted', async () => {
     const user = userEvent.setup();
     const onSelectSlot = jest.fn();
     const now = new Date('2026-12-12T06:00:00.000Z');
@@ -61,7 +61,7 @@ describe('TimeSlotGrid', () => {
     expect(matchingButton).toBeEnabled();
     expect(matchingButton.className).toMatch(/min-h-\[48px\]/);
     expect(screen.queryByRole('button', { name: /09:30 - 10:00/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /10:00 - 10:30/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /10:00 - 10:30/i })).toBeEnabled();
 
     await user.click(matchingButton);
     expect(onSelectSlot).toHaveBeenCalledWith(expect.objectContaining({ id: 'slot-match' }));

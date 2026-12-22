@@ -54,8 +54,9 @@ export function isSlotLeadTimeEligible(
 
 /**
  * Returns true when a slot matches capacity and Service Point eligibility.
- * Under an explicit Service Point, only slots with `availableCount > 0` whose
- * backend `availableServicePointIds` includes that `id` are eligible.
+ * Under an explicit Service Point, filters by `availableServicePointIds` when
+ * the backend provides that array; when omitted, keeps available slots so the
+ * server remains authoritative on `requestedProviderId`.
  */
 export function isSlotServicePointEligible(
   slot: TimeSlot,
@@ -65,14 +66,11 @@ export function isSlotServicePointEligible(
     return false;
   }
 
-  if (!selectedServicePointId) {
+  if (!selectedServicePointId || !Array.isArray(slot.availableServicePointIds)) {
     return true;
   }
 
-  return (
-    Array.isArray(slot.availableServicePointIds) &&
-    slot.availableServicePointIds.includes(selectedServicePointId)
-  );
+  return slot.availableServicePointIds.includes(selectedServicePointId);
 }
 
 /**
