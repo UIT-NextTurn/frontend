@@ -6,6 +6,7 @@ import {
 } from '@/features/customer-auth/customer-otp.schema';
 import {
   getServerCustomerSessionStore,
+  isDevMockOtpTokenAllowed,
   toPublicCustomerSession,
   upsertCustomerTenantSession,
   validateCustomerAuthTokenPayload,
@@ -162,7 +163,9 @@ export async function POST(request: Request) {
   }
 
   const successEnvelope = parseBackendSuccessEnvelope(payload);
-  const validation = validateCustomerAuthTokenPayload(successEnvelope?.data);
+  const validation = validateCustomerAuthTokenPayload(successEnvelope?.data, {
+    allowDevMockToken: isDevMockOtpTokenAllowed(),
+  });
   if (!validation.ok) {
     console.error('[customer-otp-verify] fail-closed', {
       reason: validation.reason,

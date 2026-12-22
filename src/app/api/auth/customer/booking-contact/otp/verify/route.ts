@@ -10,6 +10,7 @@ import {
 } from '@/lib/auth/booking-contact-assertion';
 import {
   getServerCustomerSessionForTenant,
+  isDevMockOtpTokenAllowed,
   validateCustomerAuthTokenPayload,
 } from '@/lib/auth/customer-session';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
@@ -175,7 +176,9 @@ export async function POST(request: Request) {
   }
 
   const successEnvelope = parseBackendSuccessEnvelope(payload);
-  const validation = validateCustomerAuthTokenPayload(successEnvelope?.data);
+  const validation = validateCustomerAuthTokenPayload(successEnvelope?.data, {
+    allowDevMockToken: isDevMockOtpTokenAllowed(),
+  });
   if (!validation.ok) {
     console.error('[booking-contact-otp-verify] fail-closed', {
       reason: validation.reason,

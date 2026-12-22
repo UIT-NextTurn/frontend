@@ -14,6 +14,8 @@ import {
   getServerCustomerSessionForTenant,
   getServerCustomerSessionStore,
   getServerCustomerTokens,
+  DEV_MOCK_OTP_OPT_IN_ENV,
+  isDevMockOtpTokenAllowed,
   isMockKeycloakToken,
   MAX_SESSION_COOKIE_BYTES,
   MAX_TENANT_SESSIONS,
@@ -456,6 +458,66 @@ describe('fail-closed Customer token validation', () => {
       userId: 'c4f9f1c2-1111-2222-3333-444455556666',
       accessToken: 'eyJhbGciOiJSUzI1NiJ9.valid',
       refreshToken: 'refresh-valid',
+    });
+  });
+});
+
+describe('dev-only mock Keycloak override gate', () => {
+  const mockPayload = {
+    accessToken: 'mock-keycloak-customer-access-token-secret@example.vn',
+    refreshToken: 'mock-keycloak-customer-refresh-token-secret@example.vn',
+    userId: 'user-1',
+  };
+  const rejected = {
+    ok: false,
+    reason: 'mock_token',
+    tokenPrefix: 'mock-keycloak-',
+  };
+
+  it('fails closed when the opt-in env var is unset', () => {
+    expect(isDevMockOtpTokenAllowed({ NODE_ENV: 'development' })).toBe(false);
+    expect(isDevMockOtpTokenAllowed({ NODE_ENV: 'test' })).toBe(false);
+    expect(
+      validateCustomerAuthTokenPayload(mockPayload, {
+        allowDevMockToken: isDevMockOtpTokenAllowed({ NODE_ENV: 'test' }),
+      })
+    ).toEqual(rejected);
+  });
+
+  it('fails closed in production even when the opt-in env var is 1', () => {
+    const productionEnv = { NODE_ENV: 'production', [DEV_MOCK_OTP_OPT_IN_ENV]: '1' };
+    expect(isDevMockOtpTokenAllowed(productionEnv)).toBe(false);
+    expect(
+      validateCustomerAuthTokenPayload(mockPayload, {
+        allowDevMockToken: isDevMockOtpTokenAllowed(productionEnv),
+      })
+    ).toEqual(rejected);
+  });
+
+  it('accepts mock tokens only when non-production and the opt-in env var is exactly 1', () => {
+    const devEnv = { NODE_ENV: 'development', [DEV_MOCK_OTP_OPT_IN_ENV]: '1' };
+    expect(isDevMockOtpTokenAllowed(devEnv)).toBe(true);
+    expect(
+      isDevMockOtpTokenAllowed({ NODE_ENV: 'development', [DEV_MOCK_OTP_OPT_IN_ENV]: 'true' })
+    ).toBe(false);
+    expect(validateCustomerAuthTokenPayload(mockPayload, { allowDevMockToken: true })).toEqual({
+      ok: true,
+      userId: 'user-1',
+      accessToken: mockPayload.accessToken,
+      refreshToken: mockPayload.refreshToken,
+    });
+    expect(
+      validateCustomerAuthTokenPayload(
+        { accessToken: mockPayload.accessToken, userId: 'user-1' },
+        {
+          allowDevMockToken: true,
+        }
+      )
+    ).toEqual({
+      ok: true,
+      userId: 'user-1',
+      accessToken: mockPayload.accessToken,
+      refreshToken: null,
     });
   });
 });

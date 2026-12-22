@@ -18,6 +18,7 @@ const SECRET_V1 = 'v1:11111111111111111111111111111111';
 const WIDGET_API_KEY = 'nt_pub_pk_alpha_123';
 const WIDGET_SECRET_KEY = 'nt_sec_super_secret_widget_key_999';
 const HOST_ORIGIN = 'https://portal.business.vn';
+const DEV_MOCK_OTP_OPT_IN_ENV = 'NEXTTURN_ALLOW_DEV_MOCK_OTP_TOKEN';
 
 function makeSsoRequest(
   body: unknown,
@@ -79,6 +80,22 @@ function buildSignedBody(
       signature,
     },
   };
+}
+
+function mockBackendMockKeycloakTokenOnce(): void {
+  jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          accessToken: 'mock-keycloak-widget-token-secret',
+          refreshToken: 'mock-keycloak-widget-refresh',
+          userId: 'usr-123',
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    )
+  );
 }
 
 describe('POST /api/widget/[tenantSlug]/sso', () => {
@@ -336,6 +353,60 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     const logged = JSON.stringify(errorLogSpy.mock.calls);
     expect(logged).not.toContain(WIDGET_SECRET_KEY);
     expect(logged).not.toContain('mock-keycloak-widget-token-secret');
+  });
+
+  it('keeps mock-keycloak-* fail-closed when the dev override env var is unset', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    delete process.env[DEV_MOCK_OTP_OPT_IN_ENV];
+    mockBackendMockKeycloakTokenOnce();
+
+    const res = await POST(
+      makeSsoRequest(buildSignedBody({ nonce: 'nonce_unset_override_0001' })),
+      { params: Promise.resolve({ tenantSlug: 'pk-alpha' }) }
+    );
+
+    expect(res.status).toBe(503);
+    expect(res.headers.getSetCookie()).toEqual([]);
+    await expect(res.json()).resolves.toMatchObject({
+      errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+    });
+  });
+
+  it('keeps mock-keycloak-* fail-closed in production even with the dev override opted in', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    process.env = { ...process.env, NODE_ENV: 'production' };
+    process.env[DEV_MOCK_OTP_OPT_IN_ENV] = '1';
+    mockBackendMockKeycloakTokenOnce();
+
+    const res = await POST(makeSsoRequest(buildSignedBody({ nonce: 'nonce_prod_override_0002' })), {
+      params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
+    });
+
+    expect(res.status).toBe(503);
+    expect(res.headers.getSetCookie()).toEqual([]);
+    await expect(res.json()).resolves.toMatchObject({
+      errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+    });
+  });
+
+  it('accepts mock-keycloak-* tokens only in non-production with the dev override opted in', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    process.env = { ...process.env, NODE_ENV: 'test' };
+    process.env[DEV_MOCK_OTP_OPT_IN_ENV] = '1';
+    mockBackendMockKeycloakTokenOnce();
+
+    const res = await POST(makeSsoRequest(buildSignedBody({ nonce: 'nonce_dev_override_0003' })), {
+      params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(typeof body.data.ephemeralToken).toBe('string');
+
+    const widgetCookie = res.headers
+      .getSetCookie()
+      .find((item) => item.startsWith(`${WIDGET_SESSION_COOKIE_NAME}=`));
+    expect(widgetCookie).toBeDefined();
   });
 
   it('maps upstream backend auth errors to WIDGET_* codes without leaking internal codes in Vietnamese messages', async () => {
