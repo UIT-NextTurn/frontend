@@ -403,6 +403,7 @@ function RescheduleSlotPickerContent({
 
   function handleSelectServicePoint(servicePointId: string | null): void {
     setSelectedServicePointId(servicePointId);
+    setVisibleMonthOverride(null);
     setSelectedSlot(null);
     setConflictMessage(null);
     setAppt017Message(null);

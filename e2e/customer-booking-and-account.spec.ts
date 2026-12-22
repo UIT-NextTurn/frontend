@@ -55,7 +55,11 @@ async function revealCalendarDate(scope: CalendarScope, targetIso: string): Prom
     if (!captionMatch) {
       break;
     }
-    const visibleMonthKey = `${captionMatch[2]}-${captionMatch[1]!.padStart(2, '0')}`;
+    const [, monthText, yearText] = captionMatch;
+    if (!monthText || !yearText) {
+      break;
+    }
+    const visibleMonthKey = `${yearText}-${monthText.padStart(2, '0')}`;
     const navButton = dateGroup.getByRole('button', {
       name: visibleMonthKey < targetMonthKey ? 'Tháng sau' : 'Tháng trước',
     });
