@@ -183,4 +183,67 @@ describe('ServiceCatalogScreen', () => {
     expect(requestedUrls[0]).not.toContain('dir=up');
     expect(requestedUrls[0]).not.toContain('page=abc');
   });
+
+  it('renders an inline create CTA when the unfiltered service table is empty and opens the create drawer', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            items: [],
+            page: 1,
+            size: 20,
+            totalElements: 0,
+            totalPages: 0,
+            clamped: false,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    renderWithProviders(<ServiceCatalogScreen tenantSlug="pk-alpha" />);
+
+    expect(await screen.findByText('Chưa có dịch vụ nào được tạo.')).toBeInTheDocument();
+    const inlineCreateBtn = screen.getByRole('button', { name: /Tạo dịch vụ đầu tiên/i });
+    await user.click(inlineCreateBtn);
+
+    expect(await screen.findByRole('dialog', { name: 'Thêm dịch vụ mới' })).toBeInTheDocument();
+  });
+
+  it('keeps filter reset copy and button distinct when search or status filters produce zero results', async () => {
+    const user = userEvent.setup();
+    const onUrlUpdate = jest.fn();
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            items: [],
+            page: 1,
+            size: 20,
+            totalElements: 0,
+            totalPages: 0,
+            clamped: false,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    renderWithProviders(
+      <ServiceCatalogScreen tenantSlug="pk-alpha" />,
+      '?keyword=khongtontai&status=ACTIVE',
+      onUrlUpdate
+    );
+
+    expect(await screen.findByText('Không tìm thấy dịch vụ phù hợp.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Tạo dịch vụ đầu tiên/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xóa bộ lọc' }));
+    await waitFor(() => {
+      expect(onUrlUpdate).toHaveBeenCalled();
+    });
+  });
 });

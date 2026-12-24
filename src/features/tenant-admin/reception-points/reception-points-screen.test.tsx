@@ -313,4 +313,43 @@ describe('ReceptionPointsScreen', () => {
       'Không thể mở lại điểm tiếp đón đã đóng.'
     );
   });
+
+  it('renders an inline create CTA when no reception points exist and opens the create drawer', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        return new Response(JSON.stringify({ success: true, data: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?status=ACTIVE')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              items: [],
+              page: 1,
+              size: 100,
+              totalElements: 0,
+              totalPages: 0,
+              clamped: false,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: null }), { status: 200 });
+    });
+
+    renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+
+    expect(await screen.findByText('Chưa có điểm tiếp đón nào được tạo.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Tạo điểm tiếp đón đầu tiên/i }));
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Tạo điểm tiếp đón mới' })
+    ).toBeInTheDocument();
+  });
 });
