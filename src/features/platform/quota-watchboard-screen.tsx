@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import type { TenantStatus } from '@/features/platform/tenant.types';
@@ -170,21 +171,23 @@ export function QuotaWatchboardScreen() {
           {FILTER_TABS.map((tab) => {
             const active = filter === tab.value;
             return (
-              <button
+              <Button
                 key={tab.value}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                variant={active ? 'platform' : 'outline'}
+                size="sm"
                 onClick={() => void setRawFilter(tab.value)}
                 className={cn(
-                  'min-h-9 rounded-nt-control border px-3 text-xs font-semibold transition-colors',
+                  'text-xs',
                   active
-                    ? 'border-nt-platform-accent bg-nt-platform-accent text-nt-on-brand'
-                    : 'border-nt-rule-strong bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
+                    ? 'border border-nt-platform-accent'
+                    : 'bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
                 )}
               >
                 {tab.label}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -216,13 +219,15 @@ export function QuotaWatchboardScreen() {
             <option value="tenantName">Tên cơ sở</option>
           </select>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-            className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold"
+            className="bg-nt-platform-surface text-xs"
           >
             {sortDir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
-          </button>
+          </Button>
         </div>
       </div>
 

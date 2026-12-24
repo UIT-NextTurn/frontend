@@ -4,6 +4,7 @@ import { BellRing, Check, Copy, Star, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { PublicTicketConnectionStatus } from '@/features/tickets/public-ticket-connection-status';
 import {
@@ -310,21 +311,22 @@ export function PerforatedTicketView({
                 data-turn-alert-control="true"
                 className="space-y-2 rounded-nt-pane border border-nt-rule bg-nt-paper p-3"
               >
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   aria-pressed={turnAlertsEnabled}
                   disabled={turnAlertPermission === 'denied'}
                   onClick={() => void handleToggleTurnAlerts()}
                   className={cn(
-                    'inline-flex min-h-11 min-w-11 w-full items-center justify-center gap-2 rounded-nt-control border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                    'min-h-11 min-w-11 w-full',
                     turnAlertsEnabled
-                      ? 'border-nt-brand-border bg-nt-brand-wash text-nt-brand'
+                      ? 'border-nt-brand-border bg-nt-brand-wash text-nt-brand hover:bg-nt-brand-wash'
                       : 'border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-well'
                   )}
                 >
                   <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Thông báo đến lượt</span>
-                </button>
+                </Button>
                 <p
                   data-turn-alert-status={turnAlertPermission}
                   className={cn(
@@ -391,10 +393,12 @@ export function PerforatedTicketView({
                 />
               )}
 
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => void handleCopyLink()}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink transition-colors hover:bg-nt-well"
+                className="border-nt-rule-strong bg-nt-surface px-3 text-xs text-nt-ink hover:bg-nt-well"
               >
                 {copied ? (
                   <>
@@ -407,7 +411,7 @@ export function PerforatedTicketView({
                     <span>Sao chép liên kết</span>
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
         </article>

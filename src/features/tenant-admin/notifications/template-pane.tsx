@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import { isNotificationTemplateCode, READ_ONLY_BADGE_TEXT } from './notifications-model';
@@ -66,8 +67,9 @@ export function TemplatePane({
                 const code = template.templateCode;
                 return (
                   <li key={code}>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       data-testid={`template-option-${code}`}
                       aria-pressed={active}
                       onClick={() => {
@@ -76,9 +78,9 @@ export function TemplatePane({
                         }
                       }}
                       className={cn(
-                        'w-full space-y-1 rounded-nt-control border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30',
+                        'h-auto w-full flex-col items-start justify-start gap-1 border px-2.5 py-2 text-left font-normal whitespace-normal',
                         active
-                          ? 'border-nt-brand bg-nt-brand-wash'
+                          ? 'border-nt-brand bg-nt-brand-wash hover:bg-nt-brand-wash'
                           : 'border-transparent hover:border-nt-rule hover:bg-nt-well'
                       )}
                     >
@@ -102,7 +104,7 @@ export function TemplatePane({
                           </span>
                         )}
                       </span>
-                    </button>
+                    </Button>
                   </li>
                 );
               })}

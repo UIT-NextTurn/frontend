@@ -1,6 +1,7 @@
 import { Users } from 'lucide-react';
 import { useId } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import type { SpecialistDirectoryItem, SpecialistSelectionMode } from './booking.schema';
@@ -46,43 +47,45 @@ export function ServicePointDirectoryPicker({
       </p>
 
       <div role="radiogroup" aria-labelledby={headingId} className="grid gap-2 sm:grid-cols-2">
-        <button
+        <Button
           type="button"
+          variant="outline"
           role="radio"
           aria-checked={selectedServicePointId === null}
           disabled={disabled}
           onClick={() => onSelectServicePoint(null)}
           className={cn(
-            'flex min-h-[48px] w-full flex-col items-start justify-center rounded-nt-control border px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60',
+            'h-auto min-h-[48px] w-full flex-col items-start justify-center gap-0.5 px-3.5 py-2.5 text-left font-normal focus-visible:ring-nt-tenant-brand/25',
             selectedServicePointId === null
-              ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
+              ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
               : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
           )}
         >
           <span className="text-sm font-semibold">{POOLED_SERVICE_POINT_LABEL}</span>
           <span className="text-xs text-nt-ink-muted">Tự động phân bổ khi đến lượt</span>
-        </button>
+        </Button>
 
         {specialists.map((specialist) => {
           const isSelected = selectedServicePointId === specialist.id;
           return (
-            <button
+            <Button
               key={specialist.id}
               type="button"
+              variant="outline"
               role="radio"
               aria-checked={isSelected}
               disabled={disabled}
               onClick={() => onSelectServicePoint(specialist.id)}
               className={cn(
-                'flex min-h-[48px] w-full flex-col items-start justify-center rounded-nt-control border px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60',
+                'h-auto min-h-[48px] w-full flex-col items-start justify-center gap-0.5 px-3.5 py-2.5 text-left font-normal focus-visible:ring-nt-tenant-brand/25',
                 isSelected
-                  ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
+                  ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
                   : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
               )}
             >
               <span className="text-sm font-semibold">{specialist.fullName}</span>
               <span className="font-mono text-xs text-nt-ink-subtle">{specialist.staffCode}</span>
-            </button>
+            </Button>
           );
         })}
       </div>

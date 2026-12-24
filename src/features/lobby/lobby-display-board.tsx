@@ -3,7 +3,15 @@
 import { Bell, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { ConnectionStatusBadge } from '@/components/ui/connection-status-badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   LOBBY_AUDIO_GATE_DISMISS_MS,
   LOBBY_CALL_HIGHLIGHT_MS,
@@ -489,10 +497,12 @@ export function LobbyDisplayBoard({
             {clockText}
           </span>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => void handleToggleAudioChip()}
-            className="inline-flex items-center gap-1.5 rounded-nt-control border border-nt-lobby-muted bg-nt-lobby-bg px-3 py-1.5 text-xs font-semibold text-nt-lobby-ink transition-colors hover:border-nt-lobby-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nt-lobby-call-beacon"
+            className="gap-1.5 border-nt-lobby-muted bg-nt-lobby-bg px-3 text-xs text-nt-lobby-ink hover:border-nt-lobby-muted hover:bg-nt-lobby-bg/80 focus-visible:ring-nt-lobby-call-beacon/40"
           >
             {audioUnlocked ? (
               <Volume2 className="h-4 w-4 text-nt-lobby-serve-dot" aria-hidden="true" />
@@ -500,58 +510,60 @@ export function LobbyDisplayBoard({
               <VolumeX className="h-4 w-4 text-nt-lobby-muted" aria-hidden="true" />
             )}
             <span>{audioUnlocked ? 'Âm thanh: Bật' : 'Âm thanh: Tắt'}</span>
-          </button>
+          </Button>
 
           <ConnectionStatusBadge label={label} />
         </div>
       </footer>
 
       {/* Audio Setup Gate Overlay */}
-      {audioGateOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="lobby-audio-gate-title"
-          className="absolute inset-0 z-20 flex items-center justify-center bg-nt-lobby-bg/85 p-6 backdrop-blur-xs"
+      <Dialog
+        open={audioGateOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            handleSkipAudio();
+          }
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          overlayClassName="bg-nt-lobby-bg/85 backdrop-blur-xs"
+          className="max-w-lg border-nt-lobby-divider bg-nt-lobby-panel p-6 text-nt-lobby-ink"
         >
-          <div className="w-full max-w-lg rounded-nt-pane border border-nt-lobby-divider bg-nt-lobby-panel p-6 shadow-nt-modal">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nt-control bg-nt-lobby-call-beacon text-nt-ink">
-                <Volume2 className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="space-y-1">
-                <h2
-                  id="lobby-audio-gate-title"
-                  className="text-lg font-bold leading-snug text-nt-lobby-ink"
-                >
-                  Bật âm thanh thông báo
-                </h2>
-                <p className="text-sm leading-relaxed text-nt-lobby-muted">
-                  Trình duyệt cần xác nhận một lần sau khi tải trang để phát chuông khi gọi số mới
-                  trên màn hình sảnh.
-                </p>
-              </div>
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nt-control bg-nt-lobby-call-beacon text-nt-ink">
+              <Volume2 className="h-5 w-5" aria-hidden="true" />
             </div>
-
-            <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={handleSkipAudio}
-                className="inline-flex min-h-11 items-center justify-center rounded-nt-control border border-nt-lobby-muted bg-nt-lobby-bg px-4 text-sm font-semibold text-nt-lobby-muted transition-colors hover:text-nt-lobby-ink"
-              >
-                Tiếp tục không âm thanh
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleEnableAudio()}
-                className="inline-flex min-h-11 items-center justify-center rounded-nt-control bg-nt-lobby-call-beacon px-4 text-sm font-bold text-nt-ink transition-opacity hover:opacity-90"
-              >
-                Bật âm thanh
-              </button>
+            <div className="space-y-1">
+              <DialogTitle className="text-lg font-bold leading-snug text-nt-lobby-ink">
+                Bật âm thanh thông báo
+              </DialogTitle>
+              <DialogDescription className="text-sm leading-relaxed text-nt-lobby-muted">
+                Trình duyệt cần xác nhận một lần sau khi tải trang để phát chuông khi gọi số mới
+                trên màn hình sảnh.
+              </DialogDescription>
             </div>
           </div>
-        </div>
-      ) : null}
+
+          <DialogFooter className="mt-6 gap-3 pt-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleSkipAudio}
+              className="border-nt-lobby-muted bg-nt-lobby-bg text-nt-lobby-muted hover:bg-nt-lobby-bg/80 hover:text-nt-lobby-ink focus-visible:ring-nt-lobby-call-beacon/40"
+            >
+              Tiếp tục không âm thanh
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleEnableAudio()}
+              className="bg-nt-lobby-call-beacon font-bold text-nt-ink hover:bg-nt-lobby-call-beacon/90 focus-visible:ring-nt-lobby-call-beacon/40"
+            >
+              Bật âm thanh
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

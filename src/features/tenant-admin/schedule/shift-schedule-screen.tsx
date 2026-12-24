@@ -220,32 +220,32 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
           className="flex flex-wrap items-center justify-between gap-3 rounded-nt-pane border border-nt-rule bg-nt-surface p-3.5"
         >
           <div className="inline-flex rounded-nt-control border border-nt-rule bg-nt-paper p-0.5">
-            <button
+            <Button
               type="button"
+              variant={urlState.pivot === 'staff' ? 'default' : 'ghost'}
+              size="sm"
               onClick={() => void setUrlState({ pivot: 'staff' })}
               aria-pressed={urlState.pivot === 'staff'}
               className={cn(
-                'rounded-nt-instrument px-3 py-1.5 text-xs font-semibold transition-colors',
-                urlState.pivot === 'staff'
-                  ? 'bg-nt-brand text-nt-on-brand'
-                  : 'text-nt-ink-muted hover:text-nt-ink'
+                'rounded-nt-instrument px-3 text-xs',
+                urlState.pivot !== 'staff' && 'text-nt-ink-muted hover:text-nt-ink'
               )}
             >
               Điểm phục vụ x Ngày
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant={urlState.pivot === 'service' ? 'default' : 'ghost'}
+              size="sm"
               onClick={() => void setUrlState({ pivot: 'service' })}
               aria-pressed={urlState.pivot === 'service'}
               className={cn(
-                'rounded-nt-instrument px-3 py-1.5 text-xs font-semibold transition-colors',
-                urlState.pivot === 'service'
-                  ? 'bg-nt-brand text-nt-on-brand'
-                  : 'text-nt-ink-muted hover:text-nt-ink'
+                'rounded-nt-instrument px-3 text-xs',
+                urlState.pivot !== 'service' && 'text-nt-ink-muted hover:text-nt-ink'
               )}
             >
               Dịch vụ x Ngày
-            </button>
+            </Button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -416,11 +416,13 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
 
                                     {!isReadOnly && (
                                       <div className="mt-1.5 flex items-center gap-1">
-                                        <button
+                                        <Button
                                           type="button"
+                                          variant="outline"
+                                          size="sm"
                                           onClick={() => setEditingShift(shift)}
                                           aria-label={`Chỉnh sửa giờ ca ${formatShortTime(shift.shiftStart)}`}
-                                          className="inline-flex items-center gap-0.5 rounded-nt-instrument border border-nt-rule-strong bg-nt-surface px-1.5 py-0.5 text-[11px] font-medium text-nt-ink hover:bg-nt-paper"
+                                          className="gap-1 rounded-nt-instrument border-nt-rule-strong bg-nt-surface px-2 text-xs font-medium text-nt-ink hover:bg-nt-paper"
                                         >
                                           <Pencil
                                             className="h-3 w-3"
@@ -428,14 +430,16 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                             aria-hidden="true"
                                           />
                                           <span>Sửa</span>
-                                        </button>
+                                        </Button>
 
-                                        <button
+                                        <Button
                                           type="button"
+                                          variant="outline"
+                                          size="sm"
                                           title="Hủy ca làm việc"
                                           aria-label={`Hủy ca ${formatShortTime(shift.shiftStart)}`}
                                           onClick={() => setCancellingShift(shift)}
-                                          className="inline-flex items-center gap-0.5 rounded-nt-instrument border border-nt-crimson-ink bg-nt-surface px-1.5 py-0.5 text-[11px] font-medium text-nt-crimson-ink hover:bg-nt-crimson-wash"
+                                          className="gap-1 rounded-nt-instrument border-nt-crimson-ink bg-nt-surface px-2 text-xs font-medium text-nt-crimson-ink hover:bg-nt-crimson-wash"
                                         >
                                           <XCircle
                                             className="h-3 w-3"
@@ -443,7 +447,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                             aria-hidden="true"
                                           />
                                           <span>Hủy ca</span>
-                                        </button>
+                                        </Button>
                                       </div>
                                     )}
                                   </div>

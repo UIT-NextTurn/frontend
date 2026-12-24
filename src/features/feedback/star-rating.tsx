@@ -2,6 +2,7 @@
 
 import { Star } from 'lucide-react';
 
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export const FEEDBACK_RATING_LABELS: Record<number, string> = {
@@ -36,18 +37,20 @@ export function StarRating({ value, onChange, disabled = false }: StarRatingProp
         const isFilled = value !== null && score <= value;
 
         return (
-          <button
+          <Button
             key={score}
             type="button"
+            variant="outline"
+            size="icon"
             role="radio"
             aria-checked={isChecked}
             aria-label={`${score} sao - ${FEEDBACK_RATING_LABELS[score]}`}
             disabled={disabled}
             onClick={() => onChange(score)}
             className={cn(
-              'flex h-12 w-12 items-center justify-center rounded-nt-control border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/25 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
+              'h-12 w-12',
               isFilled
-                ? 'border-nt-amber-ink bg-nt-amber-wash text-nt-amber-ink'
+                ? 'border-nt-amber-ink bg-nt-amber-wash text-nt-amber-ink hover:bg-nt-amber-wash'
                 : 'border-nt-rule-strong bg-nt-surface text-nt-ink-subtle'
             )}
           >
@@ -56,7 +59,7 @@ export function StarRating({ value, onChange, disabled = false }: StarRatingProp
               aria-hidden="true"
               fill={isFilled ? 'currentColor' : 'none'}
             />
-          </button>
+          </Button>
         );
       })}
     </div>

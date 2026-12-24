@@ -4,6 +4,7 @@ import { ChevronDown, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useId } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { AppointmentLookupForm } from '@/features/appointments/appointment-lookup-form';
 import { cn } from '@/lib/utils';
 
@@ -24,12 +25,13 @@ export function AccountLookupPanel({ tenantSlug, expanded, onToggle }: AccountLo
 
   return (
     <section className="rounded-nt-ticket border border-nt-rule bg-nt-customer-card">
-      <button
+      <Button
         type="button"
+        variant="ghost"
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={onToggle}
-        className="flex min-h-[44px] w-full items-center justify-between gap-3 px-5 py-3 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+        className="h-auto w-full justify-between px-5 py-3 text-left focus-visible:ring-nt-tenant-brand/25"
       >
         <span className="inline-flex items-center gap-2 text-sm font-bold text-nt-ink">
           <Search
@@ -47,7 +49,7 @@ export function AccountLookupPanel({ tenantSlug, expanded, onToggle }: AccountLo
           strokeWidth={1.5}
           aria-hidden="true"
         />
-      </button>
+      </Button>
 
       {expanded ? (
         <div id={panelId} className="border-t border-nt-rule px-5 py-4">

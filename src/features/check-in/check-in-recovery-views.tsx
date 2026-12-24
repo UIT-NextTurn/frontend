@@ -4,6 +4,7 @@ import { AlertTriangle, Camera, PauseCircle, QrCode, RefreshCw } from 'lucide-re
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import { Button } from '@/components/ui/button';
 import type { CheckInTerminalRecoveryKind } from '@/features/check-in/check-in.types';
 
 export interface CheckInRecoveryViewProps {
@@ -83,13 +84,14 @@ export function CheckInRecoveryView({
         ) : null}
 
         <div className="flex flex-col gap-2.5">
-          <button
+          <Button
             type="button"
+            size="lg"
             onClick={handleGoBack}
-            className="inline-flex min-h-12 w-full items-center justify-center rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90"
+            className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
           >
             Quay lại
-          </button>
+          </Button>
           <p className="rounded-nt-control border border-nt-rule bg-nt-well px-3.5 py-2.5 text-center text-xs font-medium text-nt-ink-muted">
             Cần hỗ trợ ngay? Hỏi nhân viên quầy tại {tenantName}.
           </p>
@@ -122,14 +124,15 @@ export function CheckInRecoveryView({
 
         <div className="flex flex-col gap-2.5">
           {onRetry ? (
-            <button
+            <Button
               type="button"
+              size="lg"
               onClick={onRetry}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90"
+              className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
             >
               <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Thử lại</span>
-            </button>
+            </Button>
           ) : null}
           <Link
             href={`/${encodeURIComponent(tenantSlug)}/tickets/recover`}
@@ -205,14 +208,15 @@ export function CheckInRecoveryView({
 
       <div className="flex flex-col gap-2.5">
         {kind === 'network_error' && onRetry ? (
-          <button
+          <Button
             type="button"
+            size="lg"
             onClick={onRetry}
-            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast"
+            className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Thử lại</span>
-          </button>
+          </Button>
         ) : (
           <Link
             href={`/${encodeURIComponent(tenantSlug)}`}

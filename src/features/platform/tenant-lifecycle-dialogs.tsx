@@ -1,8 +1,24 @@
 'use client';
 
-import { X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Drawer,
+  DrawerBody,
+  DrawerCloseButton,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui/drawer';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import type { TenantMonitoringRow } from '@/features/platform/tenant.types';
@@ -37,34 +53,35 @@ export function TenantDetailDrawer({
   const hideQuotas = tenant.status === 'PENDING_APPROVAL' || tenant.status === 'REJECTED';
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="tenant-detail-title"
-      className="fixed inset-0 z-30 flex justify-end bg-nt-platform-rail/50"
+    <Drawer
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isBusy) {
+          onClose();
+        }
+      }}
     >
-      <div className="flex h-full w-full max-w-md flex-col border-l border-nt-rule bg-nt-platform-surface shadow-nt-modal">
-        <header className="flex items-start justify-between gap-3 border-b border-nt-rule p-5">
+      <DrawerContent
+        aria-describedby={undefined}
+        preventClose={isBusy}
+        showCloseButton={false}
+        overlayClassName="bg-nt-platform-rail/50"
+        className="bg-nt-platform-surface"
+      >
+        <DrawerHeader className="p-5">
           <div className="min-w-0 space-y-1">
-            <h2 id="tenant-detail-title" className="truncate text-lg font-bold text-nt-ink">
+            <DrawerTitle className="truncate text-lg font-bold text-nt-ink">
               {tenant.tenantName}
-            </h2>
+            </DrawerTitle>
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs text-nt-ink-muted">{tenant.tenantCode}</span>
               <SemanticStatusBadge status={tenant.status} />
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng"
-            className="rounded-nt-control p-1.5 text-nt-ink-muted hover:bg-nt-well"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </header>
+          <DrawerCloseButton disabled={isBusy} />
+        </DrawerHeader>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-5 text-sm">
+        <DrawerBody className="space-y-4 p-5 text-sm">
           <dl className="space-y-2.5 rounded-nt-pane border border-nt-rule bg-nt-paper p-4">
             <div className="flex justify-between gap-3">
               <dt className="text-nt-ink-muted">Email quản trị</dt>
@@ -101,101 +118,106 @@ export function TenantDetailDrawer({
               </div>
             ) : null}
           </dl>
-        </div>
+        </DrawerBody>
 
-        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-nt-rule p-4">
+        <DrawerFooter className="p-4">
           {tenant.status === 'PENDING_APPROVAL' ? (
             <>
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 disabled={isBusy}
                 onClick={() => onOpenReject(tenant)}
-                className="min-h-10 rounded-nt-control border border-nt-crimson-ink px-3.5 text-sm font-semibold text-nt-crimson-ink hover:bg-nt-crimson-wash disabled:opacity-60"
+                className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
               >
                 Từ chối
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="platform"
                 disabled={isBusy}
                 onClick={() => onApprove(tenant)}
-                className="min-h-10 rounded-nt-control bg-nt-platform-accent px-3.5 text-sm font-semibold text-nt-on-brand hover:bg-nt-platform-accent-strong disabled:opacity-60"
               >
                 Phê duyệt
-              </button>
+              </Button>
             </>
           ) : null}
 
           {tenant.status === 'ACTIVE' ? (
             <>
-              <button
+              <Button
                 type="button"
+                variant="platform"
                 disabled={isBusy}
                 onClick={() => onOpenQuotas(tenant)}
-                className="min-h-10 rounded-nt-control bg-nt-platform-accent px-3.5 text-sm font-semibold text-nt-on-brand"
               >
                 Điều chỉnh hạn ngạch
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
                 disabled={isBusy}
                 onClick={() => onOpenSuspend(tenant)}
-                className="min-h-10 rounded-nt-control border border-nt-amber-ink px-3.5 text-sm font-semibold text-nt-amber-ink hover:bg-nt-amber-wash"
+                className="border-nt-amber-ink text-nt-amber-ink hover:bg-nt-amber-wash focus-visible:ring-nt-amber-ink/25"
               >
                 Tạm ngưng
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
                 disabled={isBusy}
                 onClick={() => onOpenDelete(tenant)}
-                className="min-h-10 rounded-nt-control border border-nt-crimson-ink px-3.5 text-sm font-semibold text-nt-crimson-ink hover:bg-nt-crimson-wash"
+                className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
               >
                 Xóa
-              </button>
+              </Button>
             </>
           ) : null}
 
           {tenant.status === 'SUSPENDED' ? (
             <>
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 disabled={isBusy}
                 onClick={() => onOpenQuotas(tenant)}
-                className="min-h-10 rounded-nt-control border border-nt-rule-strong px-3.5 text-sm font-semibold text-nt-ink"
               >
                 Xem hạn ngạch
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="platform"
                 disabled={isBusy}
                 onClick={() => onOpenActivate(tenant)}
-                className="min-h-10 rounded-nt-control bg-nt-platform-accent px-3.5 text-sm font-semibold text-nt-on-brand"
               >
                 Kích hoạt
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
                 disabled={isBusy}
                 onClick={() => onOpenDelete(tenant)}
-                className="min-h-10 rounded-nt-control border border-nt-crimson-ink px-3.5 text-sm font-semibold text-nt-crimson-ink"
+                className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
               >
                 Xóa
-              </button>
+              </Button>
             </>
           ) : null}
 
           {tenant.status === 'REJECTED' ? (
-            <button
+            <Button
               type="button"
+              variant="outline"
               disabled={isBusy}
               onClick={() => onOpenDelete(tenant)}
-              className="min-h-10 rounded-nt-control border border-nt-crimson-ink px-3.5 text-sm font-semibold text-nt-crimson-ink"
+              className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
             >
               Xóa
-            </button>
+            </Button>
           ) : null}
-        </footer>
-      </div>
-    </div>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
   );
 }
 
@@ -233,63 +255,57 @@ export function RejectTenantDialog({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="reject-dialog-title"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-nt-platform-rail/60 p-4"
+    <Dialog
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isBusy) {
+          onClose();
+        }
+      }}
     >
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-md space-y-4 rounded-nt-pane border border-nt-rule bg-nt-platform-surface p-6 shadow-nt-modal"
-        noValidate
+      <DialogContent
+        preventClose={isBusy}
+        showCloseButton={false}
+        overlayClassName="bg-nt-platform-rail/60"
+        className="bg-nt-platform-surface p-6"
       >
-        <h2 id="reject-dialog-title" className="text-lg font-bold text-nt-ink">
-          Từ chối hồ sơ cơ sở
-        </h2>
-        <p className="text-sm text-nt-ink-muted">
-          Từ chối hồ sơ <strong className="text-nt-ink">{tenant.tenantName}</strong>. Lý do sẽ được
-          gửi tới email quản trị viên của cơ sở.
-        </p>
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <DialogTitle className="text-lg font-bold text-nt-ink">Từ chối hồ sơ cơ sở</DialogTitle>
+          <DialogDescription>
+            Từ chối hồ sơ <strong className="text-nt-ink">{tenant.tenantName}</strong>. Lý do sẽ
+            được gửi tới email quản trị viên của cơ sở.
+          </DialogDescription>
 
-        <div className="space-y-1.5">
-          <label htmlFor="reject-reason" className="block text-xs font-semibold text-nt-ink">
-            Lý do từ chối (tối đa 500 ký tự) *
-          </label>
-          <textarea
-            id="reject-reason"
-            rows={4}
-            maxLength={500}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            className="w-full rounded-nt-control border border-nt-rule-strong p-3 text-sm"
-          />
-          {localError || serverError ? (
-            <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-              {localError ?? serverError}
-            </p>
-          ) : null}
-        </div>
+          <div className="space-y-1.5">
+            <label htmlFor="reject-reason" className="block text-xs font-semibold text-nt-ink">
+              Lý do từ chối (tối đa 500 ký tự) *
+            </label>
+            <textarea
+              id="reject-reason"
+              rows={4}
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full rounded-nt-control border border-nt-rule-strong p-3 text-sm"
+            />
+            {localError || serverError ? (
+              <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
+                {localError ?? serverError}
+              </p>
+            ) : null}
+          </div>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isBusy}
-            className="min-h-10 rounded-nt-control border border-nt-rule-strong px-4 text-sm font-semibold text-nt-ink"
-          >
-            Hủy
-          </button>
-          <button
-            type="submit"
-            disabled={isBusy}
-            className="min-h-10 rounded-nt-control bg-nt-crimson-ink px-4 text-sm font-semibold text-nt-on-brand disabled:opacity-60"
-          >
-            {isBusy ? 'Đang xử lý...' : 'Xác nhận từ chối'}
-          </button>
-        </div>
-      </form>
-    </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="destructive" disabled={isBusy}>
+              {isBusy ? 'Đang xử lý...' : 'Xác nhận từ chối'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -313,19 +329,25 @@ export function DeleteTenantDialog({
   onSwitchToSuspend,
 }: DeleteTenantDialogProps) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-dialog-title"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-nt-platform-rail/60 p-4"
+    <Dialog
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isBusy) {
+          onClose();
+        }
+      }}
     >
-      <div className="w-full max-w-md space-y-4 rounded-nt-pane border border-nt-rule bg-nt-platform-surface p-6 shadow-nt-modal">
-        <h2 id="delete-dialog-title" className="text-lg font-bold text-nt-ink">
-          Xóa cơ sở
-        </h2>
-        <p className="text-sm text-nt-ink-muted">
+      <DialogContent
+        role="alertdialog"
+        preventClose={isBusy}
+        showCloseButton={false}
+        overlayClassName="bg-nt-platform-rail/60"
+        className="space-y-4 bg-nt-platform-surface p-6"
+      >
+        <DialogTitle className="text-lg font-bold text-nt-ink">Xóa cơ sở</DialogTitle>
+        <DialogDescription>
           Cơ sở sẽ bị tạm ngưng và ẩn khỏi danh sách. Dữ liệu lịch sử không bị xóa.
-        </p>
+        </DialogDescription>
 
         {conflictTenants016 ? (
           <div
@@ -337,14 +359,16 @@ export function DeleteTenantDialog({
               thay thế.
             </p>
             {tenant.status === 'ACTIVE' ? (
-              <button
+              <Button
                 type="button"
+                variant="platform"
+                size="sm"
                 disabled={isBusy}
                 onClick={onSwitchToSuspend}
-                className="min-h-10 rounded-nt-control bg-nt-platform-accent px-4 text-xs font-semibold text-nt-on-brand"
+                className="text-xs"
               >
                 Tạm ngưng cơ sở
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : errorMessage ? (
@@ -353,28 +377,18 @@ export function DeleteTenantDialog({
           </p>
         ) : null}
 
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isBusy}
-            className="min-h-10 rounded-nt-control border border-nt-rule-strong px-4 text-sm font-semibold text-nt-ink"
-          >
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
             Đóng
-          </button>
+          </Button>
           {!conflictTenants016 ? (
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={onConfirmDelete}
-              className="min-h-10 rounded-nt-control bg-nt-crimson-ink px-4 text-sm font-semibold text-nt-on-brand disabled:opacity-60"
-            >
+            <Button type="button" variant="destructive" disabled={isBusy} onClick={onConfirmDelete}>
               {isBusy ? 'Đang xóa...' : 'Xóa cơ sở'}
-            </button>
+            </Button>
           ) : null}
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -398,21 +412,29 @@ export function ConfirmStatusDialog({
   const isSuspend = mode === 'suspend';
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="status-dialog-title"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-nt-platform-rail/60 p-4"
+    <Dialog
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isBusy) {
+          onClose();
+        }
+      }}
     >
-      <div className="w-full max-w-md space-y-4 rounded-nt-pane border border-nt-rule bg-nt-platform-surface p-6 shadow-nt-modal">
-        <h2 id="status-dialog-title" className="text-lg font-bold text-nt-ink">
+      <DialogContent
+        role="alertdialog"
+        preventClose={isBusy}
+        showCloseButton={false}
+        overlayClassName="bg-nt-platform-rail/60"
+        className="space-y-4 bg-nt-platform-surface p-6"
+      >
+        <DialogTitle className="text-lg font-bold text-nt-ink">
           {isSuspend ? 'Tạm ngưng hoạt động cơ sở' : 'Kích hoạt cơ sở'}
-        </h2>
-        <p className="text-sm text-nt-ink-muted">
+        </DialogTitle>
+        <DialogDescription>
           {isSuspend
             ? 'Nhân sự sẽ không thể đăng nhập, các phiên đang hoạt động bị thu hồi và kênh đặt lịch, xếp hàng công khai sẽ tạm dừng.'
             : 'Nhân sự sẽ có thể đăng nhập lại và các kênh công khai sẽ hoạt động trở lại.'}
-        </p>
+        </DialogDescription>
         <p className="text-xs font-medium text-nt-ink">
           Cơ sở: {tenant.tenantName} (<span className="font-mono">{tenant.tenantCode}</span>)
         </p>
@@ -423,25 +445,15 @@ export function ConfirmStatusDialog({
           </p>
         ) : null}
 
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isBusy}
-            className="min-h-10 rounded-nt-control border border-nt-rule-strong px-4 text-sm font-semibold text-nt-ink"
-          >
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
             Hủy
-          </button>
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={onConfirm}
-            className="min-h-10 rounded-nt-control bg-nt-platform-accent px-4 text-sm font-semibold text-nt-on-brand disabled:opacity-60"
-          >
+          </Button>
+          <Button type="button" variant="platform" disabled={isBusy} onClick={onConfirm}>
             {isBusy ? 'Đang xử lý...' : isSuspend ? 'Tạm ngưng cơ sở' : 'Kích hoạt cơ sở'}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

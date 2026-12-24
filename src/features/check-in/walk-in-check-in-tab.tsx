@@ -4,6 +4,7 @@ import { AlertCircle, CalendarCheck, Footprints, HelpCircle, Ticket, Users } fro
 import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
 
+import { Button } from '@/components/ui/button';
 import type { CheckInServiceOption } from '@/features/check-in/check-in.types';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatVnd } from '@/lib/format/vnd';
@@ -217,16 +218,17 @@ export function WalkInCheckInTab({
                 availableServices.map((service) => {
                   const selected = selectedServiceId === service.id;
                   return (
-                    <button
+                    <Button
                       key={service.id}
                       type="button"
+                      variant="outline"
                       role="radio"
                       aria-checked={selected}
                       onClick={() => onSelectServiceId(service.id)}
                       className={cn(
-                        'flex min-h-12 w-full items-center justify-between gap-3 rounded-nt-control border px-3.5 py-2.5 text-left transition-colors',
+                        'h-auto min-h-12 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left font-normal',
                         selected
-                          ? 'border-nt-brand bg-nt-brand-wash text-nt-ink'
+                          ? 'border-nt-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
                           : 'border-nt-rule-strong bg-nt-surface text-nt-ink hover:border-nt-rule-strong'
                       )}
                     >
@@ -245,7 +247,7 @@ export function WalkInCheckInTab({
                           {formatVnd(service.price)}
                         </span>
                       ) : null}
-                    </button>
+                    </Button>
                   );
                 })
               )}
@@ -264,14 +266,16 @@ export function WalkInCheckInTab({
             <label htmlFor="walkin-phone" className="block text-sm font-medium text-nt-ink">
               Số điện thoại (bắt buộc, 10 chữ số)
             </label>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => setShowPhoneLessHelp((open) => !open)}
-              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-nt-brand hover:underline"
+              className="gap-1 px-2 text-xs text-nt-brand hover:underline"
             >
               <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Không có số điện thoại?</span>
-            </button>
+            </Button>
           </div>
           <input
             ref={phoneInputRef}
@@ -307,21 +311,23 @@ export function WalkInCheckInTab({
               trong hai hướng dẫn bên dưới:
             </p>
             <div className="flex flex-col gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={handleUseCompanionPhone}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-nt-control border border-nt-brand bg-nt-surface px-3.5 text-xs font-semibold text-nt-brand hover:bg-nt-brand-wash"
+                className="w-full border-nt-brand bg-nt-surface text-xs text-nt-brand hover:bg-nt-brand-wash"
               >
                 <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Dùng số của người đi cùng</span>
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => setShowStaffPhoneLessNotice(true)}
-                className="inline-flex min-h-11 items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3.5 text-xs font-semibold text-nt-ink-muted hover:bg-nt-well"
+                className="w-full border-nt-rule-strong bg-nt-surface text-xs text-nt-ink-muted hover:bg-nt-well"
               >
                 Nhờ nhân viên quầy hỗ trợ
-              </button>
+              </Button>
             </div>
             {showStaffPhoneLessNotice ? (
               <p
@@ -352,14 +358,15 @@ export function WalkInCheckInTab({
           />
         </div>
 
-        <button
+        <Button
           type="submit"
+          size="lg"
           disabled={isSubmitting}
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
+          className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
         >
           <Footprints className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{isSubmitting ? 'Đang phát hành phiếu...' : 'Lấy số vãng lai'}</span>
-        </button>
+        </Button>
       </form>
 
       {/* TICKET_015: Duplicate active walk-in ticket -> lookup & link to Mở phiếu */}

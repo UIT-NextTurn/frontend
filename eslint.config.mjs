@@ -3,12 +3,14 @@ import nextTypescript from 'eslint-config-next/typescript';
 import prettierConfig from 'eslint-config-prettier/flat';
 
 import { noLiteralHex } from './eslint-rules/no-literal-hex.mjs';
+import { noRawButton } from './eslint-rules/no-raw-button.mjs';
 import { cssThemeHexProcessor } from './eslint-processors/css-theme-hex.mjs';
 
-const literalHexPlugin = {
+const localPlugin = {
   local: {
     rules: {
       'no-literal-hex': noLiteralHex,
+      'no-raw-button': noRawButton,
     },
   },
 };
@@ -92,13 +94,21 @@ const eslintConfig = [
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/lib/tenant/branding.ts', 'src/**/*.test.{ts,tsx}', 'src/**/*.spec.{ts,tsx}'],
-    plugins: literalHexPlugin,
+    plugins: localPlugin,
     rules: literalHexRules,
+  },
+  {
+    files: ['src/features/**/*.{ts,tsx}'],
+    ignores: ['src/features/**/*.test.{ts,tsx}', 'src/features/**/*.spec.{ts,tsx}'],
+    plugins: localPlugin,
+    rules: {
+      'local/no-raw-button': 'error',
+    },
   },
   {
     files: ['src/app/globals.css'],
     processor: cssThemeHexProcessor,
-    plugins: literalHexPlugin,
+    plugins: localPlugin,
     rules: literalHexRules,
   },
   {

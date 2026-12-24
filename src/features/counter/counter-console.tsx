@@ -4,6 +4,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { resolveServerAdjustedNowMs } from '@/lib/bff/server-clock';
 import { ActiveDeskStrip, resolveActiveDeskSpotlight } from './active-desk-strip';
 import { evaluateCounterReservations } from './counter-appointment-reservation';
@@ -786,13 +787,15 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
               className="pointer-events-auto flex items-start justify-between gap-3 rounded-nt-pane border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm text-nt-ink shadow-nt-popover"
             >
               <span>{toast.message}</span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => dismissToast(toast.id)}
-                className="shrink-0 text-xs font-semibold text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border"
+                className="shrink-0 px-2 text-xs text-nt-brand"
               >
                 Đóng
-              </button>
+              </Button>
             </div>
           ))}
         </div>

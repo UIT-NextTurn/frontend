@@ -1,0 +1,93 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { TenantProvisioningModal } from './tenant-provisioning-modal';
+
+describe('TenantProvisioningModal', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('renders inline role="alert" validation errors for all four quota fields when invalid values are submitted', async () => {
+    render(<TenantProvisioningModal onClose={jest.fn()} onSuccess={jest.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Nhân sự tối đa (>= 1)'), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText('Vé mỗi ngày'), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText('Số dịch vụ'), { target: { value: '-2' } });
+    fireEvent.change(screen.getByLabelText('Lịch hẹn tương lai'), { target: { value: '0' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo cơ sở' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Hạn ngạch nhân sự phải >= 1.')).toBeInTheDocument();
+      expect(screen.getAllByText('Phải là số nguyên >= 1 hoặc chọn Không giới hạn.')).toHaveLength(
+        3
+      );
+    });
+
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('toggles unlimited on and off while preserving the prior finite quota and submits -1', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: true, data: { tenantCode: 'pk-beta' } }), {
+        status: 201,
+      })
+    );
+    const onSuccess = jest.fn();
+
+    render(<TenantProvisioningModal onClose={jest.fn()} onSuccess={onSuccess} />);
+
+    // Customize finite value to 750, toggle unlimited on, then off -> restores 750.
+    const dailyInput = screen.getByLabelText('Vé mỗi ngày');
+    fireEvent.change(dailyInput, { target: { value: '750' } });
+
+    const dailyToggle = screen.getByLabelText('Không giới hạn Vé mỗi ngày');
+    fireEvent.click(dailyToggle);
+    expect(screen.queryByLabelText('Vé mỗi ngày')).not.toBeInTheDocument();
+
+    fireEvent.click(dailyToggle);
+    expect(screen.getByLabelText('Vé mỗi ngày')).toHaveValue(750);
+
+    // Toggle maxServices unlimited and keep it unlimited for submission.
+    const servicesToggle = screen.getByLabelText('Không giới hạn Số dịch vụ');
+    fireEvent.click(servicesToggle);
+    expect(screen.queryByLabelText('Số dịch vụ')).not.toBeInTheDocument();
+
+    // Fill required identity fields and submit.
+    fireEvent.change(screen.getByLabelText('Tên cơ sở *'), {
+      target: { value: 'Phòng khám Beta' },
+    });
+    fireEvent.change(screen.getByLabelText('Mã cơ sở *'), { target: { value: 'pk-beta' } });
+    fireEvent.change(screen.getByLabelText('Số điện thoại *'), {
+      target: { value: '0912345678' },
+    });
+    fireEvent.change(screen.getByLabelText('Email quản trị *'), {
+      target: { value: 'admin@beta.vn' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo cơ sở' }));
+
+    await waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledWith('pk-beta');
+    });
+
+    const requestBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)) as {
+      quotas: { dailyTicketQuota: number; maxServices: number };
+    };
+    expect(requestBody.quotas.dailyTicketQuota).toBe(750);
+    expect(requestBody.quotas.maxServices).toBe(-1);
+  });
+
+  it('closes on Escape when idle', async () => {
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+
+    render(<TenantProvisioningModal onClose={onClose} onSuccess={jest.fn()} />);
+    expect(screen.getByRole('dialog', { name: 'Tạo cơ sở trực tiếp' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

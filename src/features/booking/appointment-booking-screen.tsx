@@ -130,14 +130,15 @@ function DelegatedBookingSwitchCard({
             <p className="text-xs text-nt-ink-muted">{description}</p>
           </div>
         </div>
-        <button
+        <Button
           type="button"
+          variant="ghost"
           role="switch"
           aria-checked={enabled}
           aria-labelledby={labelId}
           disabled={disabled}
           onClick={() => onToggle(!enabled)}
-          className="relative inline-flex h-11 w-14 shrink-0 cursor-pointer items-center justify-center rounded-nt-control focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:opacity-60"
+          className="relative h-11 w-14 shrink-0 p-0 hover:bg-transparent focus-visible:ring-nt-tenant-brand/25"
         >
           <span
             className={cn(
@@ -154,7 +155,7 @@ function DelegatedBookingSwitchCard({
               )}
             />
           </span>
-        </button>
+        </Button>
       </div>
       {enabled ? (
         <p className="rounded-nt-control border border-nt-rule bg-nt-customer-card px-3 py-2 text-xs leading-relaxed text-nt-ink-muted">
@@ -771,16 +772,17 @@ export function AppointmentBookingScreen({
                   {activeServices.map((service) => {
                     const isSelected = selectedServiceId === service.id;
                     return (
-                      <button
+                      <Button
                         key={service.id}
                         type="button"
+                        variant="outline"
                         role="radio"
                         aria-checked={isSelected}
                         onClick={() => handleSelectService(service.id)}
                         className={cn(
-                          'flex min-h-[48px] w-full items-center justify-between gap-3 rounded-nt-control border px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25',
+                          'h-auto min-h-[48px] w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left font-normal focus-visible:ring-nt-tenant-brand/25',
                           isSelected
-                            ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
+                            ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
                             : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
                         )}
                       >
@@ -793,7 +795,7 @@ export function AppointmentBookingScreen({
                         <span className="font-tabular text-sm font-bold text-nt-ink">
                           {formatVnd(service.price)}
                         </span>
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>

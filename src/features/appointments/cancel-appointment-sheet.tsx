@@ -1,10 +1,11 @@
 'use client';
 
-import { AlertTriangle, CalendarX2, X } from 'lucide-react';
-import { type FormEvent, useEffect, useId, useState } from 'react';
+import { AlertTriangle, CalendarX2 } from 'lucide-react';
+import { type FormEvent, useId, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import {
   sendDelegatedBookingOtp,
@@ -61,7 +62,6 @@ export function CancelAppointmentSheet({
   onSendDelegatedOtp,
   onVerifyDelegatedOtp,
 }: CancelAppointmentSheetProps) {
-  const titleId = useId();
   const reasonInputId = useId();
 
   const [reason, setReason] = useState<string>('');
@@ -69,23 +69,8 @@ export function CancelAppointmentSheet({
   const [errorText, setErrorText] = useState<string | null>(null);
   const [verificationStep, setVerificationStep] = useState<VerificationStep>('idle');
 
-  useEffect(() => {
-    if (!open || !appointment.canModify) {
-      return undefined;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSubmitting && verificationStep === 'idle') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, appointment.canModify, isSubmitting, verificationStep, onClose]);
-
-  if (!open || !appointment.canModify) {
-    return null;
-  }
+  const isVisible = open && appointment.canModify;
+  const preventClose = isSubmitting || verificationStep !== 'idle';
 
   async function submitCancel(customerPhone?: string): Promise<void> {
     if (isSubmitting || !appointment.canModify) {
@@ -144,137 +129,135 @@ export function CancelAppointmentSheet({
   }
 
   return (
-    <div
-      data-presentation={presentation}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-nt-ink/40 p-4 sm:items-center"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="w-full max-w-md rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-5 text-nt-ink shadow-nt-modal"
+    <>
+      <Dialog
+        open={isVisible}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !preventClose) {
+            onClose();
+          }
+        }}
       >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <CalendarX2
-                className="h-5 w-5 shrink-0 text-nt-crimson-ink"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              <h2 id={titleId} className="text-base font-bold leading-snug text-nt-ink">
-                Hủy lịch hẹn
-              </h2>
-            </div>
-            <p className="text-sm text-nt-ink-muted">
-              {appointment.serviceName} · {formatAppointmentDate(appointment.workDate)},{' '}
-              {formatSlotRange(appointment.slotStart, appointment.slotEnd)}
-            </p>
-            <p className="font-mono text-xs font-semibold text-nt-ink-subtle">
-              {appointment.appointmentCode}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Đóng"
-            disabled={isSubmitting}
-            onClick={onClose}
-            className="h-11 w-11 shrink-0"
-          >
-            <X className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
-          </Button>
-        </div>
-
-        {errorText ? (
-          <Alert variant="destructive" className="mb-4">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-            <AlertDescription>{errorText}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {verificationStep === 'phone' ? (
-          <div className="space-y-3">
-            <p className="text-sm text-nt-ink-muted">
-              Vui lòng nhập số điện thoại đã đặt lịch để hoàn tất hủy lịch hẹn.
-            </p>
-            <AppointmentPhoneVerificationForm
-              appointmentCode={appointment.appointmentCode}
-              presentation={presentation}
-              submitLabel="Xác minh và hủy lịch"
-              onSubmit={(phone) => submitCancel(phone)}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              size="default"
-              onClick={() => setVerificationStep('idle')}
-              className="w-full min-h-[44px]"
-            >
-              Quay lại
-            </Button>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor={reasonInputId}>Lý do hủy (không bắt buộc)</Label>
-                <span className="font-tabular text-xs text-nt-ink-subtle">
-                  {reason.length}/{MAX_CANCEL_REASON_LENGTH}
-                </span>
+        <DialogContent
+          align="bottom-sm-center"
+          aria-describedby={undefined}
+          data-presentation={presentation}
+          preventClose={preventClose}
+          showCloseButton={false}
+          overlayClassName="bg-nt-ink/40"
+          className="rounded-nt-ticket bg-nt-customer-card p-5"
+        >
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <CalendarX2
+                  className="h-5 w-5 shrink-0 text-nt-crimson-ink"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <DialogTitle className="text-base font-bold leading-snug text-nt-ink">
+                  Hủy lịch hẹn
+                </DialogTitle>
               </div>
-              <textarea
-                id={reasonInputId}
-                rows={3}
-                maxLength={MAX_CANCEL_REASON_LENGTH}
-                disabled={isSubmitting}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="Chia sẻ lý do nếu bạn muốn cơ sở nắm thông tin..."
-                className={cn(
-                  'w-full rounded-nt-control border border-nt-rule-strong bg-nt-customer-card px-3 py-2 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/20 disabled:cursor-not-allowed disabled:opacity-60'
-                )}
-              />
+              <p className="text-sm text-nt-ink-muted">
+                {appointment.serviceName} · {formatAppointmentDate(appointment.workDate)},{' '}
+                {formatSlotRange(appointment.slotStart, appointment.slotEnd)}
+              </p>
+              <p className="font-mono text-xs font-semibold text-nt-ink-subtle">
+                {appointment.appointmentCode}
+              </p>
             </div>
+            <DialogCloseButton disabled={isSubmitting} />
+          </div>
 
-            <div className="flex flex-col gap-2 sm:flex-row">
+          {errorText ? (
+            <Alert variant="destructive" className="mb-4">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <AlertDescription>{errorText}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {verificationStep === 'phone' ? (
+            <div className="space-y-3">
+              <p className="text-sm text-nt-ink-muted">
+                Vui lòng nhập số điện thoại đã đặt lịch để hoàn tất hủy lịch hẹn.
+              </p>
+              <AppointmentPhoneVerificationForm
+                appointmentCode={appointment.appointmentCode}
+                presentation={presentation}
+                submitLabel="Xác minh và hủy lịch"
+                onSubmit={(phone) => submitCancel(phone)}
+              />
               <Button
                 type="button"
                 variant="secondary"
-                size="lg"
-                disabled={isSubmitting}
-                onClick={onClose}
-                className="min-h-[48px] flex-1"
+                size="default"
+                onClick={() => setVerificationStep('idle')}
+                className="w-full min-h-[44px]"
               >
-                Giữ lại lịch hẹn
-              </Button>
-              <Button
-                type="submit"
-                variant="destructive"
-                size="lg"
-                disabled={isSubmitting}
-                className="min-h-[48px] flex-1"
-              >
-                {isSubmitting ? 'Đang hủy lịch...' : 'Xác nhận hủy lịch'}
+                Quay lại
               </Button>
             </div>
-          </form>
-        )}
-      </div>
+          ) : (
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor={reasonInputId}>Lý do hủy (không bắt buộc)</Label>
+                  <span className="font-tabular text-xs text-nt-ink-subtle">
+                    {reason.length}/{MAX_CANCEL_REASON_LENGTH}
+                  </span>
+                </div>
+                <textarea
+                  id={reasonInputId}
+                  rows={3}
+                  maxLength={MAX_CANCEL_REASON_LENGTH}
+                  disabled={isSubmitting}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="Chia sẻ lý do nếu bạn muốn cơ sở nắm thông tin..."
+                  className={cn(
+                    'w-full rounded-nt-control border border-nt-rule-strong bg-nt-customer-card px-3 py-2 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/20 disabled:cursor-not-allowed disabled:opacity-60'
+                  )}
+                />
+              </div>
 
-      <EmailOtpSheet
-        open={verificationStep === 'delegated_otp'}
-        tenantCode={tenantSlug}
-        purpose="delegated_manage"
-        onSendOtp={onSendDelegatedOtp ?? sendDelegatedBookingOtp}
-        onVerifyOtp={onVerifyDelegatedOtp ?? verifyDelegatedBookingOtp}
-        onClose={() => setVerificationStep('idle')}
-        onVerified={async () => {
-          setVerificationStep('idle');
-          await submitCancel();
-        }}
-      />
-    </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="lg"
+                  disabled={isSubmitting}
+                  onClick={onClose}
+                  className="min-h-[48px] flex-1"
+                >
+                  Giữ lại lịch hẹn
+                </Button>
+                <Button
+                  type="submit"
+                  variant="destructive"
+                  size="lg"
+                  disabled={isSubmitting}
+                  className="min-h-[48px] flex-1"
+                >
+                  {isSubmitting ? 'Đang hủy lịch...' : 'Xác nhận hủy lịch'}
+                </Button>
+              </div>
+            </form>
+          )}
+          <EmailOtpSheet
+            open={isVisible && verificationStep === 'delegated_otp'}
+            tenantCode={tenantSlug}
+            purpose="delegated_manage"
+            onSendOtp={onSendDelegatedOtp ?? sendDelegatedBookingOtp}
+            onVerifyOtp={onVerifyDelegatedOtp ?? verifyDelegatedBookingOtp}
+            onClose={() => setVerificationStep('idle')}
+            onVerified={async () => {
+              setVerificationStep('idle');
+              await submitCancel();
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

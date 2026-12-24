@@ -1,9 +1,16 @@
 'use client';
 
 import { AlertCircle } from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -38,40 +45,20 @@ export function ConfirmDialog({
   confirmTitle,
   errorMessage = null,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isPending) {
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, isPending, onCancel]);
-
-  if (!open) {
-    return null;
-  }
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-nt-ink/45 p-4"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !isPending) {
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isPending) {
           onCancel();
         }
       }}
     >
-      <div
+      <DialogContent
         role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="nt-confirm-dialog-title"
-        aria-describedby="nt-confirm-dialog-description"
-        className="w-full max-w-[440px] rounded-nt-pane border border-nt-rule bg-nt-surface p-5 text-nt-ink shadow-nt-modal"
+        preventClose={isPending}
+        showCloseButton={false}
+        className="max-w-[440px] p-5"
       >
         <div className="flex items-start gap-3.5">
           {variant === 'warning' && (
@@ -84,15 +71,10 @@ export function ConfirmDialog({
           )}
 
           <div className="min-w-0 flex-1 space-y-2">
-            <h2 id="nt-confirm-dialog-title" className="text-base font-semibold text-nt-ink">
-              {title}
-            </h2>
-            <div
-              id="nt-confirm-dialog-description"
-              className="text-sm leading-relaxed text-nt-ink-muted"
-            >
-              {description}
-            </div>
+            <DialogTitle className="text-base font-semibold text-nt-ink">{title}</DialogTitle>
+            <DialogDescription asChild>
+              <div className="text-sm leading-relaxed text-nt-ink-muted">{description}</div>
+            </DialogDescription>
           </div>
         </div>
 
@@ -105,7 +87,7 @@ export function ConfirmDialog({
           </div>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        <DialogFooter className="mt-5 pt-0">
           <Button type="button" variant="secondary" onClick={onCancel} disabled={isPending}>
             {cancelLabel}
           </Button>
@@ -118,8 +100,8 @@ export function ConfirmDialog({
           >
             {isPending ? 'Đang xử lý…' : confirmLabel}
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

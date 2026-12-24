@@ -181,14 +181,16 @@ export function DeliveryLogsTable({
                     </td>
                     <td className="px-3 py-2">
                       {row.errorMessage ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="sm"
                           aria-expanded={isExpanded}
                           onClick={() => toggleError(row.id)}
-                          className="rounded-nt-control px-1.5 py-0.5 text-xs font-medium text-nt-crimson-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30"
+                          className="px-2 text-xs font-medium text-nt-crimson-ink underline-offset-2 hover:underline"
                         >
                           {isExpanded ? 'Ẩn lỗi' : 'Xem lỗi'}
-                        </button>
+                        </Button>
                       ) : (
                         '—'
                       )}
