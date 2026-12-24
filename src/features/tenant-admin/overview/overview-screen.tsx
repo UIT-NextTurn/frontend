@@ -33,7 +33,9 @@ import type {
   NoShowSeverity,
   TenantDashboardOverview,
 } from './overview.schema';
+import { SetupChecklistPane } from './setup-checklist-pane';
 import { useLiveOverview } from './use-live-overview';
+import { useSetupReadiness } from './use-setup-readiness';
 
 const QUICK_LINKS = TENANT_ADMIN_ROUTE_REGISTRY.filter(
   (entry) => entry.segment !== '' && !entry.disabled
@@ -256,6 +258,7 @@ export function TenantAdminOverviewScreen({ tenantSlug }: TenantAdminOverviewScr
     connectionLabel,
     refresh,
   } = useLiveOverview(tenantSlug);
+  const setupReadiness = useSetupReadiness(tenantSlug);
 
   const generatedAtLabel = overview ? formatDashboardTimestamp(overview.generatedAt) : null;
   const occurredAtLabel = lastEventOccurredAt
@@ -305,6 +308,7 @@ export function TenantAdminOverviewScreen({ tenantSlug }: TenantAdminOverviewScr
         </div>
       ) : null}
 
+      <SetupChecklistPane tenantSlug={tenantSlug} readiness={setupReadiness} />
       <OverviewKpiLedger overview={overview} />
       <OvertimeAlertsStrip tenantSlug={tenantSlug} alerts={overtimeAlerts} error={alertsError} />
       <OverviewQuickLinks tenantSlug={tenantSlug} />

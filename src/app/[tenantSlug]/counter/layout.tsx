@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 
 import { authorizeCounterPortal } from '@/features/counter/counter-portal-shell';
-import { CounterShell } from '@/features/counter/counter-shell';
 
 export interface CounterLayoutProps {
   params: Promise<{ tenantSlug: string }>;
@@ -9,8 +8,9 @@ export interface CounterLayoutProps {
 }
 
 /**
- * Server-guarded Operational layout for all Counter Staff routes under
- * `/<tenantSlug>/counter/*`.
+ * Server-guarded authentication layout for all Counter routes under
+ * `/<tenantSlug>/counter/*`, including both staff workspace routes and the
+ * standalone Reception Point QR stand route.
  */
 export default async function CounterLayout({ params, children }: CounterLayoutProps) {
   const { tenantSlug } = await params;
@@ -20,16 +20,5 @@ export default async function CounterLayout({ params, children }: CounterLayoutP
     return authorization.deniedView;
   }
 
-  const { session, tenantCode } = authorization;
-
-  return (
-    <CounterShell
-      tenantSlug={tenantSlug}
-      tenantCode={tenantCode}
-      fullName={session.fullName}
-      email={session.email}
-    >
-      {children}
-    </CounterShell>
-  );
+  return <>{children}</>;
 }

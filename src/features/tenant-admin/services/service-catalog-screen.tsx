@@ -311,6 +311,16 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
   };
 
   const items = servicesQuery.data?.items ?? [];
+  const hasActiveFilters = Boolean(urlState.keyword.trim() || urlState.status);
+
+  const handleResetFilters = () => {
+    setSearchInput('');
+    void setUrlState({
+      keyword: null,
+      status: null,
+      page: null,
+    });
+  };
 
   return (
     <main data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
@@ -456,8 +466,42 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                   </tr>
                 ) : items.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-sm text-nt-ink-muted">
-                      Không tìm thấy dịch vụ phù hợp.
+                    <td colSpan={6} className="px-4 py-10 text-center">
+                      {hasActiveFilters ? (
+                        <div className="mx-auto flex max-w-md flex-col items-center gap-3">
+                          <p className="text-sm text-nt-ink-muted">
+                            Không tìm thấy dịch vụ phù hợp.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-[38px]"
+                            onClick={handleResetFilters}
+                          >
+                            Xóa bộ lọc
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="mx-auto flex max-w-md flex-col items-center gap-3">
+                          <p className="text-sm font-medium text-nt-ink">
+                            Chưa có dịch vụ nào được tạo.
+                          </p>
+                          <p className="text-xs text-nt-ink-muted">
+                            Tạo dịch vụ đầu tiên để phân công nhân sự, lập lịch ca làm việc và mở
+                            tiếp đón.
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="min-h-[38px]"
+                            onClick={openCreateDrawer}
+                          >
+                            <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Tạo dịch vụ đầu tiên</span>
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : (

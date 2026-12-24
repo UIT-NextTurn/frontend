@@ -210,6 +210,10 @@ test.describe('Counter Staff Portal E2E', () => {
       .getByTestId('calling-card-tkt-ns1')
       .getByRole('button', { name: 'Vắng mặt' })
       .click();
+    const noShowDialog = page.getByRole('alertdialog');
+    await expect(noShowDialog).toBeVisible();
+    await expect(noShowDialog).toContainText('N001');
+    await noShowDialog.getByRole('button', { name: 'Xác nhận vắng mặt' }).click();
     await expect(page.getByTestId('calling-card-tkt-ns1')).toHaveCount(0);
     await expect.poll(() => counterState.actionCalls.length).toBe(5);
     expect(counterState.actionCalls[4]).toMatchObject({

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
@@ -7,6 +7,7 @@ import {
   useTenantDashboardStream,
   type TenantDashboardStreamResult,
 } from '@/features/dashboard/use-tenant-dashboard-stream';
+import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.schema';
 import { formatBackendTimestamp } from '@/lib/bff/timestamp';
 import type { SseLifecycleEvent } from '@/lib/sse/lifecycle';
 
@@ -103,11 +104,31 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function mockFetchSuccess(overrides: { alerts?: CounterOvertimeAlert[] } = {}) {
+interface MockReadinessOptions {
+  hasActiveService?: boolean;
+  hasAssignedSpecialist?: boolean;
+  hasUpcomingShift?: boolean;
+  hasActiveReceptionPoint?: boolean;
+  failReadiness?: boolean;
+}
+
+function mockFetchSuccess(
+  overrides: { alerts?: CounterOvertimeAlert[]; readiness?: MockReadinessOptions } = {}
+) {
   const performance = {
     ...samplePerformance,
     counterOvertimeAlerts: overrides.alerts ?? sampleAlerts,
   };
+  const readiness = {
+    hasActiveService: true,
+    hasAssignedSpecialist: true,
+    hasUpcomingShift: true,
+    hasActiveReceptionPoint: true,
+    failReadiness: false,
+    ...overrides.readiness,
+  };
+  const todayIso = getTenantTodayIso();
+
   return jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
     if (url === '/api/tenant/dashboard/overview') {
@@ -115,6 +136,110 @@ function mockFetchSuccess(overrides: { alerts?: CounterOvertimeAlert[] } = {}) {
     }
     if (url === '/api/tenant/analytics/service-performance?preset=TODAY') {
       return jsonResponse({ success: true, data: performance });
+    }
+    if (
+      url === '/api/tenant/services?status=ACTIVE&size=1&page=1' ||
+      url === '/api/tenant/staff?role=SPECIALIST&size=100&page=1' ||
+      url.startsWith('/api/tenant/calendar/shifts') ||
+      url === '/api/tenant/reception-points'
+    ) {
+      if (readiness.failReadiness) {
+        return jsonResponse({ success: false, errorCode: 'SYS_005', message: 'Lỗi hệ thống' }, 500);
+      }
+      if (url === '/api/tenant/services?status=ACTIVE&size=1&page=1') {
+        return jsonResponse({
+          success: true,
+          data: {
+            items: readiness.hasActiveService
+              ? [
+                  {
+                    id: 'svc-1',
+                    serviceCode: 'SVC-001',
+                    serviceName: 'Khám tổng quát',
+                    standardDuration: 20,
+                    price: 150000,
+                    status: 'ACTIVE',
+                  },
+                ]
+              : [],
+            page: 1,
+            size: 1,
+            totalElements: readiness.hasActiveService ? 1 : 0,
+            totalPages: readiness.hasActiveService ? 1 : 0,
+            clamped: false,
+          },
+        });
+      }
+      if (url === '/api/tenant/staff?role=SPECIALIST&size=100&page=1') {
+        return jsonResponse({
+          success: true,
+          data: {
+            items: readiness.hasAssignedSpecialist
+              ? [
+                  {
+                    id: 'stf-1',
+                    staffCode: 'STF-001',
+                    fullName: 'Bác sĩ Lan',
+                    email: 'lan@pk-alpha.vn',
+                    phoneNumber: '0901234567',
+                    role: 'SPECIALIST',
+                    status: 'ACTIVE',
+                    assignedServices: [
+                      {
+                        id: 'svc-1',
+                        serviceCode: 'SVC-001',
+                        serviceName: 'Khám tổng quát',
+                        standardDuration: 20,
+                        price: 150000,
+                        status: 'ACTIVE',
+                      },
+                    ],
+                  },
+                ]
+              : [],
+            page: 1,
+            size: 100,
+            totalElements: readiness.hasAssignedSpecialist ? 1 : 0,
+            totalPages: readiness.hasAssignedSpecialist ? 1 : 0,
+            clamped: false,
+          },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/shifts')) {
+        return jsonResponse({
+          success: true,
+          data: readiness.hasUpcomingShift
+            ? [
+                {
+                  id: 'sh-1',
+                  staffId: 'stf-1',
+                  serviceId: 'svc-1',
+                  workDate: todayIso,
+                  shiftStart: '08:00:00',
+                  shiftEnd: '12:00:00',
+                  status: 'SCHEDULED',
+                },
+              ]
+            : [],
+        });
+      }
+      if (url === '/api/tenant/reception-points') {
+        return jsonResponse({
+          success: true,
+          data: readiness.hasActiveReceptionPoint
+            ? [
+                {
+                  id: 'rp-1',
+                  pointCode: 'LOBBY-01',
+                  pointName: 'Sảnh chính',
+                  qrMode: 'DYNAMIC',
+                  rotationSeconds: 60,
+                  status: 'ACTIVE',
+                },
+              ]
+            : [],
+        });
+      }
     }
     throw new Error(`Unexpected fetch call: ${url}`);
   });
@@ -294,7 +419,16 @@ describe('TenantAdminOverviewScreen', () => {
     const refreshButton = screen.getByRole('button', { name: 'Làm mới' });
     await user.click(refreshButton);
 
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(4));
+    await waitFor(() => {
+      const overviewCalls = fetchSpy.mock.calls.filter(
+        ([input]) => String(input) === '/api/tenant/dashboard/overview'
+      );
+      const performanceCalls = fetchSpy.mock.calls.filter(
+        ([input]) => String(input) === '/api/tenant/analytics/service-performance?preset=TODAY'
+      );
+      expect(overviewCalls).toHaveLength(2);
+      expect(performanceCalls).toHaveLength(2);
+    });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -331,5 +465,105 @@ describe('TenantAdminOverviewScreen', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/SYS_005/)).not.toBeInTheDocument();
     expect(screen.queryByText(/DASH_001/)).not.toBeInTheDocument();
+  });
+
+  it('renders a 0/4 setup checklist above KPIs for a brand-new tenant and allows collapsing', async () => {
+    const user = userEvent.setup();
+    mockFetchSuccess({
+      readiness: {
+        hasActiveService: false,
+        hasAssignedSpecialist: false,
+        hasUpcomingShift: false,
+        hasActiveReceptionPoint: false,
+      },
+    });
+
+    const { container } = render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, {
+      wrapper: createWrapper(),
+    });
+
+    expect(await screen.findByText('Thiết lập cơ sở để bắt đầu tiếp đón')).toBeInTheDocument();
+    const checklist = container.querySelector('[data-setup-checklist="active"]');
+    expect(checklist).not.toBeNull();
+    const checklistScope = within(checklist as HTMLElement);
+    expect(checklistScope.getByText('0/4 bước hoàn tất')).toBeInTheDocument();
+
+    expect(checklistScope.getByRole('link', { name: /Tạo dịch vụ/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/services'
+    );
+    expect(checklistScope.getByRole('link', { name: /Quản lý nhân sự/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/staff'
+    );
+    expect(checklistScope.getByRole('link', { name: /Mở lịch ca/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/schedule'
+    );
+    expect(checklistScope.getByRole('link', { name: /Tạo điểm tiếp đón/i })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/reception-points'
+    );
+
+    // KPIs, overtime strip, and quick links remain accessible.
+    expect(screen.getByText('Tổng vé hôm nay')).toBeInTheDocument();
+    expect(screen.getByText('Cảnh báo vượt định mức tại quầy')).toBeInTheDocument();
+    expect(screen.getByText('Điều hướng nhanh tài nguyên và cấu hình')).toBeInTheDocument();
+
+    // Collapse and expand banner during partial setup.
+    await user.click(screen.getByRole('button', { name: /Thu gọn/i }));
+    expect(screen.queryByText(/Bước 1:/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Mở rộng/i }));
+    expect(screen.getByText(/Bước 1:/)).toBeInTheDocument();
+  });
+
+  it('marks Step 1 complete and highlights Step 2 when an active service exists', async () => {
+    mockFetchSuccess({
+      readiness: {
+        hasActiveService: true,
+        hasAssignedSpecialist: false,
+        hasUpcomingShift: false,
+        hasActiveReceptionPoint: false,
+      },
+    });
+
+    const { container } = render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, {
+      wrapper: createWrapper(),
+    });
+
+    expect(await screen.findByText('1/4 bước hoàn tất')).toBeInTheDocument();
+    expect(container.querySelector('[data-setup-step="services"]')).toHaveAttribute(
+      'data-setup-step-state',
+      'completed'
+    );
+    expect(container.querySelector('[data-setup-step="staff"]')).toHaveAttribute(
+      'data-setup-step-state',
+      'next'
+    );
+  });
+
+  it('hides the setup checklist automatically when all four steps are complete or when readiness fetches fail', async () => {
+    mockFetchSuccess({
+      readiness: {
+        hasActiveService: true,
+        hasAssignedSpecialist: true,
+        hasUpcomingShift: true,
+        hasActiveReceptionPoint: true,
+      },
+    });
+
+    const { unmount } = render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, {
+      wrapper: createWrapper(),
+    });
+    expect(await screen.findByText('42')).toBeInTheDocument();
+    expect(screen.queryByText('Thiết lập cơ sở để bắt đầu tiếp đón')).not.toBeInTheDocument();
+    unmount();
+
+    mockFetchSuccess({ readiness: { failReadiness: true } });
+    render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, { wrapper: createWrapper() });
+    expect(await screen.findByText('42')).toBeInTheDocument();
+    expect(screen.queryByText('Thiết lập cơ sở để bắt đầu tiếp đón')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

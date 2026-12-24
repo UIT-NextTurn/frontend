@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { resolveServerAdjustedNowMs } from '@/lib/bff/server-clock';
 import { ActiveDeskStrip, resolveActiveDeskSpotlight } from './active-desk-strip';
 import { evaluateCounterReservations } from './counter-appointment-reservation';
@@ -16,7 +17,7 @@ import {
   serveTicket,
   type CounterTicketTransitionAction,
 } from './counter-api';
-import { CounterKanbanBoard } from './counter-kanban-board';
+import { CounterKanbanBoard, type PendingCounterAction } from './counter-kanban-board';
 import { CounterServicePointDock } from './counter-service-point-dock';
 import { CounterSessionExpiredCard } from './counter-session-expired-card';
 import {
@@ -148,10 +149,13 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [toasts, setToasts] = useState<CounterToast[]>([]);
   const [clientNowMs, setClientNowMs] = useState(0);
+  const [pendingAction, setPendingAction] = useState<PendingCounterAction | null>(null);
+  const [noShowConfirmTicket, setNoShowConfirmTicket] = useState<CounterBoardTicket | null>(null);
 
   const toastIdRef = useRef(0);
   const toastTimersRef = useRef<Set<number>>(new Set());
   const callingCardRefs = useRef(new Map<string, HTMLDivElement>());
+  const pendingFocusTicketIdRef = useRef<string | null>(null);
   const pendingConflictRef = useRef<PendingConflict | null>(null);
   const announcedAutoCompleteIdsRef = useRef<Set<string>>(new Set());
   const previousServingTicketsRef = useRef<Map<string, string> | null>(null);
@@ -327,6 +331,18 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     });
   }, [snapshot, servingTickets, announceAutoComplete]);
 
+  const activeNoShowConfirmTicket = useMemo(() => {
+    if (!noShowConfirmTicket) {
+      return null;
+    }
+    const isNoShowInFlight =
+      pendingAction?.type === 'no-show' && pendingAction.ticketId === noShowConfirmTicket.id;
+    if (isNoShowInFlight) {
+      return noShowConfirmTicket;
+    }
+    return callingTickets.find((ticket) => ticket.id === noShowConfirmTicket.id) ?? null;
+  }, [noShowConfirmTicket, callingTickets, pendingAction]);
+
   const registerCallingCard = useCallback((ticketId: string, element: HTMLDivElement | null) => {
     if (element) {
       callingCardRefs.current.set(ticketId, element);
@@ -359,6 +375,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       setActionError(null);
       setConflictBanner(null);
       setSelectedProviderId(null);
+      setNoShowConfirmTicket(null);
       pendingConflictRef.current = null;
       void setUrlServiceId(nextServiceId);
       writeRememberedCounterService(tenantCode, userId, nextServiceId);
@@ -450,52 +467,57 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     setCallLabelError(null);
     setActionError(null);
 
-    await runMutation(async () => {
-      try {
-        const ticket = await callNextTicket({
-          serviceId: selectedService.id,
-          counterLabel: label,
-        });
-        if (ticket.counterStaffId) {
-          writeCounterLocalClaim(tenantCode, userId, {
-            ticketId: ticket.id,
-            counterStaffId: ticket.counterStaffId,
+    setPendingAction({ type: 'call-next' });
+    try {
+      await runMutation(async () => {
+        try {
+          const ticket = await callNextTicket({
+            serviceId: selectedService.id,
+            counterLabel: label,
           });
-        }
-        saveCallLabel(label);
-        setConflictBanner(null);
-        pendingConflictRef.current = null;
-      } catch (caught) {
-        const info = readCounterErrorInfo(caught);
-        if (info?.status === 401) {
-          setActionError(null);
+          if (ticket.counterStaffId) {
+            writeCounterLocalClaim(tenantCode, userId, {
+              ticketId: ticket.id,
+              counterStaffId: ticket.counterStaffId,
+            });
+          }
+          saveCallLabel(label);
           setConflictBanner(null);
-          markSessionExpired();
-          return;
-        }
-        if (info?.errorCode === 'COUNTER_007') {
-          const claimedTicket = callingTickets.find((ticket) =>
-            isCallingTicketClaimed(ticket, localClaim)
-          );
-          if (claimedTicket && focusCallingCard(claimedTicket.id)) {
+          pendingConflictRef.current = null;
+        } catch (caught) {
+          const info = readCounterErrorInfo(caught);
+          if (info?.status === 401) {
+            setActionError(null);
+            setConflictBanner(null);
+            markSessionExpired();
             return;
           }
-          setActionError(resolveCounterErrorMessage(caught, COUNTER_BUSY_MESSAGE));
-          refresh();
-          return;
-        }
-        const callLabelFieldError = info?.fieldErrors?.counterLabel;
-        if (callLabelFieldError) {
-          setCallLabelError(callLabelFieldError);
+          if (info?.errorCode === 'COUNTER_007') {
+            const claimedTicket = callingTickets.find((ticket) =>
+              isCallingTicketClaimed(ticket, localClaim)
+            );
+            if (claimedTicket && focusCallingCard(claimedTicket.id)) {
+              return;
+            }
+            setActionError(resolveCounterErrorMessage(caught, COUNTER_BUSY_MESSAGE));
+            refresh();
+            return;
+          }
+          const callLabelFieldError = info?.fieldErrors?.counterLabel;
+          if (callLabelFieldError) {
+            setCallLabelError(callLabelFieldError);
+            setConflictBanner(null);
+            setActionError(null);
+            callLabelInputRef.current?.focus();
+            return;
+          }
           setConflictBanner(null);
-          setActionError(null);
-          callLabelInputRef.current?.focus();
-          return;
+          setActionError(resolveCounterErrorMessage(caught, CALL_NEXT_ERROR_FALLBACK));
         }
-        setConflictBanner(null);
-        setActionError(resolveCounterErrorMessage(caught, CALL_NEXT_ERROR_FALLBACK));
-      }
-    });
+      });
+    } finally {
+      setPendingAction(null);
+    }
   }, [
     selectedService,
     isMutationInFlight,
@@ -522,46 +544,51 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       }
       setActionError(null);
 
-      await runMutation(async () => {
-        try {
-          const expectedVersion = ticket.version ?? undefined;
-          if (action === 'recall') {
-            const label = normalizeCounterCallLabel(callLabel);
-            await recallTicket(ticket.id, {
-              ...(expectedVersion !== undefined ? { expectedVersion } : {}),
-              ...(label ? { counterLabel: label } : {}),
-            });
-            if (label) {
-              saveCallLabel(label);
+      setPendingAction({ type: action, ticketId: ticket.id });
+      try {
+        await runMutation(async () => {
+          try {
+            const expectedVersion = ticket.version ?? undefined;
+            if (action === 'recall') {
+              const label = normalizeCounterCallLabel(callLabel);
+              await recallTicket(ticket.id, {
+                ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+                ...(label ? { counterLabel: label } : {}),
+              });
+              if (label) {
+                saveCallLabel(label);
+              }
+            } else if (action === 'complete') {
+              await completeTicket(
+                ticket.id,
+                expectedVersion !== undefined ? { expectedVersion } : {}
+              );
+            } else {
+              await markTicketNoShow(
+                ticket.id,
+                expectedVersion !== undefined ? { expectedVersion } : {}
+              );
             }
-          } else if (action === 'complete') {
-            await completeTicket(
-              ticket.id,
-              expectedVersion !== undefined ? { expectedVersion } : {}
-            );
-          } else {
-            await markTicketNoShow(
-              ticket.id,
-              expectedVersion !== undefined ? { expectedVersion } : {}
-            );
-          }
-          setConflictBanner(null);
-          pendingConflictRef.current = null;
-        } catch (caught) {
-          if (action === 'recall') {
-            const info = readCounterErrorInfo(caught);
-            const callLabelFieldError = info?.fieldErrors?.counterLabel;
-            if (callLabelFieldError) {
-              setCallLabelError(callLabelFieldError);
-              setConflictBanner(null);
-              setActionError(null);
-              callLabelInputRef.current?.focus();
-              return;
+            setConflictBanner(null);
+            pendingConflictRef.current = null;
+          } catch (caught) {
+            if (action === 'recall') {
+              const info = readCounterErrorInfo(caught);
+              const callLabelFieldError = info?.fieldErrors?.counterLabel;
+              if (callLabelFieldError) {
+                setCallLabelError(callLabelFieldError);
+                setConflictBanner(null);
+                setActionError(null);
+                callLabelInputRef.current?.focus();
+                return;
+              }
             }
+            handleTransitionError(caught, ticket, expectedStatus);
           }
-          handleTransitionError(caught, ticket, expectedStatus);
-        }
-      });
+        });
+      } finally {
+        setPendingAction(null);
+      }
     },
     [isMutationInFlight, runMutation, callLabel, saveCallLabel, handleTransitionError]
   );
@@ -592,24 +619,29 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         }
         setActionError(null);
 
-        await runMutation(async () => {
-          try {
-            const expectedVersion = ticket.version ?? undefined;
-            const providerId =
-              resolution.kind === 'appointed' || resolution.kind === 'explicit'
-                ? resolution.providerId
-                : null;
-            await serveTicket(ticket.id, {
-              ...(expectedVersion !== undefined ? { expectedVersion } : {}),
-              ...(providerId !== null ? { providerId } : {}),
-            });
-            setSelectedProviderId(null);
-            setConflictBanner(null);
-            pendingConflictRef.current = null;
-          } catch (caught) {
-            handleTransitionError(caught, ticket, 'CALLING');
-          }
-        });
+        setPendingAction({ type: 'serve', ticketId: ticket.id });
+        try {
+          await runMutation(async () => {
+            try {
+              const expectedVersion = ticket.version ?? undefined;
+              const providerId =
+                resolution.kind === 'appointed' || resolution.kind === 'explicit'
+                  ? resolution.providerId
+                  : null;
+              await serveTicket(ticket.id, {
+                ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+                ...(providerId !== null ? { providerId } : {}),
+              });
+              setSelectedProviderId(null);
+              setConflictBanner(null);
+              pendingConflictRef.current = null;
+            } catch (caught) {
+              handleTransitionError(caught, ticket, 'CALLING');
+            }
+          });
+        } finally {
+          setPendingAction(null);
+        }
       })();
     },
     [
@@ -636,14 +668,36 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         pushToast(NO_SHOW_LOCKED_MESSAGE);
         return;
       }
-      void handleTicketTransition(ticket, 'no-show', 'CALLING');
+      if (isMutationInFlight) {
+        return;
+      }
+      setNoShowConfirmTicket(ticket);
     },
-    [handleTicketTransition, serverClockOffsetMs, pushToast]
+    [serverClockOffsetMs, pushToast, isMutationInFlight]
   );
+
+  const handleCancelNoShow = useCallback(() => {
+    if (isMutationInFlight) {
+      return;
+    }
+    pendingFocusTicketIdRef.current = activeNoShowConfirmTicket?.id ?? null;
+    setNoShowConfirmTicket(null);
+  }, [isMutationInFlight, activeNoShowConfirmTicket]);
+
+  const handleConfirmNoShow = useCallback(async () => {
+    if (!activeNoShowConfirmTicket || isMutationInFlight) {
+      return;
+    }
+    try {
+      await handleTicketTransition(activeNoShowConfirmTicket, 'no-show', 'CALLING');
+    } finally {
+      setNoShowConfirmTicket(null);
+    }
+  }, [activeNoShowConfirmTicket, isMutationInFlight, handleTicketTransition]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (sessionExpired) {
+      if (sessionExpired || activeNoShowConfirmTicket !== null) {
         return;
       }
       const shortcut = resolveCounterShortcut(event, document.activeElement);
@@ -716,6 +770,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     };
   }, [
     sessionExpired,
+    activeNoShowConfirmTicket,
     selectedService,
     isMutationInFlight,
     serverClockOffsetMs,
@@ -803,6 +858,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                   localClaim={localClaim}
                   deskCallLabel={callLabel}
                   isBusy={isMutationInFlight}
+                  pendingAction={pendingAction}
                   serverNowMs={serverNowMs}
                   canCallNext={Boolean(selectedService)}
                   callNextHint={callNextHint}
@@ -858,6 +914,38 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
           ))}
         </div>
       )}
+      <ConfirmDialog
+        open={activeNoShowConfirmTicket !== null}
+        onCancel={handleCancelNoShow}
+        onConfirm={() => {
+          void handleConfirmNoShow();
+        }}
+        title="Xác nhận đánh dấu vắng mặt?"
+        description={
+          <>
+            Phiếu{' '}
+            <span className="font-tabular font-mono font-semibold text-nt-ink">
+              {activeNoShowConfirmTicket?.ticketCode}
+            </span>{' '}
+            sẽ bị hủy với trạng thái vắng mặt và không thể hoàn tác. Bạn có chắc muốn tiếp tục?
+          </>
+        }
+        confirmLabel="Xác nhận vắng mặt"
+        cancelLabel="Hủy"
+        variant="destructive"
+        isPending={
+          activeNoShowConfirmTicket !== null &&
+          pendingAction?.type === 'no-show' &&
+          pendingAction.ticketId === activeNoShowConfirmTicket.id
+        }
+        onCloseAutoFocus={(event) => {
+          const ticketId = pendingFocusTicketIdRef.current;
+          pendingFocusTicketIdRef.current = null;
+          if (ticketId && focusCallingCard(ticketId)) {
+            event.preventDefault();
+          }
+        }}
+      />
     </main>
   );
 }
