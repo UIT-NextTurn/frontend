@@ -189,7 +189,7 @@ describe('TenantLifecycleScreen', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Không thể xóa cơ sở vì đã có vé, lịch hẹn hoặc đánh giá/)
+        screen.getByText(/Không thể xóa cơ sở vì đã có phiếu thứ tự, lịch hẹn hoặc đánh giá/)
       ).toBeInTheDocument();
     });
 

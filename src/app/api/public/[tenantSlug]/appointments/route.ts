@@ -112,7 +112,7 @@ export async function POST(
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Hệ thống đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 

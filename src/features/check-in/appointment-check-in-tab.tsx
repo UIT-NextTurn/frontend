@@ -123,7 +123,7 @@ export function AppointmentCheckInTab({
           setEarlyState({
             message:
               err.message ??
-              'Chưa đến thời điểm check-in cho lịch hẹn này. Bạn có thể check-in trước giờ hẹn tối đa 15 phút.',
+              'Chưa đến thời điểm tiếp đón cho lịch hẹn này. Bạn có thể làm thủ tục tiếp đón trước giờ hẹn tối đa 15 phút.',
             slotStartLabel: formatTimeOnly(err.meta?.slotStart),
             earliestLabel: formatTimeOnly(err.meta?.earliestCheckInAt),
           });
@@ -132,7 +132,7 @@ export function AppointmentCheckInTab({
 
         if (err.errorCode === 'TICKET_013') {
           setLateState({
-            message: err.message ?? 'Lịch hẹn đã quá khung giờ check-in và được ghi nhận vắng mặt.',
+            message: err.message ?? 'Lịch hẹn đã quá khung giờ tiếp đón và được ghi nhận vắng mặt.',
             serviceId: err.meta?.serviceId ?? null,
           });
           return;
@@ -144,7 +144,8 @@ export function AppointmentCheckInTab({
         }
 
         setGeneralError(
-          err.message ?? 'Không thể check-in lịch hẹn lúc này. Vui lòng kiểm tra lại mã lịch hẹn.'
+          err.message ??
+            'Không thể xác nhận tiếp đón lịch hẹn lúc này. Vui lòng kiểm tra lại mã lịch hẹn.'
         );
         return;
       }
@@ -152,7 +153,7 @@ export function AppointmentCheckInTab({
       const issued = (json as { success: true; data: ProjectedPublicTicket }).data;
       onIssuedTicket(issued);
     } catch {
-      setGeneralError('Không thể kết nối đến hệ thống check-in. Vui lòng thử lại.');
+      setGeneralError('Không thể kết nối đến nền tảng tiếp đón. Vui lòng thử lại.');
     } finally {
       setIsSubmitting(false);
     }
@@ -183,7 +184,7 @@ export function AppointmentCheckInTab({
             className="min-h-12 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3.5 text-base text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
           />
           <p className="text-xs text-nt-ink-subtle">
-            Bạn có thể check-in từ 15 phút trước đến 10 phút sau giờ hẹn.
+            Bạn có thể làm thủ tục tiếp đón từ 15 phút trước đến 10 phút sau giờ hẹn.
           </p>
           {fieldError ? (
             <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -199,7 +200,7 @@ export function AppointmentCheckInTab({
           className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
         >
           <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{isSubmitting ? 'Đang xác nhận...' : 'Xác nhận check-in lịch hẹn'}</span>
+          <span>{isSubmitting ? 'Đang xác nhận...' : 'Xác nhận tiếp đón lịch hẹn'}</span>
         </Button>
       </form>
 
@@ -213,14 +214,14 @@ export function AppointmentCheckInTab({
           <div className="flex items-start gap-2.5">
             <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="font-semibold">Chưa đến giờ check-in</p>
+              <p className="font-semibold">Chưa đến giờ tiếp đón</p>
               <p>{earlyState.message}</p>
               {earlyState.slotStartLabel ? (
                 <p className="font-tabular font-medium">Giờ hẹn: {earlyState.slotStartLabel}</p>
               ) : null}
               {earlyState.earliestLabel ? (
                 <p className="font-tabular font-medium">
-                  Thời điểm check-in sớm nhất: {earlyState.earliestLabel}
+                  Thời điểm tiếp đón sớm nhất: {earlyState.earliestLabel}
                 </p>
               ) : null}
             </div>
@@ -245,7 +246,7 @@ export function AppointmentCheckInTab({
           data-appointment-recovery="late"
           className="space-y-3 rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
         >
-          <p className="font-semibold">Đã quá khung giờ check-in</p>
+          <p className="font-semibold">Đã quá khung giờ tiếp đón</p>
           <p>{lateState.message}</p>
           {supportsWalkIn ? (
             <Button

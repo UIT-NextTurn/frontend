@@ -88,7 +88,7 @@ describe('discovery-api', () => {
         .mockResolvedValueOnce(new Response('<html>bad gateway</html>', { status: 200 }));
 
       await expect(fetchPublicServices('pk-alpha')).rejects.toThrow(
-        'Phản hồi từ hệ thống đặt lịch không hợp lệ. Vui lòng thử lại sau.'
+        'Phản hồi từ nền tảng đặt lịch không hợp lệ. Vui lòng thử lại sau.'
       );
     });
 
@@ -106,7 +106,7 @@ describe('discovery-api', () => {
       jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
 
       await expect(fetchPublicServices('pk-alpha')).rejects.toThrow(
-        'Không thể kết nối đến hệ thống đặt lịch. Vui lòng kiểm tra kết nối và thử lại.'
+        'Không thể kết nối đến nền tảng đặt lịch. Vui lòng kiểm tra kết nối và thử lại.'
       );
     });
   });

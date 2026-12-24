@@ -96,7 +96,7 @@ export function TenantRegistrationScreen() {
       const data = (payload as { success: true; data: RegistrationSuccessData }).data;
       setSubmitted(data);
     } catch {
-      setFormError('Không thể kết nối đến hệ thống đăng ký. Vui lòng thử lại sau.');
+      setFormError('Không thể kết nối đến nền tảng đăng ký. Vui lòng thử lại sau.');
     }
   };
 

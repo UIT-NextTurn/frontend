@@ -96,7 +96,7 @@ export function TenantDetailDrawer({
               <dd className="font-tabular">{hideQuotas ? '-' : (tenant.activeStaffCount ?? 0)}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-nt-ink-muted">Vé hôm nay</dt>
+              <dt className="text-nt-ink-muted">Phiếu thứ tự hôm nay</dt>
               <dd className="font-tabular">{hideQuotas ? '-' : (tenant.todayTicketsCount ?? 0)}</dd>
             </div>
             <div className="flex justify-between gap-3">
@@ -106,7 +106,7 @@ export function TenantDetailDrawer({
               </dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-nt-ink-muted">Hạn ngạch vé / ngày</dt>
+              <dt className="text-nt-ink-muted">Hạn ngạch phiếu thứ tự / ngày</dt>
               <dd className="font-tabular">
                 {hideQuotas ? '-' : formatQuotaLimit(tenant.quotas?.dailyTicketQuota)}
               </dd>
@@ -355,8 +355,8 @@ export function DeleteTenantDialog({
             className="space-y-3 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash p-3.5 text-sm text-nt-amber-ink"
           >
             <p>
-              Không thể xóa cơ sở vì đã có vé, lịch hẹn hoặc đánh giá. Bạn có thể tạm ngưng cơ sở
-              thay thế.
+              Không thể xóa cơ sở vì đã có phiếu thứ tự, lịch hẹn hoặc đánh giá. Bạn có thể tạm
+              ngưng cơ sở thay thế.
             </p>
             {tenant.status === 'ACTIVE' ? (
               <Button

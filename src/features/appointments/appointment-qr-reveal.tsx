@@ -100,7 +100,7 @@ export function AppointmentQrReveal({
       >
         <div className="flex items-center gap-2">
           <QrCode className="h-5 w-5 text-nt-tenant-brand" strokeWidth={1.5} aria-hidden="true" />
-          <h2 className="text-sm font-bold text-nt-ink">Mã QR check-in</h2>
+          <h2 className="text-sm font-bold text-nt-ink">Mã QR tiếp đón</h2>
         </div>
         <p
           data-testid="appointment-qr-token"
@@ -122,7 +122,7 @@ export function AppointmentQrReveal({
     >
       <div className="flex items-center gap-2">
         <QrCode className="h-5 w-5 text-nt-tenant-brand" strokeWidth={1.5} aria-hidden="true" />
-        <h2 className="text-sm font-bold text-nt-ink">Mã QR check-in</h2>
+        <h2 className="text-sm font-bold text-nt-ink">Mã QR tiếp đón</h2>
       </div>
 
       <div

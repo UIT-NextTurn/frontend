@@ -6,7 +6,7 @@ export const DEFAULT_QR_ROTATION_SECONDS = 60;
 export const QR_REFRESH_LEAD_SECONDS = 2;
 export const QR_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
 
-export const QR_STAND_DYNAMIC_ERROR_MESSAGE = 'Không thể làm mới mã QR. Hệ thống đang tự thử lại.';
+export const QR_STAND_DYNAMIC_ERROR_MESSAGE = 'Không thể làm mới mã QR. Nền tảng đang tự thử lại.';
 export const QR_STAND_STATIC_ERROR_MESSAGE = 'Không thể tải mã QR. Vui lòng thử lại.';
 export const QR_STAND_LOAD_ERROR_MESSAGE =
   'Không thể tải danh sách Điểm tiếp đón. Vui lòng thử lại.';

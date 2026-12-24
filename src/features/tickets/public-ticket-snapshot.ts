@@ -32,7 +32,7 @@ export async function fetchInitialPublicTicket(
     return {
       ok: false,
       status: 503,
-      message: 'Hệ thống tra cứu phiếu chưa sẵn sàng. Vui lòng thử lại sau.',
+      message: 'Nền tảng tra cứu phiếu chưa sẵn sàng. Vui lòng thử lại sau.',
     };
   }
 
@@ -55,7 +55,7 @@ export async function fetchInitialPublicTicket(
     return {
       ok: false,
       status: 503,
-      message: 'Không thể kết nối đến hệ thống tra cứu phiếu. Vui lòng thử lại sau.',
+      message: 'Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.',
     };
   }
 

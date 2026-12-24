@@ -64,7 +64,7 @@ function buildUnavailableResponse(): NextResponse {
   return buildBffErrorResponse(
     503,
     'SYS_001',
-    'Không thể kết nối đến hệ thống đồng bộ. Vui lòng thử lại sau.'
+    'Không thể kết nối đến nền tảng đồng bộ. Vui lòng thử lại sau.'
   );
 }
 

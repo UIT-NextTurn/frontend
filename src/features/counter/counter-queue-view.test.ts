@@ -266,7 +266,7 @@ describe('counter queue view helpers', () => {
       'Phiếu A-001 đã được hoàn thành bởi thao tác khác.'
     );
     expect(resolveStaleTicketToast('A-001', { status: 'COMPLETED', autoCompleted: true })).toBe(
-      'Hệ thống đã tự động hoàn thành vé A-001 (vượt 150% định mức).'
+      'Nền tảng đã tự động hoàn thành phiếu thứ tự A-001 (vượt 150% định mức).'
     );
     expect(resolveStaleTicketToast('A-001', { status: 'NO_SHOW', autoCompleted: false })).toBe(
       'Phiếu A-001 đã được đánh dấu vắng mặt bởi thao tác khác.'
@@ -281,7 +281,7 @@ describe('counter queue view helpers', () => {
       'Phiếu A-001 đã trở lại hàng chờ.'
     );
     expect(resolveAutoCompletedToast('A-001')).toBe(
-      'Hệ thống đã tự động hoàn thành vé A-001 (vượt 150% định mức).'
+      'Nền tảng đã tự động hoàn thành phiếu thứ tự A-001 (vượt 150% định mức).'
     );
   });
 

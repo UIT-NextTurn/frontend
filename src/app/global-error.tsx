@@ -25,9 +25,9 @@ export default function GlobalError({ reset }: GlobalErrorProps) {
       <body className="min-h-screen bg-nt-paper font-sans text-nt-ink antialiased">
         <RouteRecoveryView
           mode="operational"
-          eyebrow="Sự cố hệ thống"
+          eyebrow="Sự cố nền tảng"
           title="Ứng dụng gặp sự cố ngoài ý muốn"
-          description="Hệ thống NextTurn không thể hiển thị trang này ngay lúc này. Bạn có thể thử tải lại hoặc quay về trang chủ."
+          description="Nền tảng NextTurn không thể hiển thị trang này ngay lúc này. Bạn có thể thử tải lại hoặc quay về trang chủ."
           alertTitle="Không thể khởi tạo giao diện"
           alertMessage="Đã xảy ra lỗi tạm thời trong quá trình xử lý. Vui lòng thử lại sau giây lát."
           retryLabel="Thử lại"

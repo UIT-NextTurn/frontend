@@ -721,7 +721,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
           }
         }}
         title="Xác nhận làm mới mã QR"
-        description="Hệ thống sẽ tạo mới và vô hiệu hóa mã QR đang hiển thị ngay lập tức."
+        description="Nền tảng sẽ tạo mới và vô hiệu hóa mã QR đang hiển thị ngay lập tức."
         confirmLabel="Làm mới mã QR"
         cancelLabel="Hủy"
         variant="warning"

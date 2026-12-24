@@ -320,7 +320,7 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
     expect(unavailable.status).toBe(503);
     const unavailableBody = (await unavailable.json()) as { message: string };
     expect(unavailableBody.message).toBe(
-      'Không thể kết nối đến hệ thống tra cứu lịch hẹn. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng tra cứu lịch hẹn. Vui lòng thử lại sau.'
     );
   });
 
@@ -356,7 +356,7 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
     expect(response.status).toBe(503);
     const body = (await response.json()) as { message: string };
     expect(body.message).toBe(
-      'Không thể kết nối đến hệ thống tra cứu lịch hẹn. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng tra cứu lịch hẹn. Vui lòng thử lại sau.'
     );
   });
 });

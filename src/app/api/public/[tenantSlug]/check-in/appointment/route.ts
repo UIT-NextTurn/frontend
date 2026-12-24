@@ -76,7 +76,7 @@ export async function POST(
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Hệ thống check-in chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng tiếp đón chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 
@@ -101,7 +101,7 @@ export async function POST(
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Không thể kết nối đến hệ thống check-in. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng tiếp đón. Vui lòng thử lại sau.'
     );
   }
 

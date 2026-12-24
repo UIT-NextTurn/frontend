@@ -85,7 +85,7 @@ async function fetchPlatformOverview(
     if (error instanceof Error && error.name === 'AbortError') {
       throw error;
     }
-    throw new Error('Không thể kết nối đến hệ thống tổng quan nền tảng.');
+    throw new Error('Không thể kết nối đến nền tảng tổng quan.');
   }
 
   let payload: {
@@ -242,7 +242,7 @@ export function PlatformOverviewScreen() {
         <div>
           <h1 className="text-2xl font-bold text-nt-ink">Tổng quan nền tảng</h1>
           <p className="text-sm text-nt-ink-muted">
-            Theo dõi trạng thái cơ sở, lưu lượng vé và tài khoản khách hàng toàn nền tảng.
+            Theo dõi trạng thái cơ sở, lưu lượng phiếu thứ tự và tài khoản khách hàng toàn nền tảng.
           </p>
         </div>
 
@@ -321,7 +321,7 @@ export function PlatformOverviewScreen() {
           </p>
         </div>
         <div className="p-5">
-          <p className="text-xs font-semibold text-nt-ink-muted">Vé phát hành hôm nay</p>
+          <p className="text-xs font-semibold text-nt-ink-muted">Phiếu thứ tự phát hành hôm nay</p>
           <p className="font-tabular mt-2 text-2xl font-bold text-nt-platform-accent">
             {overview ? overview.totalPlatformTicketsToday : '—'}
           </p>
@@ -343,7 +343,7 @@ export function PlatformOverviewScreen() {
                 Lưu lượng phiếu thứ tự ({days} ngày)
               </h2>
               <p className="text-xs text-nt-ink-muted">
-                Số vé phát hành, hoàn thành và vắng mặt theo từng ngày.
+                Số phiếu thứ tự phát hành, hoàn thành và vắng mặt theo từng ngày.
               </p>
             </div>
             <div className="flex items-center gap-4 text-xs font-medium text-nt-ink-muted">
@@ -366,7 +366,7 @@ export function PlatformOverviewScreen() {
             <svg
               viewBox="0 0 640 220"
               role="img"
-              aria-label={`Biểu đồ lưu lượng vé ${days} ngày`}
+              aria-label={`Biểu đồ lưu lượng phiếu thứ tự ${days} ngày`}
               data-series-days={filledSeries.length}
               className="h-56 w-full"
             >
@@ -512,7 +512,7 @@ export function PlatformOverviewScreen() {
           <div>
             <p className="text-sm font-semibold text-nt-ink">Giám sát hạn ngạch toàn nền tảng</p>
             <p className="text-xs text-nt-ink-muted">
-              Kiểm tra các cơ sở chạm ngưỡng vé trong ngày hoặc nhân sự.
+              Kiểm tra các cơ sở chạm ngưỡng phiếu thứ tự trong ngày hoặc nhân sự.
             </p>
           </div>
           <ArrowRight className="h-4 w-4 shrink-0 text-nt-platform-accent" aria-hidden="true" />

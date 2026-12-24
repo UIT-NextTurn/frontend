@@ -65,7 +65,7 @@ export async function POST(
 
   if (!proxy.ok) {
     return buildPlatformAdminProxyErrorResponse(proxy, {
-      networkErrorMessage: 'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.',
+      networkErrorMessage: 'Không thể kết nối đến nền tảng quản lý cơ sở. Vui lòng thử lại sau.',
       invalidJsonMessage: 'Phản hồi từ chối hồ sơ không hợp lệ.',
       domainErrorOverrides: {
         TENANT_020: {

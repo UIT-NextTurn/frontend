@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Hệ thống đăng ký cơ sở chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng đăng ký cơ sở chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Không thể kết nối đến hệ thống đăng ký cơ sở. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng đăng ký cơ sở. Vui lòng thử lại sau.'
     );
   }
 

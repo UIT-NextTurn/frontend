@@ -27,7 +27,7 @@ export async function fetchPlatformAdminLoginUrl(): Promise<PlatformAdminLoginUr
   } catch {
     return {
       ok: false,
-      message: 'Hệ thống xác thực chưa được cấu hình đầy đủ. Vui lòng thử lại sau.',
+      message: 'Nền tảng xác thực chưa được cấu hình đầy đủ. Vui lòng thử lại sau.',
     };
   }
 
@@ -43,7 +43,7 @@ export async function fetchPlatformAdminLoginUrl(): Promise<PlatformAdminLoginUr
   } catch {
     return {
       ok: false,
-      message: 'Không thể kết nối đến hệ thống xác thực. Vui lòng thử lại.',
+      message: 'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại.',
     };
   }
 

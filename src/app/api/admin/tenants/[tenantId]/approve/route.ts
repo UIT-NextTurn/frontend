@@ -69,7 +69,7 @@ export async function POST(
 
   if (!approveProxy.ok) {
     return buildPlatformAdminProxyErrorResponse(approveProxy, {
-      networkErrorMessage: 'Không thể kết nối đến hệ thống phê duyệt cơ sở. Vui lòng thử lại sau.',
+      networkErrorMessage: 'Không thể kết nối đến nền tảng phê duyệt cơ sở. Vui lòng thử lại sau.',
       invalidJsonMessage: 'Phản hồi phê duyệt cơ sở không hợp lệ.',
       domainErrorOverrides: {
         TENANT_019: {

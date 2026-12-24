@@ -216,7 +216,7 @@ describe('/auth/callback OIDC exchange', () => {
     render(<AuthCallbackPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Không thể kết nối đến hệ thống xác thực. Vui lòng thử lại.'
+      'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại.'
     );
     expect(mockReplace).not.toHaveBeenCalled();
 

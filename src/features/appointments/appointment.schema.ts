@@ -158,7 +158,7 @@ export const appointmentMutationEnvelopeSchema = z.object({
 export const appointmentStatusLabels: Record<AppointmentStatus, string> = {
   PENDING: 'Đang chờ xác nhận',
   CONFIRMED: 'Đã xác nhận',
-  CHECKED_IN: 'Đã check-in',
+  CHECKED_IN: 'Đã tiếp đón',
   COMPLETED: 'Đã hoàn tất',
   CANCELLED: 'Đã hủy',
   NO_SHOW: 'Vắng mặt',

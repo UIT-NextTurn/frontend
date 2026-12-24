@@ -76,7 +76,7 @@ const exchangeErrorCatalog: Record<string, CallbackAlertState> = {
   },
   AUTH_011: {
     title: 'Dịch vụ đăng nhập tạm gián đoạn',
-    message: 'Hệ thống đăng nhập đang tạm thời gián đoạn. Vui lòng thử lại sau ít phút.',
+    message: 'Nền tảng đăng nhập đang tạm thời gián đoạn. Vui lòng thử lại sau ít phút.',
     retryable: true,
   },
   AUTH_012: {
@@ -269,7 +269,7 @@ export function OidcCallbackClient() {
             code: authCode,
             alert: {
               title: 'Lỗi kết nối xác thực',
-              message: 'Không thể kết nối đến hệ thống xác thực. Vui lòng thử lại.',
+              message: 'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại.',
               retryable: true,
             },
           });

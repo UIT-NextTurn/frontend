@@ -31,7 +31,7 @@ export const READ_ONLY_BADGE_TEXT = 'Chưa được áp dụng';
 export const REMINDER_CONFIRM_TITLE = 'Quét nhắc lịch hẹn';
 
 export const REMINDER_CONFIRM_DESCRIPTION =
-  'Hệ thống sẽ gửi nhắc lịch 24 giờ và 1 giờ cho các lịch hẹn đủ điều kiện.';
+  'Nền tảng sẽ gửi nhắc lịch 24 giờ và 1 giờ cho các lịch hẹn đủ điều kiện.';
 
 export const TEMPLATE_LIST_ERROR_FALLBACK = 'Không thể tải mẫu thông báo. Vui lòng thử lại.';
 export const NOTIFICATION_LOGS_ERROR_FALLBACK =

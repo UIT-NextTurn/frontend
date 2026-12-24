@@ -14,9 +14,9 @@ export const DISCOVERY_FALLBACK_ERROR_MESSAGE =
   'Không thể tải dữ liệu đặt lịch. Vui lòng thử lại sau.';
 
 const CONNECTIVITY_ERROR_MESSAGE =
-  'Không thể kết nối đến hệ thống đặt lịch. Vui lòng kiểm tra kết nối và thử lại.';
+  'Không thể kết nối đến nền tảng đặt lịch. Vui lòng kiểm tra kết nối và thử lại.';
 const INVALID_RESPONSE_ERROR_MESSAGE =
-  'Phản hồi từ hệ thống đặt lịch không hợp lệ. Vui lòng thử lại sau.';
+  'Phản hồi từ nền tảng đặt lịch không hợp lệ. Vui lòng thử lại sau.';
 
 /**
  * Browser-facing failure from a discovery BFF request. The message is always

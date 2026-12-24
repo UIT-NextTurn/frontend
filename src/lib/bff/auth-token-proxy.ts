@@ -50,7 +50,7 @@ export async function proxyAuthTokenExchange({
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Hệ thống xác thực chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng xác thực chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 
@@ -70,7 +70,7 @@ export async function proxyAuthTokenExchange({
       buildBffErrorResponse(
         503,
         'SYS_001',
-        'Không thể kết nối đến hệ thống xác thực. Vui lòng thử lại.'
+        'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại.'
       ),
       clearCookiesPolicy,
       503

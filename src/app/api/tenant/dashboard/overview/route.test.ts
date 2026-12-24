@@ -154,7 +154,9 @@ describe('GET /api/tenant/dashboard/overview BFF route', () => {
     const body = await response.json();
     expect(body.success).toBe(false);
     expect(body.errorCode).toBe('SYS_005');
-    expect(body.message).toBe('Không thể hoàn tất thao tác do lỗi hệ thống. Vui lòng thử lại sau.');
+    expect(body.message).toBe(
+      'Không thể hoàn tất thao tác do sự cố nền tảng. Vui lòng thử lại sau.'
+    );
     expect(body.message).not.toContain('SYS_005');
     expect(body.message).not.toContain('Database unavailable');
   });

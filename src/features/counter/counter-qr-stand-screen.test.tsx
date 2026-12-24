@@ -382,7 +382,7 @@ describe('CounterQrStandScreen', () => {
     await advanceTimers(3_000);
 
     expect(screen.getByTestId('qr-error-notice')).toHaveTextContent(
-      'Không thể làm mới mã QR. Hệ thống đang tự thử lại.'
+      'Không thể làm mới mã QR. Nền tảng đang tự thử lại.'
     );
     expect(screen.getByTestId('qr-code-frame')).toHaveAttribute('data-expired', 'true');
     expect(screen.getByTestId('qr-expired-notice')).toHaveTextContent(
@@ -411,7 +411,7 @@ describe('CounterQrStandScreen', () => {
     await advanceTimers(3_000);
     expect(mockedFetchQr).toHaveBeenCalledTimes(2);
     const notice = screen.getByTestId('qr-error-notice');
-    expect(notice).toHaveTextContent('Không thể làm mới mã QR. Hệ thống đang tự thử lại.');
+    expect(notice).toHaveTextContent('Không thể làm mới mã QR. Nền tảng đang tự thử lại.');
     expect(notice).not.toHaveTextContent('SYS_001');
     expect(notice).not.toHaveTextContent('TICKET_009');
     expect(screen.getByTestId('qr-code-svg')).toHaveAttribute(

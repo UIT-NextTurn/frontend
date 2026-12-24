@@ -119,7 +119,7 @@ export function CounterServicePointDock({
         >
           <span className="block">{AUTO_BALANCE_LABEL}</span>
           <span className="mt-0.5 block text-[11px] font-normal text-nt-ink-muted">
-            Hệ thống chọn Điểm phục vụ ít tải nhất.
+            Nền tảng chọn Điểm phục vụ ít tải nhất.
           </span>
         </Button>
 

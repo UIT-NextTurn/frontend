@@ -135,7 +135,7 @@ async function fetchCalendarSettingsWithMode(
       ok: false,
       kind: 'connectivity',
       status: 503,
-      message: 'Không thể kết nối đến hệ thống đặt lịch. Vui lòng thử lại sau.',
+      message: 'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.',
     };
   }
 

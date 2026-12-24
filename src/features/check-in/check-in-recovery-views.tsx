@@ -116,7 +116,7 @@ export function CheckInRecoveryView({
               Điểm tiếp đón đang tạm ngưng
             </h1>
             <p className="text-sm leading-relaxed text-nt-ink-muted">
-              Điểm tiếp đón này hiện chưa nhận lượt check-in. Vui lòng thử lại sau khi nhân viên mở
+              Điểm tiếp đón này hiện chưa nhận lượt tiếp đón. Vui lòng thử lại sau khi nhân viên mở
               lại quầy hoặc di chuyển sang điểm tiếp đón khác.
             </p>
           </div>
@@ -160,7 +160,7 @@ export function CheckInRecoveryView({
               Quét mã QR tại điểm tiếp đón
             </h1>
             <p className="text-sm leading-relaxed text-nt-ink-muted">
-              Để làm thủ tục check-in hoặc lấy số vãng lai tại {tenantName}, vui lòng mở camera điện
+              Để làm thủ tục tiếp đón hoặc lấy số vãng lai tại {tenantName}, vui lòng mở camera điện
               thoại và quét mã QR hiển thị trực tiếp tại quầy tiếp đón.
             </p>
           </div>

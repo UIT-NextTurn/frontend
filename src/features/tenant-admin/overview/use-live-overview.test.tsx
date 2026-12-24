@@ -242,10 +242,10 @@ describe('useLiveOverview', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.overviewError).toBe(
-      'Không thể kết nối đến hệ thống tổng quan. Vui lòng thử lại.'
+      'Không thể kết nối đến nền tảng tổng quan. Vui lòng thử lại.'
     );
     expect(result.current.alertsError).toBe(
-      'Không thể kết nối đến hệ thống hiệu suất dịch vụ. Vui lòng thử lại.'
+      'Không thể kết nối đến nền tảng hiệu suất dịch vụ. Vui lòng thử lại.'
     );
   });
 
@@ -408,7 +408,7 @@ describe('useLiveOverview', () => {
 
     await waitFor(() =>
       expect(result.current.overviewError).toBe(
-        'Không thể kết nối đến hệ thống tổng quan. Vui lòng thử lại.'
+        'Không thể kết nối đến nền tảng tổng quan. Vui lòng thử lại.'
       )
     );
     expect(result.current.lastEventOccurredAt).toBeNull();

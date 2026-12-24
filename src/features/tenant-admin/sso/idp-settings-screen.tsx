@@ -265,8 +265,8 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
               <dl className="grid gap-3 rounded-nt-control border border-nt-rule bg-nt-paper p-4 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-xs text-nt-ink-muted">Loại nhà cung cấp</dt>
-                  <dd className="mt-0.5 font-mono text-xs font-semibold text-nt-ink">
-                    {config.providerId}
+                  <dd className="mt-0.5 text-sm font-semibold text-nt-ink">
+                    {IDP_PROVIDER_LABELS[inferProviderType(config.providerId)]}
                   </dd>
                 </div>
                 <div>

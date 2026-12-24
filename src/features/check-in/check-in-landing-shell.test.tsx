@@ -300,17 +300,17 @@ describe('CheckInLandingShell', () => {
     fireEvent.change(screen.getByLabelText(/Mã lịch hẹn/), {
       target: { value: 'APT-20261217-0001' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Xác nhận check-in lịch hẹn/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận tiếp đón lịch hẹn/ }));
 
     // TICKET_012 early state
     await waitFor(() => {
-      expect(screen.getByText('Chưa đến giờ check-in')).toBeInTheDocument();
+      expect(screen.getByText('Chưa đến giờ tiếp đón')).toBeInTheDocument();
     });
 
     // Manual retry -> TICKET_013 late state
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
     await waitFor(() => {
-      expect(screen.getByText('Đã quá khung giờ check-in')).toBeInTheDocument();
+      expect(screen.getByText('Đã quá khung giờ tiếp đón')).toBeInTheDocument();
     });
 
     // Switch to walk-in with service preselected

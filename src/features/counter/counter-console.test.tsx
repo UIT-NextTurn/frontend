@@ -1648,7 +1648,7 @@ describe('CounterConsole', () => {
     await user.click(screen.getByRole('button', { name: 'Làm mới' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Hệ thống đã tự động hoàn thành vé C-001 (vượt 150% định mức).'
+      'Nền tảng đã tự động hoàn thành phiếu thứ tự C-001 (vượt 150% định mức).'
     );
   });
 
@@ -1735,7 +1735,7 @@ describe('CounterConsole', () => {
       expect(screen.getByTestId('conflict-banner')).toHaveTextContent('C-001');
     });
     const toasts = await screen.findAllByText(
-      'Hệ thống đã tự động hoàn thành vé C-001 (vượt 150% định mức).'
+      'Nền tảng đã tự động hoàn thành phiếu thứ tự C-001 (vượt 150% định mức).'
     );
     expect(toasts).toHaveLength(1);
   });

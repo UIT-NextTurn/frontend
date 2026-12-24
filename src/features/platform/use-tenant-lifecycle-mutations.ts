@@ -119,7 +119,7 @@ export function useTenantLifecycleMutations({
         onCloseDrawer();
         await invalidatePlatformQueries();
       } catch {
-        setActionError('Không thể kết nối đến hệ thống phê duyệt cơ sở.');
+        setActionError('Không thể kết nối đến nền tảng phê duyệt cơ sở.');
       } finally {
         setIsMutating(false);
       }
@@ -209,7 +209,7 @@ export function useTenantLifecycleMutations({
         onCloseDrawer();
         await invalidatePlatformQueries();
       } catch {
-        setActionError('Không thể kết nối đến hệ thống quản lý cơ sở.');
+        setActionError('Không thể kết nối đến nền tảng quản lý cơ sở.');
       } finally {
         setIsMutating(false);
       }
@@ -246,7 +246,7 @@ export function useTenantLifecycleMutations({
       onCloseDrawer();
       await invalidatePlatformQueries();
     } catch {
-      setActionError('Không thể kết nối đến hệ thống quản lý cơ sở.');
+      setActionError('Không thể kết nối đến nền tảng quản lý cơ sở.');
     } finally {
       setIsMutating(false);
     }
@@ -276,7 +276,7 @@ export function useTenantLifecycleMutations({
       onCloseDrawer();
       await invalidatePlatformQueries();
     } catch {
-      setActionError('Không thể kết nối đến hệ thống quản lý cơ sở.');
+      setActionError('Không thể kết nối đến nền tảng quản lý cơ sở.');
     } finally {
       setIsMutating(false);
     }

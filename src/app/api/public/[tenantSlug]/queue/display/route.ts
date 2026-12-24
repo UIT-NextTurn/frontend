@@ -33,7 +33,7 @@ export async function GET(
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Hệ thống màn hình sảnh chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng màn hình sảnh chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 
@@ -52,7 +52,7 @@ export async function GET(
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Không thể kết nối đến hệ thống màn hình sảnh. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng màn hình sảnh. Vui lòng thử lại sau.'
     );
   }
 
