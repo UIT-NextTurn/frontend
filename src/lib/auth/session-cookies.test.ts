@@ -223,4 +223,29 @@ describe('server session cookie readers', () => {
     expect(cookiesResult.session?.primaryRole).toBe('SUPERADMIN');
     expect(await getServerSession()).toBeNull();
   });
+
+  it('returns null from getServerSession when access token JWT exp is in the past and accepts future exp', async () => {
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const expiredPayload = Buffer.from(
+      JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 })
+    ).toString('base64url');
+    const validPayload = Buffer.from(
+      JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 300 })
+    ).toString('base64url');
+
+    const meta = JSON.stringify({
+      userId: 'u-1',
+      email: 'admin@spa-a.com',
+      fullName: 'Admin Spa A',
+      primaryRole: 'TENANT_ADMIN',
+      roles: ['TENANT_ADMIN'],
+      tenantCode: 'spa-a',
+    });
+
+    stubCookies({ nt_access_token: `${header}.${expiredPayload}.sig`, nt_session_meta: meta });
+    expect(await getServerSession()).toBeNull();
+
+    stubCookies({ nt_access_token: `${header}.${validPayload}.sig`, nt_session_meta: meta });
+    expect(await getServerSession()).toEqual(JSON.parse(meta));
+  });
 });

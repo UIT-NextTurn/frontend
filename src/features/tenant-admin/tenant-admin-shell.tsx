@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useSyncExternalStore } from 'react';
 
 import {
   PortalShell,
@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils';
 
 const RAIL_STORAGE_KEY = 'nt_tenant_admin_rail_collapsed';
 const RAIL_CHANGE_EVENT = 'nt-tenant-admin-rail-change';
+const SESSION_REFRESH_INTERVAL_MS = 210_000;
 let memoryCollapsed: boolean | null = null;
 
 const NAV_ICON_MAP: Record<TenantAdminNavIcon, LucideIcon> = {
@@ -125,6 +126,40 @@ export function TenantAdminShell({
     readPersistedCollapse,
     getServerCollapseSnapshot
   );
+
+  useEffect(() => {
+    let lastRefreshAt = Date.now();
+    const refreshSession = () => {
+      lastRefreshAt = Date.now();
+      void fetch('/api/auth/refresh', {
+        method: 'POST',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      }).catch(() => undefined);
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshSession();
+      }
+    }, SESSION_REFRESH_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastRefreshAt >= SESSION_REFRESH_INTERVAL_MS
+      ) {
+        refreshSession();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
 
   const handleToggleCollapse = () => {
     const next = !collapsed;
