@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Settings2, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ import {
   type ShiftItem,
 } from '@/features/tenant-admin/schedule/schedule.schema';
 import { SlotInspectorDrawer } from '@/features/tenant-admin/schedule/slot-inspector-drawer';
+import { useHorizontalWheelScroll } from '@/features/tenant-admin/schedule/use-horizontal-wheel-scroll';
 import type { ServiceItem } from '@/features/tenant-admin/services/service-catalog.schema';
 import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
 import {
@@ -199,10 +200,16 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
   const [cancellingShift, setCancellingShift] = useState<ShiftItem | null>(null);
   const [slotsDrawerOpen, setSlotsDrawerOpen] = useState(false);
   const [policyDrawerOpen, setPolicyDrawerOpen] = useState(false);
+  const calendarScrollRef = useRef<HTMLDivElement>(null);
+
+  useHorizontalWheelScroll(calendarScrollRef);
 
   return (
-    <div data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
-      <div className="mx-auto max-w-[1320px] space-y-5">
+    <div
+      data-mode="operational"
+      className="min-w-0 flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6"
+    >
+      <div className="mx-auto w-full max-w-[1320px] space-y-5">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-nt-rule pb-4">
           <div className="space-y-1">
             <h1 className="text-xl font-semibold tracking-tight text-nt-ink">Lịch ca làm việc</h1>
@@ -313,14 +320,18 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
         )}
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
-          <div className="overflow-x-auto">
-            <DataTable className="min-w-[920px] text-xs">
+          <div
+            ref={calendarScrollRef}
+            data-testid="schedule-calendar-scroll"
+            className="overflow-x-auto overscroll-x-contain"
+          >
+            <DataTable className="min-w-[1050px] table-fixed border-separate border-spacing-0 text-xs">
               <DataTableCaption>
                 {`Lịch ca làm việc theo ${urlState.pivot === 'staff' ? 'Điểm phục vụ' : 'dịch vụ'} tuần ${formatDayHeader(weekStart)} – ${formatDayHeader(weekEnd)}`}
               </DataTableCaption>
               <thead>
-                <tr className="border-b border-nt-rule bg-nt-paper text-nt-ink-muted">
-                  <DataTableHead className="w-[210px] border-r border-nt-rule px-3 py-3 font-semibold">
+                <tr className="bg-nt-paper text-nt-ink-muted">
+                  <DataTableHead className="w-[190px] border-b border-r border-nt-rule bg-nt-paper px-3 py-3 font-semibold sm:sticky sm:left-0 sm:z-10 sm:w-[210px]">
                     {urlState.pivot === 'staff' ? 'Điểm phục vụ' : 'Dịch vụ'}
                   </DataTableHead>
                   {weekDates.map((dateIso, index) => {
@@ -330,7 +341,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                       <DataTableHead
                         key={dateIso}
                         className={cn(
-                          'border-r border-nt-rule px-2.5 py-2.5 text-center font-semibold last:border-r-0',
+                          'border-b border-r border-nt-rule px-2.5 py-2.5 text-center font-semibold last:border-r-0',
                           isToday && 'bg-nt-brand-wash/60 text-nt-brand',
                           isPast && 'bg-nt-well/60'
                         )}
@@ -344,7 +355,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                   })}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-nt-rule">
+              <tbody className="[&_tr:last-child>td]:border-b-0">
                 {isMatrixLoading ? (
                   <tr>
                     <td colSpan={8} className="p-0">
@@ -399,7 +410,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                 ) : (
                   matrixRows.map((row) => (
                     <tr key={row.id} className="align-top">
-                      <td className="border-r border-nt-rule bg-nt-paper/40 px-3 py-3">
+                      <td className="border-b border-r border-nt-rule bg-nt-surface px-3 py-3 sm:sticky sm:left-0 sm:z-10">
                         <p className="font-semibold text-nt-ink">{row.title}</p>
                         {row.subtitle && (
                           <p className="mt-0.5 font-mono text-[11px] text-nt-ink-muted">
@@ -425,7 +436,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                           <td
                             key={dateIso}
                             className={cn(
-                              'border-r border-nt-rule p-2 last:border-r-0',
+                              'border-b border-r border-nt-rule p-2 last:border-r-0',
                               isPast && 'bg-nt-well/40'
                             )}
                           >
@@ -448,7 +459,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                           : 'border-nt-brand-border bg-nt-brand-wash/50 text-nt-ink'
                                     )}
                                   >
-                                    <div className="font-tabular font-semibold">
+                                    <div className="font-tabular whitespace-nowrap font-semibold">
                                       {formatShortTime(shift.shiftStart)}–
                                       {formatShortTime(shift.shiftEnd)}
                                     </div>

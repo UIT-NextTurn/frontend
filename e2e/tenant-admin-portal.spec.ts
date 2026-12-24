@@ -543,4 +543,78 @@ test.describe('Tenant Administrator Portal E2E', () => {
       page.locator('[data-channel="EMAIL"][data-status="FAILED"] [data-testid="log-status-badge"]')
     ).toHaveText('Thất bại');
   });
+
+  test('translates vertical mouse-wheel scrolling into horizontal scroll on the overflowing week calendar', async ({
+    page,
+  }) => {
+    const todayIso = getVietnamTodayIso();
+    tenantState.shifts = [
+      {
+        id: 'shift-wheel-1',
+        staffId: 'stf-1',
+        staffCode: 'STF-001',
+        staffFullName: 'Bác sĩ Lan',
+        serviceId: 'svc-1',
+        serviceName: 'Khám tổng quát',
+        workDate: todayIso,
+        shiftStart: '08:00:00',
+        shiftEnd: '12:00:00',
+        status: 'SCHEDULED',
+        createdAt: `${todayIso} 07:00:00`,
+      },
+      {
+        id: 'shift-wheel-2',
+        staffId: 'stf-1',
+        staffCode: 'STF-001',
+        staffFullName: 'Bác sĩ Lan',
+        serviceId: 'svc-1',
+        serviceName: 'Khám tổng quát',
+        workDate: todayIso,
+        shiftStart: '13:30:00',
+        shiftEnd: '17:00:00',
+        status: 'SCHEDULED',
+        createdAt: `${todayIso} 07:00:00`,
+      },
+    ];
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL('**/pk-alpha/tenant');
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/schedule`);
+
+    await expect(page.getByRole('heading', { name: 'Lịch ca làm việc' })).toBeVisible();
+    await expect(page.getByText('Bác sĩ Lan')).toBeVisible();
+
+    const scrollContainer = page.getByTestId('schedule-calendar-scroll');
+    await expect(scrollContainer).toBeVisible();
+
+    const initialMetrics = await scrollContainer.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      scrollLeft: el.scrollLeft,
+      pageOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }));
+
+    expect(initialMetrics.scrollWidth).toBeGreaterThan(initialMetrics.clientWidth);
+    expect(initialMetrics.scrollLeft).toBe(0);
+    expect(initialMetrics.pageOverflowX).toBeLessThanOrEqual(1);
+
+    const box = await scrollContainer.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) {
+      return;
+    }
+
+    await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 120));
+    await page.mouse.wheel(0, 180);
+
+    await expect.poll(() => scrollContainer.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+
+    const scrolledRight = await scrollContainer.evaluate((el) => el.scrollLeft);
+
+    await page.mouse.wheel(0, -80);
+
+    await expect
+      .poll(() => scrollContainer.evaluate((el) => el.scrollLeft))
+      .toBeLessThan(scrolledRight);
+  });
 });

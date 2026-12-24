@@ -431,4 +431,210 @@ describe('ShiftScheduleScreen', () => {
     const staffLink = within(drawer).getByRole('link', { name: 'Phân công tại Nhân sự' });
     expect(staffLink).toHaveAttribute('href', '/pk-alpha/tenant/staff');
   });
+
+  describe('week calendar horizontal wheel scrolling', () => {
+    function mockCalendarScrollMetrics(
+      element: HTMLElement,
+      metrics: { scrollWidth: number; clientWidth: number; scrollLeft?: number }
+    ) {
+      Object.defineProperty(element, 'scrollWidth', {
+        configurable: true,
+        value: metrics.scrollWidth,
+      });
+      Object.defineProperty(element, 'clientWidth', {
+        configurable: true,
+        value: metrics.clientWidth,
+      });
+      element.scrollLeft = metrics.scrollLeft ?? 0;
+    }
+
+    function dispatchWheel(element: HTMLElement, init: WheelEventInit) {
+      const event = new WheelEvent('wheel', {
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      element.dispatchEvent(event);
+      return event;
+    }
+
+    function mockMinimalScheduleApis() {
+      jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith('/api/tenant/staff?')) {
+          return new Response(JSON.stringify(sampleStaff), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.startsWith('/api/tenant/services?')) {
+          return new Response(JSON.stringify(sampleServices), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify({ success: true, data: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      });
+    }
+
+    it('registers a non-passive wheel listener and scrolls horizontally when overflowing', async () => {
+      mockMinimalScheduleApis();
+      const addListenerSpy = jest.spyOn(HTMLElement.prototype, 'addEventListener');
+
+      renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+      expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+      const scrollContainer = screen.getByTestId('schedule-calendar-scroll');
+      expect(addListenerSpy).toHaveBeenCalledWith(
+        'wheel',
+        expect.any(Function),
+        expect.objectContaining({ passive: false })
+      );
+
+      mockCalendarScrollMetrics(scrollContainer, {
+        scrollWidth: 1050,
+        clientWidth: 650,
+        scrollLeft: 0,
+      });
+
+      const rightEvent = dispatchWheel(scrollContainer, { deltaY: 120, deltaX: 0, deltaMode: 0 });
+      expect(rightEvent.defaultPrevented).toBe(true);
+      expect(scrollContainer.scrollLeft).toBe(120);
+
+      const leftEvent = dispatchWheel(scrollContainer, { deltaY: -50, deltaX: 0, deltaMode: 0 });
+      expect(leftEvent.defaultPrevented).toBe(true);
+      expect(scrollContainer.scrollLeft).toBe(70);
+    });
+
+    it('does not intercept wheel events when the calendar does not overflow horizontally', async () => {
+      mockMinimalScheduleApis();
+
+      renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+      expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+      const scrollContainer = screen.getByTestId('schedule-calendar-scroll');
+      mockCalendarScrollMetrics(scrollContainer, {
+        scrollWidth: 1050,
+        clientWidth: 1200,
+        scrollLeft: 0,
+      });
+
+      const event = dispatchWheel(scrollContainer, { deltaY: 100, deltaX: 0, deltaMode: 0 });
+      expect(event.defaultPrevented).toBe(false);
+      expect(scrollContainer.scrollLeft).toBe(0);
+    });
+
+    it('allows vertical scroll chaining past left and right scroll boundaries', async () => {
+      mockMinimalScheduleApis();
+
+      renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+      expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+      const scrollContainer = screen.getByTestId('schedule-calendar-scroll');
+      mockCalendarScrollMetrics(scrollContainer, {
+        scrollWidth: 1050,
+        clientWidth: 650,
+        scrollLeft: 0,
+      });
+
+      // At left edge (0): scrolling further up/left chains to outer viewport.
+      const pastLeft = dispatchWheel(scrollContainer, { deltaY: -80, deltaX: 0, deltaMode: 0 });
+      expect(pastLeft.defaultPrevented).toBe(false);
+      expect(scrollContainer.scrollLeft).toBe(0);
+
+      // Scroll all the way to the right edge (maxScrollLeft = 400).
+      const toEnd = dispatchWheel(scrollContainer, { deltaY: 600, deltaX: 0, deltaMode: 0 });
+      expect(toEnd.defaultPrevented).toBe(true);
+      expect(scrollContainer.scrollLeft).toBe(400);
+
+      // At right edge (400): scrolling further down/right chains to outer viewport.
+      const pastRight = dispatchWheel(scrollContainer, { deltaY: 100, deltaX: 0, deltaMode: 0 });
+      expect(pastRight.defaultPrevented).toBe(false);
+      expect(scrollContainer.scrollLeft).toBe(400);
+
+      // Scrolling back inward from right edge scrolls horizontally again.
+      const backLeft = dispatchWheel(scrollContainer, { deltaY: -90, deltaX: 0, deltaMode: 0 });
+      expect(backLeft.defaultPrevented).toBe(true);
+      expect(scrollContainer.scrollLeft).toBe(310);
+    });
+
+    it('preserves native horizontal trackpad gestures and browser zoom gestures', async () => {
+      mockMinimalScheduleApis();
+
+      renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+      expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+      const scrollContainer = screen.getByTestId('schedule-calendar-scroll');
+      mockCalendarScrollMetrics(scrollContainer, {
+        scrollWidth: 1050,
+        clientWidth: 650,
+        scrollLeft: 100,
+      });
+
+      // Predominantly horizontal trackpad gesture.
+      const trackpadHorizontal = dispatchWheel(scrollContainer, {
+        deltaX: 80,
+        deltaY: 20,
+        deltaMode: 0,
+      });
+      expect(trackpadHorizontal.defaultPrevented).toBe(false);
+      expect(scrollContainer.scrollLeft).toBe(100);
+
+      // Pure horizontal gesture.
+      const pureHorizontal = dispatchWheel(scrollContainer, {
+        deltaX: 40,
+        deltaY: 0,
+        deltaMode: 0,
+      });
+      expect(pureHorizontal.defaultPrevented).toBe(false);
+      expect(scrollContainer.scrollLeft).toBe(100);
+
+      // Ctrl + wheel zoom.
+      const ctrlZoom = dispatchWheel(scrollContainer, {
+        deltaY: -100,
+        deltaX: 0,
+        ctrlKey: true,
+        deltaMode: 0,
+      });
+      expect(ctrlZoom.defaultPrevented).toBe(false);
+      expect(scrollContainer.scrollLeft).toBe(100);
+
+      // Meta + wheel zoom.
+      const metaZoom = dispatchWheel(scrollContainer, {
+        deltaY: 100,
+        deltaX: 0,
+        metaKey: true,
+        deltaMode: 0,
+      });
+      expect(metaZoom.defaultPrevented).toBe(false);
+      expect(scrollContainer.scrollLeft).toBe(100);
+    });
+
+    it('normalizes line and page deltaMode wheel events into pixel horizontal scroll', async () => {
+      mockMinimalScheduleApis();
+
+      renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+      expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+      const scrollContainer = screen.getByTestId('schedule-calendar-scroll');
+      mockCalendarScrollMetrics(scrollContainer, {
+        scrollWidth: 1500,
+        clientWidth: 500,
+        scrollLeft: 0,
+      });
+
+      // DOM_DELTA_LINE (1): 3 lines * 32px = 96px.
+      const lineWheel = dispatchWheel(scrollContainer, { deltaY: 3, deltaX: 0, deltaMode: 1 });
+      expect(lineWheel.defaultPrevented).toBe(true);
+      expect(scrollContainer.scrollLeft).toBe(96);
+
+      // DOM_DELTA_PAGE (2): 1 page * clientWidth (500px) = 500px -> 596px.
+      const pageWheel = dispatchWheel(scrollContainer, { deltaY: 1, deltaX: 0, deltaMode: 2 });
+      expect(pageWheel.defaultPrevented).toBe(true);
+      expect(scrollContainer.scrollLeft).toBe(596);
+    });
+  });
 });
