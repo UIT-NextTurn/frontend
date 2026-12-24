@@ -148,9 +148,10 @@ test.describe('Tenant Administrator Portal E2E', () => {
     const clientStaffUrls: string[] = [];
     const onBrowserRequest = (request: { url: () => string }) => {
       const parsed = new URL(request.url());
-      if (parsed.pathname === '/api/tenant/services') {
+      const currentPath = new URL(page.url()).pathname;
+      if (parsed.pathname === '/api/tenant/services' && currentPath.endsWith('/services')) {
         clientServiceUrls.push(parsed.search);
-      } else if (parsed.pathname === '/api/tenant/staff') {
+      } else if (parsed.pathname === '/api/tenant/staff' && currentPath.endsWith('/staff')) {
         clientStaffUrls.push(parsed.search);
       }
     };

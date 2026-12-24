@@ -337,4 +337,98 @@ describe('ShiftScheduleScreen', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Chính sách đặt hẹn' });
     expect(within(drawer).getByLabelText('Chế độ chọn Điểm phục vụ')).toHaveValue('OPTIONAL');
   });
+
+  it('renders prerequisite links to services and staff when schedule matrix has zero active services and specialists', async () => {
+    const emptyPaginated = {
+      success: true,
+      data: {
+        items: [],
+        page: 1,
+        size: 100,
+        totalElements: 0,
+        totalPages: 0,
+        clamped: false,
+      },
+    };
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?') || url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(emptyPaginated), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+
+    expect(
+      await screen.findByText('Chưa có dịch vụ và Điểm phục vụ đang hoạt động để hiển thị lịch.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Tạo dịch vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/services'
+    );
+    expect(screen.getByRole('link', { name: 'Tạo Điểm phục vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/staff'
+    );
+  });
+
+  it('renders a direct link to staff in CreateShiftDrawer when the selected specialist has zero assigned active services', async () => {
+    const user = userEvent.setup();
+    const unassignedStaff = {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'stf-unassigned',
+            staffCode: 'STF-002',
+            fullName: 'Bác sĩ Minh',
+            role: 'SPECIALIST',
+            status: 'ACTIVE',
+            assignedServices: [],
+          },
+        ],
+        page: 1,
+        size: 100,
+        totalElements: 1,
+        totalPages: 1,
+        clamped: false,
+      },
+    };
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(unassignedStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+    expect(await screen.findByText('Bác sĩ Minh')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Tạo ca làm việc/i }));
+    const drawer = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
+    const staffLink = within(drawer).getByRole('link', { name: 'Phân công tại Nhân sự' });
+    expect(staffLink).toHaveAttribute('href', '/pk-alpha/tenant/staff');
+  });
 });

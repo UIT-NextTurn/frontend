@@ -260,4 +260,48 @@ describe('StaffDirectoryScreen', () => {
     expect(requestedUrls[0]).not.toContain('sideways');
     expect(requestedUrls[0]).not.toContain('size=15');
   });
+
+  it('renders a direct link to services in Phân công dịch vụ drawer when zero active services exist', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaffResponse), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?status=ACTIVE')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              items: [],
+              page: 1,
+              size: 100,
+              totalElements: 0,
+              totalPages: 0,
+              clamped: false,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithProviders(<StaffDirectoryScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Phân công dịch vụ cho Bác sĩ Lan' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Phân công dịch vụ' });
+    expect(
+      await within(dialog).findByText('Chưa có dịch vụ nào ở trạng thái hoạt động để phân công.')
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Tạo dịch vụ hoạt động' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/services'
+    );
+  });
 });
