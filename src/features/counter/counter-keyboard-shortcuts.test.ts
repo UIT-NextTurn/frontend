@@ -108,59 +108,98 @@ describe('counter keyboard shortcuts', () => {
     expect(isInteractiveShortcutTarget(input)).toBe(true);
   });
 
-  it('maps Space, R, S, C, and N case-insensitively', () => {
+  it('requires Alt modifier and maps Alt+Space, Alt+R, Alt+S, Alt+C, and Alt+N including macOS Option codes', () => {
     const target = document.createElement('div');
-    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target })).toBe('call-next');
-    expect(resolveCounterShortcut({ key: 'x', code: 'Space', target })).toBe('call-next');
-    expect(resolveCounterShortcut({ key: 'r', target })).toBe('recall');
-    expect(resolveCounterShortcut({ key: 'R', target })).toBe('recall');
-    expect(resolveCounterShortcut({ key: 's', target })).toBe('serve');
-    expect(resolveCounterShortcut({ key: 'S', target })).toBe('serve');
-    expect(resolveCounterShortcut({ key: 'c', target })).toBe('complete');
-    expect(resolveCounterShortcut({ key: 'C', target })).toBe('complete');
-    expect(resolveCounterShortcut({ key: 'n', target })).toBe('no-show');
-    expect(resolveCounterShortcut({ key: 'N', target })).toBe('no-show');
-    expect(resolveCounterShortcut({ key: 'Enter', target })).toBeNull();
-    expect(resolveCounterShortcut({ key: 'Escape', target })).toBeNull();
+
+    // Bare keys without Alt must return null.
+    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target })).toBeNull();
+    expect(resolveCounterShortcut({ key: 'r', code: 'KeyR', target })).toBeNull();
+    expect(resolveCounterShortcut({ key: 'R', code: 'KeyR', target })).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', code: 'KeyS', target })).toBeNull();
+    expect(resolveCounterShortcut({ key: 'c', code: 'KeyC', target })).toBeNull();
+    expect(resolveCounterShortcut({ key: 'n', code: 'KeyN', target })).toBeNull();
+
+    // Alt combinations resolve case-insensitively on non-interactive targets.
+    expect(resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target })).toBe(
+      'call-next'
+    );
+    expect(resolveCounterShortcut({ key: '\u00A0', code: 'Space', altKey: true, target })).toBe(
+      'call-next'
+    );
+    expect(resolveCounterShortcut({ key: 'r', altKey: true, target })).toBe('recall');
+    expect(resolveCounterShortcut({ key: 'R', altKey: true, target })).toBe('recall');
+    expect(resolveCounterShortcut({ key: 's', altKey: true, target })).toBe('serve');
+    expect(resolveCounterShortcut({ key: 'S', altKey: true, target })).toBe('serve');
+    expect(resolveCounterShortcut({ key: 'c', altKey: true, target })).toBe('complete');
+    expect(resolveCounterShortcut({ key: 'C', altKey: true, target })).toBe('complete');
+    expect(resolveCounterShortcut({ key: 'n', altKey: true, target })).toBe('no-show');
+    expect(resolveCounterShortcut({ key: 'N', altKey: true, target })).toBe('no-show');
+
+    // macOS Option produces composed Unicode characters or Dead keys; event.code still resolves.
+    expect(resolveCounterShortcut({ key: '®', code: 'KeyR', altKey: true, target })).toBe('recall');
+    expect(resolveCounterShortcut({ key: 'ß', code: 'KeyS', altKey: true, target })).toBe('serve');
+    expect(resolveCounterShortcut({ key: 'ç', code: 'KeyC', altKey: true, target })).toBe(
+      'complete'
+    );
+    expect(resolveCounterShortcut({ key: 'Dead', code: 'KeyN', altKey: true, target })).toBe(
+      'no-show'
+    );
+
+    expect(resolveCounterShortcut({ key: 'Enter', altKey: true, target })).toBeNull();
+    expect(resolveCounterShortcut({ key: 'Escape', altKey: true, target })).toBeNull();
   });
 
-  it('ignores IME composition, modifiers, key repeat, editable targets, and interactive focus targets for Space', () => {
+  it('ignores IME composition, extra modifiers, key repeat, and all editable or interactive focus targets', () => {
     const target = document.createElement('div');
-    expect(resolveCounterShortcut({ key: 's', isComposing: true, target })).toBeNull();
-    expect(resolveCounterShortcut({ key: 's', repeat: true, target })).toBeNull();
-    expect(resolveCounterShortcut({ key: ' ', code: 'Space', repeat: true, target })).toBeNull();
+    expect(
+      resolveCounterShortcut({ key: 's', altKey: true, isComposing: true, target })
+    ).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', altKey: true, repeat: true, target })).toBeNull();
+    expect(
+      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, repeat: true, target })
+    ).toBeNull();
 
-    for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey'] as const) {
-      expect(resolveCounterShortcut({ key: 's', [modifier]: true, target })).toBeNull();
+    for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey'] as const) {
+      expect(
+        resolveCounterShortcut({ key: 's', altKey: true, [modifier]: true, target })
+      ).toBeNull();
     }
 
     const input = document.createElement('input');
     document.body.appendChild(input);
-    expect(resolveCounterShortcut({ key: 's', target: input })).toBeNull();
-    expect(resolveCounterShortcut({ key: 's', target }, input)).toBeNull();
-    expect(resolveCounterShortcut({ key: 's', target })).toBe('serve');
+    expect(resolveCounterShortcut({ key: 's', altKey: true, target: input })).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', altKey: true, target }, input)).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', altKey: true, target })).toBe('serve');
 
     const button = document.createElement('button');
     document.body.appendChild(button);
-    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target: button })).toBeNull();
-    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target }, button)).toBeNull();
-    expect(resolveCounterShortcut({ key: 's', target: button })).toBe('serve');
-    expect(resolveCounterShortcut({ key: 's', target }, button)).toBe('serve');
-    expect(resolveCounterShortcut({ key: 'r', target: button })).toBe('recall');
-    expect(resolveCounterShortcut({ key: 'c', target: button })).toBe('complete');
-    expect(resolveCounterShortcut({ key: 'n', target: button })).toBe('no-show');
+    expect(
+      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target: button })
+    ).toBeNull();
+    expect(
+      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target }, button)
+    ).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', altKey: true, target: button })).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', altKey: true, target }, button)).toBeNull();
+    expect(resolveCounterShortcut({ key: 'r', altKey: true, target: button })).toBeNull();
+    expect(resolveCounterShortcut({ key: 'c', altKey: true, target: button })).toBeNull();
+    expect(resolveCounterShortcut({ key: 'n', altKey: true, target: button })).toBeNull();
 
     const link = document.createElement('a');
     link.setAttribute('href', '/counter');
     document.body.appendChild(link);
-    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target: link })).toBeNull();
-    expect(resolveCounterShortcut({ key: 's', target: link })).toBe('serve');
+    expect(
+      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target: link })
+    ).toBeNull();
+    expect(resolveCounterShortcut({ key: 's', altKey: true, target: link })).toBeNull();
 
     const tab = document.createElement('div');
     tab.setAttribute('role', 'tab');
     document.body.appendChild(tab);
-    expect(resolveCounterShortcut({ key: ' ', code: 'Space', target: tab })).toBeNull();
-    expect(resolveCounterShortcut({ key: 'c', target: tab })).toBe('complete');
+    expect(
+      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target: tab })
+    ).toBeNull();
+    expect(resolveCounterShortcut({ key: 'c', altKey: true, target: tab })).toBeNull();
   });
 
   it('resolves the sole SERVING card, or an explicitly focused SERVING card', () => {

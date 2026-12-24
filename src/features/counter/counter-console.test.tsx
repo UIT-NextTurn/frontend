@@ -17,9 +17,11 @@ import {
   COUNTER_CLAIM_STORAGE_KEY,
   COUNTER_SERVICE_STORAGE_KEY,
   readCounterLocalClaim,
+  readCounterShortcutsEnabled,
   readRecentCallLabels,
   readRememberedCounterService,
   writeCounterLocalClaim,
+  writeCounterShortcutsEnabled,
   writeRememberedCounterService,
 } from './counter-queue-storage';
 import type {
@@ -337,7 +339,7 @@ describe('CounterConsole', () => {
     const shortcutTrigger = screen.getByRole('button', { name: 'Phím tắt' });
     await user.click(shortcutTrigger);
     const legend = screen.getByTestId('shortcut-legend');
-    for (const key of ['Space', 'R', 'S', 'C', 'N']) {
+    for (const key of ['Alt+Space', 'Alt+R', 'Alt+S', 'Alt+C', 'Alt+N']) {
       expect(within(legend).getByText(key)).toBeInTheDocument();
     }
     await user.keyboard('{Escape}');
@@ -1399,7 +1401,7 @@ describe('CounterConsole', () => {
     expect(noShowButton).not.toHaveAttribute('aria-describedby');
     expect(within(card).queryByRole('tooltip')).not.toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: 'n' });
+    fireEvent.keyDown(window, { key: 'n', altKey: true });
     const confirmDialog = await screen.findByRole('alertdialog');
     expect(confirmDialog).toHaveTextContent('B-001');
     expect(mockedNoShow).not.toHaveBeenCalled();
@@ -1738,7 +1740,7 @@ describe('CounterConsole', () => {
     expect(toasts).toHaveLength(1);
   });
 
-  it('routes Space, R, S, and N shortcuts to the sole CALLING card and call-next', async () => {
+  it('routes Alt+Space, Alt+R, Alt+S, and Alt+N shortcuts to the sole CALLING card and call-next, and ignores bare keys', async () => {
     const user = userEvent.setup();
     currentSnapshot = makeSnapshot({
       board: {
@@ -1772,7 +1774,20 @@ describe('CounterConsole', () => {
       input.blur();
     });
 
+    // Bare single-character keys without Alt must not fire transitions.
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    fireEvent.keyDown(window, { key: 'r', code: 'KeyR' });
+    fireEvent.keyDown(window, { key: 's', code: 'KeyS' });
+    fireEvent.keyDown(window, { key: 'n', code: 'KeyN' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockedCallNext).not.toHaveBeenCalled();
+    expect(mockedRecall).not.toHaveBeenCalled();
+    expect(mockedServe).not.toHaveBeenCalled();
+    expect(mockedNoShow).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: ' ', code: 'Space', altKey: true });
     await waitFor(() => {
       expect(mockedCallNext).toHaveBeenCalledWith({
         serviceId: 'svc-1',
@@ -1787,7 +1802,7 @@ describe('CounterConsole', () => {
       ).toBeEnabled();
     });
 
-    fireEvent.keyDown(window, { key: 'r' });
+    fireEvent.keyDown(window, { key: 'r', altKey: true });
     await waitFor(() => {
       expect(mockedRecall).toHaveBeenCalledWith('t-call-1', {
         expectedVersion: 4,
@@ -1802,7 +1817,7 @@ describe('CounterConsole', () => {
       ).toBeEnabled();
     });
 
-    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.keyDown(window, { key: 's', altKey: true });
     await waitFor(() => {
       expect(mockedServe).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
     });
@@ -1814,7 +1829,7 @@ describe('CounterConsole', () => {
       ).toBeEnabled();
     });
 
-    fireEvent.keyDown(window, { key: 'n' });
+    fireEvent.keyDown(window, { key: 'n', altKey: true });
     const confirmDialog = await screen.findByRole('alertdialog');
     expect(confirmDialog).toHaveTextContent('B-001');
     expect(mockedNoShow).not.toHaveBeenCalled();
@@ -1839,21 +1854,21 @@ describe('CounterConsole', () => {
     expect(within(spotlight).getByText('B-002')).toBeInTheDocument();
     expect(within(spotlight).getByText('Quầy phục vụ: Quầy 02')).toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.keyDown(window, { key: 's', altKey: true });
 
     await waitFor(() => {
       expect(mockedServe).toHaveBeenCalledWith('t-call-2', { expectedVersion: 5 });
     });
   });
 
-  it('ignores R/S/N when multiple CALLING cards exist without a local claim', async () => {
+  it('ignores Alt+R/S/N when multiple CALLING cards exist without a local claim', async () => {
     renderConsole();
     await screen.findByTestId('calling-card-t-call-1');
     await waitFor(() => {
       expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
     });
 
-    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.keyDown(window, { key: 's', altKey: true });
     await act(async () => {
       await Promise.resolve();
     });
@@ -1861,18 +1876,18 @@ describe('CounterConsole', () => {
     expect(mockedServe).not.toHaveBeenCalled();
   });
 
-  it('auto-targets C only when exactly one SERVING card exists', async () => {
+  it('auto-targets Alt+C only when exactly one SERVING card exists', async () => {
     renderConsole();
     await screen.findByTestId('serving-card-t-serve-1');
 
-    fireEvent.keyDown(window, { key: 'c' });
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
 
     await waitFor(() => {
       expect(mockedComplete).toHaveBeenCalledWith('t-serve-1', { expectedVersion: 7 });
     });
   });
 
-  it('shows a guard toast for C with multiple SERVING cards and completes an explicitly focused card', async () => {
+  it('shows a guard toast for Alt+C with multiple SERVING cards and completes an explicitly focused card', async () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
@@ -1901,7 +1916,7 @@ describe('CounterConsole', () => {
     renderConsole();
     await screen.findByTestId('serving-card-t-serve-2');
 
-    fireEvent.keyDown(window, { key: 'c' });
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Chọn một thẻ đang phục vụ để hoàn thành'
@@ -1910,14 +1925,14 @@ describe('CounterConsole', () => {
 
     const servingCard = screen.getByTestId('serving-card-t-serve-2');
     servingCard.focus();
-    fireEvent.keyDown(servingCard, { key: 'c' });
+    fireEvent.keyDown(servingCard, { key: 'c', altKey: true });
 
     await waitFor(() => {
       expect(mockedComplete).toHaveBeenCalledWith('t-serve-2', { expectedVersion: 3 });
     });
   });
 
-  it('does nothing for C when no SERVING cards exist', async () => {
+  it('does nothing for Alt+C when no SERVING cards exist', async () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
@@ -1927,7 +1942,7 @@ describe('CounterConsole', () => {
     renderConsole();
     await screen.findByTestId('calling-card-t-call-1');
 
-    fireEvent.keyDown(window, { key: 'c' });
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
     await act(async () => {
       await Promise.resolve();
     });
@@ -1936,7 +1951,7 @@ describe('CounterConsole', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('ignores shortcuts inside editable elements, during IME composition, and with modifiers held', async () => {
+  it('ignores shortcuts inside editable elements, during IME composition, and with extra modifiers held', async () => {
     renderConsole();
     await screen.findByTestId('calling-card-t-call-1');
     await waitFor(() => {
@@ -1947,13 +1962,13 @@ describe('CounterConsole', () => {
     act(() => {
       input.focus();
     });
-    fireEvent.keyDown(input, { key: 's' });
+    fireEvent.keyDown(input, { key: 's', altKey: true });
 
     const select = screen.getByLabelText('Dịch vụ đang phụ trách');
     act(() => {
       select.focus();
     });
-    fireEvent.keyDown(select, { key: 's' });
+    fireEvent.keyDown(select, { key: 's', altKey: true });
 
     const editor = document.createElement('div');
     editor.setAttribute('contenteditable', 'true');
@@ -1961,17 +1976,23 @@ describe('CounterConsole', () => {
     editor.appendChild(editorChild);
     document.body.appendChild(editor);
     editorChild.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true })
+      new KeyboardEvent('keydown', { key: 's', altKey: true, bubbles: true, cancelable: true })
     );
     editor.remove();
 
-    const imeEvent = new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true });
+    const imeEvent = new KeyboardEvent('keydown', {
+      key: 's',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
     Object.defineProperty(imeEvent, 'isComposing', { value: true });
     window.dispatchEvent(imeEvent);
 
-    for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey'] as const) {
+    for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey'] as const) {
       const modifierEvent = new KeyboardEvent('keydown', {
         key: 's',
+        altKey: true,
         bubbles: true,
         cancelable: true,
         [modifier]: true,
@@ -1985,7 +2006,7 @@ describe('CounterConsole', () => {
     expect(mockedServe).not.toHaveBeenCalled();
   });
 
-  it('suppresses Space on focused interactive controls while allowing letter shortcuts', async () => {
+  it('suppresses all shortcuts on focused interactive controls', async () => {
     renderConsole();
     await screen.findByTestId('calling-card-t-call-1');
     await screen.findByTestId('serving-card-t-serve-1');
@@ -1999,41 +2020,34 @@ describe('CounterConsole', () => {
     );
     completeButton.focus();
 
-    const spaceEvent = new KeyboardEvent('keydown', {
-      key: ' ',
-      code: 'Space',
-      bubbles: true,
-      cancelable: true,
-    });
-    completeButton.dispatchEvent(spaceEvent);
-    expect(spaceEvent.defaultPrevented).toBe(false);
-    expect(mockedCallNext).not.toHaveBeenCalled();
-
     for (const [key, code] of [
+      [' ', 'Space'],
       ['r', 'KeyR'],
       ['s', 'KeyS'],
+      ['c', 'KeyC'],
       ['n', 'KeyN'],
     ] as const) {
-      completeButton.dispatchEvent(
-        new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true })
-      );
+      const event = new KeyboardEvent('keydown', {
+        key,
+        code,
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      completeButton.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
     }
     await act(async () => {
       await Promise.resolve();
     });
+    expect(mockedCallNext).not.toHaveBeenCalled();
     expect(mockedRecall).not.toHaveBeenCalled();
     expect(mockedServe).not.toHaveBeenCalled();
+    expect(mockedComplete).not.toHaveBeenCalled();
     expect(mockedNoShow).not.toHaveBeenCalled();
-
-    completeButton.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', bubbles: true, cancelable: true })
-    );
-    await waitFor(() => {
-      expect(mockedComplete).toHaveBeenCalledWith('t-serve-1', { expectedVersion: 7 });
-    });
   });
 
-  it('allows S immediately after clicking a Service Point dock button while keeping Space safe', async () => {
+  it('suppresses shortcuts while a Service Point dock button has focus and dispatches Alt+S after focus leaves it', async () => {
     const user = userEvent.setup();
     currentSnapshot = makeSnapshot({
       board: {
@@ -2062,23 +2076,96 @@ describe('CounterConsole', () => {
     await user.click(pointButton);
     expect(pointButton).toHaveFocus();
 
-    const spaceEvent = new KeyboardEvent('keydown', {
-      key: ' ',
-      code: 'Space',
+    const focusedServeEvent = new KeyboardEvent('keydown', {
+      key: 's',
+      code: 'KeyS',
+      altKey: true,
       bubbles: true,
       cancelable: true,
     });
-    pointButton.dispatchEvent(spaceEvent);
-    expect(spaceEvent.defaultPrevented).toBe(false);
-    expect(mockedCallNext).not.toHaveBeenCalled();
+    pointButton.dispatchEvent(focusedServeEvent);
+    expect(focusedServeEvent.defaultPrevented).toBe(false);
+    expect(mockedServe).not.toHaveBeenCalled();
 
-    fireEvent.keyDown(window, { key: 's' });
+    act(() => {
+      pointButton.blur();
+    });
+    fireEvent.keyDown(window, { key: 's', altKey: true });
     await waitFor(() => {
       expect(mockedServe).toHaveBeenCalledWith('t-call-1', {
         expectedVersion: 4,
         providerId: 'sp-lan',
       });
     });
+  });
+
+  it('toggles workstation shortcuts off and on, persists per tenant:user, gates transitions, and toggles aria-keyshortcuts', async () => {
+    const user = userEvent.setup();
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+
+    const toggle = screen.getByTestId('toggle-shortcuts-button');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Alt+Space'
+    );
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1')).toBe(false);
+    expect(readCounterShortcutsEnabled('pk-beta', 'user-1')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).not.toHaveAttribute(
+      'aria-keyshortcuts'
+    );
+    expect(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+        name: 'Hoàn thành',
+      })
+    ).not.toHaveAttribute('aria-keyshortcuts');
+
+    act(() => {
+      toggle.blur();
+    });
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockedComplete).not.toHaveBeenCalled();
+
+    // Re-enabling restores aria-keyshortcuts and allows Alt+C again.
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Alt+Space'
+    );
+
+    act(() => {
+      toggle.blur();
+    });
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
+    await waitFor(() => {
+      expect(mockedComplete).toHaveBeenCalledWith('t-serve-1', { expectedVersion: 7 });
+    });
+  });
+
+  it('restores a persisted disabled shortcuts preference on mount', async () => {
+    writeCounterShortcutsEnabled('pk-alpha', 'user-1', false);
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+
+    expect(screen.getByTestId('toggle-shortcuts-button')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).not.toHaveAttribute(
+      'aria-keyshortcuts'
+    );
+
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockedComplete).not.toHaveBeenCalled();
   });
 
   it('resets the explicit Service Point selection when switching Services', async () => {
@@ -2118,6 +2205,7 @@ describe('CounterConsole', () => {
     const repeatEvent = new KeyboardEvent('keydown', {
       key: ' ',
       code: 'Space',
+      altKey: true,
       repeat: true,
       bubbles: true,
       cancelable: true,
@@ -2132,6 +2220,7 @@ describe('CounterConsole', () => {
     const inapplicableEvent = new KeyboardEvent('keydown', {
       key: 'r',
       code: 'KeyR',
+      altKey: true,
       bubbles: true,
       cancelable: true,
     });
@@ -2146,6 +2235,7 @@ describe('CounterConsole', () => {
     const applicableEvent = new KeyboardEvent('keydown', {
       key: ' ',
       code: 'Space',
+      altKey: true,
       bubbles: true,
       cancelable: true,
     });
@@ -2230,11 +2320,11 @@ describe('CounterConsole', () => {
     expect(confirmButton.className).toContain('bg-nt-crimson-ink');
 
     // Global shortcuts must be ignored while dialog is open.
-    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
-    fireEvent.keyDown(window, { key: 'r' });
-    fireEvent.keyDown(window, { key: 's' });
-    fireEvent.keyDown(window, { key: 'c' });
-    fireEvent.keyDown(window, { key: 'n' });
+    fireEvent.keyDown(window, { key: ' ', code: 'Space', altKey: true });
+    fireEvent.keyDown(window, { key: 'r', altKey: true });
+    fireEvent.keyDown(window, { key: 's', altKey: true });
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
+    fireEvent.keyDown(window, { key: 'n', altKey: true });
     await act(async () => {
       await Promise.resolve();
     });
