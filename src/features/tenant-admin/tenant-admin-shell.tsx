@@ -2,6 +2,7 @@
 
 import {
   Activity,
+  BarChart3,
   Bell,
   Briefcase,
   Calendar,
@@ -32,6 +33,7 @@ let memoryCollapsed: boolean | null = null;
 
 const NAV_ICON_MAP: Record<TenantAdminNavIcon, LucideIcon> = {
   activity: Activity,
+  barChart: BarChart3,
   briefcase: Briefcase,
   users: Users,
   calendar: Calendar,

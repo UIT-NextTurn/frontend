@@ -218,6 +218,14 @@ describe('AccountScreen', () => {
     renderScreen();
 
     expect(await screen.findByText('Chưa có lịch hẹn nào trên thiết bị này.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đặt lịch hẹn' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/book'
+    );
+    expect(screen.getByRole('link', { name: 'Xem danh mục dịch vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha'
+    );
     expect(screen.getByRole('button', { name: /Tra cứu lịch hẹn khác/ })).toHaveAttribute(
       'aria-expanded',
       'true'

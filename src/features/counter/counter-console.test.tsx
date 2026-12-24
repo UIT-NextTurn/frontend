@@ -333,10 +333,16 @@ describe('CounterConsole', () => {
     expect(screen.getByRole('heading', { name: 'Đang chờ' })).toBeInTheDocument();
     expect(screen.getByText('Trần Văn B')).toBeInTheDocument();
     expect(screen.getByText('Bác sĩ Lan')).toBeInTheDocument();
+    expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
+    const shortcutTrigger = screen.getByRole('button', { name: 'Phím tắt' });
+    await user.click(shortcutTrigger);
     const legend = screen.getByTestId('shortcut-legend');
     for (const key of ['Space', 'R', 'S', 'C', 'N']) {
       expect(within(legend).getByText(key)).toBeInTheDocument();
     }
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
+    expect(shortcutTrigger).toHaveFocus();
     const spotlight = screen.getByTestId('active-ticket-spotlight');
     expect(spotlight).toHaveAttribute('data-spotlight-status', 'SERVING');
     expect(within(spotlight).getByText('C-001')).toBeInTheDocument();
@@ -501,9 +507,66 @@ describe('CounterConsole', () => {
     renderConsole();
     await screen.findByTestId('calling-card-t-call-1');
 
-    const quickPick = screen.getByRole('button', { name: 'Quầy 05' });
-    await user.click(quickPick);
     expect(screen.getByLabelText('Quầy phục vụ')).toHaveValue('Quầy 05');
+
+    const quickPick = screen.getByRole('button', { name: 'Phòng 201' });
+    await user.click(quickPick);
+    expect(screen.getByLabelText('Quầy phục vụ')).toHaveValue('Phòng 201');
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Phòng 201', 'Quầy 05']);
+  });
+
+  it('restores the most recent Call Label on mount, allows immediate Call Next without diff note, and isolates by tenant:user scope', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      COUNTER_CALL_LABELS_STORAGE_KEY,
+      JSON.stringify({
+        'pk-alpha:user-1': ['Quầy 02', 'Phòng 201'],
+        'pk-beta:user-1': ['Quầy 99'],
+      })
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-2');
+
+    expect(screen.getByLabelText('Quầy phục vụ')).toHaveValue('Quầy 02');
+    expect(
+      within(screen.getByTestId('calling-card-t-call-2')).queryByTestId('call-label-diff-note')
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+    await waitFor(() => {
+      expect(mockedCallNext).toHaveBeenCalledWith({
+        serviceId: 'svc-1',
+        counterLabel: 'Quầy 02',
+      });
+    });
+  });
+
+  it('persists normalized non-empty Call Label on blur without overwriting manual clear', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      COUNTER_CALL_LABELS_STORAGE_KEY,
+      JSON.stringify({ 'pk-alpha:user-1': ['Quầy 05'] })
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    const input = screen.getByLabelText('Quầy phục vụ');
+    expect(input).toHaveValue('Quầy 05');
+
+    await user.clear(input);
+    await user.type(input, '  Quầy 08  ');
+    await user.tab();
+    expect(input).toHaveValue('Quầy 08');
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Quầy 08', 'Quầy 05']);
+
+    await user.clear(input);
+    await user.tab();
+    expect(input).toHaveValue('');
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Quầy 08', 'Quầy 05']);
+
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+    expect(screen.getByText('Nhập quầy phục vụ trước khi gọi số')).toBeInTheDocument();
+    expect(mockedCallNext).not.toHaveBeenCalled();
   });
 
   it('shows the inline diff note when the desk input differs from a card label', async () => {
@@ -2284,5 +2347,59 @@ describe('CounterConsole', () => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
     expect(mockedNoShow).not.toHaveBeenCalled();
+  });
+
+  it('replaces the empty Kanban board with a Vietnamese session-expired recovery card on HTTP 401 and allows manual retry', async () => {
+    const user = userEvent.setup();
+    const unauthorizedError = Object.assign(
+      new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'),
+      { name: 'CounterApiError', status: 401, errorCode: 'SYS_008' }
+    );
+    mockedFetchSnapshot.mockRejectedValueOnce(unauthorizedError);
+
+    renderConsole();
+
+    const expiredCard = await screen.findByTestId('counter-session-expired-card');
+    expect(expiredCard).toBeInTheDocument();
+    expect(screen.queryByTestId('calling-column')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('waiting-column')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('snapshot-error-banner')).not.toBeInTheDocument();
+    expect(expiredCard.textContent).not.toContain('SYS_008');
+    expect(expiredCard.textContent).not.toContain('AUTH_005');
+
+    const loginLink = within(expiredCard).getByRole('link', { name: /Đăng nhập lại/i });
+    expect(loginLink).toHaveAttribute('href', '/login');
+
+    mockedFetchSnapshot.mockResolvedValue(makeSnapshot());
+    await user.click(within(expiredCard).getByRole('button', { name: /Thử lại/i }));
+
+    await screen.findByTestId('calling-column');
+    expect(screen.queryByTestId('counter-session-expired-card')).not.toBeInTheDocument();
+  });
+
+  it('switches to the session-expired recovery card when a queue mutation returns HTTP 401', async () => {
+    const user = userEvent.setup();
+    const unauthorizedError = Object.assign(
+      new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'),
+      { name: 'CounterApiError', status: 401, errorCode: 'SYS_008' }
+    );
+    mockedCallNext.mockRejectedValueOnce(unauthorizedError);
+
+    renderConsole();
+    await screen.findByTestId('calling-column');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    });
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Quầy 02');
+    await user.click(screen.getByRole('button', { name: /Gọi số tiếp theo/i }));
+
+    const expiredCard = await screen.findByTestId('counter-session-expired-card');
+    expect(expiredCard).toBeInTheDocument();
+    expect(screen.queryByTestId('calling-column')).not.toBeInTheDocument();
+    expect(within(expiredCard).getByRole('link', { name: /Đăng nhập lại/i })).toHaveAttribute(
+      'href',
+      '/login'
+    );
   });
 });

@@ -376,4 +376,136 @@ test.describe('Counter Staff Portal E2E', () => {
       page.getByRole('button', { name: /Gọi số tiếp theo|Lấy số vãng lai/ })
     ).toHaveCount(0);
   });
+
+  test('renders compact wrapping desk strip with shortcut popover, zero overflow at 1280x800 and 1440x900, unclipped error, and persisted call label across navigation', async ({
+    page,
+  }) => {
+    counterState.waitingTickets = [
+      makeBoardTicket({
+        id: 'tkt-w2',
+        ticketCode: 'W002',
+        sequenceNumber: 2,
+        status: 'WAITING',
+        version: 1,
+      }),
+    ];
+    counterState.callingTickets = [
+      makeBoardTicket({
+        id: 'tkt-call-persist',
+        ticketCode: 'B001',
+        sequenceNumber: 1,
+        status: 'CALLING',
+        counterStaffId: 'user-cs-1',
+        counterStaffName: 'Lê Minh',
+        counterLabel: 'Quầy 02',
+        calledAt: new Date(Date.now() - 60_000).toISOString(),
+        version: 2,
+      }),
+    ];
+
+    const captureScreenshots = process.env.CAPTURE_SCREENSHOTS === '1';
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-counter-staff`);
+    await page.waitForURL('**/pk-alpha/counter');
+
+    await expect(page.getByTestId('active-desk-strip')).toBeVisible();
+    await page.getByLabel('Dịch vụ đang phụ trách').selectOption('svc-1');
+
+    // Type and blur to persist Call Label, plus seed a second recent label.
+    const callLabelInput = page.getByLabel('Quầy phục vụ', { exact: true });
+    await callLabelInput.fill('Phòng 201');
+    await callLabelInput.blur();
+    await callLabelInput.fill('Quầy 02');
+    await callLabelInput.blur();
+
+    // Navigate to intake and back to counter console, then reload.
+    await page.goto(`${servers.baseUrl}/pk-alpha/counter/intake`);
+    await expect(page.getByTestId('counter-intake-screen')).toBeVisible();
+    await page.goto(`${servers.baseUrl}/pk-alpha/counter`);
+    await expect(page.getByTestId('counter-console')).toBeVisible();
+    await expect(callLabelInput).toHaveValue('Quầy 02');
+
+    await page.reload();
+    await expect(page.getByTestId('calling-card-tkt-call-persist')).toBeVisible();
+    await expect(callLabelInput).toHaveValue('Quầy 02');
+    await expect(
+      page.getByTestId('calling-card-tkt-call-persist').getByTestId('call-label-diff-note')
+    ).toHaveCount(0);
+
+    // Verify 1280x800 layout: zero horizontal overflow and all key controls inside viewport.
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const strip = page.getByTestId('active-desk-strip');
+      const overflow = await strip.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+
+      for (const locator of [
+        page.getByLabel('Dịch vụ đang phụ trách'),
+        callLabelInput,
+        page.getByRole('button', { name: 'Phím tắt' }),
+        page.getByTestId('active-ticket-spotlight'),
+        page.getByTestId('refresh-countdown'),
+        page.getByRole('button', { name: 'Làm mới' }),
+      ]) {
+        await expect(locator).toBeVisible();
+        const box = await locator.boundingBox();
+        expect(box).not.toBeNull();
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+      }
+
+      if (captureScreenshots) {
+        await page.screenshot({
+          path: `/tmp/counter-strip-${viewport.width}.png`,
+        });
+      }
+    }
+
+    // Back to 1280x800 for shortcut popover and error verification.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const shortcutTrigger = page.getByRole('button', { name: 'Phím tắt' });
+    await shortcutTrigger.click();
+    const legend = page.getByTestId('shortcut-legend');
+    await expect(legend).toBeVisible();
+    for (const key of ['Space', 'R', 'S', 'C', 'N']) {
+      await expect(legend.locator('kbd', { hasText: new RegExp(`^${key}$`) })).toBeVisible();
+    }
+    if (captureScreenshots) {
+      await page.screenshot({ path: '/tmp/counter-strip-1280-popover.png' });
+    }
+    await page.keyboard.press('Escape');
+    await expect(legend).toHaveCount(0);
+    await expect(shortcutTrigger).toBeFocused();
+
+    // First-click Call Next works immediately with restored Call Label.
+    await page.getByRole('button', { name: 'Gọi số tiếp theo' }).click();
+    await expect.poll(() => counterState.actionCalls.length).toBe(1);
+    expect(counterState.actionCalls[0]).toMatchObject({
+      action: 'call-next',
+      body: {
+        serviceId: 'svc-1',
+        counterLabel: 'Quầy 02',
+      },
+    });
+
+    // Manually clearing Call Label shows unclipped validation error.
+    await callLabelInput.fill('');
+    await page.getByRole('button', { name: 'Gọi số tiếp theo' }).click();
+    const errorAlert = page.locator('#counter-call-label-error');
+    await expect(errorAlert).toBeVisible();
+    await expect(errorAlert).toContainText('Nhập quầy phục vụ trước khi gọi số');
+    const stripBox = await page.getByTestId('active-desk-strip').boundingBox();
+    const errorBox = await errorAlert.boundingBox();
+    expect(stripBox).not.toBeNull();
+    expect(errorBox).not.toBeNull();
+    expect((errorBox?.y ?? 0) + (errorBox?.height ?? 0)).toBeLessThanOrEqual(
+      (stripBox?.y ?? 0) + (stripBox?.height ?? 0)
+    );
+    if (captureScreenshots) {
+      await page.screenshot({ path: '/tmp/counter-strip-1280-error.png' });
+    }
+  });
 });
