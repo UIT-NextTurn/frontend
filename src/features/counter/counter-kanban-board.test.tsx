@@ -415,4 +415,118 @@ describe('CounterKanbanBoard', () => {
     expect(servingCard).toHaveAttribute('tabindex', '-1');
     expect(servingCard.className).toContain('focus-visible:ring');
   });
+
+  it('styles Vắng mặt with the destructive variant while keeping locked state and tooltip intact', () => {
+    const lockedCall = makeTicket({
+      id: 't-call-locked',
+      ticketCode: 'B-020',
+      status: 'CALLING',
+      recallCount: 0,
+      calledAt: '2026-12-20 09:58:00',
+    });
+    render(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          callingTickets: [callingOther, lockedCall],
+          serverNowMs: Date.UTC(2026, 11, 20, 10, 0, 0),
+        })}
+      />
+    );
+
+    const unlockedNoShow = within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+      name: 'Vắng mặt',
+    });
+    expect(unlockedNoShow.className).toContain('bg-nt-crimson-ink');
+    expect(unlockedNoShow).not.toHaveAttribute('aria-disabled');
+
+    const lockedCard = screen.getByTestId('calling-card-t-call-locked');
+    const lockedNoShow = within(lockedCard).getByRole('button', { name: 'Vắng mặt' });
+    expect(lockedNoShow.className).toContain('bg-nt-crimson-ink');
+    expect(lockedNoShow).toHaveAttribute('aria-disabled', 'true');
+    expect(within(lockedCard).getByRole('tooltip')).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+  });
+
+  it('shows spinner, pending label, and aria-busy only on the active pending button while disabling siblings', () => {
+    const props = buildBoardProps();
+    const { rerender } = render(
+      <CounterKanbanBoard {...props} isBusy pendingAction={{ type: 'call-next' }} />
+    );
+
+    const callNextBtn = screen.getByRole('button', { name: 'Đang gọi số…' });
+    expect(callNextBtn).toBeDisabled();
+    expect(callNextBtn).toHaveAttribute('aria-busy', 'true');
+    expect(callNextBtn.querySelector('svg.animate-spin')).not.toBeNull();
+    expect(callNextBtn.querySelector('svg.motion-reduce\\:animate-none')).not.toBeNull();
+
+    for (const label of ['Gọi lại', 'Tiếp nhận phục vụ', 'Vắng mặt', 'Hoàn thành']) {
+      for (const sibling of screen.getAllByRole('button', { name: label })) {
+        expect(sibling).toBeDisabled();
+        expect(sibling).not.toHaveAttribute('aria-busy');
+        expect(sibling.querySelector('svg.animate-spin')).toBeNull();
+      }
+    }
+
+    rerender(
+      <CounterKanbanBoard
+        {...props}
+        isBusy
+        pendingAction={{ type: 'recall', ticketId: 't-call-1' }}
+      />
+    );
+    const card1 = screen.getByTestId('calling-card-t-call-1');
+    const card2 = screen.getByTestId('calling-card-t-call-2');
+    const recallBtn = within(card1).getByRole('button', { name: 'Đang gọi lại…' });
+    expect(recallBtn).toBeDisabled();
+    expect(recallBtn).toHaveAttribute('aria-busy', 'true');
+    expect(recallBtn.querySelector('svg.animate-spin')).not.toBeNull();
+    const otherRecall = within(card2).getByRole('button', { name: 'Gọi lại' });
+    expect(otherRecall).toBeDisabled();
+    expect(otherRecall).not.toHaveAttribute('aria-busy');
+    expect(otherRecall.querySelector('svg.animate-spin')).toBeNull();
+
+    rerender(
+      <CounterKanbanBoard
+        {...props}
+        isBusy
+        pendingAction={{ type: 'serve', ticketId: 't-call-1' }}
+      />
+    );
+    const serveBtn = within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+      name: 'Đang tiếp nhận…',
+    });
+    expect(serveBtn).toBeDisabled();
+    expect(serveBtn).toHaveAttribute('aria-busy', 'true');
+    expect(serveBtn.querySelector('svg.animate-spin')).not.toBeNull();
+
+    rerender(
+      <CounterKanbanBoard
+        {...props}
+        isBusy
+        pendingAction={{ type: 'no-show', ticketId: 't-call-1' }}
+      />
+    );
+    const noShowBtn = within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+      name: 'Đang đánh dấu…',
+    });
+    expect(noShowBtn).toBeDisabled();
+    expect(noShowBtn).toHaveAttribute('aria-busy', 'true');
+    expect(noShowBtn.querySelector('svg.animate-spin')).not.toBeNull();
+
+    rerender(
+      <CounterKanbanBoard
+        {...props}
+        isBusy
+        pendingAction={{ type: 'complete', ticketId: 't-serve-1' }}
+      />
+    );
+    const completeBtn = within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+      name: 'Đang hoàn thành…',
+    });
+    expect(completeBtn).toBeDisabled();
+    expect(completeBtn).toHaveAttribute('aria-busy', 'true');
+    expect(completeBtn.querySelector('svg.animate-spin')).not.toBeNull();
+    const callNextIdle = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
+    expect(callNextIdle).toBeDisabled();
+    expect(callNextIdle).not.toHaveAttribute('aria-busy');
+  });
 });
