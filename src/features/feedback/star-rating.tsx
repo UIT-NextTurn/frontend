@@ -2,7 +2,7 @@
 
 import { Star } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-card-group';
 import { cn } from '@/lib/utils';
 
 export const FEEDBACK_RATING_LABELS: Record<number, string> = {
@@ -22,36 +22,38 @@ export interface StarRatingProps {
 }
 
 /**
- * Accessible 1-to-5 star selector. Every star is a radio with a 48px touch
- * target, and the selected score is announced with its Vietnamese label.
+ * Accessible 1-to-5 star selector built on Radix `RadioGroup`. Every star is a
+ * radio with a 48px touch target, roving `tabIndex`, arrow-key navigation, and
+ * its Vietnamese accessible label.
  */
 export function StarRating({ value, onChange, disabled = false }: StarRatingProps) {
   return (
-    <div
-      role="radiogroup"
+    <RadioGroup
       aria-label="Mức độ hài lòng"
+      value={value !== null ? String(value) : ''}
+      disabled={disabled}
+      onValueChange={(nextValue) => {
+        const parsed = Number(nextValue);
+        if (!Number.isNaN(parsed)) {
+          onChange(parsed);
+        }
+      }}
       className="flex items-center justify-between gap-2"
     >
       {RATING_SCORES.map((score) => {
-        const isChecked = value === score;
         const isFilled = value !== null && score <= value;
 
         return (
-          <Button
+          <RadioGroupItem
             key={score}
-            type="button"
-            variant="outline"
-            size="icon"
-            role="radio"
-            aria-checked={isChecked}
+            value={String(score)}
             aria-label={`${score} sao - ${FEEDBACK_RATING_LABELS[score]}`}
             disabled={disabled}
-            onClick={() => onChange(score)}
             className={cn(
-              'h-12 w-12',
+              'inline-flex h-12 w-12 items-center justify-center rounded-nt-control border',
               isFilled
                 ? 'border-nt-amber-ink bg-nt-amber-wash text-nt-amber-ink hover:bg-nt-amber-wash'
-                : 'border-nt-rule-strong bg-nt-surface text-nt-ink-subtle'
+                : 'border-nt-rule-strong bg-nt-surface text-nt-ink-subtle hover:bg-nt-well'
             )}
           >
             <Star
@@ -59,9 +61,9 @@ export function StarRating({ value, onChange, disabled = false }: StarRatingProp
               aria-hidden="true"
               fill={isFilled ? 'currentColor' : 'none'}
             />
-          </Button>
+          </RadioGroupItem>
         );
       })}
-    </div>
+    </RadioGroup>
   );
 }
