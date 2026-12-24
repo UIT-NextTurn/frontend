@@ -45,7 +45,9 @@ describe('POST /api/auth/logout', () => {
       })
     );
 
-    const response = await POST(new Request('http://localhost:3000/api/auth/logout', { method: 'POST' }));
+    const response = await POST(
+      new Request('http://localhost:3000/api/auth/logout', { method: 'POST' })
+    );
     const body = await response.json();
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -75,7 +77,9 @@ describe('POST /api/auth/logout', () => {
     mockCookieGet.mockReturnValue(undefined);
     const fetchSpy = jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Network down'));
 
-    const response = await POST(new Request('http://localhost:3000/api/auth/logout', { method: 'POST' }));
+    const response = await POST(
+      new Request('http://localhost:3000/api/auth/logout', { method: 'POST' })
+    );
     const body = await response.json();
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);

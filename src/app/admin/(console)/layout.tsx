@@ -5,10 +5,7 @@ import type { ReactNode } from 'react';
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
 import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
 import { PlatformGovernanceShell } from '@/features/platform/platform-governance-shell';
-import {
-  getServerSession,
-  resolveResumeRedirectIfRefreshable,
-} from '@/lib/auth/session-cookies';
+import { getServerSession, resolveResumeRedirectIfRefreshable } from '@/lib/auth/session-cookies';
 
 export const dynamic = 'force-dynamic';
 

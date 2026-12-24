@@ -105,14 +105,14 @@ export function AppointmentQrReveal({
         </div>
         <div
           data-testid="appointment-qr-graphic"
-          className="flex justify-center rounded-nt-control border border-nt-rule bg-white p-4"
+          className="flex justify-center rounded-nt-control border border-nt-rule bg-nt-surface p-4"
         >
           <QRCodeSVG
             value={qrToken}
             size={180}
             level="M"
-            bgColor="#ffffff"
-            fgColor="#0f172a"
+            bgColor="var(--nt-surface)"
+            fgColor="var(--nt-ink)"
             title={`Mã QR tiếp đón ${appointmentCode}`}
           />
         </div>

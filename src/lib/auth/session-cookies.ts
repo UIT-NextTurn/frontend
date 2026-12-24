@@ -140,7 +140,9 @@ export function isJwtExpired(
     const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
       exp?: unknown;
     };
-    return typeof payload.exp === 'number' && Number.isFinite(payload.exp) && payload.exp <= nowSeconds;
+    return (
+      typeof payload.exp === 'number' && Number.isFinite(payload.exp) && payload.exp <= nowSeconds
+    );
   } catch {
     return false;
   }

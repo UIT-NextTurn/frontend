@@ -59,7 +59,8 @@ export async function POST(request: Request) {
     const loginUrlResult = await fetchPlatformAdminLoginUrl();
     if (loginUrlResult.ok) {
       const postLogoutRedirectUri = `${resolveExpectedOrigin(request)}/login`;
-      ssoLogoutUrl = buildKeycloakSsoLogoutUrl(loginUrlResult.loginUrl, postLogoutRedirectUri) ?? undefined;
+      ssoLogoutUrl =
+        buildKeycloakSsoLogoutUrl(loginUrlResult.loginUrl, postLogoutRedirectUri) ?? undefined;
     }
   }
 

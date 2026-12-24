@@ -356,7 +356,11 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
       const response = await fetch('/api/auth/logout', { method: 'POST' });
       const payload: unknown = await response.json().catch(() => null);
       const parsed = logoutResponseSchema.safeParse(payload);
-      if (parsed.success && parsed.data.data.ssoLogoutUrl && isSafeHttpUrl(parsed.data.data.ssoLogoutUrl)) {
+      if (
+        parsed.success &&
+        parsed.data.data.ssoLogoutUrl &&
+        isSafeHttpUrl(parsed.data.data.ssoLogoutUrl)
+      ) {
         ssoLogoutUrl = parsed.data.data.ssoLogoutUrl;
       }
     } catch {
