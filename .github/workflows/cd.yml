@@ -1,0 +1,324 @@
+name: NextTurn Frontend - Continuous Deployment (CD)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      deploy_to_server:
+        description: 'Deploy container image to Oracle Linux 9 server'
+        required: true
+        default: true
+        type: boolean
+      environment:
+        description: 'Target deployment environment'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - 'production'
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-push:
+    name: Build & Push Container Image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      image_name: ${{ steps.image.outputs.name }}
+      image_digest: ${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set lowercased repository image name
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          IMAGE_NAME="$(printf '%s' "${REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          echo "name=${IMAGE_NAME}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata and tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build and push native ARM64 image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,ignore-error=true,scope=frontend
+
+      - name: Generate build provenance attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  deploy:
+    name: Deploy to Oracle Linux 9 Server (Tailscale Ephemeral Node)
+    needs: build-and-push
+    if: >-
+      needs.build-and-push.result == 'success' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_to_server == true))
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Check Tailscale and SSH deployment secrets
+        id: check_secrets
+        env:
+          TAILSCALE_AUTHKEY: ${{ secrets.TAILSCALE_AUTHKEY }}
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+        run: |
+          MISSING_SECRETS=""
+          if [ -z "${TAILSCALE_AUTHKEY}" ]; then
+            MISSING_SECRETS="${MISSING_SECRETS} TAILSCALE_AUTHKEY"
+          fi
+          if [ -z "${VM_HOST}" ]; then
+            MISSING_SECRETS="${MISSING_SECRETS} VM_HOST"
+          fi
+          if [ -z "${VM_SSH_PRIVATE_KEY}" ]; then
+            MISSING_SECRETS="${MISSING_SECRETS} VM_SSH_PRIVATE_KEY"
+          fi
+
+          if [ -n "${MISSING_SECRETS}" ]; then
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+            echo "::warning::Missing required secrets for Tailscale deployment:${MISSING_SECRETS}. Remote deployment step skipped."
+          else
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Connect to Tailscale as Ephemeral Node
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          tags: tag:nextturn-gitops
+          args: --accept-routes
+
+      - name: Verify Tailscale connectivity to server
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          echo "Pinging target VM on Tailnet (${VM_HOST})..."
+          tailscale ping -c 3 "${VM_HOST}" || ping -c 3 "${VM_HOST}"
+
+      - name: Execute deployment commands via SSH
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          REGISTRY: ${{ env.REGISTRY }}
+          IMAGE_NAME: ${{ needs.build-and-push.outputs.image_name }}
+          IMAGE_DIGEST: ${{ needs.build-and-push.outputs.image_digest }}
+          DEPLOY_DIR: ${{ secrets.DEPLOY_PATH || '/mnt/data/nextturn/frontend' }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER || 'ryan' }}
+          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          port: 22
+          script_stop: true
+          envs: REGISTRY,IMAGE_NAME,IMAGE_DIGEST,DEPLOY_DIR,GHCR_USERNAME,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+
+            if [ -z "${IMAGE_DIGEST:-}" ]; then
+              echo "::error::Missing image digest from build-and-push job."
+              exit 1
+            fi
+
+            IMAGE_REF="${REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+
+            echo "==> 1. Authenticating Podman with GitHub Container Registry..."
+            printf '%s' "${GHCR_TOKEN}" | podman login "${REGISTRY}" -u "${GHCR_USERNAME}" --password-stdin
+
+            echo "==> 2. Pulling newly built ARM64 container image by digest (${IMAGE_REF})..."
+            podman pull "${IMAGE_REF}"
+
+            echo "==> 3. Ensuring shared network exists..."
+            podman network exists nextturn-network || podman network create --driver bridge nextturn-network
+
+            # Resolve optional runtime environment file
+            ENV_FILE="${DEPLOY_DIR}/.env"
+
+            # Default container configuration
+            CONTAINER_NAME="nextturn-frontend"
+            HOST_PORT="3000"
+            CONTAINER_PORT="3000"
+            PORT_MAPPING="${HOST_PORT}:${CONTAINER_PORT}"
+            RUN_ARGS=()
+
+            if [ -f "${ENV_FILE}" ]; then
+              RUN_ARGS+=(--env-file "${ENV_FILE}")
+
+              PARSED_NAME="$(grep -E '^[[:space:]]*(CONTAINER_NAME|FRONTEND_CONTAINER_NAME)[[:space:]]*=' "${ENV_FILE}" | head -n 1 | cut -d '=' -f2- | tr -d ' "\r' | tr -d "'" || true)"
+              if [ -n "${PARSED_NAME}" ]; then
+                CONTAINER_NAME="${PARSED_NAME}"
+              fi
+
+              PARSED_PORT_MAP="$(grep -E '^[[:space:]]*PORT_MAPPING[[:space:]]*=' "${ENV_FILE}" | head -n 1 | cut -d '=' -f2- | tr -d ' "\r' | tr -d "'" || true)"
+              PARSED_HOST_PORT="$(grep -E '^[[:space:]]*(HOST_PORT|FRONTEND_PORT)[[:space:]]*=' "${ENV_FILE}" | head -n 1 | cut -d '=' -f2- | tr -d ' "\r' | tr -d "'" || true)"
+              PARSED_CONTAINER_PORT="$(grep -E '^[[:space:]]*PORT[[:space:]]*=' "${ENV_FILE}" | head -n 1 | cut -d '=' -f2- | tr -d ' "\r' | tr -d "'" || true)"
+
+              if [ -n "${PARSED_PORT_MAP}" ]; then
+                PORT_MAPPING="${PARSED_PORT_MAP}"
+                HOST_PORT="$(printf '%s' "${PORT_MAPPING}" | awk -F':' '{print $(NF-1)}')"
+                CONTAINER_PORT="$(printf '%s' "${PORT_MAPPING}" | awk -F':' '{print $NF}')"
+              elif [ -n "${PARSED_HOST_PORT}" ] && [ -n "${PARSED_CONTAINER_PORT}" ]; then
+                HOST_PORT="${PARSED_HOST_PORT}"
+                CONTAINER_PORT="${PARSED_CONTAINER_PORT}"
+                PORT_MAPPING="${HOST_PORT}:${CONTAINER_PORT}"
+              elif [ -n "${PARSED_CONTAINER_PORT}" ]; then
+                HOST_PORT="${PARSED_CONTAINER_PORT}"
+                CONTAINER_PORT="${PARSED_CONTAINER_PORT}"
+                PORT_MAPPING="${HOST_PORT}:${CONTAINER_PORT}"
+              elif [ -n "${PARSED_HOST_PORT}" ]; then
+                HOST_PORT="${PARSED_HOST_PORT}"
+                PORT_MAPPING="${HOST_PORT}:${CONTAINER_PORT}"
+              fi
+              echo "==> Using runtime env file ${ENV_FILE}: CONTAINER_NAME=${CONTAINER_NAME}, PORT_MAPPING=${PORT_MAPPING}"
+            else
+              echo "::notice::${ENV_FILE} not found; starting ${CONTAINER_NAME} without --env-file (port ${PORT_MAPPING})."
+            fi
+
+            start_container() {
+              local target_image="$1"
+              podman run -d \
+                --name "${CONTAINER_NAME}" \
+                --restart unless-stopped \
+                --network nextturn-network \
+                -p "${PORT_MAPPING}" \
+                "${RUN_ARGS[@]}" \
+                "${target_image}"
+            }
+
+            PREVIOUS_IMAGE_ID="$(podman inspect --format '{{.Image}}' "${CONTAINER_NAME}" 2>/dev/null || true)"
+            if [ -n "${PREVIOUS_IMAGE_ID}" ]; then
+              echo "==> Recorded previous image ID for rollback: ${PREVIOUS_IMAGE_ID}"
+            fi
+
+            echo "==> 4. Stopping previous container (${CONTAINER_NAME})..."
+            podman stop "${CONTAINER_NAME}" 2>/dev/null || true
+            podman rm "${CONTAINER_NAME}" 2>/dev/null || true
+
+            echo "==> 5. Starting updated NextTurn Frontend container (${CONTAINER_NAME} on ${PORT_MAPPING})..."
+            if ! start_container "${IMAGE_REF}"; then
+              echo "::error::Failed to start new container from ${IMAGE_REF}."
+              if [ -n "${PREVIOUS_IMAGE_ID}" ]; then
+                echo "==> Rolling back to previous image ID (${PREVIOUS_IMAGE_ID})..."
+                podman rm -f "${CONTAINER_NAME}" 2>/dev/null || true
+                start_container "${PREVIOUS_IMAGE_ID}" || true
+              fi
+              exit 1
+            fi
+
+            echo "==> 6. Verifying container process liveness and HTTP readiness on port ${HOST_PORT}..."
+            HEALTHY="false"
+            for ATTEMPT in $(seq 1 20); do
+              IS_RUNNING="$(podman inspect --format '{{.State.Running}}' "${CONTAINER_NAME}" 2>/dev/null || echo 'false')"
+              if [ "${IS_RUNNING}" != "true" ]; then
+                echo "::error::Container ${CONTAINER_NAME} exited unexpectedly during startup."
+                break
+              fi
+
+              if command -v curl >/dev/null 2>&1; then
+                LIVENESS_CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:${HOST_PORT}/login" || echo '000')"
+              else
+                LIVENESS_CODE="$(podman exec "${CONTAINER_NAME}" node -e "fetch('http://127.0.0.1:${CONTAINER_PORT}/login').then((r) => process.stdout.write(String(r.status))).catch(() => process.stdout.write('000'))" 2>/dev/null || echo '000')"
+              fi
+
+              if [ "${LIVENESS_CODE}" -ge 200 ] && [ "${LIVENESS_CODE}" -lt 400 ]; then
+                echo "==> Frontend HTTP liveness check passed (GET /login -> ${LIVENESS_CODE}) on attempt ${ATTEMPT}."
+                HEALTHY="true"
+                break
+              fi
+
+              echo "Waiting for ${CONTAINER_NAME} on port ${HOST_PORT} (attempt ${ATTEMPT}/20, status=${LIVENESS_CODE})..."
+              sleep 2
+            done
+
+            if [ "${HEALTHY}" != "true" ]; then
+              echo "::error::Frontend container ${CONTAINER_NAME} failed post-deploy health verification."
+              echo "==> Container logs (last 100 lines):"
+              podman logs --tail 100 "${CONTAINER_NAME}" || true
+              podman stop "${CONTAINER_NAME}" 2>/dev/null || true
+              podman rm "${CONTAINER_NAME}" 2>/dev/null || true
+
+              if [ -n "${PREVIOUS_IMAGE_ID}" ]; then
+                echo "==> Rolling back ${CONTAINER_NAME} to previous image ID (${PREVIOUS_IMAGE_ID})..."
+                start_container "${PREVIOUS_IMAGE_ID}"
+                podman ps --filter "name=^${CONTAINER_NAME}$"
+              else
+                echo "::warning::No previous image ID recorded; rollback skipped."
+              fi
+              exit 1
+            fi
+
+            # Probe /api/health to report backend readiness when reachable
+            if command -v curl >/dev/null 2>&1; then
+              API_HEALTH_CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:${HOST_PORT}/api/health" || echo '000')"
+            else
+              API_HEALTH_CODE="$(podman exec "${CONTAINER_NAME}" node -e "fetch('http://127.0.0.1:${CONTAINER_PORT}/api/health').then((r) => process.stdout.write(String(r.status))).catch(() => process.stdout.write('000'))" 2>/dev/null || echo '000')"
+            fi
+
+            if [ "${API_HEALTH_CODE}" = "200" ]; then
+              echo "==> Backend readiness verified via /api/health (HTTP 200)."
+            else
+              echo "::notice::Frontend is serving on port ${HOST_PORT}, but /api/health returned HTTP ${API_HEALTH_CODE} (backend may be unreachable or NEXTTURN_BACKEND_URL not configured)."
+            fi
+
+            podman ps --filter "name=^${CONTAINER_NAME}$"
+
+            echo "==> 7. Pruning unused dangling images..."
+            podman image prune -f
+
+            echo "==> NextTurn Frontend successfully deployed to Oracle Linux 9 (ARM64) via Tailscale!"

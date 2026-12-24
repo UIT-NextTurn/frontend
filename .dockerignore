@@ -1,0 +1,48 @@
+# Version control & CI
+.git
+.gitignore
+.gitattributes
+.github
+
+# Dependencies & package manager caches
+node_modules
+.pnpm-store
+
+# Build outputs
+.next
+out
+build
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment & secret files (always supplied at runtime)
+.env
+.env.*
+
+# Test suites & Playwright artifacts
+coverage
+playwright-report
+test-results
+e2e
+live-e2e
+acceptance
+playwright.config.ts
+playwright.caddy.config.ts
+playwright.live.config.ts
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+
+# Local tooling, docs & logs
+caddy
+docs
+brain
+conductor
+.serena
+README.md
+GLOSSARY.md
+AGENTS.md
+*.log
+Dockerfile
+.dockerignore
