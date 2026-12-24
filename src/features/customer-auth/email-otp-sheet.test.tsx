@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 
 import { CustomerAuthApiError } from './customer-otp-client';
 import {
@@ -489,5 +490,84 @@ describe('EmailOtpSheet', () => {
     await user.type(screen.getByLabelText(/Mã xác minh/i), '123456');
     await user.click(screen.getByRole('button', { name: 'Xác nhận mã' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE);
+  });
+
+  it('traps focus in modal mode, moves focus to OTP input on step transition, and restores focus on Escape', async () => {
+    const user = userEvent.setup();
+    const onSendOtp = jest.fn().mockResolvedValue({
+      email: 'focus@example.vn',
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+    });
+
+    function ModalOtpHarness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Mở xác minh email
+          </button>
+          <button type="button">Nút bên ngoài OTP</button>
+          <EmailOtpSheet
+            open={open}
+            tenantCode="pk-alpha"
+            presentation="modal"
+            initialEmail="focus@example.vn"
+            onClose={() => setOpen(false)}
+            onSendOtp={onSendOtp}
+            onVerifyOtp={jest.fn()}
+            onVerified={jest.fn()}
+          />
+        </div>
+      );
+    }
+
+    render(<ModalOtpHarness />);
+
+    const trigger = screen.getByRole('button', { name: 'Mở xác minh email' });
+    const outsideButton = screen.getByRole('button', { name: 'Nút bên ngoài OTP' });
+    await user.click(trigger);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
+
+    // Tab stays contained within the modal sheet.
+    for (let i = 0; i < 4; i += 1) {
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).not.toBe(outsideButton);
+    }
+
+    // Advancing from email step to verification step moves focus to the OTP code input.
+    await user.click(screen.getByRole('button', { name: /Gửi mã xác minh/i }));
+    const otpInput = await screen.findByLabelText(/Mã xác minh \(6 chữ số\)/i);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(otpInput);
+    });
+
+    // Escape closes the modal and restores focus to the trigger.
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('preserves inline role="region" without modal dialog wrapper outside modal mode', () => {
+    render(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        presentation="inline"
+        onSendOtp={jest.fn()}
+        onVerifyOtp={jest.fn()}
+        onVerified={jest.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const region = screen.getByRole('region');
+    expect(region.getAttribute('aria-labelledby')).toBeTruthy();
   });
 });
