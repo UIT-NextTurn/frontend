@@ -10,6 +10,16 @@ import {
   writeRememberedReceptionPointId,
 } from './counter-reception-storage';
 
+const mockPush = jest.fn();
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: mockPush,
+    replace: jest.fn(),
+    refresh: jest.fn(),
+  }),
+}));
+
 jest.mock('./counter-intake-api', () => ({
   fetchCounterReceptionPoints: jest.fn(),
   fetchCounterReceptionQr: jest.fn(),
@@ -114,6 +124,7 @@ describe('CounterQrStandScreen', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-12-20T09:00:00Z'));
     window.localStorage.clear();
+    mockPush.mockReset();
     mockedFetchPoints.mockReset();
     mockedFetchQr.mockReset();
   });
@@ -742,5 +753,188 @@ describe('CounterQrStandScreen', () => {
     view.unmount();
     expect(capturedSignal?.aborted).toBe(true);
     await flushPromises();
+  });
+
+  it('enables the launch button only for an ACTIVE Reception Point and opens the kiosk stand route', async () => {
+    const mockRequestFullscreen = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document.documentElement, 'requestFullscreen', {
+      configurable: true,
+      writable: true,
+      value: mockRequestFullscreen,
+    });
+
+    mockedFetchPoints.mockResolvedValue([
+      makePoint({ id: 'rp-1', status: 'ACTIVE' }),
+      makePoint({ id: 'rp-inactive', status: 'INACTIVE', pointName: 'Quầy tạm ngưng' }),
+    ]);
+    mockedFetchQr.mockResolvedValue(makeQr());
+
+    const view = renderStand({ tenantSlug: 'pk-alpha' });
+    await flushPromises();
+
+    const launchButton = screen.getByTestId('qr-launch-stand-button');
+    expect(launchButton).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Điểm tiếp đón'), { target: { value: 'rp-1' } });
+    await flushPromises();
+    expect(launchButton).toBeEnabled();
+
+    fireEvent.click(launchButton);
+    expect(mockRequestFullscreen).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith('/pk-alpha/counter/qr/stand?pointId=rp-1');
+    view.unmount();
+
+    mockPush.mockReset();
+    renderStand({ tenantSlug: 'pk-alpha' }, { searchParams: 'pointId=rp-inactive' });
+    await flushPromises();
+    expect(screen.getByTestId('qr-launch-stand-button')).toBeDisabled();
+  });
+
+  it('still navigates to the kiosk stand route if requestFullscreen rejects', async () => {
+    const mockRequestFullscreen = jest.fn().mockRejectedValue(new Error('Fullscreen denied'));
+    Object.defineProperty(document.documentElement, 'requestFullscreen', {
+      configurable: true,
+      writable: true,
+      value: mockRequestFullscreen,
+    });
+
+    mockedFetchPoints.mockResolvedValue([makePoint({ id: 'rp-1', status: 'ACTIVE' })]);
+    mockedFetchQr.mockResolvedValue(makeQr());
+
+    renderStand({ tenantSlug: 'pk-alpha' }, { searchParams: 'pointId=rp-1' });
+    await flushPromises();
+
+    fireEvent.click(screen.getByTestId('qr-launch-stand-button'));
+    await flushPromises();
+
+    expect(mockPush).toHaveBeenCalledWith('/pk-alpha/counter/qr/stand?pointId=rp-1');
+  });
+
+  it('renders only the QR display card and guarded exit in kiosk mode with zero staff controls or links', async () => {
+    mockedFetchPoints.mockResolvedValue([makePoint({ id: 'rp-1' })]);
+    mockedFetchQr.mockResolvedValue(makeQr());
+
+    const { container } = renderStand(
+      { tenantSlug: 'pk-alpha', presentationMode: 'kiosk', tenantName: 'Phòng khám Alpha' },
+      { searchParams: 'pointId=rp-1' }
+    );
+    await flushPromises();
+
+    expect(screen.getByTestId('counter-qr-kiosk-stand')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-stand-display')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-code-svg')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-countdown')).toBeInTheDocument();
+    expect(screen.getByTestId('qr-stand-guarded-exit')).toBeInTheDocument();
+
+    expect(container.querySelector('header')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Điểm tiếp đón')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('qr-launch-stand-button')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Tải lại Điểm tiếp đón/i })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đăng xuất/i })).not.toBeInTheDocument();
+    expect(container.querySelectorAll('a')).toHaveLength(0);
+    expect(container.textContent).not.toContain('pk-alpha');
+  });
+
+  it('does not expose tenantCode in kiosk mode when tenantName is omitted', async () => {
+    mockedFetchPoints.mockResolvedValue([makePoint({ id: 'rp-1' })]);
+    mockedFetchQr.mockResolvedValue(makeQr());
+
+    const { container } = renderStand(
+      { tenantSlug: 'pk-alpha', presentationMode: 'kiosk', tenantName: '' },
+      { searchParams: 'pointId=rp-1' }
+    );
+    await flushPromises();
+
+    expect(screen.getByTestId('qr-stand-display')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('pk-alpha');
+  });
+
+  it('preserves the active Reception Point via remembered storage fallback in kiosk mode', async () => {
+    writeRememberedReceptionPointId('pk-alpha', 'cs-1', 'rp-2');
+    mockedFetchPoints.mockResolvedValue([
+      makePoint({ id: 'rp-1' }),
+      makePoint({ id: 'rp-2', pointName: 'Quầy 2', locationLabel: 'Tầng 2' }),
+    ]);
+    mockedFetchQr.mockResolvedValue(makeQr({ receptionPointId: 'rp-2', pointName: 'Quầy 2' }));
+
+    renderStand({ tenantSlug: 'pk-alpha', presentationMode: 'kiosk' });
+    await flushPromises();
+
+    expect(mockedFetchQr).toHaveBeenCalledWith('rp-2', expect.any(AbortSignal));
+    expect(screen.getByText('Quầy 2')).toBeInTheDocument();
+  });
+
+  it('renders the inactive Reception Point placeholder in kiosk mode without staff header', async () => {
+    mockedFetchPoints.mockResolvedValue([
+      makePoint({ id: 'rp-inactive', status: 'INACTIVE', pointName: 'Quầy tạm ngưng' }),
+    ]);
+
+    const { container } = renderStand(
+      { tenantSlug: 'pk-alpha', presentationMode: 'kiosk' },
+      { searchParams: 'pointId=rp-inactive' }
+    );
+    await flushPromises();
+
+    expect(screen.getByTestId('qr-inactive-placeholder')).toHaveTextContent(
+      'Điểm tiếp đón đang tạm ngưng'
+    );
+    expect(container.querySelector('header')).not.toBeInTheDocument();
+    expect(mockedFetchQr).not.toHaveBeenCalled();
+  });
+
+  it('ignores single taps, short holds, and Escape key presses, and exits only after a full 3-second hold', async () => {
+    const mockExitFullscreen = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      value: document.documentElement,
+    });
+    Object.defineProperty(document, 'exitFullscreen', {
+      configurable: true,
+      writable: true,
+      value: mockExitFullscreen,
+    });
+
+    mockedFetchPoints.mockResolvedValue([makePoint({ id: 'rp-1' })]);
+    mockedFetchQr.mockResolvedValue(makeQr());
+
+    renderStand(
+      { tenantSlug: 'pk-alpha', presentationMode: 'kiosk' },
+      { searchParams: 'pointId=rp-1' }
+    );
+    await flushPromises();
+
+    const exitButton = screen.getByTestId('qr-stand-guarded-exit');
+
+    // Pressing Escape must not exit or reveal staff controls.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.keyDown(exitButton, { key: 'Escape' });
+    expect(mockPush).not.toHaveBeenCalled();
+
+    // Single click / tap must not exit.
+    fireEvent.click(exitButton);
+    expect(mockPush).not.toHaveBeenCalled();
+
+    // Holding for 2 seconds and releasing must cancel without exiting.
+    fireEvent.pointerDown(exitButton, { button: 0, pointerType: 'touch' });
+    await advanceTimers(2_000);
+    fireEvent.pointerUp(exitButton);
+    await advanceTimers(2_000);
+    expect(mockPush).not.toHaveBeenCalled();
+
+    // Completing the full 3-second hold exits fullscreen and returns to staff setup with ?pointId=.
+    fireEvent.pointerDown(exitButton, { button: 0, pointerType: 'touch' });
+    await advanceTimers(2_900);
+    expect(mockPush).not.toHaveBeenCalled();
+
+    await advanceTimers(100);
+    expect(mockExitFullscreen).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith('/pk-alpha/counter/qr?pointId=rp-1');
+
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      value: null,
+    });
   });
 });

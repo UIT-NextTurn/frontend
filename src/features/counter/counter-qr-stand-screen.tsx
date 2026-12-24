@@ -1,6 +1,7 @@
 'use client';
 
-import { MapPin, QrCode, RefreshCw } from 'lucide-react';
+import { MapPin, Maximize2, QrCode, RefreshCw } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
 import { QRCodeSVG } from 'qrcode.react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -11,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { fetchCounterReceptionPoints, fetchCounterReceptionQr } from './counter-intake-api';
 import type { CounterReceptionPoint, CounterReceptionQr } from './counter-intake.schema';
 import { selectActiveReceptionPoints } from './counter-intake-view';
+import { CounterQrGuardedExit } from './counter-qr-guarded-exit';
 import { readCounterErrorInfo } from './counter-queue-view';
 import {
   DEFAULT_QR_ROTATION_SECONDS,
@@ -49,6 +51,20 @@ function subscribeReceptionStorage(onStoreChange: () => void): () => void {
 
 function getServerRememberedPointId(): string | null {
   return null;
+}
+
+function requestFullscreenSafely(): void {
+  if (typeof document === 'undefined' || document.fullscreenElement) {
+    return;
+  }
+  try {
+    const result = document.documentElement?.requestFullscreen?.();
+    if (result && typeof result.catch === 'function') {
+      void result.catch(() => {});
+    }
+  } catch {
+    // Fullscreen API is a progressive enhancement; kiosk layout works without it.
+  }
 }
 
 interface CounterReceptionQrState {
@@ -176,13 +192,13 @@ function useCounterReceptionQr(
   return { qr, hasError, remainingSeconds, totalRotationSeconds, retryNow };
 }
 
-interface CounterQrDisplayCardProps {
+export interface CounterQrDisplayCardProps {
   point: CounterReceptionPoint;
-  tenantName: string;
+  tenantName?: string;
   onReceptionPointPaused: () => void;
 }
 
-function CounterQrDisplayCard({
+export function CounterQrDisplayCard({
   point,
   tenantName,
   onReceptionPointPaused,
@@ -208,9 +224,11 @@ function CounterQrDisplayCard({
       data-testid="qr-stand-display"
       className="flex w-full max-w-2xl flex-col items-center gap-5 rounded-nt-pane border border-nt-rule bg-nt-surface px-6 py-8 text-center shadow-xs"
     >
-      <p className="text-sm font-semibold tracking-[0.18em] text-nt-ink-muted uppercase">
-        {tenantName}
-      </p>
+      {tenantName ? (
+        <p className="text-sm font-semibold tracking-[0.18em] text-nt-ink-muted uppercase">
+          {tenantName}
+        </p>
+      ) : null}
       <div className="space-y-1">
         <p className="text-3xl font-bold tracking-tight text-nt-ink sm:text-4xl">
           {displayPointName}
@@ -254,7 +272,7 @@ function CounterQrDisplayCard({
             data-testid="qr-code-frame"
             data-expired={isQrExpired ? 'true' : 'false'}
             className={cn(
-              'relative inline-flex rounded-nt-pane border bg-white p-4 shadow-xs transition-opacity motion-reduce:transition-none',
+              'relative inline-flex max-w-full rounded-nt-pane border bg-white p-4 shadow-xs transition-opacity motion-reduce:transition-none [&_svg]:h-auto [&_svg]:max-w-full',
               isQrExpired ? 'border-nt-crimson-border opacity-45' : 'border-nt-rule'
             )}
           >
@@ -329,23 +347,36 @@ function CounterQrDisplayCard({
   );
 }
 
+export type CounterQrPresentationMode = 'setup' | 'kiosk';
+
 export interface CounterQrStandScreenProps {
+  tenantSlug?: string;
   tenantCode: string;
   userId: string;
   tenantName?: string;
+  presentationMode?: CounterQrPresentationMode;
 }
 
 /**
- * Display-only Reception Point QR tablet stand at `/<tenantSlug>/counter/qr`:
- * staff select an active Reception Point synced to `?pointId=`, and the stand
- * renders the BFF-rewritten QR payload with a pre-expiry countdown ring for
- * DYNAMIC points. No ticket issuance or queue mutation controls exist here.
+ * Reception Point QR stand screen:
+ * - In `setup` mode (`/<tenantSlug>/counter/qr`), staff select an active
+ *   Reception Point synced to `?pointId=`, preview the QR card, and launch the
+ *   customer-facing stand route.
+ * - In `kiosk` mode (`/<tenantSlug>/counter/qr/stand`), renders only the
+ *   customer QR display card (and its error/inactive states) with no staff
+ *   header or navigation, plus a 3-second guarded staff exit control.
  */
 export function CounterQrStandScreen({
+  tenantSlug,
   tenantCode,
   userId,
   tenantName,
+  presentationMode = 'setup',
 }: CounterQrStandScreenProps) {
+  const router = useRouter();
+  const isKioskMode = presentationMode === 'kiosk';
+  const effectiveTenantSlug = tenantSlug?.trim() || tenantCode;
+
   const [urlPointId, setUrlPointId] = useQueryState(
     'pointId',
     parseAsString.withOptions({ history: 'replace', shallow: true })
@@ -442,66 +473,110 @@ export function CounterQrStandScreen({
     setPointsReloadKey((key) => key + 1);
   }, []);
 
-  const displayTenantName = tenantName?.trim() || tenantCode;
+  const canLaunchStand =
+    !isLoadingPoints && !pointsError && selectedPoint !== null && selectedPoint.status === 'ACTIVE';
+
+  const handleLaunchStand = useCallback(() => {
+    if (!selectedPoint || selectedPoint.status !== 'ACTIVE') {
+      return;
+    }
+    requestFullscreenSafely();
+    const standHref = `/${encodeURIComponent(effectiveTenantSlug)}/counter/qr/stand?pointId=${encodeURIComponent(selectedPoint.id)}`;
+    router.push(standHref);
+  }, [effectiveTenantSlug, router, selectedPoint]);
+
+  const handleGuardedExit = useCallback(() => {
+    const exitPointId =
+      selectedPoint?.id ?? urlPointId?.trim() ?? rememberedPointId?.trim() ?? null;
+    const baseHref = `/${encodeURIComponent(effectiveTenantSlug)}/counter/qr`;
+    const returnHref = exitPointId
+      ? `${baseHref}?pointId=${encodeURIComponent(exitPointId)}`
+      : baseHref;
+    router.push(returnHref);
+  }, [effectiveTenantSlug, rememberedPointId, router, selectedPoint, urlPointId]);
+
+  const trimmedTenantName = tenantName?.trim() ?? '';
+  const displayTenantName = isKioskMode ? trimmedTenantName : trimmedTenantName || tenantCode;
 
   return (
     <main
       data-mode="operational"
-      data-testid="counter-qr-stand"
-      className="flex min-h-0 flex-1 flex-col bg-nt-paper text-nt-ink"
+      data-presentation={presentationMode}
+      data-testid={isKioskMode ? 'counter-qr-kiosk-stand' : 'counter-qr-stand'}
+      className={cn(
+        'flex w-full flex-col overflow-x-hidden bg-nt-paper text-nt-ink',
+        isKioskMode ? 'relative min-h-screen' : 'min-h-0 flex-1'
+      )}
     >
       <h1 className="sr-only">Màn hình QR Điểm tiếp đón</h1>
 
-      <header className="border-b border-nt-rule bg-nt-surface px-4 py-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-nt-ink">Màn hình QR</h2>
-            <p className="text-xs text-nt-ink-muted">
-              Chọn Điểm tiếp đón đang hoạt động để hiển thị mã QR cho khách hàng quét.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1">
-              <label
-                htmlFor="qr-stand-reception-point"
-                className="block text-xs font-semibold text-nt-ink"
-              >
-                Điểm tiếp đón
-              </label>
-              <select
-                id="qr-stand-reception-point"
-                aria-label="Điểm tiếp đón"
-                value={selectedPoint?.id ?? ''}
-                onChange={(event) => handleSelectPoint(event.target.value)}
-                disabled={isLoadingPoints || activePoints.length === 0}
-                className="min-h-10 min-w-[220px] rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none disabled:opacity-60"
-              >
-                <option value="">Chọn Điểm tiếp đón</option>
-                {selectedPoint?.status === 'INACTIVE' ? (
-                  <option value={selectedPoint.id}>{selectedPoint.pointName} (Tạm ngưng)</option>
-                ) : null}
-                {activePoints.map((point) => (
-                  <option key={point.id} value={point.id}>
-                    {point.pointName}
-                    {point.locationLabel ? ` — ${point.locationLabel}` : ''}
-                  </option>
-                ))}
-              </select>
+      {!isKioskMode ? (
+        <header className="border-b border-nt-rule bg-nt-surface px-4 py-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-nt-ink">Màn hình QR</h2>
+              <p className="text-xs text-nt-ink-muted">
+                Chọn Điểm tiếp đón đang hoạt động để hiển thị mã QR cho khách hàng quét.
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={handleReloadPoints}
-              disabled={isLoadingPoints}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tải lại Điểm tiếp đón</span>
-            </button>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="space-y-1">
+                <label
+                  htmlFor="qr-stand-reception-point"
+                  className="block text-xs font-semibold text-nt-ink"
+                >
+                  Điểm tiếp đón
+                </label>
+                <select
+                  id="qr-stand-reception-point"
+                  aria-label="Điểm tiếp đón"
+                  value={selectedPoint?.id ?? ''}
+                  onChange={(event) => handleSelectPoint(event.target.value)}
+                  disabled={isLoadingPoints || activePoints.length === 0}
+                  className="min-h-10 min-w-[220px] rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none disabled:opacity-60"
+                >
+                  <option value="">Chọn Điểm tiếp đón</option>
+                  {selectedPoint?.status === 'INACTIVE' ? (
+                    <option value={selectedPoint.id}>{selectedPoint.pointName} (Tạm ngưng)</option>
+                  ) : null}
+                  {activePoints.map((point) => (
+                    <option key={point.id} value={point.id}>
+                      {point.pointName}
+                      {point.locationLabel ? ` — ${point.locationLabel}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={handleReloadPoints}
+                disabled={isLoadingPoints}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Tải lại Điểm tiếp đón</span>
+              </button>
+              <button
+                type="button"
+                data-testid="qr-launch-stand-button"
+                onClick={handleLaunchStand}
+                disabled={!canLaunchStand}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-nt-control bg-nt-brand px-4 text-xs font-semibold text-nt-on-brand transition-colors hover:bg-nt-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Mở màn hình hiển thị</span>
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      ) : null}
 
-      <section className="flex flex-1 items-center justify-center p-4 sm:p-6">
+      <section
+        className={cn(
+          'flex flex-1 items-center justify-center p-4 sm:p-6',
+          isKioskMode ? 'pb-20 sm:pb-6' : ''
+        )}
+      >
         {isLoadingPoints ? (
           <p role="status" data-testid="qr-points-loading" className="text-sm text-nt-ink-muted">
             Đang tải danh sách Điểm tiếp đón...
@@ -541,6 +616,8 @@ export function CounterQrStandScreen({
           </Alert>
         )}
       </section>
+
+      {isKioskMode ? <CounterQrGuardedExit onExit={handleGuardedExit} /> : null}
     </main>
   );
 }

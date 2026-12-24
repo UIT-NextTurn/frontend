@@ -60,7 +60,7 @@ describe('/[tenantSlug]/counter/layout.tsx', () => {
     expect(mockRedirect).toHaveBeenCalledWith('/login');
   });
 
-  it('renders the counter shell for authenticated COUNTER_STAFF', async () => {
+  it('renders children without CounterShell for authenticated COUNTER_STAFF', async () => {
     stubSessionCookie({
       userId: 'cs-1',
       email: 'counter@pk-alpha.vn',
@@ -76,23 +76,14 @@ describe('/[tenantSlug]/counter/layout.tsx', () => {
     });
     render(ui);
 
-    expect(screen.getByLabelText('Điều hướng nhân viên quầy')).toBeInTheDocument();
     expect(screen.getByTestId('nested-counter-route')).toHaveTextContent('Nested');
-    expect(screen.getByRole('link', { name: 'Bảng điều phối' })).toHaveAttribute(
-      'href',
-      '/pk-alpha/counter'
-    );
-    expect(screen.getByRole('link', { name: 'Tiếp nhận tại quầy' })).toHaveAttribute(
-      'href',
-      '/pk-alpha/counter/intake'
-    );
-    expect(screen.getByRole('link', { name: 'Màn hình QR' })).toHaveAttribute(
-      'href',
-      '/pk-alpha/counter/qr'
-    );
+    expect(screen.queryByLabelText('Điều hướng nhân viên quầy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Lê Minh')).not.toBeInTheDocument();
+    expect(screen.queryByText('counter@pk-alpha.vn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đăng xuất/i })).not.toBeInTheDocument();
   });
 
-  it('also allows authenticated TENANT_ADMIN Tenant Staff into the counter shell', async () => {
+  it('also allows authenticated TENANT_ADMIN Tenant Staff without mounting CounterShell', async () => {
     stubSessionCookie({
       userId: 'ta-1',
       email: 'admin@pk-alpha.vn',
@@ -108,8 +99,8 @@ describe('/[tenantSlug]/counter/layout.tsx', () => {
     });
     render(ui);
 
-    expect(screen.getByLabelText('Điều hướng nhân viên quầy')).toBeInTheDocument();
     expect(screen.getByTestId('nested-counter-route')).toHaveTextContent('Nested');
+    expect(screen.queryByLabelText('Điều hướng nhân viên quầy')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
