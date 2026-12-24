@@ -68,7 +68,7 @@ export function FeedbackSummaryStrip({
               data-testid="feedback-summary-average"
               className="font-tabular mt-2 text-2xl font-bold text-nt-ink"
             >
-              {formatCsat(summary.averageRating)}/5
+              {formatCsat(summary.averageRating)}/{formatCsat(5)}
             </p>
           </div>
           <div className="bg-nt-surface p-4">

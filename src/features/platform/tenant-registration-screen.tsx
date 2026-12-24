@@ -171,7 +171,7 @@ export function TenantRegistrationScreen() {
 
   return (
     <main className="min-h-screen bg-nt-paper text-nt-ink">
-      <div className="mx-auto grid min-h-screen max-w-6xl lg:grid-cols-[400px_1fr]">
+      <div className="grid min-h-screen w-full lg:grid-cols-[400px_1fr]">
         {/* Left Approval Workflow Timeline */}
         <aside className="flex flex-col justify-between bg-nt-rail-tenant p-8 text-nt-on-brand">
           <div className="space-y-8">

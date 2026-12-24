@@ -196,7 +196,7 @@ describe('TenantFeedbackScreen', () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
     expect(await screen.findByTestId('feedback-summary-total')).toHaveTextContent('9');
-    expect(screen.getByTestId('feedback-summary-average')).toHaveTextContent('4,4/5');
+    expect(screen.getByTestId('feedback-summary-average')).toHaveTextContent('4,4/5,0');
     expect(screen.getByTestId('feedback-summary-csat')).toHaveTextContent('77,8%');
     expect(screen.getByTestId('feedback-summary-negative')).toHaveTextContent('1');
     expect(screen.getAllByTestId('rating-distribution-bar')).toHaveLength(5);

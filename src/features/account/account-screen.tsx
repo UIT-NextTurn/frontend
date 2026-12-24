@@ -317,19 +317,22 @@ interface SessionPromptProps {
 }
 
 function SessionPrompt({ tenantSlug, title, message, onVerified }: SessionPromptProps) {
+  const isExpired = title === 'Phiên đã hết hạn';
   return (
-    <section className="space-y-4 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-5">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <ShieldCheck
-            className="h-5 w-5 shrink-0 text-nt-tenant-brand"
-            strokeWidth={1.5}
-            aria-hidden="true"
-          />
-          <h2 className="text-base font-bold text-nt-ink">{title}</h2>
+    <section className="space-y-3">
+      {isExpired ? (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <ShieldCheck
+              className="h-5 w-5 shrink-0 text-nt-tenant-brand"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            <h2 className="text-base font-bold text-nt-ink">{title}</h2>
+          </div>
+          <p className="text-sm text-nt-ink-muted">{message}</p>
         </div>
-        <p className="text-sm text-nt-ink-muted">{message}</p>
-      </div>
+      ) : null}
       <EmailOtpSheet
         open
         tenantCode={tenantSlug}

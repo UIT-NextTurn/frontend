@@ -137,17 +137,43 @@ export function QuotaWatchboardScreen() {
       : rows;
 
     return [...matched].sort((left, right) => {
+      const leftActive = left.status === 'ACTIVE';
+      const rightActive = right.status === 'ACTIVE';
+      if (leftActive !== rightActive) {
+        return leftActive ? -1 : 1;
+      }
+      if (!leftActive && !rightActive) {
+        return left.tenantName.localeCompare(right.tenantName, 'vi');
+      }
       if (sortKey === 'tenantName') {
         const cmp = left.tenantName.localeCompare(right.tenantName, 'vi');
         return sortDir === 'asc' ? cmp : -cmp;
       }
-      const diff = left[sortKey] - right[sortKey];
-      return sortDir === 'asc' ? diff : -diff;
+      const isTicketSort = sortKey === 'ticketUsagePercentage';
+      const leftFinite = isTicketSort ? left.dailyTicketQuota !== -1 : left.maxStaffQuota !== -1;
+      const rightFinite = isTicketSort ? right.dailyTicketQuota !== -1 : right.maxStaffQuota !== -1;
+      if (leftFinite !== rightFinite) {
+        return leftFinite ? -1 : 1;
+      }
+      if (leftFinite && rightFinite) {
+        const diff = left[sortKey] - right[sortKey];
+        if (diff !== 0) {
+          return sortDir === 'asc' ? diff : -diff;
+        }
+      } else {
+        const leftUsed = isTicketSort ? left.dailyTicketsUsed : left.activeStaffCount;
+        const rightUsed = isTicketSort ? right.dailyTicketsUsed : right.activeStaffCount;
+        const diff = leftUsed - rightUsed;
+        if (diff !== 0) {
+          return sortDir === 'asc' ? diff : -diff;
+        }
+      }
+      return left.tenantName.localeCompare(right.tenantName, 'vi');
     });
   }, [data, keyword, sortKey, sortDir]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="mx-auto w-full max-w-6xl space-y-5">
       <div>
         <h1 className="text-2xl font-bold text-nt-ink">Giám sát hạn ngạch toàn nền tảng</h1>
         <p className="text-sm text-nt-ink-muted">
@@ -212,7 +238,7 @@ export function QuotaWatchboardScreen() {
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="Lọc nhanh tên hoặc mã cơ sở..."
                 aria-label="Lọc nhanh cơ sở"
-                className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-xs placeholder:text-nt-ink-subtle"
+                className="h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-xs placeholder:text-nt-ink-subtle"
               />
             </div>
 
@@ -220,7 +246,7 @@ export function QuotaWatchboardScreen() {
               aria-label="Sắp xếp hạn ngạch"
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as ClientSortKey)}
-              className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold"
+              className="h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold"
             >
               <option value="ticketUsagePercentage">% sử dụng vé</option>
               <option value="staffUsagePercentage">% sử dụng nhân sự</option>
@@ -232,7 +258,7 @@ export function QuotaWatchboardScreen() {
               variant="outline"
               size="sm"
               onClick={() => setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-              className="bg-nt-platform-surface text-xs"
+              className="h-9 min-h-0 bg-nt-platform-surface text-xs"
             >
               {sortDir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
             </Button>
@@ -322,7 +348,7 @@ export function QuotaWatchboardScreen() {
                         <td className="px-4 py-3">
                           <SemanticStatusBadge status={row.status} />
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 align-top">
                           {!isActive ? (
                             <span className="font-tabular text-nt-ink-subtle">-</span>
                           ) : isUnlimitedTickets ? (
@@ -383,7 +409,7 @@ export function QuotaWatchboardScreen() {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 align-top">
                           {!isActive ? (
                             <span className="font-tabular text-nt-ink-subtle">-</span>
                           ) : (

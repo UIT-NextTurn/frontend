@@ -1,6 +1,7 @@
 'use client';
 
 import { QrCode, ShieldCheck } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -96,15 +97,28 @@ export function AppointmentQrReveal({
     return (
       <div
         data-presentation={presentation}
-        className="space-y-2 rounded-nt-pane border border-nt-rule bg-nt-customer-card p-4"
+        className="space-y-3 rounded-nt-pane border border-nt-rule bg-nt-customer-card p-4"
       >
         <div className="flex items-center gap-2">
           <QrCode className="h-5 w-5 text-nt-tenant-brand" strokeWidth={1.5} aria-hidden="true" />
           <h2 className="text-sm font-bold text-nt-ink">Mã QR tiếp đón</h2>
         </div>
+        <div
+          data-testid="appointment-qr-graphic"
+          className="flex justify-center rounded-nt-control border border-nt-rule bg-white p-4"
+        >
+          <QRCodeSVG
+            value={qrToken}
+            size={180}
+            level="M"
+            bgColor="#ffffff"
+            fgColor="#0f172a"
+            title={`Mã QR tiếp đón ${appointmentCode}`}
+          />
+        </div>
         <p
           data-testid="appointment-qr-token"
-          className="break-all rounded-nt-control border border-nt-rule bg-nt-well px-3 py-3 font-mono text-sm font-semibold text-nt-ink"
+          className="break-all rounded-nt-control border border-nt-rule bg-nt-well px-3 py-2 text-center font-mono text-xs font-semibold text-nt-ink"
         >
           {qrToken}
         </p>

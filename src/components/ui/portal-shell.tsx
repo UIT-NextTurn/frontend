@@ -282,7 +282,7 @@ export function PortalShell({
         aria-label={asideLabel}
         data-collapsed={collapsible ? (isDesktopCollapsed ? 'true' : 'false') : undefined}
         className={cn(
-          'hidden shrink-0 flex-col md:flex',
+          'hidden shrink-0 flex-col md:sticky md:top-0 md:flex md:h-screen',
           theme.railClassName,
           collapsible
             ? cn(

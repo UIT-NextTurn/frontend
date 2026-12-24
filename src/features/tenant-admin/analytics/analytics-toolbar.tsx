@@ -89,7 +89,7 @@ export function AnalyticsToolbar({
         ))}
       </TabsList>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-nt-pane border border-nt-rule bg-nt-surface p-3.5">
+      <div className="flex flex-wrap items-start gap-3 rounded-nt-pane border border-nt-rule bg-nt-surface p-3.5">
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
           <span>Khoảng thời gian</span>
           <Select
