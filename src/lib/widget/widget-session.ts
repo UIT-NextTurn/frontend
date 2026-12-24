@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
 import { computeLedgerScope } from '@/lib/auth/customer-session';
+import { signHmacToken, verifyHmacToken } from '@/lib/auth/signed-token';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
 
@@ -171,13 +172,13 @@ export function signWidgetSessionToken(
     expiresAt,
   };
 
-  const payloadB64 = Buffer.from(JSON.stringify(session), 'utf8').toString('base64url');
-  const signatureB64 = createHmac('sha256', config.activeSecret)
-    .update(`${WIDGET_SESSION_DOMAIN}.${config.activeKeyId}.${payloadB64}`, 'utf8')
-    .digest('base64url');
+  const token = signHmacToken(session, {
+    secretConfig: config,
+    domainPrefix: WIDGET_SESSION_DOMAIN,
+  });
 
   return {
-    token: `${config.activeKeyId}.${payloadB64}.${signatureB64}`,
+    token,
     session,
   };
 }
@@ -191,47 +192,15 @@ export function verifyWidgetSessionToken(
   rawToken: string | undefined,
   options: VerifyWidgetSessionOptions
 ): VerifyWidgetSessionResult {
-  const trimmed = rawToken?.trim();
-  if (!trimmed) {
-    return { ok: false, reason: 'missing' };
+  const verified = verifyHmacToken(rawToken, {
+    secretConfig: options.secretConfig,
+    domainPrefix: WIDGET_SESSION_DOMAIN,
+  });
+  if (!verified.ok) {
+    return { ok: false, reason: verified.reason };
   }
 
-  const parts = trimmed.split('.');
-  if (parts.length !== 3) {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  const [keyId, payloadB64, signatureB64] = parts;
-  if (!keyId || !payloadB64 || !signatureB64) {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  const config = resolveSecretConfig(options.secretConfig);
-  if (!Object.prototype.hasOwnProperty.call(config.keys, keyId)) {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  const expectedSignature = createHmac('sha256', config.keys[keyId])
-    .update(`${WIDGET_SESSION_DOMAIN}.${keyId}.${payloadB64}`, 'utf8')
-    .digest('base64url');
-
-  const actualBuffer = Buffer.from(signatureB64, 'utf8');
-  const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
-  if (
-    actualBuffer.length !== expectedBuffer.length ||
-    !timingSafeEqual(actualBuffer, expectedBuffer)
-  ) {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-  } catch {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  const parsedSession = widgetSessionPayloadSchema.safeParse(parsedJson);
+  const parsedSession = widgetSessionPayloadSchema.safeParse(verified.payload);
   if (!parsedSession.success) {
     return { ok: false, reason: 'invalid' };
   }

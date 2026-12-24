@@ -1,10 +1,10 @@
 import 'server-only';
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
+import { signHmacToken, verifyHmacToken } from '@/lib/auth/signed-token';
+import type { CustomerSessionSecretConfig } from '@/lib/env';
 
 export const LOOKUP_ATTESTATION_COOKIE_NAME = 'nt_appointment_lookup_attestation';
 export const LOOKUP_ATTESTATION_HEADER_NAME = 'x-nextturn-lookup-attestation';
@@ -36,12 +36,6 @@ export interface VerifyLookupAttestationOptions {
   appointmentCode: string;
   now?: Date;
   secretConfig?: CustomerSessionSecretConfig;
-}
-
-function resolveSecretConfig(
-  secretConfig?: CustomerSessionSecretConfig
-): CustomerSessionSecretConfig {
-  return secretConfig ?? getCustomerSessionSecretConfig();
 }
 
 function getCookieOptions() {
@@ -76,16 +70,8 @@ export function signLookupAttestation(
   input: IssueLookupAttestationInput,
   secretConfig?: CustomerSessionSecretConfig
 ): string {
-  const config = resolveSecretConfig(secretConfig);
   const payload = buildLookupAttestationPayload(input);
-
-  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const signingInput = `${config.activeKeyId}.${payloadB64}`;
-  const signatureB64 = createHmac('sha256', config.activeSecret)
-    .update(signingInput)
-    .digest('base64url');
-
-  return `${signingInput}.${signatureB64}`;
+  return signHmacToken(payload, { secretConfig });
 }
 
 /**
@@ -96,48 +82,12 @@ export function readLookupAttestation(
   rawCookie: string | undefined,
   options: VerifyLookupAttestationOptions
 ): LookupAttestation | null {
-  const trimmed = rawCookie?.trim();
-  if (!trimmed) {
+  const verified = verifyHmacToken(rawCookie, { secretConfig: options.secretConfig });
+  if (!verified.ok) {
     return null;
   }
 
-  const parts = trimmed.split('.');
-  if (parts.length !== 3) {
-    return null;
-  }
-
-  const [keyId, payloadB64, signatureB64] = parts;
-  if (!keyId || !payloadB64 || !signatureB64) {
-    return null;
-  }
-
-  const config = resolveSecretConfig(options.secretConfig);
-  if (!Object.prototype.hasOwnProperty.call(config.keys, keyId)) {
-    return null;
-  }
-
-  const keySecret = config.keys[keyId];
-  const expectedSignature = createHmac('sha256', keySecret)
-    .update(`${keyId}.${payloadB64}`)
-    .digest('base64url');
-
-  const actualBuffer = Buffer.from(signatureB64, 'utf8');
-  const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
-  if (
-    actualBuffer.length !== expectedBuffer.length ||
-    !timingSafeEqual(actualBuffer, expectedBuffer)
-  ) {
-    return null;
-  }
-
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-  } catch {
-    return null;
-  }
-
-  const parsedPayload = lookupAttestationPayloadSchema.safeParse(parsedJson);
+  const parsedPayload = lookupAttestationPayloadSchema.safeParse(verified.payload);
   if (!parsedPayload.success) {
     return null;
   }
