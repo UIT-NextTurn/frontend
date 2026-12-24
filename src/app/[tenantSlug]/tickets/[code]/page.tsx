@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
@@ -18,6 +19,9 @@ export default async function PublicTicketPage({ params }: PublicTicketPageProps
   const { tenantSlug, code } = await params;
   const profileResult = await fetchTenantProfile(tenantSlug);
   if (!profileResult.ok) {
+    if (profileResult.status === 404) {
+      notFound();
+    }
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 

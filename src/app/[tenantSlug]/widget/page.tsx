@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 import { WidgetShell } from '@/features/widget/widget-shell';
@@ -23,17 +25,22 @@ export default async function TenantWidgetPage({ params }: TenantWidgetPageProps
   const profileResult = await fetchTenantProfile(tenantSlug);
 
   if (!profileResult.ok) {
+    if (profileResult.status === 404) {
+      notFound();
+    }
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 
   const publicConfig = getWidgetTenantPublicConfig(tenantSlug);
 
   return (
-    <WidgetShell
-      tenantSlug={tenantSlug}
-      tenantName={profileResult.profile.tenantName}
-      allowedOrigins={publicConfig.allowedOrigins}
-      configured={publicConfig.configured}
-    />
+    <ErrorBoundary mode="widget">
+      <WidgetShell
+        tenantSlug={tenantSlug}
+        tenantName={profileResult.profile.tenantName}
+        allowedOrigins={publicConfig.allowedOrigins}
+        configured={publicConfig.configured}
+      />
+    </ErrorBoundary>
   );
 }

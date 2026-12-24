@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 
 import { AppointmentBookingScreen } from '@/features/booking/appointment-booking-screen';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
@@ -30,6 +31,9 @@ export default async function TenantBookingPage({ params, searchParams }: Tenant
 
   const profileResult = await fetchTenantProfile(tenantSlug);
   if (!profileResult.ok) {
+    if (profileResult.status === 404) {
+      notFound();
+    }
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 

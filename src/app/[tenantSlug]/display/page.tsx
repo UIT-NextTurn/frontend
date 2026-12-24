@@ -1,3 +1,6 @@
+import { notFound } from 'next/navigation';
+
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 import { LobbyDisplayBoard } from '@/features/lobby/lobby-display-board';
@@ -17,16 +20,21 @@ export default async function LobbyDisplayPage({ params }: LobbyDisplayPageProps
   const profileResult = await fetchTenantProfile(tenantSlug);
 
   if (!profileResult.ok) {
+    if (profileResult.status === 404) {
+      notFound();
+    }
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 
   const initialDisplay = await fetchInitialLobbyDisplay(profileResult.profile.tenantCode);
 
   return (
-    <LobbyDisplayBoard
-      tenantCode={profileResult.profile.tenantCode}
-      tenantName={profileResult.profile.tenantName}
-      initialDisplay={initialDisplay}
-    />
+    <ErrorBoundary mode="lobby">
+      <LobbyDisplayBoard
+        tenantCode={profileResult.profile.tenantCode}
+        tenantName={profileResult.profile.tenantName}
+        initialDisplay={initialDisplay}
+      />
+    </ErrorBoundary>
   );
 }

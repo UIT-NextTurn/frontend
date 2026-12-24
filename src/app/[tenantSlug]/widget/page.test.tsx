@@ -1,10 +1,17 @@
 import { render, screen } from '@testing-library/react';
+import { notFound } from 'next/navigation';
 
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 import { readProjectSource } from '@/lib/testing/read-project-source';
 import { getWidgetTenantPublicConfig } from '@/lib/widget/widget-config';
 
 import TenantWidgetPage from './page';
+
+jest.mock('next/navigation', () => ({
+  notFound: jest.fn(() => {
+    throw new Error('NEXT_NOT_FOUND');
+  }),
+}));
 
 jest.mock('@/features/discovery/tenant-profile', () => ({
   fetchTenantProfile: jest.fn(),
@@ -22,11 +29,13 @@ jest.mock('@/features/widget/widget-shell', () => ({
 
 const mockedFetchTenantProfile = jest.mocked(fetchTenantProfile);
 const mockedGetWidgetPublicConfig = jest.mocked(getWidgetTenantPublicConfig);
+const mockedNotFound = jest.mocked(notFound);
 
 describe('TenantWidgetPage', () => {
   beforeEach(() => {
     mockedFetchTenantProfile.mockReset();
     mockedGetWidgetPublicConfig.mockReset();
+    mockedNotFound.mockClear();
   });
 
   it('passes only public config (no widgetSecretKey or widgetApiKey) to WidgetShell for active Tenants', async () => {
@@ -56,6 +65,21 @@ describe('TenantWidgetPage', () => {
     });
     expect(serializedProps).not.toContain('widgetSecretKey');
     expect(serializedProps).not.toContain('nt_pub_alpha');
+  });
+
+  it('invokes notFound() when the Tenant profile returns HTTP 404', async () => {
+    mockedFetchTenantProfile.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      message: 'Không tìm thấy cơ sở bạn truy cập.',
+    });
+
+    await expect(
+      TenantWidgetPage({
+        params: Promise.resolve({ tenantSlug: 'pk-unknown' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(mockedNotFound).toHaveBeenCalledTimes(1);
   });
 
   it('renders DiscoveryUnavailable when the Tenant is inactive or not found', async () => {

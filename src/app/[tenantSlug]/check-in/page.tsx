@@ -1,3 +1,5 @@
+import { notFound } from 'next/navigation';
+
 import { CheckInLandingShell } from '@/features/check-in/check-in-landing-shell';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
@@ -18,6 +20,9 @@ export default async function CheckInPage({ params, searchParams }: CheckInPageP
   const profileResult = await fetchTenantProfile(tenantSlug);
 
   if (!profileResult.ok) {
+    if (profileResult.status === 404) {
+      notFound();
+    }
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 
