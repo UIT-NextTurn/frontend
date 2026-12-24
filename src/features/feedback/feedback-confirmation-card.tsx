@@ -1,19 +1,24 @@
 'use client';
 
 import { CheckCircle2, Star } from 'lucide-react';
+import Link from 'next/link';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FEEDBACK_RATING_LABELS } from '@/features/feedback/star-rating';
 
 export interface FeedbackConfirmationCardProps {
   ratingScore: number;
+  tenantSlug?: string;
 }
 
 /**
  * Terminal success card. Once shown, the Customer Feedback form is replaced
  * entirely so the same feedback cannot be submitted twice from this page.
  */
-export function FeedbackConfirmationCard({ ratingScore }: FeedbackConfirmationCardProps) {
+export function FeedbackConfirmationCard({
+  ratingScore,
+  tenantSlug,
+}: FeedbackConfirmationCardProps) {
   const label = FEEDBACK_RATING_LABELS[ratingScore] ?? '';
 
   return (
@@ -42,6 +47,22 @@ export function FeedbackConfirmationCard({ ratingScore }: FeedbackConfirmationCa
         <p className="text-sm leading-relaxed text-nt-ink-muted">
           Đánh giá của bạn đã được ghi nhận và không thể gửi lại cho lượt phục vụ này.
         </p>
+        {tenantSlug ? (
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link
+              href={`/${encodeURIComponent(tenantSlug)}`}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-nt-control bg-nt-tenant-brand px-4 py-2 text-sm font-semibold text-nt-tenant-brand-contrast transition-colors hover:bg-nt-tenant-brand/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+            >
+              Về trang dịch vụ
+            </Link>
+            <Link
+              href={`/${encodeURIComponent(tenantSlug)}/book`}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-4 py-2 text-sm font-semibold text-nt-ink transition-colors hover:bg-nt-paper focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+            >
+              Đặt lịch hẹn mới
+            </Link>
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );

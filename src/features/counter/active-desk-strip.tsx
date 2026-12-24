@@ -1,7 +1,7 @@
 'use client';
 
-import { RefreshCw } from 'lucide-react';
-import type { RefObject } from 'react';
+import { Keyboard, RefreshCw } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -74,10 +74,10 @@ export interface ActiveDeskStripProps {
 }
 
 /**
- * Pinned 64px Active Desk strip for the Counter Workstation: Service scope
+ * Pinned Active Desk strip for the Counter Workstation: Service scope
  * selector, free-text Call Label input with recent quick picks, shortcut
- * legend, active ticket spotlight, and the shared 10-second refresh countdown
- * with a manual refresh control.
+ * popover trigger, active ticket spotlight, and the shared 10-second refresh
+ * countdown with a manual refresh control.
  */
 export function ActiveDeskStrip({
   services,
@@ -95,10 +95,49 @@ export function ActiveDeskStrip({
   isRefreshing,
   onRefresh,
 }: ActiveDeskStripProps) {
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const shortcutPopoverId = useId();
+  const shortcutContainerRef = useRef<HTMLDivElement>(null);
+  const shortcutTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isShortcutsOpen) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setIsShortcutsOpen(false);
+        shortcutTriggerRef.current?.focus();
+      }
+    };
+
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        shortcutContainerRef.current &&
+        !shortcutContainerRef.current.contains(target)
+      ) {
+        setIsShortcutsOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+    };
+  }, [isShortcutsOpen]);
+
   return (
     <div
       data-testid="active-desk-strip"
-      className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 overflow-x-auto border-b border-nt-rule bg-nt-surface px-4"
+      className="sticky top-0 z-30 flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-nt-rule bg-nt-surface px-4 py-2"
     >
       <div className="flex shrink-0 items-center gap-2">
         <Label htmlFor="counter-service-scope" className="whitespace-nowrap">
@@ -122,7 +161,7 @@ export function ActiveDeskStrip({
         </select>
       </div>
 
-      <div className="flex shrink-0 flex-col justify-center gap-0.5">
+      <div className="flex min-w-0 shrink-0 flex-col justify-center gap-1">
         <div className="flex items-center gap-2">
           <Label htmlFor="counter-call-label" className="whitespace-nowrap">
             Quầy phục vụ
@@ -137,14 +176,14 @@ export function ActiveDeskStrip({
             placeholder="Ví dụ: Quầy 02"
             aria-invalid={callLabelError ? 'true' : undefined}
             aria-describedby={callLabelError ? 'counter-call-label-error' : undefined}
-            className="h-10 min-h-[40px] w-44 py-1.5"
+            className="h-10 min-h-[40px] w-40 py-1.5"
           />
         </div>
         {callLabelError && (
           <p
             id="counter-call-label-error"
             role="alert"
-            className="text-xs font-medium leading-tight text-nt-crimson-ink"
+            className="text-xs font-medium leading-snug text-nt-crimson-ink"
           >
             {callLabelError}
           </p>
@@ -155,7 +194,7 @@ export function ActiveDeskStrip({
         <div
           role="group"
           aria-label="Quầy phục vụ gần đây"
-          className="flex shrink-0 items-center gap-1.5"
+          className="flex min-w-0 flex-wrap items-center gap-1.5"
         >
           {recentCallLabels.map((label) => (
             <Button
@@ -163,8 +202,9 @@ export function ActiveDeskStrip({
               type="button"
               variant="outline"
               size="sm"
+              title={label}
               onClick={() => onSelectRecentCallLabel(label)}
-              className="rounded-nt-instrument border-nt-rule-strong bg-nt-well px-2.5 text-xs font-medium text-nt-ink-muted hover:bg-nt-brand-wash hover:text-nt-brand"
+              className="max-w-[140px] truncate rounded-nt-instrument border-nt-rule-strong bg-nt-well px-2.5 text-xs font-medium text-nt-ink-muted hover:bg-nt-brand-wash hover:text-nt-brand"
             >
               {label}
             </Button>
@@ -172,23 +212,46 @@ export function ActiveDeskStrip({
         </div>
       )}
 
-      <div
-        data-testid="shortcut-legend"
-        role="group"
-        aria-label="Phím tắt nhanh"
-        className="flex shrink-0 items-center gap-2"
-      >
-        {SHORTCUT_LEGEND.map((shortcut) => (
-          <span
-            key={shortcut.keys}
-            className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-nt-ink-muted"
+      <div ref={shortcutContainerRef} className="relative shrink-0">
+        <Button
+          ref={shortcutTriggerRef}
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-expanded={isShortcutsOpen}
+          aria-controls={shortcutPopoverId}
+          aria-haspopup="dialog"
+          onClick={() => setIsShortcutsOpen((previous) => !previous)}
+          className="h-10 min-h-[40px] gap-1.5 px-2.5"
+        >
+          <Keyboard className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          <span>Phím tắt</span>
+        </Button>
+
+        {isShortcutsOpen && (
+          <div
+            id={shortcutPopoverId}
+            data-testid="shortcut-legend"
+            role="dialog"
+            aria-label="Phím tắt nhanh"
+            className="absolute left-0 top-full z-40 mt-1.5 w-60 rounded-nt-pane border border-nt-rule-strong bg-nt-surface p-3 shadow-nt-popover"
           >
-            <kbd className="rounded-nt-instrument border border-nt-rule bg-nt-well px-1.5 py-0.5 font-mono text-[10px] font-semibold text-nt-ink">
-              {shortcut.keys}
-            </kbd>
-            <span>{shortcut.label}</span>
-          </span>
-        ))}
+            <p className="mb-2 text-xs font-semibold text-nt-ink">Phím tắt nhanh</p>
+            <ul className="space-y-1.5">
+              {SHORTCUT_LEGEND.map((shortcut) => (
+                <li
+                  key={shortcut.keys}
+                  className="flex items-center justify-between gap-3 text-xs text-nt-ink-muted"
+                >
+                  <span>{shortcut.label}</span>
+                  <kbd className="rounded-nt-instrument border border-nt-rule bg-nt-well px-1.5 py-0.5 font-mono text-[11px] font-semibold text-nt-ink">
+                    {shortcut.keys}
+                  </kbd>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       {spotlight ? (
@@ -196,7 +259,7 @@ export function ActiveDeskStrip({
           data-testid="active-ticket-spotlight"
           data-spotlight-status={spotlight.status}
           className={cn(
-            'flex shrink-0 items-center gap-2 rounded-nt-control border px-2.5 py-1',
+            'flex min-w-0 shrink-0 items-center gap-2 rounded-nt-control border px-2.5 py-1',
             spotlight.status === 'CALLING'
               ? 'border-nt-amber-border bg-nt-amber-wash'
               : 'border-nt-moss-border bg-nt-moss-wash'

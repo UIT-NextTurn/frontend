@@ -280,7 +280,29 @@ describe('AppointmentConfirmationExperience', () => {
     expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
     expect(document.querySelector('main[data-presentation="widget"]')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Tra cứu lịch hẹn khác' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Xem tài khoản' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Về trang dịch vụ' })).not.toBeInTheDocument();
 
     jest.restoreAllMocks();
+  });
+
+  it('links to lookup, account, and tenant home in web mode', async () => {
+    mockFetchConfirmation.mockResolvedValue(confirmationData);
+
+    renderExperience({ presentation: 'web' });
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Tra cứu lịch hẹn khác' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/appointments/lookup'
+    );
+    expect(screen.getByRole('link', { name: 'Xem tài khoản' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/account'
+    );
+    expect(screen.getByRole('link', { name: 'Về trang dịch vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha'
+    );
   });
 });

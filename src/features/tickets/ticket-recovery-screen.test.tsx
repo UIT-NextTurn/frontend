@@ -39,6 +39,10 @@ describe('TicketRecoveryScreen', () => {
       />
     );
 
+    expect(screen.getByRole('link', { name: /Quay lại trang cơ sở/ })).toHaveAttribute(
+      'href',
+      '/clinic-sai-gon'
+    );
     expect(screen.getByText('A-010')).toBeInTheDocument();
     expect(screen.queryByText('Z-999')).not.toBeInTheDocument();
   });

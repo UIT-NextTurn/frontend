@@ -11,6 +11,7 @@ import {
 
 export interface CounterSnapshotCoordinatorResult extends CounterRefreshState {
   refresh: () => void;
+  markSessionExpired: () => void;
   beginMutation: () => void;
   endMutation: () => void;
   runMutation: <T>(task: () => Promise<T>) => Promise<T>;
@@ -50,6 +51,10 @@ export function useCounterSnapshot(serviceId: string | null): CounterSnapshotCoo
     coordinator.refresh();
   }, [coordinator]);
 
+  const markSessionExpired = useCallback(() => {
+    coordinator.markSessionExpired();
+  }, [coordinator]);
+
   const beginMutation = useCallback(() => {
     coordinator.beginMutation();
   }, [coordinator]);
@@ -66,6 +71,7 @@ export function useCounterSnapshot(serviceId: string | null): CounterSnapshotCoo
   return {
     ...state,
     refresh,
+    markSessionExpired,
     beginMutation,
     endMutation,
     runMutation,

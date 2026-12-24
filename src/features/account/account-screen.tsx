@@ -1,6 +1,7 @@
 'use client';
 
 import { AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -253,9 +254,23 @@ export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
             </div>
 
             {ledgerEntries.length === 0 ? (
-              <p className="rounded-nt-ticket border border-dashed border-nt-rule-strong bg-nt-customer-card px-4 py-5 text-sm text-nt-ink-muted">
-                Chưa có lịch hẹn nào trên thiết bị này.
-              </p>
+              <div className="space-y-3 rounded-nt-ticket border border-dashed border-nt-rule-strong bg-nt-customer-card px-4 py-5">
+                <p className="text-sm text-nt-ink-muted">Chưa có lịch hẹn nào trên thiết bị này.</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link
+                    href={`/${encodeURIComponent(tenantSlug)}/book`}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-nt-control bg-nt-tenant-brand px-4 py-2 text-sm font-semibold text-nt-tenant-brand-contrast transition-colors hover:bg-nt-tenant-brand/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+                  >
+                    Đặt lịch hẹn
+                  </Link>
+                  <Link
+                    href={`/${encodeURIComponent(tenantSlug)}`}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-4 py-2 text-sm font-semibold text-nt-ink transition-colors hover:bg-nt-paper focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+                  >
+                    Xem danh mục dịch vụ
+                  </Link>
+                </div>
+              </div>
             ) : (
               <ul className="space-y-3">
                 {ledgerEntries.map((entry) => (

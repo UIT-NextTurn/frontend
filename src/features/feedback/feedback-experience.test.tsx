@@ -60,6 +60,14 @@ describe('FeedbackExperience', () => {
     expect(await screen.findByText(title)).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(errorCode))).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Gửi đánh giá' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Về trang dịch vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha'
+    );
+    expect(screen.getByRole('link', { name: 'Đặt lịch hẹn' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/book'
+    );
   });
 
   it('offers a retry for transient load failures', async () => {
@@ -111,6 +119,14 @@ describe('FeedbackExperience', () => {
     await user.click(screen.getByRole('button', { name: 'Gửi đánh giá' }));
 
     expect(await screen.findByText('Cảm ơn bạn đã đánh giá')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Về trang dịch vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha'
+    );
+    expect(screen.getByRole('link', { name: 'Đặt lịch hẹn mới' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/book'
+    );
 
     const [url, init] = fetchSpy.mock.calls[1] ?? [];
     expect(url).toBe(ENDPOINT);

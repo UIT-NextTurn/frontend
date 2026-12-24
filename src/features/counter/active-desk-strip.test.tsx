@@ -55,13 +55,16 @@ function buildProps(overrides: Partial<ActiveDeskStripProps> = {}): ActiveDeskSt
 }
 
 describe('ActiveDeskStrip', () => {
-  it('renders the pinned 64px strip with Service selector, Call Label input, recents, and countdown', () => {
+  it('renders the pinned wrapping strip with Service selector, Call Label input, recents, and countdown', () => {
     const props = buildProps();
     render(<ActiveDeskStrip {...props} />);
 
-    expect(screen.getByTestId('active-desk-strip').className).toContain('h-16');
-    expect(screen.getByTestId('active-desk-strip').className).toContain('sticky');
-    expect(screen.getByTestId('active-desk-strip').className).toContain('top-0');
+    const strip = screen.getByTestId('active-desk-strip');
+    expect(strip.className).toContain('min-h-16');
+    expect(strip.className).toContain('flex-wrap');
+    expect(strip.className).not.toContain('overflow-x-auto');
+    expect(strip.className).toContain('sticky');
+    expect(strip.className).toContain('top-0');
 
     const serviceSelect = screen.getByLabelText('Dịch vụ đang phụ trách');
     expect(serviceSelect).toHaveValue('svc-1');
@@ -111,15 +114,40 @@ describe('ActiveDeskStrip', () => {
     expect(screen.queryByRole('group', { name: 'Quầy phục vụ gần đây' })).not.toBeInTheDocument();
   });
 
-  it('renders the compact keyboard shortcut legend for Space, R, S, C, and N', () => {
+  it('opens the shortcut legend popover on trigger click and dismisses via Escape, outside click, and toggle', async () => {
+    const user = userEvent.setup();
     render(<ActiveDeskStrip {...buildProps()} />);
 
+    const trigger = screen.getByRole('button', { name: 'Phím tắt' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveAttribute('aria-controls');
+    expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
     const legend = screen.getByTestId('shortcut-legend');
+    expect(legend).toHaveAttribute('id', trigger.getAttribute('aria-controls'));
     expect(legend).toHaveAttribute('aria-label', 'Phím tắt nhanh');
     for (const key of ['Space', 'R', 'S', 'C', 'N']) {
-      expect(legend.querySelector('kbd')).toBeDefined();
       expect(within(legend).getByText(key).tagName).toBe('KBD');
     }
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+
+    await user.click(trigger);
+    expect(screen.getByTestId('shortcut-legend')).toBeInTheDocument();
+    await user.click(screen.getByTestId('refresh-countdown'));
+    expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(trigger);
+    expect(screen.getByTestId('shortcut-legend')).toBeInTheDocument();
+    await user.click(trigger);
+    expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('shows the CALLING spotlight card with the snapshotted Call Label', () => {

@@ -177,6 +177,7 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
         {view.kind === 'error' ? (
           <FeedbackStateCard
             state={view.state}
+            tenantSlug={tenantSlug}
             onRetry={() => {
               setView({ kind: 'loading' });
               setReloadKey((key) => key + 1);
@@ -185,7 +186,7 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
         ) : null}
 
         {view.kind === 'confirmed' ? (
-          <FeedbackConfirmationCard ratingScore={view.ratingScore} />
+          <FeedbackConfirmationCard ratingScore={view.ratingScore} tenantSlug={tenantSlug} />
         ) : null}
 
         {view.kind === 'form' ? (

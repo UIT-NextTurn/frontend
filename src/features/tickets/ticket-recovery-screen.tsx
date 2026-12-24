@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, CalendarCheck, Phone, Search, Ticket } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarCheck, Phone, Search, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 
@@ -100,6 +100,13 @@ export function TicketRecoveryScreen({
     <main className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
       <div className="mx-auto w-full max-w-md space-y-6">
         <header className="space-y-1">
+          <Link
+            href={`/${encodeURIComponent(tenantSlug)}`}
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand underline-offset-4 hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Quay lại trang cơ sở
+          </Link>
           <p className="text-sm font-semibold text-nt-ink-muted">{tenantName}</p>
           <h1 className="text-2xl font-bold leading-snug text-nt-ink">Phiếu của bạn</h1>
           <p className="text-sm leading-relaxed text-nt-ink-muted">

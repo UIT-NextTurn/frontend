@@ -743,4 +743,44 @@ describe('CounterQrStandScreen', () => {
     expect(capturedSignal?.aborted).toBe(true);
     await flushPromises();
   });
+
+  it('renders a session-expired recovery card linking to /login when point loading returns HTTP 401', async () => {
+    mockedFetchPoints.mockRejectedValueOnce(
+      new CounterApiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401, {
+        errorCode: 'SYS_008',
+      })
+    );
+
+    renderStand();
+    await flushPromises();
+
+    const expiredCard = screen.getByTestId('counter-session-expired-card');
+    expect(expiredCard).toBeInTheDocument();
+    expect(screen.queryByTestId('qr-points-error')).not.toBeInTheDocument();
+    expect(expiredCard.textContent).not.toContain('SYS_008');
+    expect(expiredCard.textContent).not.toContain('AUTH_005');
+    expect(screen.getByRole('link', { name: /Đăng nhập lại/i })).toHaveAttribute('href', '/login');
+  });
+
+  it('halts exponential backoff and countdown ring on HTTP 401 during QR fetch and shows the recovery card', async () => {
+    mockedFetchPoints.mockResolvedValue([makePoint()]);
+    mockedFetchQr.mockRejectedValueOnce(
+      new CounterApiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401, {
+        errorCode: 'SYS_008',
+      })
+    );
+
+    renderStand({}, { searchParams: 'pointId=rp-1' });
+    await flushPromises();
+
+    const expiredCard = screen.getByTestId('counter-session-expired-card');
+    expect(expiredCard).toBeInTheDocument();
+    expect(screen.queryByTestId('qr-error-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('qr-countdown')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Đăng nhập lại/i })).toHaveAttribute('href', '/login');
+    expect(mockedFetchQr).toHaveBeenCalledTimes(1);
+
+    await advanceTimers(30_000);
+    expect(mockedFetchQr).toHaveBeenCalledTimes(1);
+  });
 });

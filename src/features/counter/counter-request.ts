@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { isRecord } from '@/lib/sse/projection';
 
 const NETWORK_ERROR = 'Không thể kết nối đến máy chủ. Vui lòng thử lại.';
+const AUTH_REFRESH_ENDPOINT = '/api/auth/refresh';
+const SESSION_EXPIRED_ERROR_CODE = 'SYS_008';
+
+let activeSessionRefresh: Promise<boolean> | null = null;
 
 const counterErrorEnvelopeSchema = z.object({
   errorCode: z.string().optional(),
@@ -47,36 +51,50 @@ export function isAbortError(error: unknown): boolean {
   );
 }
 
+function createAbortError(signal: AbortSignal): unknown {
+  if (signal.reason !== undefined) {
+    return signal.reason;
+  }
+  return Object.assign(new Error('Aborted'), { name: 'AbortError' });
+}
+
+/**
+ * Deduplicates concurrent session refresh attempts within the browser tab via
+ * a single module-level promise calling `POST /api/auth/refresh`.
+ */
+export function refreshCounterSession(): Promise<boolean> {
+  if (activeSessionRefresh) {
+    return activeSessionRefresh;
+  }
+
+  const refreshPromise = fetch(AUTH_REFRESH_ENDPOINT, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  })
+    .then((response) => response.status === 200)
+    .catch(() => false)
+    .finally(() => {
+      if (activeSessionRefresh === refreshPromise) {
+        activeSessionRefresh = null;
+      }
+    });
+
+  activeSessionRefresh = refreshPromise;
+  return refreshPromise;
+}
+
 export interface CounterJsonRequestOptions {
   method?: 'GET' | 'POST' | 'PUT';
   body?: unknown;
 }
 
-/**
- * Shared same-origin JSON transport for Counter BFF feature clients. Maps
- * network failures, BFF error envelopes, field error maps, and optional meta
- * into `CounterApiError`.
- */
-export async function requestCounterJson(
+async function executeCounterJsonFetch(
   url: string,
-  signal: AbortSignal | undefined,
-  fallbackMessage: string,
-  options: CounterJsonRequestOptions = {}
+  init: RequestInit,
+  fallbackMessage: string
 ): Promise<unknown> {
-  const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  const init: RequestInit = {
-    method,
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers,
-    signal,
-  };
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(options.body);
-  }
-
   let response: Response;
   try {
     response = await fetch(url, init);
@@ -115,4 +133,52 @@ export async function requestCounterJson(
   }
 
   return payload;
+}
+
+/**
+ * Shared same-origin JSON transport for Counter BFF feature clients. Maps
+ * network failures, BFF error envelopes, field error maps, and optional meta
+ * into `CounterApiError`. When `requireCounterSession` rejects a request with
+ * HTTP 401 `SYS_008`, performs one single-flight `POST /api/auth/refresh` and
+ * retries the original request once if the refresh returns HTTP 200.
+ */
+export async function requestCounterJson(
+  url: string,
+  signal: AbortSignal | undefined,
+  fallbackMessage: string,
+  options: CounterJsonRequestOptions = {}
+): Promise<unknown> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const init: RequestInit = {
+    method,
+    cache: 'no-store',
+    credentials: 'same-origin',
+    headers,
+    signal,
+  };
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(options.body);
+  }
+
+  try {
+    return await executeCounterJsonFetch(url, init, fallbackMessage);
+  } catch (error) {
+    if (
+      error instanceof CounterApiError &&
+      error.status === 401 &&
+      error.errorCode === SESSION_EXPIRED_ERROR_CODE
+    ) {
+      const refreshed = await refreshCounterSession();
+      if (!refreshed) {
+        throw error;
+      }
+      if (signal?.aborted) {
+        throw createAbortError(signal);
+      }
+      return executeCounterJsonFetch(url, init, fallbackMessage);
+    }
+    throw error;
+  }
 }
