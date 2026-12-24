@@ -27,21 +27,26 @@ export function FeedbackConfirmationCard({
         <div className="flex h-12 w-12 items-center justify-center rounded-full border border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink">
           <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
-        <CardTitle className="text-lg">Cảm ơn bạn đã đánh giá</CardTitle>
+        <CardTitle as="h1" className="text-lg">
+          Cảm ơn bạn đã đánh giá
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div
-          className="flex items-center gap-2 text-nt-amber-ink"
-          aria-label={`${ratingScore} trên 5 sao`}
-        >
-          {[1, 2, 3, 4, 5].map((score) => (
-            <Star
-              key={score}
-              className="h-5 w-5"
-              aria-hidden="true"
-              fill={score <= ratingScore ? 'currentColor' : 'none'}
-            />
-          ))}
+        <div className="flex items-center gap-2 text-nt-amber-ink">
+          <span
+            role="img"
+            aria-label={`${ratingScore} trên 5 sao`}
+            className="inline-flex items-center gap-2"
+          >
+            {[1, 2, 3, 4, 5].map((score) => (
+              <Star
+                key={score}
+                className="h-5 w-5"
+                aria-hidden="true"
+                fill={score <= ratingScore ? 'currentColor' : 'none'}
+              />
+            ))}
+          </span>
           <span className="text-sm font-medium text-nt-ink">{label}</span>
         </div>
         <p className="text-sm leading-relaxed text-nt-ink-muted">

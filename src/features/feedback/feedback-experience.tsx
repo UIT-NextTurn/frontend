@@ -194,7 +194,9 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
         {view.kind === 'form' ? (
           <Card className="rounded-nt-ticket">
             <CardHeader className="space-y-1">
-              <CardTitle className="text-lg">Đánh giá trải nghiệm</CardTitle>
+              <CardTitle as="h1" className="text-lg">
+                Đánh giá trải nghiệm
+              </CardTitle>
               <p className="text-sm text-nt-ink-muted">
                 Chia sẻ cảm nhận của bạn về lượt phục vụ vừa qua.
               </p>

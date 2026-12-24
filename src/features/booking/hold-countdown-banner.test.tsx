@@ -1,6 +1,8 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+
 import { HoldCountdownBanner } from './hold-countdown-banner';
 import { SlotConflictRecovery } from './slot-conflict-recovery';
 
@@ -10,36 +12,68 @@ describe('HoldCountdownBanner and SlotConflictRecovery', () => {
     jest.restoreAllMocks();
   });
 
-  it('parses UTC holdingExpiresAt, counts down every second, releases on Hủy giữ chỗ, and fires onExpired at 0', async () => {
+  it('uses role="timer" without per-second aria-live spam, announces milestones, warns before expiry, and supports extending or releasing', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-12-12T08:00:00.000Z'));
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     const onRelease = jest.fn();
+    const onExtend = jest.fn();
     const onExpired = jest.fn();
 
     render(
-      <HoldCountdownBanner
-        holdingExpiresAt="2026-12-12 08:01:05"
-        slotLabel="09:00 - 09:30"
-        onRelease={onRelease}
-        onExpired={onExpired}
-      />
+      <LiveAnnouncerProvider>
+        <HoldCountdownBanner
+          holdingExpiresAt="2026-12-12 08:01:05"
+          slotLabel="09:00 - 09:30"
+          onRelease={onRelease}
+          onExtend={onExtend}
+          onExpired={onExpired}
+        />
+      </LiveAnnouncerProvider>
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent(/Giữ chỗ còn 01:05/i);
+    const timer = screen.getByRole('timer', { name: 'Thời gian giữ chỗ còn lại' });
+    expect(timer).toHaveTextContent('01:05');
+    expect(timer).not.toHaveAttribute('aria-live');
+    expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(screen.getByRole('alert')).toHaveTextContent('');
 
+    // Tick to 01:02 -> still above 60s milestone, zero speech spam
     act(() => {
-      jest.advanceTimersByTime(5_000);
+      jest.advanceTimersByTime(3_000);
     });
-    expect(screen.getByRole('status')).toHaveTextContent(/Giữ chỗ còn 01:00/i);
+    expect(timer).toHaveTextContent('01:02');
+    expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(screen.getByRole('alert')).toHaveTextContent('');
+
+    // Tick to 01:00 -> 60s polite milestone + visual expiry warning appears
+    act(() => {
+      jest.advanceTimersByTime(2_000);
+    });
+    expect(timer).toHaveTextContent('01:00');
+    expect(screen.getByRole('status')).toHaveTextContent(/còn 60 giây/i);
+    expect(screen.getByText(/Sắp hết thời gian giữ chỗ/i)).toBeInTheDocument();
+
+    // User can extend the hold
+    await user.click(screen.getByRole('button', { name: 'Gia hạn giữ chỗ' }));
+    expect(onExtend).toHaveBeenCalledTimes(1);
+
+    // Tick to 00:30 -> 30s assertive milestone
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(timer).toHaveTextContent('00:30');
+    expect(screen.getByRole('alert')).toHaveTextContent(/còn 30 giây/i);
 
     await user.click(screen.getByRole('button', { name: 'Hủy giữ chỗ' }));
     expect(onRelease).toHaveBeenCalledTimes(1);
 
+    // Expire at 00:00
     act(() => {
-      jest.advanceTimersByTime(60_000);
+      jest.advanceTimersByTime(30_000);
     });
     expect(onExpired).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveTextContent(/hết hạn/i);
   });
 
   it('renders plain Vietnamese conflict copy and one-tap nearest alternative buttons', async () => {

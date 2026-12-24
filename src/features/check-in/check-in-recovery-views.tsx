@@ -50,7 +50,7 @@ export function CheckInRecoveryView({
             <Camera className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-xl font-bold leading-snug text-nt-ink">Mã QR đã hết hạn</h1>
+            <h2 className="text-xl font-bold leading-snug text-nt-ink">Mã QR đã hết hạn</h2>
             <p className="text-sm leading-relaxed text-nt-ink-muted">
               Mã QR tại điểm tiếp đón tự động đổi mới mỗi 60 giây nên mã bạn vừa quét không còn hiệu
               lực.
@@ -112,9 +112,9 @@ export function CheckInRecoveryView({
             <PauseCircle className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-xl font-bold leading-snug text-nt-ink">
+            <h2 className="text-xl font-bold leading-snug text-nt-ink">
               Điểm tiếp đón đang tạm ngưng
-            </h1>
+            </h2>
             <p className="text-sm leading-relaxed text-nt-ink-muted">
               Điểm tiếp đón này hiện chưa nhận lượt tiếp đón. Vui lòng thử lại sau khi nhân viên mở
               lại quầy hoặc di chuyển sang điểm tiếp đón khác.
@@ -156,9 +156,9 @@ export function CheckInRecoveryView({
             <QrCode className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-xl font-bold leading-snug text-nt-ink">
+            <h2 className="text-xl font-bold leading-snug text-nt-ink">
               Quét mã QR tại điểm tiếp đón
-            </h1>
+            </h2>
             <p className="text-sm leading-relaxed text-nt-ink-muted">
               Để làm thủ tục tiếp đón hoặc lấy số vãng lai tại {tenantName}, vui lòng mở camera điện
               thoại và quét mã QR hiển thị trực tiếp tại quầy tiếp đón.
@@ -195,9 +195,9 @@ export function CheckInRecoveryView({
           <AlertTriangle className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="space-y-1">
-          <h1 className="text-xl font-bold leading-snug text-nt-ink">
+          <h2 className="text-xl font-bold leading-snug text-nt-ink">
             {kind === 'network_error' ? 'Không thể xác thực mã QR' : 'Mã QR không hợp lệ'}
-          </h1>
+          </h2>
           <p className="text-sm leading-relaxed text-nt-ink-muted">
             {kind === 'network_error'
               ? 'Kết nối đang gián đoạn. Vui lòng kiểm tra mạng và thử lại.'

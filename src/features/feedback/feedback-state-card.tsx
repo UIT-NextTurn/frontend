@@ -58,7 +58,9 @@ export function FeedbackStateCard({ state, tenantSlug, onRetry }: FeedbackStateC
         >
           {stateIcon(state)}
         </div>
-        <CardTitle className="text-lg">{copy.title}</CardTitle>
+        <CardTitle as="h1" className="text-lg">
+          {copy.title}
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm leading-relaxed text-nt-ink-muted">{copy.description}</p>

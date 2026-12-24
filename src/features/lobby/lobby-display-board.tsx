@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Volume2, VolumeX } from 'lucide-react';
+import { Bell, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -12,8 +12,8 @@ import {
   DialogFooter,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import {
-  LOBBY_AUDIO_GATE_DISMISS_MS,
   LOBBY_CALL_HIGHLIGHT_MS,
   LOBBY_PAGE_ROTATION_MS,
   computeLobbyVisibleRowCount,
@@ -208,9 +208,12 @@ export function LobbyDisplayBoard({
     [activeDisplay]
   );
 
+  const { announce } = useLiveAnnouncer();
+
   const [callingPage, setCallingPage] = useState(0);
   const [servingPage, setServingPage] = useState(0);
   const [callingTimerNonce, setCallingTimerNonce] = useState(0);
+  const [isRotationPaused, setIsRotationPaused] = useState(false);
   const [highlights, setHighlights] = useState<Record<string, HighlightEntry>>({});
   const [audioGateOpen, setAudioGateOpen] = useState(true);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
@@ -227,19 +230,6 @@ export function LobbyDisplayBoard({
       chimeControllerRef.current = null;
     };
   }, [createAudioContext]);
-
-  // Auto-dismiss audio setup gate after 12 seconds so unattended reloads recover.
-  useEffect(() => {
-    if (!audioGateOpen) {
-      return;
-    }
-
-    const handle = window.setTimeout(() => {
-      setAudioGateOpen(false);
-    }, LOBBY_AUDIO_GATE_DISMISS_MS);
-
-    return () => window.clearTimeout(handle);
-  }, [audioGateOpen]);
 
   // Live local-time clock in footer (initialized client-side to avoid SSR hydration mismatch).
   useEffect(() => {
@@ -268,7 +258,7 @@ export function LobbyDisplayBoard({
 
   // Independent 8-second rotation for `Đang gọi số`.
   useEffect(() => {
-    if (callingSlice.pageCount <= 1) {
+    if (isRotationPaused || callingSlice.pageCount <= 1) {
       return;
     }
 
@@ -277,11 +267,11 @@ export function LobbyDisplayBoard({
     }, LOBBY_PAGE_ROTATION_MS);
 
     return () => window.clearInterval(handle);
-  }, [callingSlice.pageCount, callingTimerNonce]);
+  }, [callingSlice.pageCount, callingTimerNonce, isRotationPaused]);
 
   // Independent 8-second rotation for `Đang phục vụ`.
   useEffect(() => {
-    if (servingSlice.pageCount <= 1) {
+    if (isRotationPaused || servingSlice.pageCount <= 1) {
       return;
     }
 
@@ -290,7 +280,7 @@ export function LobbyDisplayBoard({
     }, LOBBY_PAGE_ROTATION_MS);
 
     return () => window.clearInterval(handle);
-  }, [servingSlice.pageCount]);
+  }, [isRotationPaused, servingSlice.pageCount]);
 
   // React to incoming SSE frames: chime audio, jump to page 1, and record 3-second highlights.
   useEffect(() => {
@@ -307,7 +297,8 @@ export function LobbyDisplayBoard({
     chimeControllerRef.current?.handleStreamEvent(lastEvent);
 
     let cancelled = false;
-    const newestTicketCode = callingTickets[0]?.ticketCode ?? null;
+    const newestTicket = callingTickets[0] ?? null;
+    const newestTicketCode = newestTicket?.ticketCode ?? null;
 
     void Promise.resolve().then(() => {
       if (cancelled) {
@@ -327,6 +318,13 @@ export function LobbyDisplayBoard({
         setCallingPage(0);
         setCallingTimerNonce((nonce) => nonce + 1);
         if (newestTicketCode) {
+          const destinationLabel = newestTicket?.counterLabel?.trim() || 'Quầy phục vụ';
+          announce(
+            kind === 'recalled'
+              ? `Gọi lại số ${newestTicketCode}, mời tới ${destinationLabel}.`
+              : `Mời số ${newestTicketCode} tới ${destinationLabel}.`,
+            'polite'
+          );
           setHighlights((prev) => ({
             ...prev,
             [newestTicketCode]: {
@@ -341,7 +339,7 @@ export function LobbyDisplayBoard({
     return () => {
       cancelled = true;
     };
-  }, [lastEvent, callingTickets]);
+  }, [announce, lastEvent, callingTickets]);
 
   // Sweep all expired highlights using a single timer scheduled for the earliest expiry.
   useEffect(() => {
@@ -384,16 +382,30 @@ export function LobbyDisplayBoard({
     setAudioGateOpen(false);
   }, []);
 
+  const handleToggleRotation = useCallback(() => {
+    const nextPaused = !isRotationPaused;
+    setIsRotationPaused(nextPaused);
+    announce(
+      nextPaused ? 'Đã tạm dừng tự động chuyển trang.' : 'Đã tiếp tục tự động chuyển trang.',
+      'polite'
+    );
+  }, [announce, isRotationPaused]);
+
   const handleToggleAudioChip = useCallback(async () => {
     if (audioUnlocked) {
       chimeControllerRef.current?.mute();
       setAudioUnlocked(false);
+      announce('Đã tắt âm thanh thông báo.', 'polite');
       return;
     }
 
     const unlocked = (await chimeControllerRef.current?.unlock()) ?? false;
     setAudioUnlocked(unlocked);
-  }, [audioUnlocked]);
+    announce(
+      unlocked ? 'Đã bật âm thanh thông báo.' : 'Chưa thể bật âm thanh thông báo.',
+      'polite'
+    );
+  }, [announce, audioUnlocked]);
 
   const visibleRowCount = computeLobbyVisibleRowCount(
     callingSlice.items.length,
@@ -405,6 +417,7 @@ export function LobbyDisplayBoard({
       data-lobby-board="true"
       className="relative flex h-screen w-screen flex-col overflow-hidden bg-nt-lobby-bg text-nt-lobby-ink select-none"
     >
+      <h1 className="sr-only">{tenantName} — Màn hình sảnh</h1>
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-[clamp(1rem,2vw,2.25rem)] p-[clamp(1rem,2vw,2.25rem)]">
         {/* Left Column: Đang gọi số */}
         <section
@@ -481,9 +494,9 @@ export function LobbyDisplayBoard({
       {/* Footer Strip */}
       <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-nt-lobby-divider bg-nt-lobby-panel px-[clamp(1rem,2vw,2.25rem)] py-[clamp(0.6rem,1vw,1rem)]">
         <div className="flex min-w-0 items-center gap-3">
-          <h1 className="truncate text-[clamp(1rem,1.4vw,1.35rem)] font-bold text-nt-lobby-ink">
+          <p className="truncate text-[clamp(1rem,1.4vw,1.35rem)] font-bold text-nt-lobby-ink">
             {tenantName}
-          </h1>
+          </p>
           <span className="text-[clamp(0.8rem,1vw,0.95rem)] font-medium text-nt-lobby-muted">
             Màn hình sảnh
           </span>
@@ -501,6 +514,23 @@ export function LobbyDisplayBoard({
             type="button"
             variant="outline"
             size="sm"
+            aria-pressed={isRotationPaused}
+            onClick={handleToggleRotation}
+            className="gap-1.5 border-nt-lobby-muted bg-nt-lobby-bg px-3 text-xs text-nt-lobby-ink hover:border-nt-lobby-muted hover:bg-nt-lobby-bg/80 focus-visible:ring-nt-lobby-call-beacon/40"
+          >
+            {isRotationPaused ? (
+              <Play className="h-4 w-4 text-nt-lobby-call-beacon" aria-hidden="true" />
+            ) : (
+              <Pause className="h-4 w-4 text-nt-lobby-muted" aria-hidden="true" />
+            )}
+            <span>{isRotationPaused ? 'Tiếp tục chuyển trang' : 'Tạm dừng chuyển trang'}</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={audioUnlocked}
             onClick={() => void handleToggleAudioChip()}
             className="gap-1.5 border-nt-lobby-muted bg-nt-lobby-bg px-3 text-xs text-nt-lobby-ink hover:border-nt-lobby-muted hover:bg-nt-lobby-bg/80 focus-visible:ring-nt-lobby-call-beacon/40"
           >

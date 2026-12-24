@@ -12,6 +12,7 @@ import {
   DataTableHead,
   type DataTableSortDirection,
 } from '@/components/ui/data-table';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -209,11 +210,25 @@ export function TenantLifecycleScreen() {
     void setDrawerQuery({ tenant: '', drawer: '' });
   }, [setDrawerQuery]);
 
+  const { announce } = useLiveAnnouncer();
+
   const mutations = useTenantLifecycleMutations({
     selectedTenantId,
     activeTenant,
     onCloseDrawer: clearDrawerQuery,
   });
+
+  useEffect(() => {
+    if (mutations.toastMessage) {
+      announce(mutations.toastMessage, 'polite');
+    }
+  }, [announce, mutations.toastMessage]);
+
+  useEffect(() => {
+    if (mutations.quotaWarningBanner?.message) {
+      announce(mutations.quotaWarningBanner.message, 'assertive');
+    }
+  }, [announce, mutations.quotaWarningBanner?.message]);
 
   const closeDrawer = useCallback(() => {
     mutations.resetMutationErrors();
@@ -255,6 +270,7 @@ export function TenantLifecycleScreen() {
       {mutations.toastMessage ? (
         <div
           role="status"
+          aria-live="off"
           className="flex items-center justify-between gap-3 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-4 py-3 text-sm font-medium text-nt-brand"
         >
           <span>{mutations.toastMessage}</span>
@@ -274,6 +290,7 @@ export function TenantLifecycleScreen() {
       {mutations.quotaWarningBanner ? (
         <div
           role="alert"
+          aria-live="off"
           data-quota-elevation-warning="true"
           className="flex flex-wrap items-center justify-between gap-3 rounded-nt-pane border border-nt-amber-border bg-nt-amber-wash p-4 text-sm text-nt-amber-ink"
         >

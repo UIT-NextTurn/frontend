@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   parseTenantAdminResponse,
   TenantAdminApiError,
@@ -214,8 +215,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
     }
   );
 
-  const inputClassName =
-    'h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none read-only:bg-nt-well read-only:text-nt-ink-muted';
+  const inputClassName = 'h-10 min-h-0 px-3 py-0 read-only:bg-nt-well read-only:text-nt-ink-muted';
 
   const bodyRegistration = register('bodyTemplate');
   const { ref: registerBodyRef, ...bodyField } = bodyRegistration;
@@ -351,9 +351,10 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
           >
             Nội dung
           </label>
-          <textarea
+          <Textarea
             id="notification-template-body"
             aria-label="Nội dung"
+            aria-invalid={Boolean(errors.bodyTemplate)}
             ref={(node) => {
               bodyRef.current = node;
               registerBodyRef(node);
@@ -361,7 +362,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
             readOnly={isReadOnly}
             rows={8}
             {...bodyField}
-            className="w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm leading-relaxed text-nt-ink focus:border-nt-brand focus:outline-none read-only:bg-nt-well read-only:text-nt-ink-muted"
+            className="px-3 py-2 leading-relaxed read-only:bg-nt-well read-only:text-nt-ink-muted"
           />
           {errors.bodyTemplate?.message && (
             <p

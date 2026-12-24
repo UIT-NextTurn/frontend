@@ -118,7 +118,10 @@ describe('FeedbackExperience', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Gửi đánh giá' }));
 
-    expect(await screen.findByText('Cảm ơn bạn đã đánh giá')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Cảm ơn bạn đã đánh giá' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '4 trên 5 sao' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Về trang dịch vụ' })).toHaveAttribute(
       'href',
       '/pk-alpha'

@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { PAGE_SIZE_OPTIONS, type PageSize } from '@/lib/bff/pagination';
 
 export interface TablePaginationProps {
@@ -40,18 +41,18 @@ export function TablePagination({
 
         <label className="inline-flex items-center gap-1.5">
           <span>Mỗi trang</span>
-          <select
+          <Select
             aria-label="Số bản ghi mỗi trang"
             value={size}
             onChange={(event) => onSizeChange(Number(event.target.value) as PageSize)}
-            className="h-8 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2 text-xs text-nt-ink focus:border-nt-brand focus:outline-none"
+            className="h-8 min-h-0 w-auto px-2 py-0 text-xs"
           >
             {PAGE_SIZE_OPTIONS.map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
 

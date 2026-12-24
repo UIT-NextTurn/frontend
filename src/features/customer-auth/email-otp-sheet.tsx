@@ -1,7 +1,7 @@
 'use client';
 
 import { Clock, Mail, RefreshCw, ShieldCheck, X } from 'lucide-react';
-import { type FormEvent, useEffect, useId, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -118,6 +118,9 @@ function EmailOtpSheetContent({
   const titleId = useId();
   const emailInputId = useId();
   const otpInputId = useId();
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const otpInputRef = useRef<HTMLInputElement>(null);
+  const previousStepRef = useRef<'email' | 'verify'>('email');
 
   const [step, setStep] = useState<'email' | 'verify'>('email');
   const [email, setEmail] = useState<string>(initialEmail);
@@ -152,6 +155,18 @@ function EmailOtpSheetContent({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [step, expirySeconds]);
+
+  useEffect(() => {
+    if (previousStepRef.current === step) {
+      return;
+    }
+    previousStepRef.current = step;
+    if (step === 'verify') {
+      otpInputRef.current?.focus();
+    } else {
+      emailInputRef.current?.focus();
+    }
+  }, [step]);
 
   const copy = PURPOSE_COPY[purpose];
   const resolvedTitle = title ?? copy.title;
@@ -347,6 +362,7 @@ function EmailOtpSheetContent({
                 strokeWidth={1.5}
               />
               <Input
+                ref={emailInputRef}
                 id={emailInputId}
                 type="email"
                 autoComplete="email"
@@ -407,6 +423,7 @@ function EmailOtpSheetContent({
               </span>
             </div>
             <Input
+              ref={otpInputRef}
               id={otpInputId}
               type="text"
               inputMode="numeric"

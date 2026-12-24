@@ -46,7 +46,9 @@ export function PortalAccessDenied({
           >
             Quyền truy cập
           </span>
-          <CardTitle className="text-2xl">Không có quyền truy cập</CardTitle>
+          <CardTitle as="h1" className="text-2xl">
+            Không có quyền truy cập
+          </CardTitle>
           <CardDescription>
             Tài khoản đang đăng nhập không được phép mở trang quản lý này.
           </CardDescription>
@@ -54,7 +56,7 @@ export function PortalAccessDenied({
         <CardContent className="space-y-4">
           <Alert variant="destructive">
             <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle>Truy cập bị từ chối</AlertTitle>
+            <AlertTitle as="h2">Truy cập bị từ chối</AlertTitle>
             <AlertDescription>{message}</AlertDescription>
           </Alert>
           {authorizedPortal ? (

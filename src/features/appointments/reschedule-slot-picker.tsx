@@ -5,7 +5,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogCloseButton,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import {
   BookingApiError,
@@ -526,10 +532,10 @@ function RescheduleSlotPickerContent({
               Đổi lịch hẹn
             </DialogTitle>
           </div>
-          <p className="text-sm text-nt-ink-muted">
+          <DialogDescription className="text-sm text-nt-ink-muted">
             {appointment.serviceName} · Lịch hiện tại: {formatAppointmentDate(appointment.workDate)}
             , {formatSlotRange(appointment.slotStart, appointment.slotEnd)}
-          </p>
+          </DialogDescription>
           <p className="text-xs text-nt-ink-subtle">
             Điểm phục vụ hiện tại:{' '}
             <span className="font-semibold text-nt-ink">
@@ -837,7 +843,6 @@ export function RescheduleSlotPicker({
     >
       <DialogContent
         align="bottom-sm-center"
-        aria-describedby={undefined}
         data-presentation={presentation}
         preventClose={preventClose}
         showCloseButton={false}

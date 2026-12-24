@@ -1,6 +1,7 @@
 'use client';
 
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { SELECT_CLASSNAME } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 
 import {
@@ -80,7 +81,7 @@ export function NotificationsFilterToolbar({
 
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
           <span>Kênh gửi</span>
-          <select
+          <Select
             aria-label="Lọc theo kênh gửi"
             value={channel ?? ''}
             onChange={(event) => {
@@ -95,12 +96,12 @@ export function NotificationsFilterToolbar({
                 {getChannelLabel(option)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
           <span>Trạng thái</span>
-          <select
+          <Select
             aria-label="Trạng thái"
             value={status ?? ''}
             onChange={(event) => {
@@ -115,12 +116,12 @@ export function NotificationsFilterToolbar({
                 {option === 'SUCCESS' ? 'Thành công' : 'Thất bại'}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
           <span>Mẫu thông báo</span>
-          <select
+          <Select
             aria-label="Lọc theo mẫu thông báo"
             value={templateCode ?? ''}
             onChange={(event) => {
@@ -138,7 +139,7 @@ export function NotificationsFilterToolbar({
                 {resolveTemplateName(code, templates)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
     </section>

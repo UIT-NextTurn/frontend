@@ -1,8 +1,17 @@
 'use client';
 
+import { useMemo } from 'react';
+
+import { TimerDisplay, type TimerMilestone } from '@/components/ui/timer-display';
 import { cn } from '@/lib/utils';
 import type { CounterBoardTicket } from './counter-snapshot.schema';
-import { evaluateServingTimer, type ServingTimerTone } from './counter-workstation-timing';
+import {
+  AUTO_COMPLETE_IMMINENT_LABEL,
+  AUTO_COMPLETE_NOTE,
+  OVERTIME_STATUS_LABEL,
+  evaluateServingTimer,
+  type ServingTimerTone,
+} from './counter-workstation-timing';
 
 export interface ServingServiceTimerProps {
   ticket: Pick<CounterBoardTicket, 'id' | 'servedAt' | 'ticketCode'>;
@@ -22,7 +31,8 @@ const TONE_CLASSES: Record<ServingTimerTone, string> = {
 /**
  * Live `mm:ss` elapsed service timer for SERVING cards. Escalates to Signal
  * Amber at 100% of the standard duration and Clinical Crimson at 150% while
- * Tenant auto-completion is enabled.
+ * Tenant auto-completion is enabled, announcing only milestone transitions via
+ * `TimerDisplay` and `useLiveAnnouncer`.
  */
 export function ServingServiceTimer({
   ticket,
@@ -37,18 +47,49 @@ export function ServingServiceTimer({
     autoCompletionEnabled,
   });
 
+  const elapsedSeconds =
+    evaluation.elapsedMs === null ? null : Math.max(0, Math.floor(evaluation.elapsedMs / 1_000));
+
+  const milestones = useMemo<readonly TimerMilestone[]>(() => {
+    if (!serviceStandardDuration || serviceStandardDuration <= 0) {
+      return [];
+    }
+    const standardSeconds = serviceStandardDuration * 60;
+    const list: TimerMilestone[] = [
+      {
+        id: 'serving-overtime',
+        atSeconds: standardSeconds,
+        message: `Phiếu ${ticket.ticketCode}: ${OVERTIME_STATUS_LABEL}.`,
+        politeness: 'polite',
+      },
+    ];
+    if (autoCompletionEnabled) {
+      list.push({
+        id: 'serving-auto-complete-imminent',
+        atSeconds: Math.round(standardSeconds * 1.5),
+        message: `Phiếu ${ticket.ticketCode}: ${AUTO_COMPLETE_IMMINENT_LABEL} (${AUTO_COMPLETE_NOTE}).`,
+        politeness: 'assertive',
+      });
+    }
+    return list;
+  }, [autoCompletionEnabled, serviceStandardDuration, ticket.ticketCode]);
+
   return (
     <div
       data-testid={`serving-timer-content-${ticket.id}`}
       data-tone={evaluation.tone}
       className={TONE_CLASSES[evaluation.tone]}
     >
-      <span
+      <TimerDisplay
+        seconds={elapsedSeconds}
+        formattedValue={evaluation.elapsedLabel}
+        direction="up"
+        resetKey={ticket.id}
+        milestones={milestones}
+        label={`Thời gian phục vụ phiếu ${ticket.ticketCode}`}
         data-testid={`serving-elapsed-${ticket.id}`}
-        className="font-tabular font-mono text-lg font-semibold"
-      >
-        {evaluation.elapsedLabel}
-      </span>
+        className="text-lg font-semibold"
+      />
       {evaluation.statusLabel && (
         <p
           data-testid={`serving-timer-status-${ticket.id}`}

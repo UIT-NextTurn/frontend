@@ -6,7 +6,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import type { TimeSlot } from '@/features/booking/booking.schema';
 import { toUtcWorkDate } from '@/lib/bff/server-clock';
 import { cn } from '@/lib/utils';
@@ -263,13 +266,13 @@ export function CounterAppointmentLookupList({
           <label htmlFor="appointment-search" className="block text-xs font-semibold text-nt-ink">
             Tìm theo mã lịch hẹn, tên, số điện thoại hoặc dịch vụ
           </label>
-          <input
+          <Input
             id="appointment-search"
             type="search"
             value={appointmentQuery}
             onChange={(event) => void setUrlQuery(event.target.value || null)}
             placeholder="Nhập để tìm lịch hẹn"
-            className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+            className="min-h-10 px-3 py-2"
           />
         </div>
         <div className="space-y-1">
@@ -279,13 +282,13 @@ export function CounterAppointmentLookupList({
           >
             Trạng thái lịch hẹn
           </label>
-          <select
+          <Select
             id="appointment-status-filter"
             value={statusFilter}
             onChange={(event) =>
               void setUrlStatus(event.target.value === 'ALL' ? null : event.target.value)
             }
-            className="min-h-10 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+            className="min-h-10 w-auto px-3 py-2"
           >
             <option value="ALL">Tất cả</option>
             {COUNTER_APPOINTMENT_STATUSES.map((status) => (
@@ -293,7 +296,7 @@ export function CounterAppointmentLookupList({
                 {COUNTER_APPOINTMENT_STATUS_LABELS[status]}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -413,12 +416,12 @@ export function CounterAppointmentLookupList({
                   >
                     Lý do hủy (không bắt buộc)
                   </label>
-                  <textarea
+                  <Textarea
                     id={`cancel-reason-${appointment.id}`}
                     maxLength={500}
                     value={cancelReason}
                     onChange={(event) => setCancelReason(event.target.value)}
-                    className="min-h-20 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+                    className="min-h-20 px-3 py-2"
                   />
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -480,12 +483,12 @@ export function CounterAppointmentLookupList({
                       Không có khung giờ trống cho ngày này.
                     </p>
                   ) : (
-                    <select
+                    <Select
                       id={`reschedule-slot-${appointment.id}`}
                       aria-label="Khung giờ mới"
                       value={selectedSlotId}
                       onChange={(event) => setSelectedSlotId(event.target.value)}
-                      className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+                      className="min-h-10 px-3 py-2"
                     >
                       <option value="">Chọn khung giờ</option>
                       {rescheduleSlots.map((slot) => (
@@ -493,7 +496,7 @@ export function CounterAppointmentLookupList({
                           {renderDateRange(slot)}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   )}
                   <div className="flex flex-wrap gap-2">
                     <Button
