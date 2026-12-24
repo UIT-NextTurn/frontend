@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { FormField } from '@/components/ui/form-field';
 import { cn } from '@/lib/utils';
 
 export interface QuotaLimitFieldProps {
@@ -54,16 +55,19 @@ export function QuotaLimitField({
 
   if (!allowUnlimited) {
     return (
-      <div className={cn('space-y-1.5', className)}>
-        <label htmlFor={id} className="block text-sm font-medium text-nt-ink">
-          {label}
-        </label>
+      <FormField
+        id={id}
+        label={label}
+        required
+        error={error}
+        errorRole="alert"
+        className={className}
+        labelClassName="text-sm font-medium"
+      >
         <input
-          id={id}
           type="number"
           min={1}
           disabled={disabled}
-          aria-invalid={error ? 'true' : undefined}
           value={value}
           onChange={(event) => {
             const raw = event.target.value;
@@ -73,43 +77,43 @@ export function QuotaLimitField({
             }
             onChange(Number(raw));
           }}
-          className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-platform-accent/25 disabled:opacity-60"
+          className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink aria-[invalid=true]:border-nt-crimson-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-platform-accent/25 disabled:opacity-60"
         />
-        {error ? (
-          <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-            {error}
-          </p>
-        ) : null}
-      </div>
+      </FormField>
     );
   }
 
+  const unlimitedToggle = (
+    <label className="inline-flex items-center gap-2 text-xs font-medium text-nt-ink-muted">
+      <input
+        type="checkbox"
+        checked={isUnlimited}
+        disabled={disabled}
+        onChange={(event) => handleToggleUnlimited(event.target.checked)}
+        aria-label={`Không giới hạn ${label}`}
+      />
+      <span>Không giới hạn</span>
+    </label>
+  );
+
   return (
-    <div className={cn('space-y-2 rounded-nt-control border border-nt-rule p-3.5', className)}>
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-sm font-medium text-nt-ink">
-          {label}
-        </label>
-        <label className="inline-flex items-center gap-2 text-xs font-medium text-nt-ink-muted">
-          <input
-            type="checkbox"
-            checked={isUnlimited}
-            disabled={disabled}
-            onChange={(event) => handleToggleUnlimited(event.target.checked)}
-            aria-label={`Không giới hạn ${label}`}
-          />
-          <span>Không giới hạn</span>
-        </label>
-      </div>
+    <FormField
+      id={id}
+      label={label}
+      labelAction={unlimitedToggle}
+      required={!isUnlimited}
+      error={error}
+      errorRole="alert"
+      className={cn('space-y-2 rounded-nt-control border border-nt-rule p-3.5', className)}
+      labelClassName="text-sm font-medium"
+    >
       {isUnlimited ? (
         <p className="text-xs font-semibold text-nt-platform-accent">Không giới hạn</p>
       ) : (
         <input
-          id={id}
           type="number"
           min={1}
           disabled={disabled}
-          aria-invalid={error ? 'true' : undefined}
           value={value}
           onChange={(event) => {
             const raw = event.target.value;
@@ -123,14 +127,9 @@ export function QuotaLimitField({
             }
             onChange(parsed);
           }}
-          className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-platform-accent/25 disabled:opacity-60"
+          className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink aria-[invalid=true]:border-nt-crimson-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-platform-accent/25 disabled:opacity-60"
         />
       )}
-      {error ? (
-        <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    </FormField>
   );
 }

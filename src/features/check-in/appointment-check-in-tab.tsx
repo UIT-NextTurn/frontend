@@ -4,6 +4,7 @@ import { CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatBackendTimestamp } from '@/lib/bff/timestamp';
@@ -168,32 +169,24 @@ export function AppointmentCheckInTab({
   return (
     <div className="space-y-4">
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <div className="space-y-1.5">
-          <label
-            htmlFor="checkin-appointment-input"
-            className="block text-sm font-medium text-nt-ink"
-          >
-            Mã lịch hẹn hoặc mã QR lịch hẹn
-          </label>
+        <FormField
+          id="checkin-appointment-input"
+          label="Mã lịch hẹn hoặc mã QR lịch hẹn"
+          required
+          hint="Bạn có thể làm thủ tục tiếp đón từ 15 phút trước đến 10 phút sau giờ hẹn."
+          error={fieldError}
+          errorRole="alert"
+          labelClassName="text-sm font-medium"
+        >
           <Input
-            id="checkin-appointment-input"
             name="appointmentId"
             type="text"
             value={appointmentInput}
             onChange={(e) => onAppointmentInputChange(e.target.value)}
             placeholder="Ví dụ: APT-20261217-0001"
-            aria-invalid={Boolean(fieldError)}
             className="min-h-12 text-base"
           />
-          <p className="text-xs text-nt-ink-subtle">
-            Bạn có thể làm thủ tục tiếp đón từ 15 phút trước đến 10 phút sau giờ hẹn.
-          </p>
-          {fieldError ? (
-            <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-              {fieldError}
-            </p>
-          ) : null}
-        </div>
+        </FormField>
 
         <Button
           type="submit"

@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import {
@@ -54,7 +55,8 @@ export function TenantRegistrationScreen() {
     formState: { errors, isSubmitting },
   } = useForm<TenantRegistrationInput>({
     resolver: zodResolver(tenantRegistrationSchema),
-    mode: 'onChange',
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
     defaultValues: {
       tenantName: '',
       tenantCode: '',
@@ -253,71 +255,52 @@ export function TenantRegistrationScreen() {
                 </legend>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <label
-                      htmlFor="reg-tenant-name"
-                      className="block text-sm font-medium text-nt-ink"
-                    >
-                      Tên cơ sở *
-                    </label>
+                  <FormField
+                    id="reg-tenant-name"
+                    label="Tên cơ sở *"
+                    required
+                    error={errors.tenantName?.message}
+                    className="sm:col-span-2"
+                    labelClassName="text-sm font-medium"
+                  >
                     <Input
-                      id="reg-tenant-name"
                       type="text"
+                      autoComplete="organization"
                       {...register('tenantName')}
                       placeholder="Phòng khám Đa khoa Sài Gòn"
-                      aria-invalid={Boolean(errors.tenantName)}
                       className="min-h-11 px-3 py-2"
                     />
-                    {errors.tenantName ? (
-                      <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                        {errors.tenantName.message}
-                      </p>
-                    ) : null}
-                  </div>
+                  </FormField>
 
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="reg-tenant-code"
-                      className="block text-sm font-medium text-nt-ink"
-                    >
-                      Mã cơ sở *
-                    </label>
+                  <FormField
+                    id="reg-tenant-code"
+                    label="Mã cơ sở *"
+                    required
+                    hint="3–30 ký tự gồm chữ thường, chữ số và dấu gạch ngang."
+                    error={errors.tenantCode?.message}
+                    labelClassName="text-sm font-medium"
+                  >
                     <Input
-                      id="reg-tenant-code"
                       type="text"
                       {...register('tenantCode')}
                       placeholder="pk-sai-gon"
-                      aria-invalid={Boolean(errors.tenantCode)}
                       className="min-h-11 px-3 py-2 font-mono"
                     />
-                    <p className="text-xs text-nt-ink-subtle">
-                      3–30 ký tự gồm chữ thường, chữ số và dấu gạch ngang.
-                    </p>
-                    {errors.tenantCode ? (
-                      <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                        {errors.tenantCode.message}
-                      </p>
-                    ) : null}
-                  </div>
+                  </FormField>
 
-                  <div className="space-y-1.5">
-                    <label htmlFor="reg-logo-url" className="block text-sm font-medium text-nt-ink">
-                      Đường dẫn logo (không bắt buộc)
-                    </label>
+                  <FormField
+                    id="reg-logo-url"
+                    label="Đường dẫn logo (không bắt buộc)"
+                    error={errors.logoUrl?.message}
+                    labelClassName="text-sm font-medium"
+                  >
                     <Input
-                      id="reg-logo-url"
                       type="url"
                       {...register('logoUrl')}
                       placeholder="https://cdn.example.vn/logo.png"
-                      aria-invalid={Boolean(errors.logoUrl)}
                       className="min-h-11 px-3 py-2"
                     />
-                    {errors.logoUrl ? (
-                      <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                        {errors.logoUrl.message}
-                      </p>
-                    ) : null}
-                  </div>
+                  </FormField>
                 </div>
               </fieldset>
 
@@ -329,89 +312,69 @@ export function TenantRegistrationScreen() {
                 </legend>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="reg-admin-email"
-                      className="block text-sm font-medium text-nt-ink"
-                    >
-                      Email quản trị *
-                    </label>
+                  <FormField
+                    id="reg-admin-email"
+                    label="Email quản trị *"
+                    required
+                    error={errors.adminEmail?.message}
+                    labelClassName="text-sm font-medium"
+                  >
                     <Input
-                      id="reg-admin-email"
                       type="email"
+                      autoComplete="email"
                       {...register('adminEmail')}
                       placeholder="admin@saigonclinic.vn"
-                      aria-invalid={Boolean(errors.adminEmail)}
                       className="min-h-11 px-3 py-2"
                     />
-                    {errors.adminEmail ? (
-                      <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                        {errors.adminEmail.message}
-                      </p>
-                    ) : null}
-                  </div>
+                  </FormField>
 
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="reg-admin-name"
-                      className="block text-sm font-medium text-nt-ink"
-                    >
-                      Họ tên quản trị viên
-                    </label>
+                  <FormField
+                    id="reg-admin-name"
+                    label="Họ tên quản trị viên"
+                    error={errors.adminFullName?.message}
+                    labelClassName="text-sm font-medium"
+                  >
                     <Input
-                      id="reg-admin-name"
                       type="text"
+                      autoComplete="name"
                       {...register('adminFullName')}
                       placeholder="Trần Thị Mai"
-                      aria-invalid={Boolean(errors.adminFullName)}
                       className="min-h-11 px-3 py-2"
                     />
-                    {errors.adminFullName ? (
-                      <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                        {errors.adminFullName.message}
-                      </p>
-                    ) : null}
-                  </div>
+                  </FormField>
 
-                  <div className="space-y-1.5">
-                    <label htmlFor="reg-phone" className="block text-sm font-medium text-nt-ink">
-                      Số điện thoại liên hệ *
-                    </label>
+                  <FormField
+                    id="reg-phone"
+                    label="Số điện thoại liên hệ *"
+                    required
+                    error={errors.phoneNumber?.message}
+                    labelClassName="text-sm font-medium"
+                  >
                     <Input
-                      id="reg-phone"
                       type="tel"
                       inputMode="numeric"
+                      autoComplete="tel"
                       maxLength={10}
                       {...register('phoneNumber')}
                       placeholder="0912345678"
-                      aria-invalid={Boolean(errors.phoneNumber)}
                       className="min-h-11 px-3 py-2"
                     />
-                    {errors.phoneNumber ? (
-                      <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                        {errors.phoneNumber.message}
-                      </p>
-                    ) : null}
-                  </div>
+                  </FormField>
 
-                  <div className="space-y-1.5">
-                    <label htmlFor="reg-password" className="block text-sm font-medium text-nt-ink">
-                      Mật khẩu khởi tạo (không bắt buộc)
-                    </label>
+                  <FormField
+                    id="reg-password"
+                    label="Mật khẩu khởi tạo (không bắt buộc)"
+                    error={errors.initialPassword?.message}
+                    labelClassName="text-sm font-medium"
+                  >
                     <Input
-                      id="reg-password"
                       type="password"
+                      autoComplete="new-password"
                       {...register('initialPassword')}
                       placeholder="Để trống để thiết lập qua email"
-                      aria-invalid={Boolean(errors.initialPassword)}
                       className="min-h-11 px-3 py-2"
                     />
-                    {errors.initialPassword ? (
-                      <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                        {errors.initialPassword.message}
-                      </p>
-                    ) : null}
-                  </div>
+                  </FormField>
                 </div>
               </fieldset>
 

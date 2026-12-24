@@ -15,8 +15,8 @@ import {
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -341,105 +341,86 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
                 )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="providerType">Nhà cung cấp danh tính</Label>
-                    <Select
-                      id="providerType"
-                      {...form.register('providerType')}
-                      className="h-11 min-h-0 px-3 py-0"
-                    >
+                  <FormField
+                    id="providerType"
+                    label="Nhà cung cấp danh tính"
+                    required
+                    error={form.formState.errors.providerType?.message}
+                  >
+                    <Select {...form.register('providerType')} className="h-11 min-h-0 px-3 py-0">
                       {IDP_PROVIDER_TYPES.map((type) => (
                         <option key={type} value={type}>
                           {IDP_PROVIDER_LABELS[type]}
                         </option>
                       ))}
                     </Select>
-                  </div>
+                  </FormField>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="displayName">Tên hiển thị trên nút đăng nhập</Label>
+                  <FormField
+                    id="displayName"
+                    label="Tên hiển thị trên nút đăng nhập"
+                    required
+                    error={form.formState.errors.displayName?.message}
+                  >
                     <Input
-                      id="displayName"
                       {...form.register('displayName')}
                       placeholder="Ví dụ: Đăng nhập Google phòng khám"
-                      aria-invalid={Boolean(form.formState.errors.displayName)}
                     />
-                    {form.formState.errors.displayName && (
-                      <p className="text-xs text-nt-crimson-ink">
-                        {form.formState.errors.displayName.message}
-                      </p>
-                    )}
-                  </div>
+                  </FormField>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="clientId">Mã ứng dụng (Client ID)</Label>
-                    <Input
-                      id="clientId"
-                      {...form.register('clientId')}
-                      className="font-mono text-xs"
-                      aria-invalid={Boolean(form.formState.errors.clientId)}
-                    />
-                    {form.formState.errors.clientId && (
-                      <p className="text-xs text-nt-crimson-ink">
-                        {form.formState.errors.clientId.message}
-                      </p>
-                    )}
-                  </div>
+                  <FormField
+                    id="clientId"
+                    label="Mã ứng dụng (Client ID)"
+                    required
+                    error={form.formState.errors.clientId?.message}
+                  >
+                    <Input {...form.register('clientId')} className="font-mono text-xs" />
+                  </FormField>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="clientSecret">Khóa bí mật (Client Secret)</Label>
+                  <FormField
+                    id="clientSecret"
+                    label="Khóa bí mật (Client Secret)"
+                    required
+                    error={form.formState.errors.clientSecret?.message}
+                  >
                     <Input
-                      id="clientSecret"
                       type="password"
                       autoComplete="new-password"
                       {...form.register('clientSecret')}
                       placeholder="Nhập khóa bí mật mới"
-                      aria-invalid={Boolean(form.formState.errors.clientSecret)}
                     />
-                    {form.formState.errors.clientSecret && (
-                      <p className="text-xs text-nt-crimson-ink">
-                        {form.formState.errors.clientSecret.message}
-                      </p>
-                    )}
-                  </div>
+                  </FormField>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="emailDomain">Tên miền email doanh nghiệp</Label>
-                    <Input
-                      id="emailDomain"
-                      {...form.register('emailDomain')}
-                      placeholder="Ví dụ: benhvien.vn"
-                      aria-invalid={Boolean(form.formState.errors.emailDomain)}
-                    />
-                    {form.formState.errors.emailDomain && (
-                      <p className="text-xs text-nt-crimson-ink">
-                        {form.formState.errors.emailDomain.message}
-                      </p>
-                    )}
-                  </div>
+                  <FormField
+                    id="emailDomain"
+                    label="Tên miền email doanh nghiệp"
+                    required
+                    error={form.formState.errors.emailDomain?.message}
+                  >
+                    <Input {...form.register('emailDomain')} placeholder="Ví dụ: benhvien.vn" />
+                  </FormField>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="discoveryUrl">
-                      Đường dẫn cấu hình (Discovery URL)
-                      {requiresDiscovery ? ' *' : ' (không bắt buộc)'}
-                    </Label>
+                  <FormField
+                    id="discoveryUrl"
+                    label={
+                      <>
+                        Đường dẫn cấu hình (Discovery URL)
+                        {requiresDiscovery ? ' *' : ' (không bắt buộc)'}
+                      </>
+                    }
+                    required={requiresDiscovery}
+                    error={form.formState.errors.discoveryUrl?.message}
+                  >
                     <Input
-                      id="discoveryUrl"
                       type="url"
                       {...form.register('discoveryUrl')}
                       placeholder="https://login.example.com/.well-known/openid-configuration"
-                      aria-invalid={Boolean(form.formState.errors.discoveryUrl)}
                     />
-                    {form.formState.errors.discoveryUrl && (
-                      <p className="text-xs text-nt-crimson-ink">
-                        {form.formState.errors.discoveryUrl.message}
-                      </p>
-                    )}
-                  </div>
+                  </FormField>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
