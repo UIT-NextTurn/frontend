@@ -25,7 +25,7 @@ export default async function TenantNotificationsPage({ params }: TenantNotifica
   const email = session?.email ?? '';
 
   return (
-    <main data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
+    <div data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
       <div className="mx-auto max-w-[1180px] space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-nt-rule pb-4">
           <div className="space-y-1">
@@ -53,6 +53,6 @@ export default async function TenantNotificationsPage({ params }: TenantNotifica
           <NotificationsScreen tenantSlug={tenantSlug} />
         </Suspense>
       </div>
-    </main>
+    </div>
   );
 }

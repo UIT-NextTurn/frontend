@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { ErrorBoundary } from '@/components/ui/error-boundary';
@@ -7,6 +8,10 @@ import { LobbyDisplayBoard } from '@/features/lobby/lobby-display-board';
 import { fetchInitialLobbyDisplay } from '@/features/lobby/lobby-display-snapshot';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Bảng hiển thị hàng đợi — NextTurn',
+};
 
 interface LobbyDisplayPageProps {
   params: Promise<{ tenantSlug: string }>;

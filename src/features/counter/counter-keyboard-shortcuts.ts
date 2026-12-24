@@ -3,11 +3,11 @@ import type { CounterBoardTicket } from './counter-snapshot.schema';
 export type CounterShortcut = 'call-next' | 'recall' | 'serve' | 'complete' | 'no-show';
 
 export const COUNTER_SHORTCUT_KEYS = {
-  callNext: 'Space',
-  recall: 'R',
-  serve: 'S',
-  complete: 'C',
-  noShow: 'N',
+  callNext: 'Alt+Space',
+  recall: 'Alt+R',
+  serve: 'Alt+S',
+  complete: 'Alt+C',
+  noShow: 'Alt+N',
 } as const;
 
 export interface CounterShortcutKeyEvent {
@@ -50,10 +50,10 @@ export function isInteractiveShortcutTarget(target: EventTarget | null): boolean
 
 /**
  * Resolves a keyboard event into one of the workstation shortcuts, or null
- * during key auto-repeat, IME composition, with modifier keys, or inside
- * editable controls. `Space` is also suppressed on interactive controls so it
- * never hijacks native button/link/tab activation, while letter shortcuts stay
- * available on focused non-text controls.
+ * during key auto-repeat, IME composition, without the Alt modifier, with
+ * other modifier keys held, or while focused on any interactive or editable
+ * control. Matches `event.code` alongside `event.key` so macOS `Option`
+ * composed characters resolve reliably.
  */
 export function resolveCounterShortcut(
   event: CounterShortcutKeyEvent,
@@ -62,17 +62,14 @@ export function resolveCounterShortcut(
   if (event.isComposing === true || event.repeat === true) {
     return null;
   }
-  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+  if (event.altKey !== true || event.ctrlKey || event.metaKey || event.shiftKey) {
     return null;
   }
   const target = event.target ?? null;
-  if (isEditableShortcutTarget(target) || isEditableShortcutTarget(activeElement)) {
+  if (isInteractiveShortcutTarget(target) || isInteractiveShortcutTarget(activeElement)) {
     return null;
   }
   if (event.key === ' ' || event.code === 'Space') {
-    if (isInteractiveShortcutTarget(target) || isInteractiveShortcutTarget(activeElement)) {
-      return null;
-    }
     return 'call-next';
   }
   switch (event.key.toLowerCase()) {
@@ -83,6 +80,18 @@ export function resolveCounterShortcut(
     case 'c':
       return 'complete';
     case 'n':
+      return 'no-show';
+    default:
+      break;
+  }
+  switch (event.code) {
+    case 'KeyR':
+      return 'recall';
+    case 'KeyS':
+      return 'serve';
+    case 'KeyC':
+      return 'complete';
+    case 'KeyN':
       return 'no-show';
     default:
       return null;

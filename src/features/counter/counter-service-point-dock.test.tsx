@@ -73,6 +73,9 @@ describe('CounterServicePointDock', () => {
       screen.getByRole('complementary', { name: 'Điểm phục vụ khả dụng' })
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Điểm phục vụ khả dụng' })).toBeInTheDocument();
+    const collapseButton = screen.getByRole('button', { name: 'Thu gọn Điểm phục vụ khả dụng' });
+    expect(collapseButton.className).toContain('min-h-[44px]');
+    expect(collapseButton.className).toContain('min-w-6');
     expect(screen.getByTestId('service-point-dock').className).toContain('w-[260px]');
 
     const available = screen.getByTestId('service-point-sp-lan');

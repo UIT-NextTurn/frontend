@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
 import type { CheckInServiceOption } from '@/features/check-in/check-in.types';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatVnd } from '@/lib/format/vnd';
-import { cn } from '@/lib/utils';
 
 export interface WalkInCheckInTabProps {
   tenantSlug: string;
@@ -208,50 +208,42 @@ export function WalkInCheckInTab({
                 {scopedService.price !== null ? ` · ${formatVnd(scopedService.price)}` : ''}
               </p>
             </div>
+          ) : availableServices.length === 0 ? (
+            <p className="rounded-nt-control border border-nt-rule bg-nt-paper p-3 text-sm text-nt-ink-muted">
+              Hiện chưa có dịch vụ khả dụng tại điểm tiếp đón này.
+            </p>
           ) : (
-            <div className="space-y-2" role="radiogroup" aria-label="Chọn dịch vụ">
-              {availableServices.length === 0 ? (
-                <p className="rounded-nt-control border border-nt-rule bg-nt-paper p-3 text-sm text-nt-ink-muted">
-                  Hiện chưa có dịch vụ khả dụng tại điểm tiếp đón này.
-                </p>
-              ) : (
-                availableServices.map((service) => {
-                  const selected = selectedServiceId === service.id;
-                  return (
-                    <Button
-                      key={service.id}
-                      type="button"
-                      variant="outline"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => onSelectServiceId(service.id)}
-                      className={cn(
-                        'h-auto min-h-12 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left font-normal',
-                        selected
-                          ? 'border-nt-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
-                          : 'border-nt-rule-strong bg-nt-surface text-nt-ink hover:border-nt-rule-strong'
-                      )}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold">
-                          {service.serviceName}
-                        </span>
-                        {service.standardDuration !== null ? (
-                          <span className="block text-xs text-nt-ink-muted">
-                            {service.standardDuration} phút
-                          </span>
-                        ) : null}
+            <RadioCardGroup
+              aria-label="Chọn dịch vụ"
+              value={selectedServiceId}
+              onValueChange={onSelectServiceId}
+              className="gap-2"
+            >
+              {availableServices.map((service) => (
+                <RadioCardItem
+                  key={service.id}
+                  value={service.id}
+                  tone="brand"
+                  className="min-h-12"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">
+                      {service.serviceName}
+                    </span>
+                    {service.standardDuration !== null ? (
+                      <span className="block text-xs text-nt-ink-muted">
+                        {service.standardDuration} phút
                       </span>
-                      {service.price !== null ? (
-                        <span className="font-tabular shrink-0 text-xs font-semibold text-nt-brand">
-                          {formatVnd(service.price)}
-                        </span>
-                      ) : null}
-                    </Button>
-                  );
-                })
-              )}
-            </div>
+                    ) : null}
+                  </span>
+                  {service.price !== null ? (
+                    <span className="font-tabular shrink-0 text-xs font-semibold text-nt-brand">
+                      {formatVnd(service.price)}
+                    </span>
+                  ) : null}
+                </RadioCardItem>
+              ))}
+            </RadioCardGroup>
           )}
           {serviceError ? (
             <p role="alert" className="text-xs font-medium text-nt-crimson-ink">

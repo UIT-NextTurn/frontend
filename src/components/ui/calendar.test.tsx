@@ -135,4 +135,29 @@ describe('Calendar', () => {
     await user.keyboard('{ArrowDown}');
     expect(getDayButton('2026-12-23')).toHaveFocus();
   });
+
+  it('exposes a single tab stop for the month grid and shows a non-color checkmark icon on the selected day', () => {
+    render(
+      <Calendar
+        mode="single"
+        selected={new Date(2026, 11, 15)}
+        month={new Date(2026, 11, 1)}
+        startMonth={new Date(2026, 11, 1)}
+        endMonth={new Date(2026, 11, 1)}
+        weekStartsOn={1}
+        showOutsideDays={false}
+      />
+    );
+
+    const allDayRadios = screen.getAllByRole('radio');
+    const tabbableDays = allDayRadios.filter((radio) => radio.getAttribute('tabindex') === '0');
+    expect(tabbableDays).toHaveLength(1);
+    expect(tabbableDays[0]).toBe(getDayButton('2026-12-15'));
+
+    const selectedDay = getDayButton('2026-12-15');
+    const indicator = selectedDay.querySelector('[data-selected-indicator="true"]');
+    expect(indicator).not.toBeNull();
+    expect(indicator).toHaveAttribute('aria-hidden', 'true');
+    expect(getDayButton('2026-12-16').querySelector('[data-selected-indicator="true"]')).toBeNull();
+  });
 });

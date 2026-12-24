@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { StarRating } from './star-rating';
@@ -35,5 +35,28 @@ describe('StarRating', () => {
     for (const radio of screen.getAllByRole('radio')) {
       expect(radio).toBeDisabled();
     }
+  });
+
+  it('supports roving tabIndex and arrow-key navigation across star options', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(<StarRating value={2} onChange={onChange} />);
+
+    const star2 = screen.getByRole('radio', { name: '2 sao - Không hài lòng' });
+    const star3 = screen.getByRole('radio', { name: '3 sao - Bình thường' });
+    const star1 = screen.getByRole('radio', { name: '1 sao - Rất không hài lòng' });
+
+    await user.tab();
+    expect(star2).toHaveFocus();
+    expect(star2).toHaveAttribute('tabindex', '0');
+    expect(star3).toHaveAttribute('tabindex', '-1');
+    expect(star1).toHaveAttribute('tabindex', '-1');
+
+    await user.keyboard('{ArrowRight>}');
+    await waitFor(() => {
+      expect(star3).toHaveFocus();
+      expect(onChange).toHaveBeenCalledWith(3);
+    });
+    await user.keyboard('{/ArrowRight}');
   });
 });

@@ -1,12 +1,12 @@
 import { Users } from 'lucide-react';
 import { useId } from 'react';
 
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
 
 import type { SpecialistDirectoryItem, SpecialistSelectionMode } from './booking.schema';
 
 export const POOLED_SERVICE_POINT_LABEL = 'Để cơ sở sắp xếp';
+const POOLED_SERVICE_POINT_VALUE = 'pooled:auto';
 
 export interface ServicePointDirectoryPickerProps {
   specialistSelectionMode: SpecialistSelectionMode;
@@ -34,6 +34,8 @@ export function ServicePointDirectoryPicker({
     return null;
   }
 
+  const groupValue = selectedServicePointId ?? POOLED_SERVICE_POINT_VALUE;
+
   return (
     <section aria-labelledby={headingId} className="space-y-2.5">
       <div className="flex items-center gap-2">
@@ -46,49 +48,31 @@ export function ServicePointDirectoryPicker({
         Chọn điểm phục vụ mong muốn hoặc để cơ sở tự sắp xếp theo khung giờ trống.
       </p>
 
-      <div role="radiogroup" aria-labelledby={headingId} className="grid gap-2 sm:grid-cols-2">
-        <Button
-          type="button"
-          variant="outline"
-          role="radio"
-          aria-checked={selectedServicePointId === null}
-          disabled={disabled}
-          onClick={() => onSelectServicePoint(null)}
-          className={cn(
-            'h-auto min-h-[48px] w-full flex-col items-start justify-center gap-0.5 px-3.5 py-2.5 text-left font-normal focus-visible:ring-nt-tenant-brand/25',
-            selectedServicePointId === null
-              ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
-              : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
-          )}
-        >
-          <span className="text-sm font-semibold">{POOLED_SERVICE_POINT_LABEL}</span>
-          <span className="text-xs text-nt-ink-muted">Tự động phân bổ khi đến lượt</span>
-        </Button>
+      <RadioCardGroup
+        aria-labelledby={headingId}
+        value={groupValue}
+        disabled={disabled}
+        onValueChange={(nextValue) => {
+          onSelectServicePoint(nextValue === POOLED_SERVICE_POINT_VALUE ? null : nextValue);
+        }}
+        className="grid gap-2 sm:grid-cols-2"
+      >
+        <RadioCardItem value={POOLED_SERVICE_POINT_VALUE} tone="tenant">
+          <span className="flex flex-col items-start gap-0.5">
+            <span className="text-sm font-semibold">{POOLED_SERVICE_POINT_LABEL}</span>
+            <span className="text-xs text-nt-ink-muted">Tự động phân bổ khi đến lượt</span>
+          </span>
+        </RadioCardItem>
 
-        {specialists.map((specialist) => {
-          const isSelected = selectedServicePointId === specialist.id;
-          return (
-            <Button
-              key={specialist.id}
-              type="button"
-              variant="outline"
-              role="radio"
-              aria-checked={isSelected}
-              disabled={disabled}
-              onClick={() => onSelectServicePoint(specialist.id)}
-              className={cn(
-                'h-auto min-h-[48px] w-full flex-col items-start justify-center gap-0.5 px-3.5 py-2.5 text-left font-normal focus-visible:ring-nt-tenant-brand/25',
-                isSelected
-                  ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
-                  : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
-              )}
-            >
+        {specialists.map((specialist) => (
+          <RadioCardItem key={specialist.id} value={specialist.id} tone="tenant">
+            <span className="flex flex-col items-start gap-0.5">
               <span className="text-sm font-semibold">{specialist.fullName}</span>
               <span className="font-mono text-xs text-nt-ink-subtle">{specialist.staffCode}</span>
-            </Button>
-          );
-        })}
-      </div>
+            </span>
+          </RadioCardItem>
+        ))}
+      </RadioCardGroup>
     </section>
   );
 }

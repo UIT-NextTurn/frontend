@@ -1086,4 +1086,41 @@ describe('TenantAnalyticsScreen', () => {
 
     expect(await screen.findByTestId('hourly-serve-chart')).toBeInTheDocument();
   });
+
+  it('uses manual tab activation on arrow navigation, links active tabpanel, and omits dangling aria-controls on inactive tabs', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = installFetchMock();
+
+    renderScreen();
+    expect(await screen.findByTestId('hourly-stacked-bar')).toBeInTheDocument();
+
+    const cancellationsTab = screen.getByRole('tab', { name: 'Hủy lịch và vắng mặt' });
+    const performanceTab = screen.getByRole('tab', { name: 'Hiệu suất dịch vụ và nhân sự' });
+    const feedbackTab = screen.getByRole('tab', { name: 'Xu hướng hài lòng' });
+
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('aria-labelledby', cancellationsTab.id);
+    expect(cancellationsTab).toHaveAttribute('aria-controls', panel.id);
+    expect(performanceTab).not.toHaveAttribute('aria-controls');
+    expect(feedbackTab).not.toHaveAttribute('aria-controls');
+
+    // ArrowRight moves focus without triggering a redundant performance fetch
+    cancellationsTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(performanceTab).toHaveFocus();
+    expect(cancellationsTab).toHaveAttribute('aria-selected', 'true');
+    expect(
+      fetchSpy.mock.calls.some(([input]) =>
+        String(input).includes('/api/tenant/analytics/service-performance')
+      )
+    ).toBe(false);
+
+    // Pressing Enter activates the focused tab
+    await user.keyboard('{Enter}');
+    expect(await screen.findByTestId('hourly-serve-chart')).toBeInTheDocument();
+    const performancePanel = screen.getByRole('tabpanel');
+    expect(performancePanel).toHaveAttribute('aria-labelledby', performanceTab.id);
+    expect(performanceTab).toHaveAttribute('aria-controls', performancePanel.id);
+    expect(cancellationsTab).not.toHaveAttribute('aria-controls');
+  });
 });

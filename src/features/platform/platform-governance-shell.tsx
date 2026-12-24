@@ -2,12 +2,34 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Activity, Building2, Gauge, LayoutDashboard, Shield } from 'lucide-react';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
+import {
+  PortalShell,
+  type PortalNavGroup,
+  type PortalShellTheme,
+} from '@/components/ui/portal-shell';
 import { LogoutButton } from '@/features/auth/logout-button';
 import { cn } from '@/lib/utils';
+
+const PLATFORM_PORTAL_THEME: PortalShellTheme = {
+  shellClassName: 'bg-nt-platform-canvas text-nt-ink',
+  railClassName: 'bg-nt-platform-rail text-nt-on-brand',
+  railHeaderBorderClassName: 'border-nt-platform-banner',
+  railFooterBorderClassName: 'border-nt-platform-banner p-4',
+  mobileBarClassName: 'border-nt-platform-banner bg-nt-platform-rail text-nt-on-brand',
+  mobileBarButtonClassName:
+    'text-nt-lobby-muted hover:bg-nt-platform-banner hover:text-nt-on-brand',
+  navListClassName: 'p-3',
+  navItemBaseClassName: 'text-sm',
+  navItemActiveClassName: 'bg-nt-platform-accent text-nt-on-brand',
+  navItemInactiveClassName:
+    'text-nt-lobby-muted hover:bg-nt-platform-banner hover:text-nt-on-brand',
+  badgeClassName: 'bg-nt-amber-border text-nt-ink',
+  contentColumnClassName: 'overflow-x-auto',
+  mainClassName: 'p-4 sm:p-6',
+};
 
 export interface PlatformGovernanceShellProps {
   adminName: string;
@@ -87,79 +109,59 @@ export function PlatformGovernanceShell({
     staleTime: 30_000,
   });
 
-  const navItems = [
+  const navGroups: PortalNavGroup[] = [
     {
-      href: '/admin',
-      label: 'Tổng quan',
-      icon: LayoutDashboard,
-      active: pathname === '/admin',
-      badge: null,
-    },
-    {
-      href: '/admin/tenants',
-      label: 'Cơ sở',
-      icon: Building2,
-      active: pathname?.startsWith('/admin/tenants') ?? false,
-      badge: pendingCount > 0 ? pendingCount : null,
-    },
-    {
-      href: '/admin/quotas',
-      label: 'Hạn ngạch',
-      icon: Gauge,
-      active: pathname?.startsWith('/admin/quotas') ?? false,
-      badge: null,
+      id: 'platform',
+      items: [
+        {
+          id: 'overview',
+          href: '/admin',
+          label: 'Tổng quan',
+          icon: LayoutDashboard,
+          active: pathname === '/admin',
+          badge: null,
+        },
+        {
+          id: 'tenants',
+          href: '/admin/tenants',
+          label: 'Cơ sở',
+          icon: Building2,
+          active: pathname?.startsWith('/admin/tenants') ?? false,
+          badge: pendingCount > 0 ? pendingCount : null,
+          badgeDataAttr: true,
+        },
+        {
+          id: 'quotas',
+          href: '/admin/quotas',
+          label: 'Hạn ngạch',
+          icon: Gauge,
+          active: pathname?.startsWith('/admin/quotas') ?? false,
+          badge: null,
+        },
+      ],
     },
   ];
 
   return (
-    <div className="flex min-h-screen bg-nt-platform-canvas text-nt-ink">
-      {/* Persistent 240px Deep Graphite Left Rail */}
-      <aside className="flex w-60 shrink-0 flex-col justify-between bg-nt-platform-rail text-nt-on-brand">
-        <div>
-          <div className="flex items-center gap-2.5 border-b border-nt-platform-banner px-5 py-4">
-            <div className="flex h-8 w-8 items-center justify-center rounded-nt-control bg-nt-platform-accent text-nt-on-brand">
-              <Shield className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold">NextTurn</p>
-              <p className="truncate text-xs text-nt-lobby-muted">Quản trị viên nền tảng</p>
-            </div>
+    <PortalShell
+      asideLabel="Điều hướng quản trị nền tảng"
+      navLabel="Điều hướng nền tảng"
+      navGroups={navGroups}
+      theme={PLATFORM_PORTAL_THEME}
+      expandedWidthClassName="w-60"
+      railHeader={() => (
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-nt-control bg-nt-platform-accent text-nt-on-brand">
+            <Shield className="h-4 w-4" aria-hidden="true" />
           </div>
-
-          <nav aria-label="Điều hướng nền tảng" className="space-y-1 p-3">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={item.active ? 'page' : undefined}
-                  className={cn(
-                    'flex items-center justify-between gap-2 rounded-nt-control px-3 py-2.5 text-sm font-medium transition-colors',
-                    item.active
-                      ? 'bg-nt-platform-accent text-nt-on-brand'
-                      : 'text-nt-lobby-muted hover:bg-nt-platform-banner hover:text-nt-on-brand'
-                  )}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </span>
-                  {item.badge !== null ? (
-                    <span
-                      data-pending-badge="true"
-                      className="font-tabular rounded-full bg-nt-amber-border px-2 py-0.5 text-xs font-bold text-nt-ink"
-                    >
-                      {item.badge}
-                    </span>
-                  ) : null}
-                </Link>
-              );
-            })}
-          </nav>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold">NextTurn</p>
+            <p className="truncate text-xs text-nt-lobby-muted">Quản trị viên nền tảng</p>
+          </div>
         </div>
-
-        <div className="space-y-3 border-t border-nt-platform-banner p-4">
+      )}
+      railFooter={() => (
+        <div className="space-y-3">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-nt-on-brand">{adminName}</p>
             <p className="truncate font-mono text-xs text-nt-lobby-muted">{adminEmail}</p>
@@ -170,13 +172,10 @@ export function PlatformGovernanceShell({
             redirectTo="/admin/login"
           />
         </div>
-      </aside>
-
-      {/* Main Governance Area */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-x-auto">
-        {/* Top Global Scope Banner */}
-        <header className="flex flex-wrap items-center justify-between gap-4 bg-nt-platform-banner px-6 py-3 text-nt-on-brand">
-          <div className="flex items-center gap-2.5">
+      )}
+      topBanner={
+        <header className="flex flex-wrap items-center justify-between gap-4 bg-nt-platform-banner px-4 py-3 text-nt-on-brand sm:px-6">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="rounded-nt-control bg-nt-platform-accent px-2.5 py-1 text-xs font-semibold">
               Toàn nền tảng
             </span>
@@ -199,9 +198,9 @@ export function PlatformGovernanceShell({
             <span>{healthStatus === 'healthy' ? 'Hạ tầng ổn định' : 'Hạ tầng gián đoạn'}</span>
           </div>
         </header>
-
-        <main className="flex-1 p-6">{children}</main>
-      </div>
-    </div>
+      }
+    >
+      {children}
+    </PortalShell>
   );
 }
