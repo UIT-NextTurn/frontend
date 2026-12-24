@@ -2,16 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Briefcase,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-} from 'lucide-react';
+import { Briefcase, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
@@ -19,6 +10,13 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  DataTable,
+  DataTableCaption,
+  DataTableHead,
+  DataTableSortableHead,
+  type DataTableSortDirection,
+} from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -373,22 +371,8 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
     });
   };
 
-  const renderSortIcon = (field: StaffSortField) => {
-    if (sanitizedSort.sort !== field) {
-      return (
-        <ArrowUpDown
-          className="h-3.5 w-3.5 text-nt-ink-subtle"
-          strokeWidth={1.5}
-          aria-hidden="true"
-        />
-      );
-    }
-    return sanitizedSort.direction === 'asc' ? (
-      <ArrowUp className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    ) : (
-      <ArrowDown className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    );
-  };
+  const getSortDirection = (field: StaffSortField): DataTableSortDirection =>
+    sanitizedSort.sort === field ? sanitizedSort.direction : 'none';
 
   const items = staffQuery.data?.items ?? [];
   const activeServices = activeServicesQuery.data?.items ?? [];
@@ -478,59 +462,32 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
+            <DataTable>
+              <DataTableCaption>Danh sách nhân sự</DataTableCaption>
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('staffCode')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Mã nhân sự</span>
-                      {renderSortIcon('staffCode')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('fullName')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Họ tên & liên hệ</span>
-                      {renderSortIcon('fullName')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('role')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Vai trò</span>
-                      {renderSortIcon('role')}
-                    </Button>
-                  </th>
-                  <th className="px-4 py-3">Dịch vụ phụ trách</th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('status')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Trạng thái</span>
-                      {renderSortIcon('status')}
-                    </Button>
-                  </th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+                  <DataTableSortableHead
+                    label="Mã nhân sự"
+                    sortDirection={getSortDirection('staffCode')}
+                    onSort={() => handleSortToggle('staffCode')}
+                  />
+                  <DataTableSortableHead
+                    label="Họ tên & liên hệ"
+                    sortDirection={getSortDirection('fullName')}
+                    onSort={() => handleSortToggle('fullName')}
+                  />
+                  <DataTableSortableHead
+                    label="Vai trò"
+                    sortDirection={getSortDirection('role')}
+                    onSort={() => handleSortToggle('role')}
+                  />
+                  <DataTableHead>Dịch vụ phụ trách</DataTableHead>
+                  <DataTableSortableHead
+                    label="Trạng thái"
+                    sortDirection={getSortDirection('status')}
+                    onSort={() => handleSortToggle('status')}
+                  />
+                  <DataTableHead className="text-right">Thao tác</DataTableHead>
                 </tr>
               </thead>
               <tbody className="divide-y divide-nt-rule">
@@ -648,7 +605,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                   ))
                 )}
               </tbody>
-            </table>
+            </DataTable>
           </div>
 
           {staffQuery.data && (

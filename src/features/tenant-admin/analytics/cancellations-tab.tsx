@@ -1,6 +1,9 @@
 'use client';
 
+import { useId } from 'react';
+
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
 import { CardListSkeleton, KpiGridSkeleton } from '@/components/ui/skeleton';
 import { zeroFillHourlyBreakdown } from '@/features/tenant-admin/analytics/analytics-model';
 import type { CancellationNoShowAnalytics } from '@/features/tenant-admin/analytics/analytics.schema';
@@ -130,17 +133,18 @@ function ServiceBreakdownTable({ analytics }: { analytics: CancellationNoShowAna
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <DataTable>
+            <DataTableCaption>Phân tách hủy lịch và vắng mặt theo dịch vụ</DataTableCaption>
             <thead>
               <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                <th className="px-4 py-3">Dịch vụ</th>
-                <th className="px-4 py-3 text-right">Tổng vé</th>
-                <th className="px-4 py-3 text-right">Hoàn thành</th>
-                <th className="px-4 py-3 text-right">Vắng mặt</th>
-                <th className="px-4 py-3 text-right">Tỷ lệ vắng mặt</th>
-                <th className="px-4 py-3 text-right">Lịch hẹn</th>
-                <th className="px-4 py-3 text-right">Đã hủy</th>
-                <th className="px-4 py-3 text-right">Tỷ lệ hủy</th>
+                <DataTableHead>Dịch vụ</DataTableHead>
+                <DataTableHead className="text-right">Tổng vé</DataTableHead>
+                <DataTableHead className="text-right">Hoàn thành</DataTableHead>
+                <DataTableHead className="text-right">Vắng mặt</DataTableHead>
+                <DataTableHead className="text-right">Tỷ lệ vắng mặt</DataTableHead>
+                <DataTableHead className="text-right">Lịch hẹn</DataTableHead>
+                <DataTableHead className="text-right">Đã hủy</DataTableHead>
+                <DataTableHead className="text-right">Tỷ lệ hủy</DataTableHead>
               </tr>
             </thead>
             <tbody>
@@ -179,7 +183,7 @@ function ServiceBreakdownTable({ analytics }: { analytics: CancellationNoShowAna
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
     </section>
@@ -190,6 +194,8 @@ function ServiceBreakdownTable({ analytics }: { analytics: CancellationNoShowAna
  * Tab 1 (`Hủy lịch và vắng mặt`) visualising cancellation/no-show analytics.
  */
 export function CancellationsTab({ analytics, isLoading, errorMessage }: CancellationsTabProps) {
+  const legendId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+
   if (errorMessage) {
     return (
       <Alert variant="destructive" data-testid="cancellations-error">
@@ -231,15 +237,77 @@ export function CancellationsTab({ analytics, isLoading, errorMessage }: Cancell
           </div>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-nt-ink-muted">
             <li className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-nt-brand" />
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <rect
+                  x="0.5"
+                  y="0.5"
+                  width="11"
+                  height="11"
+                  rx="2"
+                  className="fill-nt-brand stroke-nt-brand"
+                  strokeWidth="1"
+                />
+              </svg>
               Hoàn thành
             </li>
             <li className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-nt-crimson-ink" />
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <defs>
+                  <pattern
+                    id={`legend-noshow-${legendId}`}
+                    patternUnits="userSpaceOnUse"
+                    width="5"
+                    height="5"
+                    patternTransform="rotate(45)"
+                  >
+                    <rect width="5" height="5" className="fill-nt-crimson-ink" />
+                    <line
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="5"
+                      className="stroke-nt-surface"
+                      strokeWidth="1.8"
+                    />
+                  </pattern>
+                </defs>
+                <rect
+                  x="0.5"
+                  y="0.5"
+                  width="11"
+                  height="11"
+                  rx="2"
+                  fill={`url(#legend-noshow-${legendId})`}
+                  className="stroke-nt-crimson-ink"
+                  strokeWidth="1"
+                />
+              </svg>
               Vắng mặt
             </li>
             <li className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-nt-ink-subtle" />
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <defs>
+                  <pattern
+                    id={`legend-other-${legendId}`}
+                    patternUnits="userSpaceOnUse"
+                    width="5"
+                    height="5"
+                  >
+                    <rect width="5" height="5" className="fill-nt-ink-subtle" />
+                    <circle cx="2.5" cy="2.5" r="1" className="fill-nt-surface" />
+                  </pattern>
+                </defs>
+                <rect
+                  x="0.5"
+                  y="0.5"
+                  width="11"
+                  height="11"
+                  rx="2"
+                  fill={`url(#legend-other-${legendId})`}
+                  className="stroke-nt-ink-subtle"
+                  strokeWidth="1"
+                />
+              </svg>
               Khác
             </li>
           </ul>

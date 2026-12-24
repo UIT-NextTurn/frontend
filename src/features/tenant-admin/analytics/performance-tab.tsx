@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
 import { KpiGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import {
   zeroFillHourlyServeTrend,
@@ -80,16 +81,17 @@ function ServiceVariancesTable({ analytics }: { analytics: ServicePerformanceAna
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <DataTable>
+            <DataTableCaption>Chênh lệch thời lượng dịch vụ</DataTableCaption>
             <thead>
               <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                <th className="px-4 py-3">Dịch vụ</th>
-                <th className="px-4 py-3 text-right">Thời lượng chuẩn</th>
-                <th className="px-4 py-3 text-right">Phục vụ TB</th>
-                <th className="px-4 py-3 text-right">Chênh lệch</th>
-                <th className="px-4 py-3 text-right">Đã phục vụ</th>
-                <th className="px-4 py-3 text-right">Vượt định mức</th>
-                <th className="px-4 py-3 text-right">Tỷ lệ vượt định mức</th>
+                <DataTableHead>Dịch vụ</DataTableHead>
+                <DataTableHead className="text-right">Thời lượng chuẩn</DataTableHead>
+                <DataTableHead className="text-right">Phục vụ TB</DataTableHead>
+                <DataTableHead className="text-right">Chênh lệch</DataTableHead>
+                <DataTableHead className="text-right">Đã phục vụ</DataTableHead>
+                <DataTableHead className="text-right">Vượt định mức</DataTableHead>
+                <DataTableHead className="text-right">Tỷ lệ vượt định mức</DataTableHead>
               </tr>
             </thead>
             <tbody>
@@ -128,7 +130,7 @@ function ServiceVariancesTable({ analytics }: { analytics: ServicePerformanceAna
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
     </section>
@@ -155,15 +157,18 @@ function StaffLeaderboardTable({ rows }: { rows: ReadonlyArray<StaffLeaderboardR
         <p className="px-5 py-6 text-sm text-nt-ink-muted">Không có dữ liệu nhân sự.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <DataTable>
+            <DataTableCaption>Bảng xếp hạng nhân sự</DataTableCaption>
             <thead>
               <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                <th className="px-4 py-3">Nhân sự</th>
-                <th className="px-4 py-3 text-right">Đã phục vụ</th>
-                <th className="px-4 py-3 text-right">Thời gian phục vụ TB</th>
-                <th className="px-4 py-3 text-right">Vượt định mức</th>
-                <th className="px-4 py-3 text-right">Đánh giá trải nghiệm</th>
-                <th className="px-4 py-3 text-right">Tỷ lệ đánh giá tích cực</th>
+                <DataTableHead>Nhân sự</DataTableHead>
+                <DataTableHead sortDirection="desc" className="text-right">
+                  Đã phục vụ
+                </DataTableHead>
+                <DataTableHead className="text-right">Thời gian phục vụ TB</DataTableHead>
+                <DataTableHead className="text-right">Vượt định mức</DataTableHead>
+                <DataTableHead className="text-right">Đánh giá trải nghiệm</DataTableHead>
+                <DataTableHead className="text-right">Tỷ lệ đánh giá tích cực</DataTableHead>
               </tr>
             </thead>
             <tbody>
@@ -210,7 +215,7 @@ function StaffLeaderboardTable({ rows }: { rows: ReadonlyArray<StaffLeaderboardR
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
     </section>
