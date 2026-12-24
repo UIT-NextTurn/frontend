@@ -118,7 +118,7 @@ export async function proxyAuthTokenExchange({
   const parsedSummary = authUserSummarySchema.safeParse({
     userId: tokenData.userId,
     email: tokenData.email,
-    fullName: tokenData.fullName,
+    fullName: tokenData.fullName?.trim() || tokenData.email,
     primaryRole: tokenData.primaryRole,
     roles: tokenData.roles,
     tenantCode: tokenData.tenantCode?.trim() ?? null,

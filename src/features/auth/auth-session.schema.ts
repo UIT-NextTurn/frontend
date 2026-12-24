@@ -39,7 +39,7 @@ export const backendAuthTokenDataSchema = z.object({
   refreshExpiresIn: z.number().optional(),
   userId: z.string().min(1),
   email: z.string().min(1),
-  fullName: z.string().min(1),
+  fullName: z.string().nullable().optional(),
   roles: z.array(z.string()),
   primaryRole: z.string().min(1),
   tenantCode: z.string().nullable().optional(),

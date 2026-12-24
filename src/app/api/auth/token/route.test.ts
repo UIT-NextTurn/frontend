@@ -156,6 +156,41 @@ describe('POST /api/auth/token', () => {
     expect(parsedMeta.tenantCode).toBe('pk-alpha');
   });
 
+  it('falls back to email when backend omits fullName', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            accessToken: 'raw-access-jwt',
+            refreshToken: 'raw-refresh-jwt',
+            expiresIn: 300,
+            refreshExpiresIn: 1800,
+            userId: 'user-no-name',
+            email: 'admin@shop-b.internal',
+            roles: ['TENANT_ADMIN'],
+            primaryRole: 'TENANT_ADMIN',
+            tenantCode: 'shop-b',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const response = await POST(
+      new Request('http://localhost:3000/api/auth/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: 'no-name-code' }),
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.user.fullName).toBe('admin@shop-b.internal');
+    expect(body.data.redirectPath).toBe('/shop-b/tenant');
+  });
+
   it('sets Secure cookie attribute in production and computes /admin and /counter routes', async () => {
     Object.defineProperty(process.env, 'NODE_ENV', {
       value: 'production',
