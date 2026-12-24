@@ -246,4 +246,37 @@ describe('BookingDatePicker', () => {
     await user.keyboard('{Enter}');
     expect(onSelectDate).toHaveBeenCalledWith('2026-12-13');
   });
+
+  it('exposes one tab stop for the entire date grid, skips disabled dates with arrows, and shows a non-color checkmark on the selected date', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <BookingDatePicker
+        windowDates={['2026-12-11', '2026-12-12', '2026-12-13']}
+        enabledDates={new Set(['2026-12-11', '2026-12-13'])}
+        selectedDate="2026-12-11"
+        onSelectDate={jest.fn()}
+      />
+    );
+
+    const allDayRadios = screen.getAllByRole('radio');
+    expect(allDayRadios.length).toBeGreaterThanOrEqual(28);
+    const tabbableDays = allDayRadios.filter((radio) => radio.getAttribute('tabindex') === '0');
+    expect(tabbableDays).toHaveLength(1);
+
+    const day11 = screen.getByRole('radio', { name: /2026-12-11/ });
+    const day13 = screen.getByRole('radio', { name: /2026-12-13/ });
+    expect(tabbableDays[0]).toBe(day11);
+
+    const indicator = day11.querySelector('[data-selected-indicator="true"]');
+    expect(indicator).not.toBeNull();
+    expect(indicator).toHaveAttribute('aria-hidden', 'true');
+    expect(day13.querySelector('[data-selected-indicator="true"]')).toBeNull();
+
+    act(() => {
+      day11.focus();
+    });
+    await user.keyboard('{ArrowRight}');
+    expect(day13).toHaveFocus();
+  });
 });

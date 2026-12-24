@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
 import { QUOTA_ELEVATION_WARNING_MESSAGE } from './tenant.types';
@@ -207,5 +208,40 @@ describe('TenantLifecycleScreen', () => {
     // Open direct provisioning modal
     fireEvent.click(screen.getByRole('button', { name: 'Tạo cơ sở mới' }));
     expect(screen.getByText('Tạo cơ sở trực tiếp')).toBeInTheDocument();
+  });
+
+  it('supports manual keyboard tab navigation, valid tabpanel semantics, and omits dangling aria-controls', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify(makeTenantsListPayload()), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+    );
+
+    renderScreen();
+
+    const allTab = await screen.findByRole('tab', { name: 'Tất cả' });
+    const pendingTab = screen.getByRole('tab', { name: /Chờ phê duyệt/ });
+
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('aria-labelledby', allTab.id);
+    expect(allTab).toHaveAttribute('aria-controls', panel.id);
+    expect(pendingTab).not.toHaveAttribute('aria-controls');
+
+    allTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(pendingTab).toHaveFocus();
+    expect(allTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(pendingTab).toHaveAttribute('aria-selected', 'true');
+    });
+    const pendingPanel = screen.getByRole('tabpanel');
+    expect(pendingPanel).toHaveAttribute('aria-labelledby', pendingTab.id);
+    expect(pendingTab).toHaveAttribute('aria-controls', pendingPanel.id);
+    expect(allTab).not.toHaveAttribute('aria-controls');
   });
 });
