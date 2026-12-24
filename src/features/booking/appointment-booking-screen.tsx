@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, RefreshCw, UserPlus } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
@@ -719,6 +720,15 @@ export function AppointmentBookingScreen({
     >
       <div className="mx-auto w-full max-w-[640px] space-y-5">
         <header className="space-y-1">
+          {isWidget ? null : (
+            <Link
+              href={`/${encodeURIComponent(tenantSlug)}`}
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand underline-offset-4 hover:underline"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Quay lại danh mục dịch vụ
+            </Link>
+          )}
           <p className="text-sm font-semibold text-nt-tenant-brand">{tenantName}</p>
           <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">Đặt lịch hẹn</h1>
           <p className="text-sm text-nt-ink-muted">

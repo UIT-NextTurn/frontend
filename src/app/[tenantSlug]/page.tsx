@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { CustomerWebShell } from '@/features/customer/customer-web-shell';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { ServiceDiscoveryScreen } from '@/features/discovery/service-discovery-screen';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
+import { resolveTenantBranding } from '@/lib/tenant/branding';
 
 export const metadata: Metadata = {
   title: 'Đặt lịch hẹn — NextTurn',
@@ -28,7 +30,18 @@ export default async function TenantDiscoveryPage({ params }: TenantDiscoveryPag
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 
+  const branding = resolveTenantBranding(tenantSlug);
+
   return (
-    <ServiceDiscoveryScreen tenantSlug={tenantSlug} tenantName={profileResult.profile.tenantName} />
+    <CustomerWebShell
+      tenantSlug={tenantSlug}
+      tenantName={profileResult.profile.tenantName}
+      tenantLogo={branding.logo}
+    >
+      <ServiceDiscoveryScreen
+        tenantSlug={tenantSlug}
+        tenantName={profileResult.profile.tenantName}
+      />
+    </CustomerWebShell>
   );
 }

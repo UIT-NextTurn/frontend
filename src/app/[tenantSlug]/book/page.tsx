@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { AppointmentBookingScreen } from '@/features/booking/appointment-booking-screen';
+import { CustomerWebShell } from '@/features/customer/customer-web-shell';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
+import { resolveTenantBranding } from '@/lib/tenant/branding';
 
 export const metadata: Metadata = {
   title: 'Đặt lịch hẹn — NextTurn',
@@ -37,11 +39,19 @@ export default async function TenantBookingPage({ params, searchParams }: Tenant
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 
+  const branding = resolveTenantBranding(tenantSlug);
+
   return (
-    <AppointmentBookingScreen
+    <CustomerWebShell
       tenantSlug={tenantSlug}
       tenantName={profileResult.profile.tenantName}
-      initialServiceId={initialServiceId}
-    />
+      tenantLogo={branding.logo}
+    >
+      <AppointmentBookingScreen
+        tenantSlug={tenantSlug}
+        tenantName={profileResult.profile.tenantName}
+        initialServiceId={initialServiceId}
+      />
+    </CustomerWebShell>
   );
 }

@@ -60,9 +60,10 @@ describe('/[tenantSlug]/appointments/[appointmentCode]', () => {
     expect(screen.getByTestId('confirmation-experience')).toHaveTextContent(
       'pk-alpha:APT-20261211-0007:Phòng khám Alpha:web:true'
     );
+    expect(screen.getByRole('navigation', { name: 'Điều hướng khách hàng' })).toBeInTheDocument();
   });
 
-  it('passes presentation="widget" when requested in searchParams', async () => {
+  it('passes presentation="widget" when requested in searchParams without CustomerWebShell chrome', async () => {
     mockFetchTenantProfile.mockResolvedValue({
       ok: true,
       profile: { tenantCode: 'pk-alpha', tenantName: 'Phòng khám Alpha' },
@@ -80,6 +81,7 @@ describe('/[tenantSlug]/appointments/[appointmentCode]', () => {
     expect(screen.getByTestId('confirmation-experience')).toHaveTextContent(
       'pk-alpha:APT-20261211-0007:Phòng khám Alpha:widget:true'
     );
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
   it('falls back to the slug when the Tenant profile cannot be resolved', async () => {

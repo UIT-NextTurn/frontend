@@ -1,6 +1,7 @@
 'use client';
 
 import { AlertTriangle, Ban, Clock, Link2Off, RefreshCw, WifiOff } from 'lucide-react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,7 @@ function stateTone(state: FeedbackErrorState): string {
 
 export interface FeedbackStateCardProps {
   state: FeedbackErrorState;
+  tenantSlug?: string;
   onRetry?: () => void;
 }
 
@@ -45,7 +47,7 @@ export interface FeedbackStateCardProps {
  * Full-card Vietnamese state for an unusable feedback link. Raw backend error
  * codes never reach this surface.
  */
-export function FeedbackStateCard({ state, onRetry }: FeedbackStateCardProps) {
+export function FeedbackStateCard({ state, tenantSlug, onRetry }: FeedbackStateCardProps) {
   const copy = feedbackErrorCopy[state];
 
   return (
@@ -60,12 +62,30 @@ export function FeedbackStateCard({ state, onRetry }: FeedbackStateCardProps) {
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm leading-relaxed text-nt-ink-muted">{copy.description}</p>
-        {copy.retryable && onRetry ? (
-          <Button type="button" variant="secondary" size="lg" onClick={onRetry}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            Thử lại
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          {copy.retryable && onRetry ? (
+            <Button type="button" variant="secondary" size="lg" onClick={onRetry}>
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Thử lại
+            </Button>
+          ) : null}
+          {tenantSlug ? (
+            <>
+              <Link
+                href={`/${encodeURIComponent(tenantSlug)}`}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-nt-control bg-nt-tenant-brand px-4 py-2 text-sm font-semibold text-nt-tenant-brand-contrast transition-colors hover:bg-nt-tenant-brand/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+              >
+                Về trang dịch vụ
+              </Link>
+              <Link
+                href={`/${encodeURIComponent(tenantSlug)}/book`}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-4 py-2 text-sm font-semibold text-nt-ink transition-colors hover:bg-nt-paper focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+              >
+                Đặt lịch hẹn
+              </Link>
+            </>
+          ) : null}
+        </div>
       </CardContent>
     </Card>
   );
