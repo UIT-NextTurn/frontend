@@ -45,9 +45,11 @@ import {
 import {
   COUNTER_STORAGE_CHANGE_EVENT,
   MAX_CALL_LABEL_LENGTH,
+  buildCounterStorageScope,
   getCounterLocalClaimSnapshot,
   getRecentCallLabelsSnapshot,
   normalizeCounterCallLabel,
+  readRecentCallLabels,
   readRememberedCounterService,
   rememberRecentCallLabel,
   writeCounterLocalClaim,
@@ -127,6 +129,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const [callLabelError, setCallLabelError] = useState<string | null>(null);
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const callLabelInputRef = useRef<HTMLInputElement>(null);
+  const restoredCallLabelScopeRef = useRef<string | null>(null);
   const recentCallLabels = useSyncExternalStore(
     subscribeCounterStorage,
     () => getRecentCallLabelsSnapshot(tenantCode, userId),
@@ -203,6 +206,20 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         : null,
     [activeServices, trimmedUrlServiceId]
   );
+
+  useEffect(() => {
+    const scope = buildCounterStorageScope(tenantCode, userId);
+    if (restoredCallLabelScopeRef.current === scope) {
+      return;
+    }
+    restoredCallLabelScopeRef.current = scope;
+    const latestLabel = readRecentCallLabels(tenantCode, userId)[0] ?? '';
+    const restoreCallLabel = () => {
+      setCallLabel(latestLabel);
+      setCallLabelError(null);
+    };
+    restoreCallLabel();
+  }, [tenantCode, userId]);
 
   useEffect(() => {
     if (trimmedUrlServiceId || services.length === 0) {
@@ -362,14 +379,25 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   }, []);
 
   const handleCallLabelBlur = useCallback(() => {
-    setCallLabel((previous) => normalizeCounterCallLabel(previous));
-  }, []);
+    const normalized = normalizeCounterCallLabel(callLabel);
+    setCallLabel(normalized);
+    if (normalized) {
+      saveCallLabel(normalized);
+    }
+  }, [callLabel, saveCallLabel]);
 
-  const handleSelectRecentCallLabel = useCallback((label: string) => {
-    setCallLabel(label);
-    setCallLabelError(null);
-    callLabelInputRef.current?.focus();
-  }, []);
+  const handleSelectRecentCallLabel = useCallback(
+    (label: string) => {
+      const normalized = normalizeCounterCallLabel(label);
+      setCallLabel(normalized);
+      setCallLabelError(null);
+      if (normalized) {
+        saveCallLabel(normalized);
+      }
+      callLabelInputRef.current?.focus();
+    },
+    [saveCallLabel]
+  );
 
   const handleTransitionError = useCallback(
     (caught: unknown, ticket: CounterBoardTicket, expectedStatus: CounterTicketStatus) => {
