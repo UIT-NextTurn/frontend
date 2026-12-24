@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import {
   FEEDBACK_TRENDS_ERROR_FALLBACK,
   PERFORMANCE_ERROR_FALLBACK,
@@ -19,11 +20,12 @@ import {
   resolveReportFilename,
   type AnalyticsExportError,
 } from '@/features/tenant-admin/analytics/analytics-model';
-import type {
-  AnalyticsExportFormat,
-  AnalyticsTab,
-  CancellationNoShowAnalytics,
-  FeedbackTrendAnalytics,
+import {
+  ANALYTICS_TABS,
+  type AnalyticsExportFormat,
+  type AnalyticsTab,
+  type CancellationNoShowAnalytics,
+  type FeedbackTrendAnalytics,
 } from '@/features/tenant-admin/analytics/analytics.schema';
 import { AnalyticsToolbar } from '@/features/tenant-admin/analytics/analytics-toolbar';
 import { CancellationsTab } from '@/features/tenant-admin/analytics/cancellations-tab';
@@ -346,7 +348,17 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
   );
 
   return (
-    <div className="space-y-5">
+    <Tabs
+      value={filters.tab}
+      activationMode="manual"
+      onValueChange={(nextValue) => {
+        const matched = ANALYTICS_TABS.find((tab) => tab === nextValue);
+        if (matched) {
+          handleTabChange(matched);
+        }
+      }}
+      className="space-y-5"
+    >
       <AnalyticsToolbar
         filters={filters}
         dateError={customDateError}
@@ -372,34 +384,29 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
         />
       )}
 
-      <div
-        role="tabpanel"
-        id={`analytics-panel-${filters.tab}`}
-        aria-labelledby={`analytics-tab-${filters.tab}`}
-        className="space-y-5"
-      >
-        {filters.tab === 'cancellations' && (
-          <CancellationsTab
-            analytics={cancellationsQuery.data}
-            isLoading={cancellationsQuery.isLoading}
-            errorMessage={cancellationsErrorMessage}
-          />
-        )}
-        {filters.tab === 'performance' && (
-          <PerformanceTab
-            analytics={performanceQuery.data}
-            isLoading={performanceQuery.isLoading}
-            errorMessage={performanceErrorMessage}
-          />
-        )}
-        {filters.tab === 'feedback' && (
-          <FeedbackTab
-            analytics={feedbackQuery.data}
-            isLoading={feedbackQuery.isLoading}
-            errorMessage={feedbackErrorMessage}
-          />
-        )}
-      </div>
-    </div>
+      <TabsContent value="cancellations" className="space-y-5">
+        <CancellationsTab
+          analytics={cancellationsQuery.data}
+          isLoading={cancellationsQuery.isLoading}
+          errorMessage={cancellationsErrorMessage}
+        />
+      </TabsContent>
+
+      <TabsContent value="performance" className="space-y-5">
+        <PerformanceTab
+          analytics={performanceQuery.data}
+          isLoading={performanceQuery.isLoading}
+          errorMessage={performanceErrorMessage}
+        />
+      </TabsContent>
+
+      <TabsContent value="feedback" className="space-y-5">
+        <FeedbackTab
+          analytics={feedbackQuery.data}
+          isLoading={feedbackQuery.isLoading}
+          errorMessage={feedbackErrorMessage}
+        />
+      </TabsContent>
+    </Tabs>
   );
 }
