@@ -1,9 +1,14 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { QuotaWatchboardScreen } from '@/features/platform/quota-watchboard-screen';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Giám sát hạn ngạch — NextTurn',
+};
 
 export default function AdminQuotasPage() {
   return (

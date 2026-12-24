@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import {
   ConfirmStatusDialog,
@@ -20,7 +21,6 @@ import { TenantQuotaDrawer } from '@/features/platform/tenant-quota-drawer';
 import type { TenantMonitoringRow, TenantStatus } from '@/features/platform/tenant.types';
 import { useTenantLifecycleMutations } from '@/features/platform/use-tenant-lifecycle-mutations';
 import { PAGE_SIZE_OPTIONS, type PaginatedResult } from '@/lib/bff/pagination';
-import { cn } from '@/lib/utils';
 
 type StatusTabValue = '' | TenantStatus;
 type DrawerMode = '' | 'detail' | 'quotas' | 'provision' | 'reject' | 'delete';
@@ -309,307 +309,307 @@ export function TenantLifecycleScreen() {
       ) : null}
 
       {/* Status Tabs */}
-      <div
-        role="tablist"
-        aria-label="Lọc cơ sở theo trạng thái"
-        className="flex flex-wrap items-center gap-2 border-b border-nt-rule pb-3"
+      <Tabs
+        value={status || 'ALL'}
+        activationMode="manual"
+        onValueChange={(nextValue) => {
+          void setStatus(nextValue === 'ALL' ? '' : nextValue);
+          void setPage(1);
+        }}
+        className="space-y-5"
       >
-        {STATUS_TABS.map((tab) => {
-          const active = status === tab.value;
-          return (
-            <Button
-              key={tab.value || 'ALL'}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              variant={active ? 'platform' : 'outline'}
-              size="sm"
-              onClick={() => {
-                void setStatus(tab.value);
-                void setPage(1);
-              }}
-              className={cn(
-                'text-xs',
-                active
-                  ? 'border border-nt-platform-accent'
-                  : 'bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
-              )}
-            >
-              <span>{tab.label}</span>
-              {tab.value === 'PENDING_APPROVAL' && pendingTotal > 0 ? (
-                <span
-                  data-tab-pending-count="true"
-                  className="font-tabular rounded-full bg-nt-amber-border px-1.5 py-0.5 text-[11px] font-bold text-nt-ink"
-                >
-                  {pendingTotal}
-                </span>
-              ) : null}
-            </Button>
-          );
-        })}
-      </div>
+        <TabsList
+          aria-label="Lọc cơ sở theo trạng thái"
+          className="flex w-full flex-wrap items-center gap-2 border-b border-nt-rule pb-3"
+        >
+          {STATUS_TABS.map((tab) => {
+            const tabValue = tab.value || 'ALL';
+            return (
+              <TabsTrigger
+                key={tabValue}
+                value={tabValue}
+                className="border border-nt-rule-strong bg-nt-platform-surface px-3 py-2 text-xs text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink focus-visible:ring-nt-platform-accent/35 data-[state=active]:border-nt-platform-accent data-[state=active]:bg-nt-platform-accent data-[state=active]:text-nt-on-brand data-[state=active]:hover:bg-nt-platform-accent-strong"
+              >
+                <span>{tab.label}</span>
+                {tab.value === 'PENDING_APPROVAL' && pendingTotal > 0 ? (
+                  <span
+                    data-tab-pending-count="true"
+                    className="font-tabular rounded-full bg-nt-amber-border px-1.5 py-0.5 text-[11px] font-bold text-nt-ink"
+                  >
+                    {pendingTotal}
+                  </span>
+                ) : null}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
 
-      {/* Search & Sort Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative w-full max-w-sm">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-nt-ink-subtle"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Tìm theo tên hoặc mã cơ sở..."
-            aria-label="Tìm kiếm cơ sở"
-            className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-sm placeholder:text-nt-ink-subtle"
-          />
-        </div>
+        <TabsContent value={status || 'ALL'} className="space-y-5">
+          {/* Search & Sort Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full max-w-sm">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-nt-ink-subtle"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Tìm theo tên hoặc mã cơ sở..."
+                aria-label="Tìm kiếm cơ sở"
+                className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-sm placeholder:text-nt-ink-subtle"
+              />
+            </div>
 
-        <div className="flex items-center gap-2">
-          <select
-            aria-label="Sắp xếp theo"
-            value={sort}
-            onChange={(e) => {
-              void setSort(e.target.value);
-              void setPage(1);
-            }}
-            className="min-h-10 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-3 text-xs font-semibold text-nt-ink"
-          >
-            {SORT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Sắp xếp theo"
+                value={sort}
+                onChange={(e) => {
+                  void setSort(e.target.value);
+                  void setPage(1);
+                }}
+                className="min-h-10 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-3 text-xs font-semibold text-nt-ink"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void setDir(dir === 'asc' ? 'desc' : 'asc')}
-            className="bg-nt-platform-surface text-xs"
-          >
-            {dir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
-          </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void setDir(dir === 'asc' ? 'desc' : 'asc')}
+                className="bg-nt-platform-surface text-xs"
+              >
+                {dir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
+              </Button>
 
-          <select
-            aria-label="Số dòng mỗi trang"
-            value={size}
-            onChange={(e) => {
-              void setSize(Number(e.target.value));
-              void setPage(1);
-            }}
-            className="font-tabular min-h-10 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold text-nt-ink"
-          >
-            {PAGE_SIZE_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt} / trang
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+              <select
+                aria-label="Số dòng mỗi trang"
+                value={size}
+                onChange={(e) => {
+                  void setSize(Number(e.target.value));
+                  void setPage(1);
+                }}
+                className="font-tabular min-h-10 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold text-nt-ink"
+              >
+                {PAGE_SIZE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt} / trang
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-nt-rule bg-nt-well text-xs font-semibold text-nt-ink-muted">
-              <th className="px-4 py-3">Cơ sở</th>
-              <th className="px-4 py-3">Trạng thái</th>
-              <th className="px-4 py-3 text-right">Vé hôm nay</th>
-              <th className="px-4 py-3 text-right">Nhân sự</th>
-              <th className="px-4 py-3 text-right">Hạn ngạch vé</th>
-              <th className="px-4 py-3 text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-nt-rule">
-            {isLoading ? (
-              <tr>
-                <td colSpan={6} className="p-0">
-                  <TableSkeleton
-                    rows={5}
-                    columns={6}
-                    showHeader={false}
-                    surface="bare"
-                    label="Đang tải danh sách cơ sở..."
-                  />
-                </td>
-              </tr>
-            ) : items.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-nt-ink-muted">
-                  Không có cơ sở nào phù hợp với bộ lọc hiện tại.
-                </td>
-              </tr>
-            ) : (
-              items.map((tenant) => {
-                const hideQuotaMetrics =
-                  tenant.status === 'PENDING_APPROVAL' || tenant.status === 'REJECTED';
-                return (
-                  <tr key={tenant.id} className="hover:bg-nt-platform-accent-wash/40">
-                    <td className="px-4 py-3">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openTenantDrawer(tenant, 'detail')}
-                        className="h-auto flex-col items-start gap-0.5 px-2 py-1.5 text-left font-normal hover:bg-nt-platform-accent-wash/60"
-                      >
-                        <span className="block font-semibold text-nt-ink hover:text-nt-platform-accent">
-                          {tenant.tenantName}
-                        </span>
-                        <span className="font-mono text-xs text-nt-ink-muted">
-                          {tenant.tenantCode}
-                        </span>
-                      </Button>
-                    </td>
-                    <td className="px-4 py-3">
-                      <SemanticStatusBadge status={tenant.status} />
-                    </td>
-                    <td className="font-tabular px-4 py-3 text-right">
-                      {hideQuotaMetrics ? '-' : (tenant.todayTicketsCount ?? 0)}
-                    </td>
-                    <td className="font-tabular px-4 py-3 text-right">
-                      {hideQuotaMetrics
-                        ? '-'
-                        : `${tenant.activeStaffCount ?? 0} / ${formatQuotaLimit(tenant.quotas?.maxStaffs)}`}
-                    </td>
-                    <td className="font-tabular px-4 py-3 text-right">
-                      {hideQuotaMetrics ? '-' : formatQuotaLimit(tenant.quotas?.dailyTicketQuota)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        {tenant.status === 'PENDING_APPROVAL' ? (
-                          <>
-                            <Button
-                              type="button"
-                              variant="platform"
-                              size="sm"
-                              disabled={mutations.isMutating}
-                              onClick={() => void mutations.handleApprove(tenant)}
-                              className="text-xs"
-                            >
-                              Phê duyệt
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={mutations.isMutating}
-                              onClick={() => openTenantDrawer(tenant, 'reject')}
-                              className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
-                            >
-                              Từ chối
-                            </Button>
-                          </>
-                        ) : null}
-
-                        {tenant.status === 'ACTIVE' ? (
-                          <>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openTenantDrawer(tenant, 'quotas')}
-                              className="border-nt-platform-accent text-xs text-nt-platform-accent hover:bg-nt-platform-accent-wash focus-visible:ring-nt-platform-accent/30"
-                            >
-                              Điều chỉnh hạn ngạch
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => mutations.openStatusConfirm(tenant, 'suspend')}
-                              className="border-nt-amber-ink text-xs text-nt-amber-ink hover:bg-nt-amber-wash focus-visible:ring-nt-amber-ink/25"
-                            >
-                              Tạm ngưng
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openTenantDrawer(tenant, 'delete')}
-                              className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
-                            >
-                              Xóa
-                            </Button>
-                          </>
-                        ) : null}
-
-                        {tenant.status === 'SUSPENDED' ? (
-                          <>
-                            <Button
-                              type="button"
-                              variant="platform"
-                              size="sm"
-                              onClick={() => mutations.openStatusConfirm(tenant, 'activate')}
-                              className="text-xs"
-                            >
-                              Kích hoạt
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openTenantDrawer(tenant, 'delete')}
-                              className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
-                            >
-                              Xóa
-                            </Button>
-                          </>
-                        ) : null}
-
-                        {tenant.status === 'REJECTED' ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openTenantDrawer(tenant, 'delete')}
-                            className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
-                          >
-                            Xóa
-                          </Button>
-                        ) : null}
-                      </div>
+          {/* Table */}
+          <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-nt-rule bg-nt-well text-xs font-semibold text-nt-ink-muted">
+                  <th className="px-4 py-3">Cơ sở</th>
+                  <th className="px-4 py-3">Trạng thái</th>
+                  <th className="px-4 py-3 text-right">Vé hôm nay</th>
+                  <th className="px-4 py-3 text-right">Nhân sự</th>
+                  <th className="px-4 py-3 text-right">Hạn ngạch vé</th>
+                  <th className="px-4 py-3 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-nt-rule">
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={6} className="p-0">
+                      <TableSkeleton
+                        rows={5}
+                        columns={6}
+                        showHeader={false}
+                        surface="bare"
+                        label="Đang tải danh sách cơ sở..."
+                      />
                     </td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                ) : items.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-nt-ink-muted">
+                      Không có cơ sở nào phù hợp với bộ lọc hiện tại.
+                    </td>
+                  </tr>
+                ) : (
+                  items.map((tenant) => {
+                    const hideQuotaMetrics =
+                      tenant.status === 'PENDING_APPROVAL' || tenant.status === 'REJECTED';
+                    return (
+                      <tr key={tenant.id} className="hover:bg-nt-platform-accent-wash/40">
+                        <td className="px-4 py-3">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openTenantDrawer(tenant, 'detail')}
+                            className="h-auto flex-col items-start gap-0.5 px-2 py-1.5 text-left font-normal hover:bg-nt-platform-accent-wash/60"
+                          >
+                            <span className="block font-semibold text-nt-ink hover:text-nt-platform-accent">
+                              {tenant.tenantName}
+                            </span>
+                            <span className="font-mono text-xs text-nt-ink-muted">
+                              {tenant.tenantCode}
+                            </span>
+                          </Button>
+                        </td>
+                        <td className="px-4 py-3">
+                          <SemanticStatusBadge status={tenant.status} />
+                        </td>
+                        <td className="font-tabular px-4 py-3 text-right">
+                          {hideQuotaMetrics ? '-' : (tenant.todayTicketsCount ?? 0)}
+                        </td>
+                        <td className="font-tabular px-4 py-3 text-right">
+                          {hideQuotaMetrics
+                            ? '-'
+                            : `${tenant.activeStaffCount ?? 0} / ${formatQuotaLimit(tenant.quotas?.maxStaffs)}`}
+                        </td>
+                        <td className="font-tabular px-4 py-3 text-right">
+                          {hideQuotaMetrics
+                            ? '-'
+                            : formatQuotaLimit(tenant.quotas?.dailyTicketQuota)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            {tenant.status === 'PENDING_APPROVAL' ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="platform"
+                                  size="sm"
+                                  disabled={mutations.isMutating}
+                                  onClick={() => void mutations.handleApprove(tenant)}
+                                  className="text-xs"
+                                >
+                                  Phê duyệt
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={mutations.isMutating}
+                                  onClick={() => openTenantDrawer(tenant, 'reject')}
+                                  className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                                >
+                                  Từ chối
+                                </Button>
+                              </>
+                            ) : null}
 
-      {/* Pagination Footer */}
-      <div className="flex items-center justify-between text-xs text-nt-ink-muted">
-        <span className="font-tabular">
-          Tổng số: {listResult?.totalElements ?? 0} cơ sở · Trang {page}/{totalPages}
-        </span>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => void setPage(Math.max(1, page - 1))}
-            className="bg-nt-platform-surface text-xs"
-          >
-            Trang trước
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => void setPage(Math.min(totalPages, page + 1))}
-            className="bg-nt-platform-surface text-xs"
-          >
-            Trang sau
-          </Button>
-        </div>
-      </div>
+                            {tenant.status === 'ACTIVE' ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => openTenantDrawer(tenant, 'quotas')}
+                                  className="border-nt-platform-accent text-xs text-nt-platform-accent hover:bg-nt-platform-accent-wash focus-visible:ring-nt-platform-accent/30"
+                                >
+                                  Điều chỉnh hạn ngạch
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => mutations.openStatusConfirm(tenant, 'suspend')}
+                                  className="border-nt-amber-ink text-xs text-nt-amber-ink hover:bg-nt-amber-wash focus-visible:ring-nt-amber-ink/25"
+                                >
+                                  Tạm ngưng
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => openTenantDrawer(tenant, 'delete')}
+                                  className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                                >
+                                  Xóa
+                                </Button>
+                              </>
+                            ) : null}
+
+                            {tenant.status === 'SUSPENDED' ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="platform"
+                                  size="sm"
+                                  onClick={() => mutations.openStatusConfirm(tenant, 'activate')}
+                                  className="text-xs"
+                                >
+                                  Kích hoạt
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => openTenantDrawer(tenant, 'delete')}
+                                  className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                                >
+                                  Xóa
+                                </Button>
+                              </>
+                            ) : null}
+
+                            {tenant.status === 'REJECTED' ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openTenantDrawer(tenant, 'delete')}
+                                className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                              >
+                                Xóa
+                              </Button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="flex items-center justify-between text-xs text-nt-ink-muted">
+            <span className="font-tabular">
+              Tổng số: {listResult?.totalElements ?? 0} cơ sở · Trang {page}/{totalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => void setPage(Math.max(1, page - 1))}
+                className="bg-nt-platform-surface text-xs"
+              >
+                Trang trước
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page >= totalPages}
+                onClick={() => void setPage(Math.min(totalPages, page + 1))}
+                className="bg-nt-platform-surface text-xs"
+              >
+                Trang sau
+              </Button>
+            </div>
+          </div>
+        </TabsContent>
+      </Tabs>
 
       {/* Drawers & Modals */}
       {drawer === 'provision' ? (

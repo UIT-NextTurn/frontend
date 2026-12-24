@@ -1,0 +1,112 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
+
+function assertNoDanglingAriaControls(): void {
+  const tabs = screen.getAllByRole('tab');
+  for (const tab of tabs) {
+    const controlsId = tab.getAttribute('aria-controls');
+    if (tab.getAttribute('aria-selected') === 'true') {
+      expect(controlsId).toBeTruthy();
+      const panel = document.getElementById(controlsId!);
+      expect(panel).not.toBeNull();
+      expect(panel).toHaveAttribute('role', 'tabpanel');
+      expect(panel).toHaveAttribute('aria-labelledby', tab.id);
+    } else {
+      expect(controlsId).toBeNull();
+    }
+  }
+}
+
+describe('Tabs', () => {
+  it('supports roving tabIndex, arrow/Home/End navigation, and valid tabpanel wiring without dangling aria-controls', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <Tabs defaultValue="first">
+        <TabsList aria-label="Sample tabs">
+          <TabsTrigger value="first">First</TabsTrigger>
+          <TabsTrigger value="second" disabled>
+            Second
+          </TabsTrigger>
+          <TabsTrigger value="third">Third</TabsTrigger>
+          <TabsTrigger value="fourth">Fourth</TabsTrigger>
+        </TabsList>
+        <TabsContent value="first">First panel</TabsContent>
+        <TabsContent value="second">Second panel</TabsContent>
+        <TabsContent value="third">Third panel</TabsContent>
+        <TabsContent value="fourth">Fourth panel</TabsContent>
+      </Tabs>
+    );
+
+    const first = screen.getByRole('tab', { name: 'First' });
+    const third = screen.getByRole('tab', { name: 'Third' });
+    const fourth = screen.getByRole('tab', { name: 'Fourth' });
+
+    await user.tab();
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(third).toHaveAttribute('tabindex', '-1');
+    expect(fourth).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('First panel');
+    assertNoDanglingAriaControls();
+
+    // Skips disabled "Second" tab
+    await user.keyboard('{ArrowRight}');
+    expect(third).toHaveFocus();
+    expect(third).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Third panel');
+    assertNoDanglingAriaControls();
+
+    // End jumps to last enabled tab
+    await user.keyboard('{End}');
+    expect(fourth).toHaveFocus();
+    expect(fourth).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Fourth panel');
+    assertNoDanglingAriaControls();
+
+    // Home jumps back to first enabled tab
+    await user.keyboard('{Home}');
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('First panel');
+    assertNoDanglingAriaControls();
+  });
+
+  it('supports manual activationMode so arrow keys move focus without activating until Enter', async () => {
+    const user = userEvent.setup();
+    const onValueChange = jest.fn();
+
+    render(
+      <Tabs defaultValue="one" activationMode="manual" onValueChange={onValueChange}>
+        <TabsList aria-label="Manual tabs">
+          <TabsTrigger value="one">One</TabsTrigger>
+          <TabsTrigger value="two">Two</TabsTrigger>
+          <TabsTrigger value="three">Three</TabsTrigger>
+        </TabsList>
+        <TabsContent value="one">Panel one</TabsContent>
+        <TabsContent value="two">Panel two</TabsContent>
+        <TabsContent value="three">Panel three</TabsContent>
+      </Tabs>
+    );
+
+    const one = screen.getByRole('tab', { name: 'One' });
+    const two = screen.getByRole('tab', { name: 'Two' });
+
+    await user.tab();
+    expect(one).toHaveFocus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(two).toHaveFocus();
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Panel one');
+    assertNoDanglingAriaControls();
+
+    await user.keyboard('{Enter}');
+    expect(onValueChange).toHaveBeenCalledWith('two');
+    expect(two).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Panel two');
+    assertNoDanglingAriaControls();
+  });
+});

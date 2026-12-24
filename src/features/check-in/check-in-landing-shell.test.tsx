@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { saveCheckInDraft } from '@/features/check-in/check-in-draft';
 
@@ -340,5 +341,70 @@ describe('CheckInLandingShell', () => {
       'href',
       '/clinic-sai-gon/book'
     );
+  });
+
+  it('supports arrow-key tab navigation with valid tabpanel wiring and renders walk-in service checkmark indicators', async () => {
+    const user = userEvent.setup();
+    const basePayload = makeResolvePayload();
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ...basePayload,
+          data: {
+            ...basePayload.data,
+            availableServices: [
+              ...basePayload.data.availableServices,
+              {
+                id: 'svc-2',
+                serviceCode: 'XN',
+                serviceName: 'Xét nghiệm nhanh',
+                standardDuration: 10,
+                price: 80000,
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    render(
+      <CheckInLandingShell
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialToken="tok-a11y"
+      />
+    );
+
+    const appointmentTab = await screen.findByRole('tab', { name: 'Tôi đã đặt lịch hẹn' });
+    const walkInTab = screen.getByRole('tab', { name: 'Lấy số vãng lai' });
+
+    expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
+    expect(walkInTab).not.toHaveAttribute('aria-controls');
+    const appointmentPanel = screen.getByRole('tabpanel');
+    expect(appointmentPanel).toHaveAttribute('aria-labelledby', appointmentTab.id);
+    expect(appointmentTab).toHaveAttribute('aria-controls', appointmentPanel.id);
+
+    appointmentTab.focus();
+    await user.keyboard('{ArrowRight}');
+
+    expect(walkInTab).toHaveFocus();
+    expect(walkInTab).toHaveAttribute('aria-selected', 'true');
+    expect(appointmentTab).not.toHaveAttribute('aria-controls');
+    const walkInPanel = screen.getByRole('tabpanel');
+    expect(walkInPanel).toHaveAttribute('aria-labelledby', walkInTab.id);
+    expect(walkInTab).toHaveAttribute('aria-controls', walkInPanel.id);
+
+    const firstService = screen.getByRole('radio', { name: /Khám nội/i });
+    const secondService = screen.getByRole('radio', { name: /Xét nghiệm nhanh/i });
+
+    await user.click(firstService);
+    expect(firstService).toBeChecked();
+    expect(firstService.querySelector('[data-selected-indicator="true"]')).toHaveAttribute(
+      'aria-hidden',
+      'true'
+    );
+    expect(secondService.querySelector('[data-selected-indicator="true"]')).toBeNull();
   });
 });
