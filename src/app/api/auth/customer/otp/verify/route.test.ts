@@ -25,6 +25,7 @@ jest.mock('next/headers', () => ({
 const SECRET_V1 = 'v1:11111111111111111111111111111111';
 const INTERNAL_CODE_PATTERN =
   /\b(?:SYS|AUTH|TENANT|STF|SVC|CAL|APPT|TICKET|QUEUE|COUNTER|CHECKIN|FEEDBACK|NOTIF|DASH|ADMIN)_\d{3}\b/;
+const DEV_MOCK_OTP_OPT_IN_ENV = 'NEXTTURN_ALLOW_DEV_MOCK_OTP_TOKEN';
 
 function makeVerifyRequest(body: unknown, headers: Readonly<Record<string, string>> = {}): Request {
   return new Request('http://localhost:3000/api/auth/customer/otp/verify', {
@@ -51,6 +52,22 @@ function extractCookieValue(setCookieHeader: string): string {
       ? setCookieHeader.slice(eqIndex + 1, firstSemi)
       : setCookieHeader.slice(eqIndex + 1);
   return decodeURIComponent(rawValue);
+}
+
+function mockBackendMockKeycloakTokenOnce(): void {
+  jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          accessToken: 'mock-keycloak-customer-access-token-secret.user@example.vn',
+          refreshToken: 'mock-keycloak-customer-refresh-token-secret.user@example.vn',
+          userId: 'user-123',
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    )
+  );
 }
 
 describe('POST /api/auth/customer/otp/verify', () => {
@@ -140,6 +157,74 @@ describe('POST /api/auth/customer/otp/verify', () => {
     expect(logged).not.toContain('secret.user@example.vn');
     expect(logged).not.toContain(fullMockToken);
     expect(logged).not.toContain('123456');
+  });
+
+  it('keeps mock-keycloak-* fail-closed when the dev override env var is unset', async () => {
+    const errorLogSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    delete process.env[DEV_MOCK_OTP_OPT_IN_ENV];
+    mockBackendMockKeycloakTokenOnce();
+
+    const response = await POST(
+      makeVerifyRequest({
+        tenantCode: 'pk-alpha',
+        email: 'secret.user@example.vn',
+        otp: '123456',
+      })
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    await expect(response.json()).resolves.toMatchObject({ errorCode: 'AUTH_011' });
+    expect(errorLogSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps mock-keycloak-* fail-closed in production even with the dev override opted in', async () => {
+    const errorLogSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    process.env = { ...process.env, NODE_ENV: 'production' };
+    process.env[DEV_MOCK_OTP_OPT_IN_ENV] = '1';
+    mockBackendMockKeycloakTokenOnce();
+
+    const response = await POST(
+      makeVerifyRequest({
+        tenantCode: 'pk-alpha',
+        email: 'secret.user@example.vn',
+        otp: '123456',
+      })
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    await expect(response.json()).resolves.toMatchObject({ errorCode: 'AUTH_011' });
+    expect(errorLogSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts mock-keycloak-* tokens only in non-production with the dev override opted in', async () => {
+    const errorLogSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    process.env = { ...process.env, NODE_ENV: 'test' };
+    process.env[DEV_MOCK_OTP_OPT_IN_ENV] = '1';
+    mockBackendMockKeycloakTokenOnce();
+
+    const response = await POST(
+      makeVerifyRequest({
+        tenantCode: 'pk-alpha',
+        email: 'secret.user@example.vn',
+        otp: '123456',
+      })
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      data: { status: 'authenticated' },
+    });
+
+    const setCookies = response.headers.getSetCookie();
+    const accessCookie = findSetCookie(setCookies, CUSTOMER_COOKIE_NAMES.accessToken);
+    expect(accessCookie).toBeDefined();
+    expect(extractCookieValue(accessCookie ?? '')).toBe(
+      'mock-keycloak-customer-access-token-secret.user@example.vn'
+    );
+    expect(errorLogSpy).not.toHaveBeenCalled();
   });
 
   it('fails closed with 503 and writes zero cookies when backend omits userId', async () => {

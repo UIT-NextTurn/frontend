@@ -270,10 +270,15 @@ export function AppointmentBookingScreen({
     enabled: Boolean(selectedServiceId),
   });
 
+  const directory = directoryQuery.data ?? null;
+  const effectiveSelectedDate =
+    selectedDate && directory?.windowDates.includes(selectedDate) ? selectedDate : null;
+
   const slotsQuery = useQuery({
-    queryKey: ['booking', tenantSlug, 'slots', selectedServiceId, selectedDate],
-    queryFn: () => fetchAvailableSlots(tenantSlug, selectedServiceId ?? '', selectedDate ?? ''),
-    enabled: Boolean(selectedServiceId && selectedDate),
+    queryKey: ['booking', tenantSlug, 'slots', selectedServiceId, effectiveSelectedDate],
+    queryFn: () =>
+      fetchAvailableSlots(tenantSlug, selectedServiceId ?? '', effectiveSelectedDate ?? ''),
+    enabled: Boolean(selectedServiceId && effectiveSelectedDate),
     retry: false,
   });
 
@@ -281,7 +286,6 @@ export function AppointmentBookingScreen({
     selfSessionOverride ??
     (sessionQuery.data?.status === 'authenticated' ? sessionQuery.data.session : null);
 
-  const directory = directoryQuery.data ?? null;
   const firstWindowMonth = directory?.windowDates[0]?.slice(0, 7) ?? null;
   const activeVisibleMonth = useMemo(() => {
     if (!directory || directory.windowDates.length === 0) {
@@ -364,6 +368,7 @@ export function AppointmentBookingScreen({
     setExplicitServiceId(serviceId);
     setSelectedServicePointId(null);
     setSelectedDate(null);
+    setVisibleMonthOverride(null);
     setConflictState(null);
     setStep2AlertMessage(null);
     setAppt017Message(null);
@@ -833,7 +838,7 @@ export function AppointmentBookingScreen({
                   <BookingDatePicker
                     windowDates={directory.windowDates}
                     enabledDates={enabledDates}
-                    selectedDate={selectedDate}
+                    selectedDate={effectiveSelectedDate}
                     isLoadingAvailability={
                       Boolean(activeVisibleMonth) && availabilityQuery.isPending
                     }
@@ -851,14 +856,14 @@ export function AppointmentBookingScreen({
           </div>
         ) : null}
 
-        {currentStep === 2 && selectedService && selectedDate ? (
+        {currentStep === 2 && selectedService && effectiveSelectedDate ? (
           <div className="space-y-4 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-pane border border-nt-rule bg-nt-well px-3.5 py-2.5">
               <div className="space-y-0.5 text-sm">
                 <p className="font-semibold text-nt-ink">{selectedService.serviceName}</p>
                 <p className="text-xs text-nt-ink-muted">
                   {selectedServicePointName} · Ngày{' '}
-                  <span className="font-tabular font-semibold">{selectedDate}</span>
+                  <span className="font-tabular font-semibold">{effectiveSelectedDate}</span>
                 </p>
               </div>
               <Button

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { BookingDatePicker } from './booking-date-picker';
@@ -67,16 +67,183 @@ describe('BookingDatePicker', () => {
     );
 
     expect(screen.getByText('Tháng 12/2026')).toBeInTheDocument();
+    expect(screen.getAllByText(/Tháng \d+\/\d{4}/)).toHaveLength(1);
     expect(screen.getByRole('radio', { name: /2026-12-30/ })).toBeDisabled();
     expect(screen.getByRole('radio', { name: /2026-12-31/ })).toBeEnabled();
     expect(screen.queryByRole('radio', { name: /2027-01-01/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tháng trước' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     expect(onVisibleMonthChange).toHaveBeenCalledWith('2026-12');
 
     await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
 
     expect(screen.getByText('Tháng 1/2027')).toBeInTheDocument();
+    expect(screen.getAllByText(/Tháng \d+\/\d{4}/)).toHaveLength(1);
     expect(screen.getByRole('radio', { name: /2027-01-01/ })).toBeDisabled();
     expect(screen.getByRole('radio', { name: /2027-01-02/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: /2027-01-03/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Tháng sau' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     expect(onVisibleMonthChange).toHaveBeenCalledWith('2027-01');
+  });
+
+  it('bounds selectable dates by today and maxAdvanceBookingDays window dates', async () => {
+    const user = userEvent.setup();
+    const onSelectDate = jest.fn();
+
+    render(
+      <BookingDatePicker
+        windowDates={['2026-12-23', '2026-12-24', '2026-12-25']}
+        enabledDates={null}
+        selectedDate={null}
+        onSelectDate={onSelectDate}
+      />
+    );
+
+    expect(screen.getByRole('radio', { name: /2026-12-22/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /2026-12-23/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: /2026-12-25/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: /2026-12-26/ })).toBeDisabled();
+
+    await user.click(screen.getByRole('radio', { name: /2026-12-26/ }));
+    expect(onSelectDate).not.toHaveBeenCalled();
+  });
+
+  it('disables dates without available Time Slots and prevents clicking them', async () => {
+    const user = userEvent.setup();
+    const onSelectDate = jest.fn();
+
+    render(
+      <BookingDatePicker
+        windowDates={['2026-12-11', '2026-12-12', '2026-12-13']}
+        enabledDates={new Set(['2026-12-13'])}
+        selectedDate={null}
+        onSelectDate={onSelectDate}
+      />
+    );
+
+    const noSlotDay = screen.getByRole('radio', { name: /2026-12-12/ });
+    expect(noSlotDay).toBeDisabled();
+    await user.click(noSlotDay);
+    expect(onSelectDate).not.toHaveBeenCalled();
+
+    const availableDay = screen.getByRole('radio', { name: /2026-12-13/ });
+    await user.click(availableDay);
+    expect(onSelectDate).toHaveBeenCalledWith('2026-12-13');
+  });
+
+  it('notifies onVisibleMonthChange exactly once per visible month for prefetching', async () => {
+    const user = userEvent.setup();
+    const onVisibleMonthChange = jest.fn();
+    const baseProps = {
+      windowDates: ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'],
+      enabledDates: new Set(['2026-12-31', '2027-01-02']),
+      onSelectDate: jest.fn(),
+    } as const;
+
+    const { rerender } = render(
+      <BookingDatePicker
+        {...baseProps}
+        selectedDate={null}
+        onVisibleMonthChange={onVisibleMonthChange}
+      />
+    );
+
+    expect(onVisibleMonthChange).toHaveBeenCalledTimes(1);
+    expect(onVisibleMonthChange).toHaveBeenLastCalledWith('2026-12');
+
+    rerender(
+      <BookingDatePicker
+        {...baseProps}
+        selectedDate="2026-12-31"
+        onVisibleMonthChange={onVisibleMonthChange}
+      />
+    );
+    expect(onVisibleMonthChange).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
+    expect(onVisibleMonthChange).toHaveBeenCalledTimes(2);
+    expect(onVisibleMonthChange).toHaveBeenLastCalledWith('2027-01');
+  });
+
+  it('keeps the calendar visible with progressive availability loading instead of a full-grid spinner', () => {
+    const { rerender } = render(
+      <BookingDatePicker
+        windowDates={['2026-12-11', '2026-12-12', '2026-12-13']}
+        enabledDates={null}
+        selectedDate={null}
+        isLoadingAvailability
+        onSelectDate={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toBeInTheDocument();
+    expect(screen.getByText('Tháng 12/2026')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeDisabled();
+    expect(screen.queryByText(/Điểm phục vụ đã chọn chưa có lịch trực/)).not.toBeInTheDocument();
+
+    rerender(
+      <BookingDatePicker
+        windowDates={['2026-12-11', '2026-12-12', '2026-12-13']}
+        enabledDates={new Set(['2026-12-12'])}
+        selectedDate={null}
+        isLoadingAvailability={false}
+        onSelectDate={jest.fn()}
+      />
+    );
+
+    expect(screen.queryByText('Đang kiểm tra ngày còn khung giờ trống...')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeDisabled();
+  });
+
+  it('renders Vietnamese labels and >= 44x44px touch targets with selected state', () => {
+    render(
+      <BookingDatePicker
+        windowDates={['2026-12-11', '2026-12-12']}
+        enabledDates={null}
+        selectedDate="2026-12-12"
+        onSelectDate={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Tháng 12/2026')).toBeInTheDocument();
+    expect(screen.getByText('T2')).toBeInTheDocument();
+
+    const selectedDay = screen.getByRole('radio', { name: /Thứ 7 12\/12 \(2026-12-12\)/ });
+    expect(selectedDay).toBeChecked();
+    expect(selectedDay.className).toContain('min-h-[44px]');
+    expect(selectedDay.className).toContain('min-w-[44px]');
+  });
+
+  it('supports keyboard arrow navigation and Enter selection', async () => {
+    const user = userEvent.setup();
+    const onSelectDate = jest.fn();
+
+    render(
+      <BookingDatePicker
+        windowDates={['2026-12-11', '2026-12-12', '2026-12-13']}
+        enabledDates={null}
+        selectedDate={null}
+        onSelectDate={onSelectDate}
+      />
+    );
+
+    const day12 = screen.getByRole('radio', { name: /2026-12-12/ });
+    act(() => {
+      day12.focus();
+    });
+    expect(day12).toHaveFocus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: /2026-12-13/ })).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    expect(onSelectDate).toHaveBeenCalledWith('2026-12-13');
   });
 });

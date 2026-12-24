@@ -23,6 +23,7 @@ jest.mock('next/headers', () => ({
 
 const SECRET_V1 = 'v1:11111111111111111111111111111111';
 const BACKEND_ORIGIN = 'http://backend.internal:8080';
+const DEV_MOCK_OTP_OPT_IN_ENV = 'NEXTTURN_ALLOW_DEV_MOCK_OTP_TOKEN';
 
 function makeVerifyRequest(body: unknown, headers: Readonly<Record<string, string>> = {}): Request {
   return new Request('http://localhost:3000/api/auth/customer/booking-contact/otp/verify', {
@@ -63,6 +64,21 @@ function mockActiveSession(tenantCode: string, verifiedEmail: string): void {
   const metaValue = extractCookieValue(metaHeader ?? '');
   mockCookieGet.mockImplementation((name: string) =>
     name === CUSTOMER_COOKIE_NAMES.sessionMeta ? { name, value: metaValue } : undefined
+  );
+}
+
+function mockBackendMockKeycloakTokenOnce(): void {
+  jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          userId: 'recipient-1',
+          accessToken: 'mock-keycloak-customer-access-token-ban@example.vn',
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    )
   );
 }
 
@@ -138,6 +154,60 @@ describe('POST /api/auth/customer/booking-contact/otp/verify', () => {
       errorCode: 'AUTH_011',
     });
     expect(consoleSpy).toHaveBeenCalled();
+  });
+
+  it('keeps mock-keycloak-* fail-closed when the dev override env var is unset', async () => {
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    delete process.env[DEV_MOCK_OTP_OPT_IN_ENV];
+    mockBackendMockKeycloakTokenOnce();
+
+    const res = await POST(
+      makeVerifyRequest({ tenantCode: 'pk-alpha', email: 'ban@example.vn', otp: '123456' })
+    );
+
+    expect(res.status).toBe(503);
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+    await expect(res.json()).resolves.toMatchObject({ errorCode: 'AUTH_011' });
+    expect(consoleSpy).toHaveBeenCalled();
+  });
+
+  it('keeps mock-keycloak-* fail-closed in production even with the dev override opted in', async () => {
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    process.env = { ...process.env, NODE_ENV: 'production' };
+    process.env[DEV_MOCK_OTP_OPT_IN_ENV] = '1';
+    mockBackendMockKeycloakTokenOnce();
+
+    const res = await POST(
+      makeVerifyRequest({ tenantCode: 'pk-alpha', email: 'ban@example.vn', otp: '123456' })
+    );
+
+    expect(res.status).toBe(503);
+    expect(res.headers.getSetCookie()).toHaveLength(0);
+    await expect(res.json()).resolves.toMatchObject({ errorCode: 'AUTH_011' });
+    expect(consoleSpy).toHaveBeenCalled();
+  });
+
+  it('accepts mock-keycloak-* tokens only in non-production with the dev override opted in', async () => {
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    process.env = { ...process.env, NODE_ENV: 'test' };
+    process.env[DEV_MOCK_OTP_OPT_IN_ENV] = '1';
+    mockBackendMockKeycloakTokenOnce();
+
+    const res = await POST(
+      makeVerifyRequest({ tenantCode: 'pk-alpha', email: 'ban@example.vn', otp: '123456' })
+    );
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      success: true,
+      data: { status: 'authenticated' },
+    });
+
+    const contactCookie = res.headers
+      .getSetCookie()
+      .find((item) => item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`));
+    expect(contactCookie).toBeDefined();
+    expect(consoleSpy).not.toHaveBeenCalled();
   });
 
   it('mints 15-minute nt_booking_contact cookie and leaves nt_customer_* cookies untouched', async () => {

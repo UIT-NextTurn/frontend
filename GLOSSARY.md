@@ -145,3 +145,7 @@ _Avoid_: Message, Snippet, Email template
 **Overtime Alert**:
 A dashboard signal that a Service Point has served several consecutive Queue Tickets beyond the Service's standard duration (Vietnamese UI: *Cảnh báo vượt định mức*).
 _Avoid_: Delay warning, SLA breach
+
+**Turn Alert**:
+A Customer-activated browser notification on the active Queue Ticket page when their turn is approaching or called (Vietnamese UI: *Thông báo đến lượt*).
+_Avoid_: Push notification, SMS alert, Turn reminder

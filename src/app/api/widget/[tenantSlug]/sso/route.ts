@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
-import { validateCustomerAuthTokenPayload } from '@/lib/auth/customer-session';
+import {
+  validateCustomerAuthTokenPayload,
+  isDevMockOtpTokenAllowed,
+} from '@/lib/auth/customer-session';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import {
   buildBffErrorResponse,
@@ -180,7 +183,9 @@ export async function POST(request: Request, context: WidgetRouteContext) {
   }
 
   const successEnvelope = parseBackendSuccessEnvelope(upstreamPayload);
-  const tokenValidation = validateCustomerAuthTokenPayload(successEnvelope?.data);
+  const tokenValidation = validateCustomerAuthTokenPayload(successEnvelope?.data, {
+    allowDevMockToken: isDevMockOtpTokenAllowed(),
+  });
   if (!tokenValidation.ok) {
     console.error('[widget-sso] fail-closed', {
       tenantCode,
