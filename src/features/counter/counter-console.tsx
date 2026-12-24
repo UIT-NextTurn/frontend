@@ -849,7 +849,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                 label="Đang tải bảng điều phối..."
               />
             ) : (
-              <div className="flex min-h-0 items-start gap-4">
+              <div className="flex min-h-0 flex-col items-stretch gap-4 lg:flex-row lg:items-start">
                 <div className="min-w-0 flex-1">
                   <CounterKanbanBoard
                     callingTickets={board?.callingTickets ?? EMPTY_TICKETS}

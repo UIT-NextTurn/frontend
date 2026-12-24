@@ -39,8 +39,9 @@ describe('CustomerWebShell', () => {
       expect(ticketsLink).toHaveAttribute('href', '/pk%20alpha%2F1/tickets/recover');
       expect(accountLink).toHaveAttribute('href', '/pk%20alpha%2F1/account');
 
+      const expectedMinHeight = nav === mobileNav ? 'min-h-[48px]' : 'min-h-[44px]';
       for (const link of [servicesLink, bookLink, ticketsLink, accountLink]) {
-        expect(link.className).toContain('min-h-[44px]');
+        expect(link.className).toContain(expectedMinHeight);
       }
     }
 

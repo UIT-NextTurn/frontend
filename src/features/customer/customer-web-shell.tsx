@@ -131,7 +131,7 @@ export function CustomerWebShell({
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-nt-control px-1 py-1.5 text-center text-[11px] font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25',
+                  'flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-nt-control px-1 py-1.5 text-center text-[11px] font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25',
                   active
                     ? 'bg-nt-tenant-brand text-nt-tenant-brand-contrast'
                     : 'text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink'

@@ -73,7 +73,7 @@ export function CounterServicePointDock({
     <aside
       data-testid="service-point-dock"
       aria-label={SERVICE_POINT_DOCK_TITLE}
-      className="w-[260px] shrink-0 rounded-nt-pane border border-nt-rule bg-nt-surface p-3"
+      className="w-full shrink-0 rounded-nt-pane border border-nt-rule bg-nt-surface p-3 lg:w-[260px]"
     >
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-sm font-semibold leading-[1.38] text-nt-ink">
