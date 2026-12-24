@@ -348,7 +348,7 @@ export function PerforatedTicketView({
                     size="sm"
                     aria-pressed={isPulsePaused}
                     onClick={handleTogglePulse}
-                    className="h-8 gap-1.5 border-nt-amber-border bg-nt-customer-card px-2.5 text-xs text-nt-amber-ink hover:bg-nt-well"
+                    className="h-8 gap-1.5 border-nt-amber-ink bg-nt-customer-card px-2.5 text-xs text-nt-amber-ink hover:bg-nt-well"
                   >
                     {isPulsePaused ? (
                       <Play className="h-3.5 w-3.5" aria-hidden="true" />

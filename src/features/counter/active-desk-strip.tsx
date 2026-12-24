@@ -104,6 +104,8 @@ export function ActiveDeskStrip({
   const shortcutPopoverId = useId();
   const shortcutContainerRef = useRef<HTMLDivElement>(null);
   const shortcutTriggerRef = useRef<HTMLButtonElement>(null);
+  const trimmedCallLabel = callLabel.trim();
+  const quickPickLabels = recentCallLabels.filter((label) => label !== trimmedCallLabel);
 
   useEffect(() => {
     if (!isShortcutsOpen) {
@@ -167,7 +169,7 @@ export function ActiveDeskStrip({
       </div>
 
       <div className="flex min-w-0 max-w-full flex-col justify-center gap-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <Label htmlFor="counter-call-label" className="whitespace-nowrap">
             Quầy phục vụ
           </Label>
@@ -195,13 +197,13 @@ export function ActiveDeskStrip({
         )}
       </div>
 
-      {recentCallLabels.length > 0 && (
+      {quickPickLabels.length > 0 && (
         <div
           role="group"
           aria-label="Quầy phục vụ gần đây"
           className="flex min-w-0 flex-wrap items-center gap-1.5"
         >
-          {recentCallLabels.map((label) => (
+          {quickPickLabels.map((label) => (
             <Button
               key={label}
               type="button"
@@ -228,7 +230,7 @@ export function ActiveDeskStrip({
           className={cn(
             'h-10 min-h-[40px] gap-1.5 px-2.5 text-xs font-medium',
             shortcutsEnabled
-              ? 'border-nt-brand-border bg-nt-brand-wash text-nt-brand hover:bg-nt-brand-wash/80'
+              ? 'border-nt-brand bg-nt-brand-wash text-nt-brand hover:bg-nt-brand-wash/80'
               : 'border-nt-rule-strong bg-nt-well text-nt-ink-muted hover:bg-nt-well/80'
           )}
         >
@@ -299,7 +301,7 @@ export function ActiveDeskStrip({
           data-testid="active-ticket-spotlight"
           data-spotlight-status={spotlight.status}
           className={cn(
-            'flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-nt-control border px-2.5 py-1',
+            'flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-nt-control border px-2.5 py-1',
             spotlight.status === 'CALLING'
               ? 'border-nt-amber-border bg-nt-amber-wash'
               : 'border-nt-moss-border bg-nt-moss-wash'
@@ -329,7 +331,7 @@ export function ActiveDeskStrip({
         </div>
       ) : null}
 
-      <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+      <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
         <span
           data-testid="refresh-countdown"
           className="font-tabular whitespace-nowrap font-mono text-xs text-nt-ink-muted"
