@@ -65,6 +65,10 @@ describe('LobbyDisplayBoard', () => {
     expect(screen.getByText('Phòng khám Sài Gòn')).toBeInTheDocument();
     expect(screen.getByText('Đang gọi số')).toBeInTheDocument();
     expect(screen.getByText('Đang phục vụ')).toBeInTheDocument();
+    const headings = Array.from(document.querySelectorAll('main h1, main h2')).map(
+      (node) => node.tagName
+    );
+    expect(headings).toEqual(['H1', 'H2', 'H2']);
     expect(screen.getByText('A-002')).toBeInTheDocument();
     expect(screen.getByText('A-001')).toBeInTheDocument();
     expect(screen.getByText('B-001')).toBeInTheDocument();

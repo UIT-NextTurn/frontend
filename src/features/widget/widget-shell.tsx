@@ -535,7 +535,7 @@ export function WidgetShell({
           <Card className="border-nt-crimson-border bg-nt-customer-card p-5">
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-              <AlertTitle>Không thể nhúng tiện ích đặt lịch</AlertTitle>
+              <AlertTitle as="h1">Không thể nhúng tiện ích đặt lịch</AlertTitle>
               <AlertDescription>{UNTRUSTED_ORIGIN_COPY}</AlertDescription>
             </Alert>
           </Card>
@@ -593,7 +593,7 @@ export function WidgetShell({
           <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-              <AlertTitle>Không thể kết nối phiên tài khoản</AlertTitle>
+              <AlertTitle as="h1">Không thể kết nối phiên tài khoản</AlertTitle>
               <AlertDescription>{HANDSHAKE_TIMEOUT_COPY}</AlertDescription>
             </Alert>
             <div className="flex flex-wrap items-center gap-3">
@@ -656,7 +656,7 @@ export function WidgetShell({
           <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
             <Alert>
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-              <AlertTitle>Đã đăng xuất phiên đặt lịch</AlertTitle>
+              <AlertTitle as="h1">Đã đăng xuất phiên đặt lịch</AlertTitle>
               <AlertDescription>Phiên tài khoản từ trang chủ đã được đăng xuất.</AlertDescription>
             </Alert>
             <Button
@@ -681,7 +681,7 @@ export function WidgetShell({
         <div className="mx-auto w-full max-w-[640px]">
           <Alert variant="destructive" className="space-y-3">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle>Không thể kết nối phiên tài khoản</AlertTitle>
+            <AlertTitle as="h1">Không thể kết nối phiên tài khoản</AlertTitle>
             <AlertDescription className="space-y-3">
               <p>{state.message}</p>
               {state.retryable ? (
@@ -710,7 +710,7 @@ export function WidgetShell({
         aria-live="polite"
         className="mx-auto w-full max-w-[640px] rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-5"
       >
-        <p className="text-sm font-semibold text-nt-tenant-brand">{tenantName}</p>
+        <h1 className="text-sm font-semibold text-nt-tenant-brand">{tenantName}</h1>
         <p className="mt-1 text-sm text-nt-ink-muted">Đang kết nối phiên đặt lịch...</p>
       </div>
     </main>

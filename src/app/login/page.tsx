@@ -41,7 +41,7 @@ export default async function LoginPage() {
           </div>
 
           <div className="space-y-2">
-            <h2 className="text-2xl font-bold leading-[1.28]">Dành cho nhân sự cơ sở</h2>
+            <p className="text-2xl font-bold leading-[1.28]">Dành cho nhân sự cơ sở</p>
             <p className="text-sm leading-[1.55] text-nt-paper/75">
               Quản trị viên cơ sở và Nhân viên quầy đăng nhập bằng mã cơ sở do nền tảng cấp.
             </p>

@@ -69,9 +69,11 @@ describe('/login Tenant Selection', () => {
     expect(rail.className).toContain('lg:w-[420px]');
     expect(rail.className).toContain('lg:shrink-0');
 
+    expect(screen.getByText('Dành cho nhân sự cơ sở')).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Dành cho nhân sự cơ sở' })
+      screen.getByRole('heading', { level: 1, name: 'Đăng nhập nhân sự' })
     ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
     expect(screen.getByText('Quản trị viên cơ sở')).toBeInTheDocument();
     expect(screen.getByText('Nhân viên quầy')).toBeInTheDocument();
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { CalendarDays, Clock, RefreshCw } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -27,7 +27,6 @@ export interface AccountLedgerCardProps {
  * inline `Thử đồng bộ lại` action that never navigates the card.
  */
 export function AccountLedgerCard({ tenantSlug, entry, state, onRetry }: AccountLedgerCardProps) {
-  const router = useRouter();
   const href = `/${encodeURIComponent(tenantSlug)}/appointments/${encodeURIComponent(
     entry.appointmentCode
   )}`;
@@ -36,34 +35,25 @@ export function AccountLedgerCard({ tenantSlug, entry, state, onRetry }: Account
   const displaySlotStart = state.status === 'live' ? state.appointment.slotStart : entry.slotStart;
   const displaySlotEnd = state.status === 'live' ? state.appointment.slotEnd : entry.slotEnd;
 
-  function openAppointment(): void {
-    router.push(href);
-  }
-
   return (
     <article
-      role="link"
-      tabIndex={0}
-      aria-label={`Xem lịch hẹn ${entry.appointmentCode}`}
       data-testid={`ledger-card-${entry.appointmentCode}`}
-      onClick={openAppointment}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) {
-          return;
-        }
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          openAppointment();
-        }
-      }}
       className={cn(
-        'cursor-pointer rounded-nt-ticket border bg-nt-customer-card p-4 text-nt-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25',
+        'relative rounded-nt-ticket border bg-nt-customer-card p-4 text-nt-ink',
         isStale ? 'border-dashed border-nt-rule-strong' : 'border-nt-rule'
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <p className="truncate text-sm font-bold text-nt-ink">{entry.serviceName}</p>
+          <p className="truncate text-sm font-bold text-nt-ink">
+            <Link
+              href={href}
+              aria-label={`Xem lịch hẹn ${entry.appointmentCode}`}
+              className="after:absolute after:inset-0 after:rounded-nt-ticket after:content-[''] focus-visible:outline-none focus-visible:after:ring-4 focus-visible:after:ring-nt-tenant-brand/25"
+            >
+              {entry.serviceName}
+            </Link>
+          </p>
           <p className="font-mono text-xs font-semibold tracking-wide text-nt-ink-muted">
             {entry.appointmentCode}
           </p>
@@ -105,11 +95,8 @@ export function AccountLedgerCard({ tenantSlug, entry, state, onRetry }: Account
             type="button"
             variant="secondary"
             size="default"
-            onClick={(event) => {
-              event.stopPropagation();
-              onRetry();
-            }}
-            className="min-h-[44px] w-full"
+            onClick={onRetry}
+            className="relative z-10 min-h-[44px] w-full"
           >
             <RefreshCw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             Thử đồng bộ lại
