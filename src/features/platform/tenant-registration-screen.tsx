@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
+import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import {
   tenantRegistrationSchema,
@@ -407,13 +408,9 @@ export function TenantRegistrationScreen() {
               </fieldset>
 
               <div className="flex items-center justify-end gap-3 border-t border-nt-rule pt-5">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="inline-flex min-h-11 items-center justify-center rounded-nt-control bg-nt-brand px-6 text-sm font-semibold text-nt-on-brand transition-colors hover:bg-nt-brand-strong disabled:opacity-60"
-                >
+                <Button type="submit" disabled={isSubmitting} className="px-6">
                   {isSubmitting ? 'Đang gửi hồ sơ...' : 'Gửi hồ sơ đăng ký'}
-                </button>
+                </Button>
               </div>
             </form>
           </div>

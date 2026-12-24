@@ -82,23 +82,24 @@ export function AnalyticsToolbar({
         {ANALYTICS_TABS.map((tab) => {
           const active = filters.tab === tab;
           return (
-            <button
+            <Button
               key={tab}
               id={`analytics-tab-${tab}`}
               type="button"
+              variant="ghost"
               role="tab"
               aria-selected={active}
               aria-controls={`analytics-panel-${tab}`}
               onClick={() => onTabChange(tab)}
               className={cn(
-                'min-h-[44px] rounded-t-nt-control px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border',
+                'rounded-none rounded-t-nt-control px-3.5 py-2 text-sm font-semibold',
                 active
-                  ? 'border-b-2 border-nt-brand text-nt-brand'
+                  ? 'border-b-2 border-nt-brand text-nt-brand hover:bg-transparent'
                   : 'text-nt-ink-muted hover:text-nt-ink'
               )}
             >
               {ANALYTICS_TAB_LABELS[tab]}
-            </button>
+            </Button>
           );
         })}
       </div>

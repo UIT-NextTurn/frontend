@@ -2341,7 +2341,8 @@ describe('CounterConsole', () => {
         callingTickets: [],
       },
     });
-    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+    // Radix Dialog marks background content aria-hidden and pointer-events: none while open.
+    fireEvent.click(screen.getByRole('button', { name: 'Làm mới', hidden: true }));
 
     await waitFor(() => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();

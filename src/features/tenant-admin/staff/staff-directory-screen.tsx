@@ -480,46 +480,54 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                  <th className="px-4 py-3">
-                    <button
+                  <th className="px-2 py-1">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleSortToggle('staffCode')}
-                      className="inline-flex items-center gap-1 hover:text-nt-ink"
+                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
                     >
                       <span>Mã nhân sự</span>
                       {renderSortIcon('staffCode')}
-                    </button>
+                    </Button>
                   </th>
-                  <th className="px-4 py-3">
-                    <button
+                  <th className="px-2 py-1">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleSortToggle('fullName')}
-                      className="inline-flex items-center gap-1 hover:text-nt-ink"
+                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
                     >
                       <span>Họ tên & liên hệ</span>
                       {renderSortIcon('fullName')}
-                    </button>
+                    </Button>
                   </th>
-                  <th className="px-4 py-3">
-                    <button
+                  <th className="px-2 py-1">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleSortToggle('role')}
-                      className="inline-flex items-center gap-1 hover:text-nt-ink"
+                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
                     >
                       <span>Vai trò</span>
                       {renderSortIcon('role')}
-                    </button>
+                    </Button>
                   </th>
                   <th className="px-4 py-3">Dịch vụ phụ trách</th>
-                  <th className="px-4 py-3">
-                    <button
+                  <th className="px-2 py-1">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleSortToggle('status')}
-                      className="inline-flex items-center gap-1 hover:text-nt-ink"
+                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
                     >
                       <span>Trạng thái</span>
                       {renderSortIcon('status')}
-                    </button>
+                    </Button>
                   </th>
                   <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>

@@ -4,6 +4,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { BoardSkeleton } from '@/components/ui/skeleton';
 import { resolveServerAdjustedNowMs } from '@/lib/bff/server-clock';
@@ -155,6 +156,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const toastIdRef = useRef(0);
   const toastTimersRef = useRef<Set<number>>(new Set());
   const callingCardRefs = useRef(new Map<string, HTMLDivElement>());
+  const pendingFocusTicketIdRef = useRef<string | null>(null);
   const pendingConflictRef = useRef<PendingConflict | null>(null);
   const announcedAutoCompleteIdsRef = useRef<Set<string>>(new Set());
   const previousServingTicketsRef = useRef<Map<string, string> | null>(null);
@@ -679,12 +681,9 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     if (isMutationInFlight) {
       return;
     }
-    const ticketId = activeNoShowConfirmTicket?.id ?? null;
+    pendingFocusTicketIdRef.current = activeNoShowConfirmTicket?.id ?? null;
     setNoShowConfirmTicket(null);
-    if (ticketId) {
-      focusCallingCard(ticketId);
-    }
-  }, [isMutationInFlight, activeNoShowConfirmTicket, focusCallingCard]);
+  }, [isMutationInFlight, activeNoShowConfirmTicket]);
 
   const handleConfirmNoShow = useCallback(async () => {
     if (!activeNoShowConfirmTicket || isMutationInFlight) {
@@ -903,13 +902,15 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
               className="pointer-events-auto flex items-start justify-between gap-3 rounded-nt-pane border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm text-nt-ink shadow-nt-popover"
             >
               <span>{toast.message}</span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => dismissToast(toast.id)}
-                className="shrink-0 text-xs font-semibold text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border"
+                className="shrink-0 px-2 text-xs text-nt-brand"
               >
                 Đóng
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -938,6 +939,13 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
           pendingAction?.type === 'no-show' &&
           pendingAction.ticketId === activeNoShowConfirmTicket.id
         }
+        onCloseAutoFocus={(event) => {
+          const ticketId = pendingFocusTicketIdRef.current;
+          pendingFocusTicketIdRef.current = null;
+          if (ticketId && focusCallingCard(ticketId)) {
+            event.preventDefault();
+          }
+        }}
       />
     </main>
   );

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import {
   OVERVIEW_RANGE_OPTIONS,
   OVERVIEW_REFRESH_INTERVAL_SECONDS,
@@ -252,20 +253,20 @@ export function PlatformOverviewScreen() {
             className="inline-flex rounded-nt-control border border-nt-rule bg-nt-platform-surface p-0.5"
           >
             {OVERVIEW_RANGE_OPTIONS.map((option) => (
-              <button
+              <Button
                 key={option}
                 type="button"
+                variant={days === option ? 'platform' : 'ghost'}
+                size="sm"
                 aria-pressed={days === option}
                 onClick={() => handleSelectDays(option)}
                 className={cn(
-                  'rounded-nt-instrument px-3 py-1.5 text-xs font-semibold transition-colors',
-                  days === option
-                    ? 'bg-nt-platform-accent text-nt-on-brand'
-                    : 'text-nt-ink-muted hover:text-nt-ink'
+                  'rounded-nt-instrument text-xs',
+                  days === option ? '' : 'text-nt-ink-muted hover:text-nt-ink'
                 )}
               >
                 {option} ngày
-              </button>
+              </Button>
             ))}
           </div>
 
@@ -276,18 +277,20 @@ export function PlatformOverviewScreen() {
             Làm mới sau {secondsRemaining}s
           </span>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={handleManualRefresh}
             disabled={isFetching}
-            className="inline-flex items-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-3 py-1.5 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+            className="gap-1.5 bg-nt-platform-surface text-xs"
           >
             <RefreshCw
               className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')}
               aria-hidden="true"
             />
             <span>Làm mới</span>
-          </button>
+          </Button>
         </div>
       </div>
 

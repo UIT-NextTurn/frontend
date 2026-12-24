@@ -2,6 +2,9 @@
 
 import { useState } from 'react';
 
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
 import type { CounterReservationEvaluation } from './counter-appointment-reservation';
 import {
   APPOINTED_SERVICE_POINT_LOCK_MESSAGE,
@@ -11,7 +14,6 @@ import {
   describeSelectedServicePointIssue,
 } from './counter-service-point-dispatch';
 import type { CounterSpecialistLoad } from './counter-snapshot.schema';
-import { cn } from '@/lib/utils';
 
 export interface CounterServicePointDockProps {
   specialists: CounterSpecialistLoad[];
@@ -51,16 +53,18 @@ export function CounterServicePointDock({
 
   if (isCollapsed) {
     return (
-      <div data-testid="service-point-dock" className="flex w-10 shrink-0 justify-end">
-        <button
+      <div data-testid="service-point-dock" className="flex w-11 shrink-0 justify-end">
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           aria-expanded={false}
           aria-label={`Mở ${SERVICE_POINT_DOCK_TITLE}`}
           onClick={() => setIsCollapsed(false)}
-          className="h-24 w-10 rounded-nt-pane border border-nt-rule-strong bg-nt-surface px-1 text-xs font-semibold text-nt-ink-muted transition-colors hover:bg-nt-brand-wash hover:text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none"
+          className="h-24 w-11 rounded-nt-pane bg-nt-surface px-1 text-xs text-nt-ink-muted hover:bg-nt-brand-wash hover:text-nt-brand"
         >
           Mở
-        </button>
+        </Button>
       </div>
     );
   }
@@ -75,15 +79,17 @@ export function CounterServicePointDock({
         <h2 className="text-sm font-semibold leading-[1.38] text-nt-ink">
           {SERVICE_POINT_DOCK_TITLE}
         </h2>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           aria-expanded={true}
           aria-label={`Thu gọn ${SERVICE_POINT_DOCK_TITLE}`}
           onClick={() => setIsCollapsed(true)}
-          className="shrink-0 rounded-nt-control border border-nt-rule-strong px-1.5 py-0.5 text-[11px] font-medium text-nt-ink-muted transition-colors hover:bg-nt-brand-wash hover:text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none"
+          className="shrink-0 px-2 text-xs font-medium text-nt-ink-muted hover:bg-nt-brand-wash hover:text-nt-brand"
         >
           Thu gọn
-        </button>
+        </Button>
       </div>
 
       {isOverrideLocked && (
@@ -97,25 +103,25 @@ export function CounterServicePointDock({
       )}
 
       <div className="mt-3 space-y-2">
-        <button
+        <Button
           type="button"
+          variant="outline"
           data-testid="service-point-auto"
           aria-pressed={selectedProviderId === null}
           disabled={isOverrideLocked}
           onClick={() => onSelectProvider(null)}
           className={cn(
-            'w-full rounded-nt-control border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none',
+            'h-auto w-full flex-col items-stretch justify-start gap-0.5 whitespace-normal px-2.5 py-2 text-left text-xs',
             selectedProviderId === null
-              ? 'border-nt-brand bg-nt-brand-wash font-semibold text-nt-brand'
-              : 'border-nt-rule-strong bg-nt-well text-nt-ink hover:bg-nt-brand-wash',
-            isOverrideLocked && 'cursor-not-allowed opacity-60'
+              ? 'border-nt-brand bg-nt-brand-wash font-semibold text-nt-brand hover:bg-nt-brand-wash'
+              : 'border-nt-rule-strong bg-nt-well text-nt-ink hover:bg-nt-brand-wash'
           )}
         >
           <span className="block">{AUTO_BALANCE_LABEL}</span>
           <span className="mt-0.5 block text-[11px] font-normal text-nt-ink-muted">
             Hệ thống chọn Điểm phục vụ ít tải nhất.
           </span>
-        </button>
+        </Button>
 
         {selectedIssueMessage && !isOverrideLocked && (
           <p
@@ -133,8 +139,9 @@ export function CounterServicePointDock({
           <ul className="space-y-2">
             {items.map((item) => (
               <li key={item.key}>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   data-testid={`service-point-${item.providerId ?? item.key}`}
                   data-state={item.state}
                   data-selected={item.selected ? 'true' : 'false'}
@@ -146,11 +153,11 @@ export function CounterServicePointDock({
                     }
                   }}
                   className={cn(
-                    'w-full rounded-nt-control border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none',
+                    'h-auto w-full flex-col items-stretch justify-start gap-0 whitespace-normal px-2.5 py-2 text-left text-xs font-normal',
                     item.selected
                       ? 'border-nt-brand bg-nt-brand-wash'
                       : 'border-nt-rule-strong bg-nt-well',
-                    item.selectable ? 'hover:bg-nt-brand-wash' : 'cursor-not-allowed opacity-70'
+                    item.selectable ? 'hover:bg-nt-brand-wash' : 'opacity-70'
                   )}
                 >
                   <span className="flex items-center justify-between gap-2">
@@ -195,7 +202,7 @@ export function CounterServicePointDock({
                   <span className="block text-[11px] text-nt-ink-muted">
                     Đã phục vụ hôm nay: {item.servedCountToday}
                   </span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

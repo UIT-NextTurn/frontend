@@ -5,6 +5,7 @@ import { Plus, RefreshCw, Search } from 'lucide-react';
 import { parseAsInteger, parseAsString, useQueryState, useQueryStates } from 'nuqs';
 import { useCallback, useEffect, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
@@ -234,14 +235,14 @@ export function TenantLifecycleScreen() {
           </p>
         </div>
 
-        <button
+        <Button
           type="button"
+          variant="platform"
           onClick={() => void setDrawerQuery({ tenant: '', drawer: 'provision' })}
-          className="inline-flex min-h-10 items-center gap-2 rounded-nt-control bg-nt-platform-accent px-4 text-sm font-semibold text-nt-on-brand hover:bg-nt-platform-accent-strong"
         >
           <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Tạo cơ sở mới</span>
-        </button>
+        </Button>
       </div>
 
       {/* Outcome Toast Banner */}
@@ -251,13 +252,15 @@ export function TenantLifecycleScreen() {
           className="flex items-center justify-between gap-3 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-4 py-3 text-sm font-medium text-nt-brand"
         >
           <span>{mutations.toastMessage}</span>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => mutations.setToastMessage(null)}
-            className="text-xs font-semibold underline"
+            className="text-xs text-nt-brand underline hover:bg-nt-brand/10"
           >
             Đóng
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -271,8 +274,10 @@ export function TenantLifecycleScreen() {
           <p>{mutations.quotaWarningBanner.message}</p>
           <div className="flex items-center gap-2">
             {mutations.quotaWarningBanner.retryFailed ? (
-              <button
+              <Button
                 type="button"
+                variant="platform"
+                size="sm"
                 onClick={() => {
                   if (!mutations.quotaWarningBanner) {
                     return;
@@ -282,20 +287,22 @@ export function TenantLifecycleScreen() {
                     drawer: 'quotas',
                   });
                 }}
-                className="min-h-9 rounded-nt-control bg-nt-platform-accent px-3 text-xs font-semibold text-nt-on-brand"
+                className="text-xs"
               >
                 Mở ngăn hạn ngạch
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="platform"
+                size="sm"
                 disabled={mutations.isMutating}
                 onClick={() => void mutations.handleRetryStandardQuota()}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-nt-control bg-nt-platform-accent px-3 text-xs font-semibold text-nt-on-brand disabled:opacity-60"
+                className="gap-1.5 text-xs"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Áp dụng hạn ngạch chuẩn</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -310,20 +317,22 @@ export function TenantLifecycleScreen() {
         {STATUS_TABS.map((tab) => {
           const active = status === tab.value;
           return (
-            <button
+            <Button
               key={tab.value || 'ALL'}
               type="button"
               role="tab"
               aria-selected={active}
+              variant={active ? 'platform' : 'outline'}
+              size="sm"
               onClick={() => {
                 void setStatus(tab.value);
                 void setPage(1);
               }}
               className={cn(
-                'inline-flex min-h-9 items-center gap-2 rounded-nt-control border px-3 text-xs font-semibold transition-colors',
+                'text-xs',
                 active
-                  ? 'border-nt-platform-accent bg-nt-platform-accent text-nt-on-brand'
-                  : 'border-nt-rule-strong bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
+                  ? 'border border-nt-platform-accent'
+                  : 'bg-nt-platform-surface text-nt-ink-muted hover:text-nt-ink'
               )}
             >
               <span>{tab.label}</span>
@@ -335,7 +344,7 @@ export function TenantLifecycleScreen() {
                   {pendingTotal}
                 </span>
               ) : null}
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -374,13 +383,15 @@ export function TenantLifecycleScreen() {
             ))}
           </select>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => void setDir(dir === 'asc' ? 'desc' : 'asc')}
-            className="min-h-10 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-3 text-xs font-semibold text-nt-ink"
+            className="bg-nt-platform-surface text-xs"
           >
             {dir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
-          </button>
+          </Button>
 
           <select
             aria-label="Số dòng mỗi trang"
@@ -439,10 +450,12 @@ export function TenantLifecycleScreen() {
                 return (
                   <tr key={tenant.id} className="hover:bg-nt-platform-accent-wash/40">
                     <td className="px-4 py-3">
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         onClick={() => openTenantDrawer(tenant, 'detail')}
-                        className="text-left"
+                        className="h-auto flex-col items-start gap-0.5 px-2 py-1.5 text-left font-normal hover:bg-nt-platform-accent-wash/60"
                       >
                         <span className="block font-semibold text-nt-ink hover:text-nt-platform-accent">
                           {tenant.tenantName}
@@ -450,7 +463,7 @@ export function TenantLifecycleScreen() {
                         <span className="font-mono text-xs text-nt-ink-muted">
                           {tenant.tenantCode}
                         </span>
-                      </button>
+                      </Button>
                     </td>
                     <td className="px-4 py-3">
                       <SemanticStatusBadge status={tenant.status} />
@@ -470,78 +483,94 @@ export function TenantLifecycleScreen() {
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
                         {tenant.status === 'PENDING_APPROVAL' ? (
                           <>
-                            <button
+                            <Button
                               type="button"
+                              variant="platform"
+                              size="sm"
                               disabled={mutations.isMutating}
                               onClick={() => void mutations.handleApprove(tenant)}
-                              className="rounded-nt-control bg-nt-platform-accent px-2.5 py-1 text-xs font-semibold text-nt-on-brand disabled:opacity-60"
+                              className="text-xs"
                             >
                               Phê duyệt
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               disabled={mutations.isMutating}
                               onClick={() => openTenantDrawer(tenant, 'reject')}
-                              className="rounded-nt-control border border-nt-crimson-ink px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
+                              className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
                             >
                               Từ chối
-                            </button>
+                            </Button>
                           </>
                         ) : null}
 
                         {tenant.status === 'ACTIVE' ? (
                           <>
-                            <button
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => openTenantDrawer(tenant, 'quotas')}
-                              className="rounded-nt-control border border-nt-platform-accent px-2.5 py-1 text-xs font-semibold text-nt-platform-accent"
+                              className="border-nt-platform-accent text-xs text-nt-platform-accent hover:bg-nt-platform-accent-wash focus-visible:ring-nt-platform-accent/30"
                             >
                               Điều chỉnh hạn ngạch
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => mutations.openStatusConfirm(tenant, 'suspend')}
-                              className="rounded-nt-control border border-nt-amber-ink px-2.5 py-1 text-xs font-semibold text-nt-amber-ink"
+                              className="border-nt-amber-ink text-xs text-nt-amber-ink hover:bg-nt-amber-wash focus-visible:ring-nt-amber-ink/25"
                             >
                               Tạm ngưng
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => openTenantDrawer(tenant, 'delete')}
-                              className="rounded-nt-control border border-nt-crimson-ink px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
+                              className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
                             >
                               Xóa
-                            </button>
+                            </Button>
                           </>
                         ) : null}
 
                         {tenant.status === 'SUSPENDED' ? (
                           <>
-                            <button
+                            <Button
                               type="button"
+                              variant="platform"
+                              size="sm"
                               onClick={() => mutations.openStatusConfirm(tenant, 'activate')}
-                              className="rounded-nt-control bg-nt-platform-accent px-2.5 py-1 text-xs font-semibold text-nt-on-brand"
+                              className="text-xs"
                             >
                               Kích hoạt
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => openTenantDrawer(tenant, 'delete')}
-                              className="rounded-nt-control border border-nt-crimson-ink px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
+                              className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
                             >
                               Xóa
-                            </button>
+                            </Button>
                           </>
                         ) : null}
 
                         {tenant.status === 'REJECTED' ? (
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
                             onClick={() => openTenantDrawer(tenant, 'delete')}
-                            className="rounded-nt-control border border-nt-crimson-ink px-2.5 py-1 text-xs font-semibold text-nt-crimson-ink"
+                            className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
                           >
                             Xóa
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     </td>
@@ -559,22 +588,26 @@ export function TenantLifecycleScreen() {
           Tổng số: {listResult?.totalElements ?? 0} cơ sở · Trang {page}/{totalPages}
         </span>
         <div className="flex items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={page <= 1}
             onClick={() => void setPage(Math.max(1, page - 1))}
-            className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-3 font-semibold text-nt-ink disabled:opacity-50"
+            className="bg-nt-platform-surface text-xs"
           >
             Trang trước
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={page >= totalPages}
             onClick={() => void setPage(Math.min(totalPages, page + 1))}
-            className="min-h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-3 font-semibold text-nt-ink disabled:opacity-50"
+            className="bg-nt-platform-surface text-xs"
           >
             Trang sau
-          </button>
+          </Button>
         </div>
       </div>
 

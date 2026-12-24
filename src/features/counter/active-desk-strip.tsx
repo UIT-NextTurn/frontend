@@ -197,15 +197,17 @@ export function ActiveDeskStrip({
           className="flex min-w-0 flex-wrap items-center gap-1.5"
         >
           {recentCallLabels.map((label) => (
-            <button
+            <Button
               key={label}
               type="button"
+              variant="outline"
+              size="sm"
               title={label}
               onClick={() => onSelectRecentCallLabel(label)}
-              className="max-w-[140px] truncate rounded-nt-instrument border border-nt-rule-strong bg-nt-well px-1.5 py-0.5 text-[11px] font-medium text-nt-ink-muted transition-colors hover:bg-nt-brand-wash hover:text-nt-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border motion-reduce:transition-none"
+              className="max-w-[140px] truncate rounded-nt-instrument border-nt-rule-strong bg-nt-well px-2.5 text-xs font-medium text-nt-ink-muted hover:bg-nt-brand-wash hover:text-nt-brand"
             >
               {label}
-            </button>
+            </Button>
           ))}
         </div>
       )}

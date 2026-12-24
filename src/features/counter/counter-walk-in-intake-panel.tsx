@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 
 import { issueDeskWalkIn } from './counter-intake-api';
 import {
@@ -232,15 +233,17 @@ export function CounterWalkInIntakePanel({
             <label htmlFor="intake-walkin-phone" className="block text-sm font-medium text-nt-ink">
               Số điện thoại (bắt buộc, 10 chữ số)
             </label>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               disabled={!selectedPoint}
               onClick={() => setShowPhoneLessHelp((open) => !open)}
-              className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-nt-brand hover:underline disabled:opacity-60"
+              className="gap-1 px-2 text-xs text-nt-brand hover:bg-nt-brand-wash hover:underline"
             >
               <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Không có số điện thoại?</span>
-            </button>
+            </Button>
           </div>
           <input
             ref={phoneInputRef}
@@ -277,14 +280,16 @@ export function CounterWalkInIntakePanel({
               <span className="font-mono">0000000000</span>; vui lòng dùng số điện thoại 10 chữ số
               của người đi cùng.
             </p>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={handleUseCompanionPhone}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-nt-control border border-nt-brand bg-nt-surface px-3.5 text-xs font-semibold text-nt-brand hover:bg-nt-brand-wash"
+              className="border-nt-brand bg-nt-surface px-3.5 text-xs text-nt-brand hover:bg-nt-brand-wash"
             >
               <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Dùng số của người đi cùng</span>
-            </button>
+            </Button>
           </div>
         ) : null}
 
@@ -305,14 +310,10 @@ export function CounterWalkInIntakePanel({
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={!selectedPoint || isSubmitting}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
-        >
+        <Button type="submit" disabled={!selectedPoint || isSubmitting} className="w-full">
           <Footprints className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{isSubmitting ? 'Đang phát hành phiếu...' : 'Lấy số vãng lai'}</span>
-        </button>
+        </Button>
       </form>
 
       {panel?.kind === 'capacity_full' ? (
@@ -360,15 +361,16 @@ export function CounterWalkInIntakePanel({
         >
           <p className="font-semibold">Mã QR Điểm tiếp đón đã hết hạn</p>
           <p>{panel.message}</p>
-          <button
+          <Button
             type="button"
+            variant="outline"
             disabled={isSubmitting}
             onClick={() => void submitWalkIn()}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+            className="w-full border-nt-amber-ink bg-nt-surface"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Thử lại</span>
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -380,14 +382,15 @@ export function CounterWalkInIntakePanel({
         >
           <p className="font-semibold">Điểm tiếp đón đang tạm ngưng</p>
           <p>{panel.message}</p>
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={onReloadReceptionPoints}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-crimson-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well"
+            className="w-full border-nt-crimson-ink bg-nt-surface"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Tải lại Điểm tiếp đón</span>
-          </button>
+          </Button>
         </div>
       ) : null}
 

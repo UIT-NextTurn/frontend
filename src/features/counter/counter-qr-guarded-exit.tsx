@@ -3,6 +3,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export const GUARDED_EXIT_HOLD_DURATION_MS = 3_000;
@@ -102,8 +103,10 @@ export function CounterQrGuardedExit({
 
   return (
     <div className="fixed right-4 bottom-4 z-20">
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="sm"
         data-testid="qr-stand-guarded-exit"
         data-holding={isHolding ? 'true' : 'false'}
         aria-label="Giữ 3 giây để thoát màn hình hiển thị"
@@ -132,10 +135,10 @@ export function CounterQrGuardedExit({
           }
         }}
         className={cn(
-          'relative inline-flex min-h-11 items-center gap-2 overflow-hidden rounded-nt-control border px-3.5 py-2 text-xs font-medium shadow-xs backdrop-blur-xs transition-colors select-none touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border',
+          'relative gap-2 overflow-hidden px-3.5 py-2 text-xs font-medium shadow-xs backdrop-blur-xs select-none touch-none',
           isHolding
-            ? 'border-nt-brand bg-nt-surface text-nt-ink'
-            : 'border-nt-rule bg-nt-surface/80 text-nt-ink-muted hover:border-nt-rule-strong hover:text-nt-ink'
+            ? 'border-nt-brand bg-nt-surface text-nt-ink hover:bg-nt-surface'
+            : 'border-nt-rule bg-nt-surface/80 text-nt-ink-muted hover:border-nt-rule-strong hover:bg-nt-surface/90 hover:text-nt-ink'
         )}
       >
         <span
@@ -148,7 +151,7 @@ export function CounterQrGuardedExit({
         <span className="relative">
           {isHolding ? `Đang giữ (${remainingSeconds}s)...` : 'Giữ 3 giây để thoát'}
         </span>
-      </button>
+      </Button>
     </div>
   );
 }

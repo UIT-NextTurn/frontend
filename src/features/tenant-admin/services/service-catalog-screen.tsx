@@ -395,55 +395,65 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                  <th className="px-4 py-3">
-                    <button
+                  <th className="px-2 py-1">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleSortToggle('serviceCode')}
-                      className="inline-flex items-center gap-1 hover:text-nt-ink"
+                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
                     >
                       <span>Mã dịch vụ</span>
                       {renderSortIcon('serviceCode')}
-                    </button>
+                    </Button>
                   </th>
-                  <th className="px-4 py-3">
-                    <button
+                  <th className="px-2 py-1">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleSortToggle('serviceName')}
-                      className="inline-flex items-center gap-1 hover:text-nt-ink"
+                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
                     >
                       <span>Tên dịch vụ</span>
                       {renderSortIcon('serviceName')}
-                    </button>
+                    </Button>
                   </th>
-                  <th className="px-4 py-3 text-right">
-                    <button
+                  <th className="px-2 py-1 text-right">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleSortToggle('standardDuration')}
-                      className="inline-flex items-center gap-1 hover:text-nt-ink"
+                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
                     >
                       <span>Thời lượng chuẩn</span>
                       {renderSortIcon('standardDuration')}
-                    </button>
+                    </Button>
                   </th>
-                  <th className="px-4 py-3 text-right">
-                    <button
+                  <th className="px-2 py-1 text-right">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleSortToggle('price')}
-                      className="inline-flex items-center gap-1 hover:text-nt-ink"
+                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
                     >
                       <span>Đơn giá</span>
                       {renderSortIcon('price')}
-                    </button>
+                    </Button>
                   </th>
-                  <th className="px-4 py-3">
-                    <button
+                  <th className="px-2 py-1">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => handleSortToggle('status')}
-                      className="inline-flex items-center gap-1 hover:text-nt-ink"
+                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
                     >
                       <span>Trạng thái</span>
                       {renderSortIcon('status')}
-                    </button>
+                    </Button>
                   </th>
                   <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>

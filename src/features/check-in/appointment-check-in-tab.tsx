@@ -3,6 +3,7 @@
 import { CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
+import { Button } from '@/components/ui/button';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatBackendTimestamp } from '@/lib/bff/timestamp';
 
@@ -191,14 +192,15 @@ export function AppointmentCheckInTab({
           ) : null}
         </div>
 
-        <button
+        <Button
           type="submit"
+          size="lg"
           disabled={isSubmitting}
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
+          className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
         >
           <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{isSubmitting ? 'Đang xác nhận...' : 'Xác nhận check-in lịch hẹn'}</span>
-        </button>
+        </Button>
       </form>
 
       {/* TICKET_012: Early check-in — manual retry only, no walk-in switch, no background timer */}
@@ -223,15 +225,16 @@ export function AppointmentCheckInTab({
               ) : null}
             </div>
           </div>
-          <button
+          <Button
             type="button"
+            variant="outline"
             disabled={isSubmitting}
             onClick={() => void submitCheckIn()}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+            className="w-full border-nt-amber-ink bg-nt-surface text-nt-ink hover:bg-nt-well"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Thử lại</span>
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -245,14 +248,15 @@ export function AppointmentCheckInTab({
           <p className="font-semibold">Đã quá khung giờ check-in</p>
           <p>{lateState.message}</p>
           {supportsWalkIn ? (
-            <button
+            <Button
               type="button"
+              size="lg"
               onClick={() => onSwitchToWalkIn(lateState.serviceId)}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90"
+              className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
             >
               <Footprints className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Lấy số vãng lai</span>
-            </button>
+            </Button>
           ) : null}
           <p className="text-xs font-medium text-nt-ink-muted">
             Nếu cần hỗ trợ thêm, vui lòng gặp nhân viên quầy tại điểm tiếp đón.

@@ -1,11 +1,20 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { X } from 'lucide-react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogCloseButton,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { QuotaLimitField } from '@/features/platform/quota-limit-field';
 import { ENTERPRISE_QUOTA_PRESET, normalizeTenantQuotas } from '@/features/platform/quota-preset';
 import { tenantIdentityFieldsSchema } from '@/features/platform/registration.schema';
 
@@ -14,15 +23,15 @@ const provisioningFormSchema = tenantIdentityFieldsSchema.extend({
   dailyTicketQuota: z.coerce
     .number()
     .int()
-    .refine((v) => v === -1 || v >= 1, 'Phải là số nguyên >= 1 hoặc -1.'),
+    .refine((v) => v === -1 || v >= 1, 'Phải là số nguyên >= 1 hoặc chọn Không giới hạn.'),
   maxServices: z.coerce
     .number()
     .int()
-    .refine((v) => v === -1 || v >= 1, 'Phải là số nguyên >= 1 hoặc -1.'),
+    .refine((v) => v === -1 || v >= 1, 'Phải là số nguyên >= 1 hoặc chọn Không giới hạn.'),
   maxAppointments: z.coerce
     .number()
     .int()
-    .refine((v) => v === -1 || v >= 1, 'Phải là số nguyên >= 1 hoặc -1.'),
+    .refine((v) => v === -1 || v >= 1, 'Phải là số nguyên >= 1 hoặc chọn Không giới hạn.'),
 });
 
 type ProvisioningFormValues = z.input<typeof provisioningFormSchema>;
@@ -46,6 +55,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
   const [formError, setFormError] = useState<string | null>(null);
 
   const {
+    control,
     register,
     handleSubmit,
     setError,
@@ -116,31 +126,29 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="provision-tenant-title"
-      className="fixed inset-0 z-30 flex items-center justify-center bg-nt-platform-rail/60 p-4"
+    <Dialog
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isSubmitting) {
+          onClose();
+        }
+      }}
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface p-6 shadow-nt-modal">
+      <DialogContent
+        preventClose={isSubmitting}
+        showCloseButton={false}
+        overlayClassName="bg-nt-platform-rail/60"
+        className="max-h-[90vh] max-w-2xl overflow-y-auto bg-nt-platform-surface p-6"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-nt-rule pb-4">
-          <div>
-            <h2 id="provision-tenant-title" className="text-lg font-bold text-nt-ink">
-              Tạo cơ sở trực tiếp
-            </h2>
-            <p className="text-xs text-nt-ink-muted">
+          <div className="space-y-1">
+            <DialogTitle className="text-lg font-bold text-nt-ink">Tạo cơ sở trực tiếp</DialogTitle>
+            <DialogDescription className="text-xs text-nt-ink-muted">
               Cơ sở mới sẽ kích hoạt ngay với hạn ngạch chuẩn. Quản trị viên cơ sở thiết lập mật
               khẩu qua email kích hoạt.
-            </p>
+            </DialogDescription>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng"
-            className="rounded-nt-control p-1.5 text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <DialogCloseButton disabled={isSubmitting} />
         </div>
 
         {formError ? (
@@ -263,72 +271,84 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
               Hạn ngạch chuẩn áp dụng ban đầu
             </legend>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label htmlFor="prov-max-staffs" className="block text-xs text-nt-ink-muted">
-                  Nhân sự tối đa (&gt;= 1)
-                </label>
-                <input
-                  id="prov-max-staffs"
-                  type="number"
-                  min={1}
-                  {...register('maxStaffs')}
-                  className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="prov-daily-tickets" className="block text-xs text-nt-ink-muted">
-                  Vé mỗi ngày (-1: Không giới hạn)
-                </label>
-                <input
-                  id="prov-daily-tickets"
-                  type="number"
-                  {...register('dailyTicketQuota')}
-                  className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="prov-max-services" className="block text-xs text-nt-ink-muted">
-                  Số dịch vụ (-1: Không giới hạn)
-                </label>
-                <input
-                  id="prov-max-services"
-                  type="number"
-                  {...register('maxServices')}
-                  className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="prov-max-appts" className="block text-xs text-nt-ink-muted">
-                  Lịch hẹn tương lai (-1: Không giới hạn)
-                </label>
-                <input
-                  id="prov-max-appts"
-                  type="number"
-                  {...register('maxAppointments')}
-                  className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
-                />
-              </div>
+              <Controller
+                control={control}
+                name="maxStaffs"
+                render={({ field }) => (
+                  <QuotaLimitField
+                    id="prov-max-staffs"
+                    label="Nhân sự tối đa (>= 1)"
+                    value={(field.value ?? '') as number | string}
+                    onChange={field.onChange}
+                    error={errors.maxStaffs?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
+              />
+
+              <Controller
+                control={control}
+                name="dailyTicketQuota"
+                render={({ field }) => (
+                  <QuotaLimitField
+                    id="prov-daily-tickets"
+                    label="Vé mỗi ngày"
+                    value={(field.value ?? '') as number | string}
+                    onChange={field.onChange}
+                    allowUnlimited
+                    fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.dailyTicketQuota}
+                    error={errors.dailyTicketQuota?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
+              />
+
+              <Controller
+                control={control}
+                name="maxServices"
+                render={({ field }) => (
+                  <QuotaLimitField
+                    id="prov-max-services"
+                    label="Số dịch vụ"
+                    value={(field.value ?? '') as number | string}
+                    onChange={field.onChange}
+                    allowUnlimited
+                    fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxServices}
+                    error={errors.maxServices?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
+              />
+
+              <Controller
+                control={control}
+                name="maxAppointments"
+                render={({ field }) => (
+                  <QuotaLimitField
+                    id="prov-max-appts"
+                    label="Lịch hẹn tương lai"
+                    value={(field.value ?? '') as number | string}
+                    onChange={field.onChange}
+                    allowUnlimited
+                    fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxAppointments}
+                    error={errors.maxAppointments?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
+              />
             </div>
           </fieldset>
 
-          <div className="flex items-center justify-end gap-2 border-t border-nt-rule pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-10 rounded-nt-control border border-nt-rule-strong px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well"
-            >
+          <DialogFooter className="border-t border-nt-rule pt-4">
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
               Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="min-h-10 rounded-nt-control bg-nt-platform-accent px-4 text-sm font-semibold text-nt-on-brand hover:bg-nt-platform-accent-strong disabled:opacity-60"
-            >
+            </Button>
+            <Button type="submit" variant="platform" disabled={isSubmitting}>
               {isSubmitting ? 'Đang tạo...' : 'Tạo cơ sở'}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

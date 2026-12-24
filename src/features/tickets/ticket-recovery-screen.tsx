@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, CalendarCheck, Phone, Search, Ticket } from 'luc
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { readTicketLedger, type TicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
@@ -193,14 +194,15 @@ export function TicketRecoveryScreen({
               ) : null}
             </div>
 
-            <button
+            <Button
               type="submit"
+              size="lg"
               disabled={isSearching}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
             >
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{isSearching ? 'Đang tìm phiếu...' : 'Tìm phiếu đang hoạt động'}</span>
-            </button>
+            </Button>
           </form>
 
           {submitError ? (

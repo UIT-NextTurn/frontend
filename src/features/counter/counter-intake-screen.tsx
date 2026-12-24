@@ -11,6 +11,7 @@ import {
 } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -460,15 +461,17 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                 ))}
               </select>
             </div>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => void loadReceptionPoints()}
               disabled={isLoadingPoints}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+              className="gap-1.5 bg-nt-surface text-xs"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Làm mới</span>
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -560,12 +563,14 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                 aria-label="Hình thức tiếp nhận"
                 className="grid grid-cols-2 gap-1 rounded-nt-control bg-nt-well p-1"
               >
-                <button
+                <Button
                   ref={(element) => {
                     tabRefs.current.appointment = element;
                   }}
                   id="intake-tab-appointment"
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   role="tab"
                   aria-selected={activeTab === 'appointment'}
                   aria-controls="intake-panel-appointment"
@@ -573,20 +578,22 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                   onClick={() => selectIntakeTab('appointment')}
                   onKeyDown={handleIntakeTabKeyDown}
                   className={cn(
-                    'min-h-10 rounded-nt-control px-3 text-xs font-semibold transition-colors',
+                    'text-xs',
                     activeTab === 'appointment'
-                      ? 'bg-nt-surface text-nt-ink shadow-xs'
+                      ? 'bg-nt-surface text-nt-ink shadow-xs hover:bg-nt-surface'
                       : 'text-nt-ink-muted hover:text-nt-ink'
                   )}
                 >
                   Lịch hẹn
-                </button>
-                <button
+                </Button>
+                <Button
                   ref={(element) => {
                     tabRefs.current.walkin = element;
                   }}
                   id="intake-tab-walkin"
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   role="tab"
                   aria-selected={activeTab === 'walkin'}
                   aria-controls="intake-panel-walkin"
@@ -594,14 +601,14 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                   onClick={() => selectIntakeTab('walkin')}
                   onKeyDown={handleIntakeTabKeyDown}
                   className={cn(
-                    'min-h-10 rounded-nt-control px-3 text-xs font-semibold transition-colors',
+                    'text-xs',
                     activeTab === 'walkin'
-                      ? 'bg-nt-surface text-nt-ink shadow-xs'
+                      ? 'bg-nt-surface text-nt-ink shadow-xs hover:bg-nt-surface'
                       : 'text-nt-ink-muted hover:text-nt-ink'
                   )}
                 >
                   Khách vãng lai
-                </button>
+                </Button>
               </div>
 
               <div

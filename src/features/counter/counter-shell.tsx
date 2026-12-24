@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useCallback, useSyncExternalStore } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { LogoutButton } from '@/features/auth/logout-button';
 import {
   buildCounterNavItems,
@@ -137,20 +138,22 @@ export function CounterShell({
             </div>
           )}
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={handleToggleCollapse}
             aria-expanded={!collapsed}
             aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
             title={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-nt-control text-nt-on-brand/80 transition-colors hover:bg-nt-on-brand/10 hover:text-nt-on-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border"
+            className="shrink-0 text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand"
           >
             {collapsed ? (
               <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             ) : (
               <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             )}
-          </button>
+          </Button>
         </div>
 
         {!collapsed && (

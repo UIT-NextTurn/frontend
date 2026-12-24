@@ -347,23 +347,24 @@ export function CreateShiftDrawer({
                 const selected = (watchedRepeatDays ?? []).includes(day);
                 const disabled = !watchedRepeatUntil;
                 return (
-                  <button
+                  <Button
                     key={day}
                     type="button"
+                    variant={selected && !disabled ? 'default' : 'outline'}
+                    size="sm"
                     disabled={disabled}
                     aria-pressed={selected}
                     onClick={() => toggleRepeatDay(day)}
                     className={cn(
-                      'rounded-nt-control border px-2.5 py-1 text-xs font-semibold transition-colors',
+                      'px-3 text-xs',
                       disabled
-                        ? 'cursor-not-allowed border-nt-rule-strong bg-nt-well text-nt-ink-subtle'
-                        : selected
-                          ? 'border-nt-brand bg-nt-brand text-nt-on-brand'
-                          : 'border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-paper'
+                        ? 'border-nt-rule-strong bg-nt-well text-nt-ink-subtle'
+                        : !selected &&
+                            'border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-paper'
                     )}
                   >
                     {DAY_OF_WEEK_LABELS[day]}
-                  </button>
+                  </Button>
                 );
               })}
             </div>

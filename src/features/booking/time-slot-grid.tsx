@@ -105,16 +105,17 @@ export function TimeSlotGrid({
           const buttonDisabled = isDisabled || isLeadBlocked;
 
           return (
-            <button
+            <Button
               key={slot.id}
               type="button"
+              variant="outline"
               disabled={buttonDisabled}
               aria-pressed={isSelected}
               onClick={() => onSelectSlot(slot)}
               className={cn(
-                'flex min-h-[48px] flex-col items-start justify-center rounded-nt-control border px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 disabled:cursor-not-allowed disabled:border-nt-rule disabled:bg-nt-well disabled:text-nt-ink-subtle disabled:opacity-65',
+                'h-auto min-h-[48px] flex-col items-start justify-center gap-0.5 px-3 py-2 text-left font-normal focus-visible:ring-nt-tenant-brand/25 disabled:border-nt-rule disabled:bg-nt-well disabled:text-nt-ink-subtle disabled:opacity-65',
                 isSelected
-                  ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
+                  ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
                   : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-tenant-brand'
               )}
             >
@@ -125,7 +126,7 @@ export function TimeSlotGrid({
               <span className="text-xs text-nt-ink-muted">
                 {isLeadBlocked ? 'Chưa đủ giờ đặt trước' : `Còn ${slot.availableCount} chỗ`}
               </span>
-            </button>
+            </Button>
           );
         })}
       </div>

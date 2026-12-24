@@ -5,6 +5,13 @@ import { type FormEvent, useEffect, useId, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogCloseButton,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -146,20 +153,6 @@ function EmailOtpSheetContent({
     return () => window.clearInterval(timer);
   }, [step, expirySeconds]);
 
-  useEffect(() => {
-    if (presentation !== 'modal' || !onClose) {
-      return undefined;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [presentation, onClose]);
-
   const copy = PURPOSE_COPY[purpose];
   const resolvedTitle = title ?? copy.title;
   const resolvedDescription = description ?? copy.description;
@@ -296,37 +289,45 @@ function EmailOtpSheetContent({
       ? `Gửi lại mã sau ${activeCooldownSeconds} giây`
       : 'Gửi lại mã xác minh';
 
-  const sheetBody = (
-    <div
-      role={presentation === 'modal' ? 'dialog' : 'region'}
-      aria-modal={presentation === 'modal' ? 'true' : undefined}
-      aria-labelledby={titleId}
-      className={cn(
-        'w-full rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-5 text-nt-ink',
-        presentation === 'modal' ? 'max-w-md shadow-nt-modal' : ''
-      )}
-    >
+  const innerContent = (
+    <>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 shrink-0 text-nt-tenant-brand" strokeWidth={1.5} />
-            <h2 id={titleId} className="text-base font-bold leading-snug text-nt-ink">
-              {resolvedTitle}
-            </h2>
+            {presentation === 'modal' ? (
+              <DialogTitle className="text-base font-bold leading-snug text-nt-ink">
+                {resolvedTitle}
+              </DialogTitle>
+            ) : (
+              <h2 id={titleId} className="text-base font-bold leading-snug text-nt-ink">
+                {resolvedTitle}
+              </h2>
+            )}
           </div>
-          <p className="text-sm text-nt-ink-muted">{resolvedDescription}</p>
+          {presentation === 'modal' ? (
+            <DialogDescription className="text-sm text-nt-ink-muted">
+              {resolvedDescription}
+            </DialogDescription>
+          ) : (
+            <p className="text-sm text-nt-ink-muted">{resolvedDescription}</p>
+          )}
         </div>
         {onClose ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Đóng"
-            onClick={onClose}
-            className="h-11 w-11 shrink-0"
-          >
-            <X className="h-5 w-5" strokeWidth={1.5} />
-          </Button>
+          presentation === 'modal' ? (
+            <DialogCloseButton />
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Đóng"
+              onClick={onClose}
+              className="h-11 w-11 shrink-0"
+            >
+              <X className="h-5 w-5" strokeWidth={1.5} />
+            </Button>
+          )
         ) : null}
       </div>
 
@@ -453,18 +454,24 @@ function EmailOtpSheetContent({
           </div>
         </form>
       )}
-    </div>
+    </>
   );
 
   if (presentation === 'inline') {
-    return sheetBody;
+    return (
+      <div
+        role="region"
+        aria-labelledby={titleId}
+        className={cn(
+          'w-full rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-5 text-nt-ink'
+        )}
+      >
+        {innerContent}
+      </div>
+    );
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-nt-ink/40 p-4 sm:items-center">
-      {sheetBody}
-    </div>
-  );
+  return innerContent;
 }
 
 /**
@@ -487,26 +494,66 @@ export function EmailOtpSheet({
   onSendOtp = sendCustomerOtp,
   onVerifyOtp = verifyCustomerOtp,
 }: EmailOtpSheetProps) {
-  if (!open) {
-    return null;
+  const contentKey = `${tenantCode}:${purpose}:${initialEmail}`;
+
+  if (presentation === 'inline') {
+    if (!open) {
+      return null;
+    }
+
+    return (
+      <EmailOtpSheetContent
+        key={contentKey}
+        tenantCode={tenantCode}
+        purpose={purpose}
+        presentation="inline"
+        initialEmail={initialEmail}
+        emailLocked={emailLocked}
+        disallowedEmail={disallowedEmail}
+        title={title}
+        description={description}
+        onClose={onClose}
+        onVerified={onVerified}
+        onSendOtp={onSendOtp}
+        onVerifyOtp={onVerifyOtp}
+      />
+    );
   }
 
-  const contentKey = `${tenantCode}:${purpose}:${initialEmail}`;
   return (
-    <EmailOtpSheetContent
-      key={contentKey}
-      tenantCode={tenantCode}
-      purpose={purpose}
-      presentation={presentation}
-      initialEmail={initialEmail}
-      emailLocked={emailLocked}
-      disallowedEmail={disallowedEmail}
-      title={title}
-      description={description}
-      onClose={onClose}
-      onVerified={onVerified}
-      onSendOtp={onSendOtp}
-      onVerifyOtp={onVerifyOtp}
-    />
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && onClose) {
+          onClose();
+        }
+      }}
+    >
+      <DialogContent
+        align="bottom-sm-center"
+        preventClose={!onClose}
+        showCloseButton={false}
+        overlayClassName="bg-nt-ink/40"
+        className="rounded-nt-ticket bg-nt-customer-card p-5"
+      >
+        {open ? (
+          <EmailOtpSheetContent
+            key={contentKey}
+            tenantCode={tenantCode}
+            purpose={purpose}
+            presentation="modal"
+            initialEmail={initialEmail}
+            emailLocked={emailLocked}
+            disallowedEmail={disallowedEmail}
+            title={title}
+            description={description}
+            onClose={onClose}
+            onVerified={onVerified}
+            onSendOtp={onSendOtp}
+            onVerifyOtp={onVerifyOtp}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }

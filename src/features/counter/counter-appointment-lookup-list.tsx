@@ -5,6 +5,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import type { TimeSlot } from '@/features/booking/booking.schema';
 import { toUtcWorkDate } from '@/lib/bff/server-clock';
@@ -244,15 +245,17 @@ export function CounterAppointmentLookupList({
             Nhân viên quầy được bỏ qua thời hạn hủy hoặc đổi khung giờ của khách.
           </p>
         </div>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={onRefreshAppointments}
           disabled={isLoadingAppointments}
-          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2.5 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+          className="gap-1.5 bg-nt-surface text-xs"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Tải lại lịch hẹn</span>
-        </button>
+        </Button>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -355,18 +358,21 @@ export function CounterAppointmentLookupList({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     title={checkInBlockReason ?? undefined}
                     disabled={checkInBlockReason !== null || isSubmittingAppointment}
                     onClick={() => onRowCheckIn(appointment)}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-nt-control bg-nt-tenant-brand px-3 text-xs font-semibold text-nt-tenant-brand-contrast disabled:opacity-50"
+                    className="gap-1.5 text-xs"
                   >
                     <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Check-in nhanh</span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     title={
                       canManage
                         ? undefined
@@ -374,12 +380,14 @@ export function CounterAppointmentLookupList({
                     }
                     disabled={!canManage || rowBusyId !== null}
                     onClick={() => openCancel(appointment)}
-                    className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2.5 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-50"
+                    className="bg-nt-surface text-xs"
                   >
                     Hủy lịch hẹn
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     title={
                       canManage
                         ? undefined
@@ -387,10 +395,10 @@ export function CounterAppointmentLookupList({
                     }
                     disabled={!canManage || rowBusyId !== null}
                     onClick={() => void openReschedule(appointment)}
-                    className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2.5 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-50"
+                    className="bg-nt-surface text-xs"
                   >
                     Đổi khung giờ
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -413,21 +421,25 @@ export function CounterAppointmentLookupList({
                     className="min-h-20 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
                   />
                   <div className="flex flex-wrap gap-2">
-                    <button
+                    <Button
                       type="button"
+                      variant="destructive"
+                      size="sm"
                       disabled={rowBusyId === appointment.id}
                       onClick={() => void handleCancelAppointment(appointment)}
-                      className="inline-flex min-h-9 items-center rounded-nt-control bg-nt-crimson-ink px-3 text-xs font-semibold text-nt-surface disabled:opacity-60"
+                      className="text-xs"
                     >
                       Xác nhận hủy
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={closeRowAction}
-                      className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink hover:bg-nt-well"
+                      className="bg-nt-surface text-xs"
                     >
                       Đóng
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : null}
@@ -453,13 +465,15 @@ export function CounterAppointmentLookupList({
                       className="space-y-2 rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash p-3 text-xs text-nt-crimson-ink"
                     >
                       <p>{slotsError}</p>
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => void openReschedule(appointment)}
-                        className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-crimson-ink bg-nt-surface px-3 text-xs font-semibold text-nt-ink"
+                        className="border-nt-crimson-ink bg-nt-surface text-xs"
                       >
                         Thử lại
-                      </button>
+                      </Button>
                     </div>
                   ) : rescheduleSlots.length === 0 ? (
                     <p className="text-xs text-nt-ink-muted">
@@ -482,21 +496,24 @@ export function CounterAppointmentLookupList({
                     </select>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <button
+                    <Button
                       type="button"
+                      size="sm"
                       disabled={rowBusyId === appointment.id || !selectedSlotId || slotsLoading}
                       onClick={() => void handleRescheduleAppointment(appointment)}
-                      className="inline-flex min-h-9 items-center rounded-nt-control bg-nt-tenant-brand px-3 text-xs font-semibold text-nt-tenant-brand-contrast disabled:opacity-60"
+                      className="text-xs"
                     >
                       Xác nhận đổi khung giờ
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={closeRowAction}
-                      className="inline-flex min-h-9 items-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink hover:bg-nt-well"
+                      className="bg-nt-surface text-xs"
                     >
                       Đóng
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : null}

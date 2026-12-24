@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { AppointmentCheckInTab } from '@/features/check-in/appointment-check-in-tab';
 import {
   clearCheckInDraft,
@@ -268,37 +269,39 @@ export function CheckInLandingShell({
                   className="grid grid-cols-2 gap-2 rounded-nt-control bg-nt-well p-1"
                 >
                   {resolved.supportsAppointmentCheckIn ? (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       role="tab"
                       aria-selected={activeTab === 'appointment'}
                       onClick={() => setActiveTab('appointment')}
                       className={cn(
-                        'min-h-11 rounded-nt-control px-3 text-sm font-semibold transition-colors',
+                        'px-3 text-sm font-semibold',
                         activeTab === 'appointment'
-                          ? 'bg-nt-surface text-nt-ink shadow-xs'
+                          ? 'bg-nt-surface text-nt-ink shadow-xs hover:bg-nt-surface'
                           : 'text-nt-ink-muted hover:text-nt-ink'
                       )}
                     >
                       Tôi đã đặt lịch hẹn
-                    </button>
+                    </Button>
                   ) : null}
 
                   {resolved.supportsWalkIn ? (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       role="tab"
                       aria-selected={activeTab === 'walkin'}
                       onClick={() => setActiveTab('walkin')}
                       className={cn(
-                        'min-h-11 rounded-nt-control px-3 text-sm font-semibold transition-colors',
+                        'px-3 text-sm font-semibold',
                         activeTab === 'walkin'
-                          ? 'bg-nt-surface text-nt-ink shadow-xs'
+                          ? 'bg-nt-surface text-nt-ink shadow-xs hover:bg-nt-surface'
                           : 'text-nt-ink-muted hover:text-nt-ink'
                       )}
                     >
                       Lấy số vãng lai
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
 

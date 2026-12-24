@@ -4,6 +4,7 @@ import { CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 
 import type { CounterReceptionPoint } from './counter-intake.schema';
 
@@ -78,14 +79,10 @@ export function CounterAppointmentIntakePanel({
           ) : null}
         </div>
 
-        <button
-          type="submit"
-          disabled={!selectedPoint || isSubmitting}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
-        >
+        <Button type="submit" disabled={!selectedPoint || isSubmitting} className="w-full">
           <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{isSubmitting ? 'Đang check-in...' : 'Check-in lịch hẹn'}</span>
-        </button>
+        </Button>
       </form>
 
       {panel?.kind === 'early' ? (
@@ -109,15 +106,16 @@ export function CounterAppointmentIntakePanel({
               ) : null}
             </div>
           </div>
-          <button
+          <Button
             type="button"
+            variant="outline"
             disabled={isSubmitting}
             onClick={onRetry}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+            className="w-full border-nt-amber-ink bg-nt-surface"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Thử lại</span>
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -129,14 +127,14 @@ export function CounterAppointmentIntakePanel({
         >
           <p className="font-semibold">Đã quá khung giờ check-in</p>
           <p>{panel.message}</p>
-          <button
+          <Button
             type="button"
             onClick={() => onSwitchToWalkIn(panel.serviceId)}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-nt-control bg-nt-tenant-brand px-4 text-sm font-semibold text-nt-tenant-brand-contrast transition-opacity hover:opacity-90"
+            className="w-full"
           >
             <Footprints className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Lấy số vãng lai</span>
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -148,15 +146,16 @@ export function CounterAppointmentIntakePanel({
         >
           <p className="font-semibold">Mã QR Điểm tiếp đón đã hết hạn</p>
           <p>{panel.message}</p>
-          <button
+          <Button
             type="button"
+            variant="outline"
             disabled={isSubmitting}
             onClick={onRetry}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-amber-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+            className="w-full border-nt-amber-ink bg-nt-surface"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Thử lại</span>
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -168,14 +167,15 @@ export function CounterAppointmentIntakePanel({
         >
           <p className="font-semibold">Điểm tiếp đón đang tạm ngưng</p>
           <p>{panel.message}</p>
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={onReloadReceptionPoints}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-nt-control border border-nt-crimson-ink bg-nt-surface px-4 text-sm font-semibold text-nt-ink hover:bg-nt-well"
+            className="w-full border-nt-crimson-ink bg-nt-surface"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Tải lại Điểm tiếp đón</span>
-          </button>
+          </Button>
         </div>
       ) : null}
 

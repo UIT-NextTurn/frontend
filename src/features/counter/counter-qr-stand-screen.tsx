@@ -7,6 +7,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -283,14 +284,16 @@ export function CounterQrDisplayCard({
                 ? QR_STAND_DYNAMIC_ERROR_MESSAGE
                 : QR_STAND_STATIC_ERROR_MESSAGE}
             </p>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={retryNow}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-nt-control border border-nt-crimson-ink bg-nt-surface px-3.5 text-xs font-semibold text-nt-ink hover:bg-nt-well"
+              className="border-nt-crimson-ink bg-nt-surface text-xs text-nt-ink hover:bg-nt-well"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Thử lại ngay</span>
-            </button>
+            </Button>
           </AlertDescription>
         </Alert>
       ) : null}
@@ -598,25 +601,28 @@ export function CounterQrStandScreen({
                   ))}
                 </select>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={handleReloadPoints}
                 disabled={isLoadingPoints}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-xs font-semibold text-nt-ink hover:bg-nt-well disabled:opacity-60"
+                className="border-nt-rule-strong bg-nt-surface text-xs text-nt-ink hover:bg-nt-well"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Tải lại Điểm tiếp đón</span>
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="sm"
                 data-testid="qr-launch-stand-button"
                 onClick={handleLaunchStand}
                 disabled={!canLaunchStand}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-nt-control bg-nt-brand px-4 text-xs font-semibold text-nt-on-brand transition-colors hover:bg-nt-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border disabled:cursor-not-allowed disabled:opacity-60"
+                className="px-4 text-xs"
               >
                 <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Mở màn hình hiển thị</span>
-              </button>
+              </Button>
             </div>
           </div>
         </header>
