@@ -110,10 +110,23 @@ describe('literal hex guardrail', () => {
     }
   });
 
-  it('keeps unmigrated portal stubs green', () => {
+  it('rejects raw hex colors inside auth portal, counter, dashboard, and API surfaces', () => {
+    for (const filePath of [
+      'src/features/auth/tenant-portal-shell.tsx',
+      'src/features/counter/example.tsx',
+      'src/features/dashboard/example.tsx',
+      'src/app/api/counter/example/route.ts',
+    ]) {
+      const messages = lintSource(filePath, "export const legacyColor = 'bg-[#f8fafc]';");
+
+      expect(messages.map((message) => message.ruleId)).toContain('local/no-literal-hex');
+    }
+  });
+
+  it('keeps DEFAULT_TENANT_BRANDING hex values exempt in src/lib/tenant/branding.ts', () => {
     const messages = lintSource(
-      'src/features/auth/example-portal.tsx',
-      'export const LegacyPortal = () => <div className="bg-[#f8fafc]" />;'
+      'src/lib/tenant/branding.ts',
+      "export const DEFAULT_TENANT_BRANDING = { brand: '#0E5A4F', contrast: '#FFFFFF', logo: null };"
     );
 
     expect(messages.filter((message) => message.ruleId === 'local/no-literal-hex')).toEqual([]);

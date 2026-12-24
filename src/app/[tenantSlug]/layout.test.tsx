@@ -1,4 +1,3 @@
-/* eslint-disable local/no-literal-hex -- Tests server-side TENANT_BRANDING hex color parsing. */
 import { render, screen } from '@testing-library/react';
 
 import { readProjectSource } from '@/lib/testing/read-project-source';
