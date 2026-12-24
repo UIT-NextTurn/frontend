@@ -13,6 +13,7 @@ import {
   authUserSummarySchema,
   computePortalDestination,
 } from '@/features/auth/auth-session.schema';
+import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
 const callbackSuccessSchema = z.object({
   success: z.literal(true),
@@ -25,6 +26,22 @@ const callbackErrorSchema = z.object({
   success: z.literal(false).optional(),
   errorCode: z.string().optional(),
 });
+
+const logoutResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    redirectPath: z.string().optional(),
+    ssoLogoutUrl: z.string().optional(),
+  }),
+});
+
+export interface OidcCallbackClientProps {
+  onExternalRedirect?: (url: string) => void;
+}
+
+function defaultExternalRedirect(url: string) {
+  window.location.assign(url);
+}
 
 interface CallbackAlertState {
   title: string;
@@ -194,7 +211,7 @@ export function CallbackProcessingCard() {
  * Exchanges the OIDC authorization code via BFF POST /api/auth/token once per code and routes
  * strictly by primaryRole and tenantCode.
  */
-export function OidcCallbackClient() {
+export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const oauthError = searchParams.get('error')?.trim() ?? '';
@@ -334,8 +351,18 @@ export function OidcCallbackClient() {
 
   const handleSignOut = useCallback(async () => {
     setIsSigningOut(true);
+    let ssoLogoutUrl: string | null = null;
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      const response = await fetch('/api/auth/logout', { method: 'POST' });
+      const payload: unknown = await response.json().catch(() => null);
+      const parsed = logoutResponseSchema.safeParse(payload);
+      if (
+        parsed.success &&
+        parsed.data.data.ssoLogoutUrl &&
+        isSafeHttpUrl(parsed.data.data.ssoLogoutUrl)
+      ) {
+        ssoLogoutUrl = parsed.data.data.ssoLogoutUrl;
+      }
     } catch {
       // Proceed to /login even if logout request fails.
     }
@@ -346,8 +373,13 @@ export function OidcCallbackClient() {
       // Ignore storage access errors.
     }
 
+    if (ssoLogoutUrl) {
+      (onExternalRedirect ?? defaultExternalRedirect)(ssoLogoutUrl);
+      return;
+    }
+
     router.replace('/login');
-  }, [router]);
+  }, [onExternalRedirect, router]);
 
   if (activeError) {
     return (

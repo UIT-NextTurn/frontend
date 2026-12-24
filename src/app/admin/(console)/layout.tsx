@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
 import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
 import { PlatformGovernanceShell } from '@/features/platform/platform-governance-shell';
-import { getServerSession } from '@/lib/auth/session-cookies';
+import { getServerSession, resolveResumeRedirectIfRefreshable } from '@/lib/auth/session-cookies';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +25,8 @@ export default async function AdminConsoleLayout({ children }: AdminConsoleLayou
   const session = await getServerSession();
 
   if (!session) {
-    redirect('/admin/login');
+    const resumeUrl = await resolveResumeRedirectIfRefreshable('/admin');
+    redirect(resumeUrl ?? '/admin/login');
   }
 
   if (session.primaryRole !== 'SUPERADMIN') {

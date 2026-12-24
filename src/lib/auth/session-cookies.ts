@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import type { NextResponse } from 'next/server';
 
 import {
@@ -124,13 +124,65 @@ export async function getServerAuthCookies(): Promise<ServerAuthCookies> {
 }
 
 /**
- * Returns authenticated staff user metadata when access token and session cookies are present.
+ * Checks whether a 3-part JWT has a numeric `exp` claim that is already in the past.
+ * Non-JWT strings (such as test placeholders) return `false`.
+ */
+export function isJwtExpired(
+  token: string,
+  nowSeconds: number = Math.floor(Date.now() / 1000)
+): boolean {
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[1]) {
+    return false;
+  }
+
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
+      exp?: unknown;
+    };
+    return (
+      typeof payload.exp === 'number' && Number.isFinite(payload.exp) && payload.exp <= nowSeconds
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns authenticated staff user metadata when a non-expired access token and session cookies are present.
  */
 export async function getServerSession(): Promise<AuthUserSummary | null> {
   const { accessToken, session } = await getServerAuthCookies();
-  if (!accessToken || !session) {
+  if (!accessToken || !session || isJwtExpired(accessToken)) {
     return null;
   }
 
   return session;
+}
+
+/**
+ * Returns a `/api/auth/resume?next=...` redirect target when `nt_refresh_token`
+ * is still present after `nt_access_token` expires, preserving the current
+ * portal path forwarded by `proxy.ts`.
+ */
+export async function resolveResumeRedirectIfRefreshable(
+  fallbackPath: string
+): Promise<string | null> {
+  const { refreshToken } = await getServerAuthCookies();
+  if (!refreshToken) {
+    return null;
+  }
+
+  let nextPath = fallbackPath;
+  try {
+    const headerList = await headers();
+    const forwardedPath = headerList?.get?.('x-nt-pathname')?.trim();
+    if (forwardedPath && forwardedPath.startsWith('/') && !forwardedPath.startsWith('//')) {
+      nextPath = forwardedPath;
+    }
+  } catch {
+    // Fall back to portal root when headers() is unavailable (e.g., isolated unit tests).
+  }
+
+  return `/api/auth/resume?next=${encodeURIComponent(nextPath)}`;
 }

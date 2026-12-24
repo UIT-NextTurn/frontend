@@ -5,7 +5,9 @@ import { redirect } from 'next/navigation';
 
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
 import { TenantSelectionForm } from '@/features/auth/tenant-selection-form';
-import { getServerAuthCookies } from '@/lib/auth/session-cookies';
+import { getServerAuthCookies, getServerSession } from '@/lib/auth/session-cookies';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Đăng nhập nhân sự — NextTurn',
@@ -15,11 +17,19 @@ const railLinkClassName =
   'inline-flex min-h-[44px] w-full items-center rounded-nt-control border border-nt-paper/50 px-4 text-sm font-semibold text-nt-paper transition-colors duration-150 hover:bg-nt-paper/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nt-paper motion-reduce:transition-none';
 
 export default async function LoginPage() {
-  const { accessToken, refreshToken, session } = await getServerAuthCookies();
-  if (session && (accessToken || refreshToken)) {
+  const session = await getServerSession();
+  if (session) {
     const destination = computePortalDestination(session.primaryRole, session.tenantCode);
     if (destination) {
       redirect(destination);
+    }
+  }
+
+  const { refreshToken, session: staleSession } = await getServerAuthCookies();
+  if (refreshToken && staleSession) {
+    const destination = computePortalDestination(staleSession.primaryRole, staleSession.tenantCode);
+    if (destination) {
+      redirect(`/api/auth/resume?next=${encodeURIComponent(destination)}`);
     }
   }
 

@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { AdminLoginButton } from '@/features/auth/admin-login-button';
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
 import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
-import { getServerSession } from '@/lib/auth/session-cookies';
+import { getServerAuthCookies, getServerSession } from '@/lib/auth/session-cookies';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +25,13 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
 
   if (session?.primaryRole === 'SUPERADMIN') {
     redirect('/admin');
+  }
+
+  if (!session) {
+    const { refreshToken, session: staleSession } = await getServerAuthCookies();
+    if (refreshToken && staleSession?.primaryRole === 'SUPERADMIN') {
+      redirect('/api/auth/resume?next=%2Fadmin');
+    }
   }
 
   if (session) {

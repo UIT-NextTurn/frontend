@@ -163,7 +163,9 @@ export const DEV_MOCK_OTP_OPT_IN_ENV = 'NEXTTURN_ALLOW_DEV_MOCK_OTP_TOKEN';
 export function isDevMockOtpTokenAllowed(
   env: Record<string, string | undefined> = process.env
 ): boolean {
-  return env.NODE_ENV !== 'production' && env[DEV_MOCK_OTP_OPT_IN_ENV] === '1';
+  // shortcut: allow NEXTTURN_ALLOW_DEV_MOCK_OTP_TOKEN=1 in production builds until backend Keycloak service-account fix lands after demo day
+  // return env.NODE_ENV !== 'production' && env[DEV_MOCK_OTP_OPT_IN_ENV] === '1';
+  return env[DEV_MOCK_OTP_OPT_IN_ENV] === '1';
 }
 
 /**

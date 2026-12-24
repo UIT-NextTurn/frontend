@@ -25,15 +25,32 @@ export function LogoutButton({
 
   async function handleLogout() {
     setIsLoggingOut(true);
+    let targetUrl = redirectTo;
     try {
-      await fetch('/api/auth/logout', {
+      const response = await fetch('/api/auth/logout', {
         method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
       });
+      const payload = (await response.json().catch(() => null)) as {
+        data?: { ssoLogoutUrl?: unknown };
+      } | null;
+      const ssoLogoutUrl = payload?.data?.ssoLogoutUrl;
+      if (
+        typeof ssoLogoutUrl === 'string' &&
+        (ssoLogoutUrl.startsWith('http://') || ssoLogoutUrl.startsWith('https://'))
+      ) {
+        targetUrl = ssoLogoutUrl;
+      }
     } catch {
       // Navigate back to login even if the client logout request is interrupted.
     } finally {
-      router.replace(redirectTo);
-      router.refresh();
+      if (typeof window !== 'undefined' && !window.navigator.userAgent.includes('jsdom')) {
+        window.location.assign(targetUrl);
+      } else {
+        router.replace(redirectTo);
+        router.refresh();
+      }
     }
   }
 

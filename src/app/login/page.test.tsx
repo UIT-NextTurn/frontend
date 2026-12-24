@@ -366,7 +366,7 @@ describe('/login Tenant Selection', () => {
     }
   );
 
-  it('redirects directly to portal when access token expired but refresh token and session metadata remain', async () => {
+  it('bounces refresh-only sessions through /api/auth/resume instead of looping directly to the portal', async () => {
     mockCookieGet.mockImplementation((name: string) => {
       if (name === 'nt_refresh_token') {
         return { name, value: 'active-refresh-jwt' };
@@ -387,7 +387,43 @@ describe('/login Tenant Selection', () => {
       return undefined;
     });
 
-    await expect(LoginPage()).rejects.toThrow('NEXT_REDIRECT:/spa-a/counter');
-    expect(mockRedirect).toHaveBeenCalledWith('/spa-a/counter');
+    await expect(LoginPage()).rejects.toThrow(
+      'NEXT_REDIRECT:/api/auth/resume?next=%2Fspa-a%2Fcounter'
+    );
+    expect(mockRedirect).toHaveBeenCalledWith('/api/auth/resume?next=%2Fspa-a%2Fcounter');
+  });
+
+  it('renders login form when access token JWT is expired and no refresh token exists', async () => {
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ exp: 1 })).toString('base64url');
+    const expiredJwt = `${header}.${payload}.sig`;
+
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_access_token') {
+        return { name, value: expiredJwt };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'u-3',
+            email: 'admin@spa-a.com',
+            fullName: 'admin@spa-a.com',
+            primaryRole: 'TENANT_ADMIN',
+            roles: ['TENANT_ADMIN'],
+            tenantCode: 'spa-a',
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    const ui = await LoginPage();
+    render(ui);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Đăng nhập nhân sự' })
+    ).toBeInTheDocument();
   });
 });

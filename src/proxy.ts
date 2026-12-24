@@ -81,7 +81,9 @@ export function proxy(request: NextRequest): NextResponse {
   const rawTenantSlug = widgetMatch?.[1] ?? appointmentMatch?.[1];
 
   if (!rawTenantSlug) {
-    return NextResponse.next();
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set('x-nt-pathname', `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   // Keep `/appointments/lookup` unrestricted for web use; match only `[appointmentCode]`.
@@ -126,5 +128,11 @@ export const config = {
     '/:tenantSlug/widget',
     '/:tenantSlug/widget/:path*',
     '/:tenantSlug/appointments/:appointmentCode',
+    '/:tenantSlug/tenant',
+    '/:tenantSlug/tenant/:path*',
+    '/:tenantSlug/counter',
+    '/:tenantSlug/counter/:path*',
+    '/admin',
+    '/admin/:path*',
   ],
 };
