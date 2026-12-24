@@ -1,12 +1,11 @@
-import { NextResponse } from 'next/server';
-
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
+import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
-import { requirePlatformAdminBff } from '@/lib/bff/platform-admin-auth';
+  buildPlatformAdminProxyErrorResponse,
+  buildPlatformAdminSuccessResponse,
+  proxyPlatformAdminBackend,
+  requirePlatformAdminBff,
+} from '@/lib/bff/platform-admin-auth';
 
 /**
  * Suspends an `ACTIVE` Tenant (`POST /api/admin/tenants/[tenantId]/suspend`).
@@ -31,50 +30,18 @@ export async function POST(
     return buildBffErrorResponse(400, 'SYS_002', 'Mã định danh cơ sở không hợp lệ.');
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${auth.backendUrl}/api/v1/central/tenants/${encodeURIComponent(trimmedId)}/suspend`,
-      {
-        method: 'POST',
-        cache: 'no-store',
-        credentials: 'omit',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${auth.accessToken}`,
-        },
-      }
-    );
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.'
-    );
-  }
+  const proxy = await proxyPlatformAdminBackend({
+    auth,
+    method: 'POST',
+    path: `/api/v1/central/tenants/${encodeURIComponent(trimmedId)}/suspend`,
+  });
 
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi tạm ngưng cơ sở không hợp lệ.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
+  if (!proxy.ok) {
+    return buildPlatformAdminProxyErrorResponse(proxy, {
+      networkErrorMessage: 'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.',
+      invalidJsonMessage: 'Phản hồi tạm ngưng cơ sở không hợp lệ.',
     });
   }
 
-  const envelope = parseBackendSuccessEnvelope(payload);
-  return NextResponse.json(
-    { success: true, data: envelope ? envelope.data : payload },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } }
-  );
+  return buildPlatformAdminSuccessResponse(proxy.payload);
 }

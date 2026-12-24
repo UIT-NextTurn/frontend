@@ -1,15 +1,14 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { TENANT_ALREADY_PROCESSED_MESSAGE } from '@/features/platform/tenant.types';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
+import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  mapBackendErrorEnvelope,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
-import { requirePlatformAdminBff } from '@/lib/bff/platform-admin-auth';
+  buildPlatformAdminProxyErrorResponse,
+  buildPlatformAdminSuccessResponse,
+  proxyPlatformAdminBackend,
+  requirePlatformAdminBff,
+} from '@/lib/bff/platform-admin-auth';
 
 const rejectBodySchema = z.object({
   reason: z
@@ -57,68 +56,30 @@ export async function POST(
     });
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${auth.backendUrl}/api/v1/central/tenants/${encodeURIComponent(trimmedId)}/reject`,
-      {
-        method: 'POST',
-        cache: 'no-store',
-        credentials: 'omit',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${auth.accessToken}`,
+  const proxy = await proxyPlatformAdminBackend({
+    auth,
+    method: 'POST',
+    path: `/api/v1/central/tenants/${encodeURIComponent(trimmedId)}/reject`,
+    body: { reason: parsed.data.reason },
+  });
+
+  if (!proxy.ok) {
+    return buildPlatformAdminProxyErrorResponse(proxy, {
+      networkErrorMessage: 'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.',
+      invalidJsonMessage: 'Phản hồi từ chối hồ sơ không hợp lệ.',
+      domainErrorOverrides: {
+        TENANT_020: {
+          status: 400,
+          message: 'Vui lòng nhập lý do từ chối hồ sơ.',
+          extra: { data: { reason: 'Vui lòng nhập lý do từ chối hồ sơ.' } },
         },
-        body: JSON.stringify({ reason: parsed.data.reason }),
-      }
-    );
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi từ chối hồ sơ không hợp lệ.'
-    );
-  }
-
-  if (!upstream.ok) {
-    const mapped = mapBackendErrorEnvelope({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-
-    if (mapped.errorCode === 'TENANT_020') {
-      return buildBffErrorResponse(400, 'TENANT_020', 'Vui lòng nhập lý do từ chối hồ sơ.', {
-        data: { reason: 'Vui lòng nhập lý do từ chối hồ sơ.' },
-      });
-    }
-
-    if (mapped.errorCode === 'TENANT_019') {
-      return buildBffErrorResponse(409, 'TENANT_019', TENANT_ALREADY_PROCESSED_MESSAGE);
-    }
-
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
+        TENANT_019: {
+          status: 409,
+          message: TENANT_ALREADY_PROCESSED_MESSAGE,
+        },
+      },
     });
   }
 
-  const envelope = parseBackendSuccessEnvelope(payload);
-  return NextResponse.json(
-    { success: true, data: envelope ? envelope.data : payload },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } }
-  );
+  return buildPlatformAdminSuccessResponse(proxy.payload);
 }

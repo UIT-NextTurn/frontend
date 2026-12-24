@@ -1,11 +1,9 @@
-import { NextResponse } from 'next/server';
-
 import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
-import { requirePlatformAdminBff } from '@/lib/bff/platform-admin-auth';
+  buildPlatformAdminProxyErrorResponse,
+  buildPlatformAdminSuccessResponse,
+  proxyPlatformAdminBackend,
+  requirePlatformAdminBff,
+} from '@/lib/bff/platform-admin-auth';
 
 const ALLOWED_FILTERS = new Set(['ALL', 'TICKET_EXCEEDED', 'STAFF_WARNING']);
 
@@ -28,53 +26,19 @@ export async function GET(request: Request) {
 
   const filter = sanitizeFilter(new URL(request.url).searchParams.get('filter'));
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${auth.backendUrl}/api/v1/central/dashboard/quotas?filter=${encodeURIComponent(filter)}`,
-      {
-        method: 'GET',
-        cache: 'no-store',
-        credentials: 'omit',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${auth.accessToken}`,
-        },
-      }
-    );
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến bảng theo dõi hạn ngạch. Vui lòng thử lại sau.'
-    );
-  }
+  const proxy = await proxyPlatformAdminBackend({
+    auth,
+    method: 'GET',
+    path: '/api/v1/central/dashboard/quotas',
+    query: { filter },
+  });
 
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi theo dõi hạn ngạch không hợp lệ.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
+  if (!proxy.ok) {
+    return buildPlatformAdminProxyErrorResponse(proxy, {
+      networkErrorMessage: 'Không thể kết nối đến bảng theo dõi hạn ngạch. Vui lòng thử lại sau.',
+      invalidJsonMessage: 'Phản hồi theo dõi hạn ngạch không hợp lệ.',
     });
   }
 
-  const envelope = parseBackendSuccessEnvelope(payload);
-  return NextResponse.json(
-    {
-      success: true,
-      data: envelope ? envelope.data : payload,
-    },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } }
-  );
+  return buildPlatformAdminSuccessResponse(proxy.payload);
 }

@@ -1,14 +1,12 @@
-import { NextResponse } from 'next/server';
-
 import { validateQuotaInputs } from '@/features/platform/quota-preset';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
+import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  mapBackendErrorEnvelope,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
-import { requirePlatformAdminBff } from '@/lib/bff/platform-admin-auth';
+  buildPlatformAdminProxyErrorResponse,
+  buildPlatformAdminSuccessResponse,
+  proxyPlatformAdminBackend,
+  requirePlatformAdminBff,
+} from '@/lib/bff/platform-admin-auth';
 
 /**
  * Updates an `ACTIVE` Tenant's quotas (`PUT /api/admin/tenants/[tenantId]/quotas`).
@@ -49,90 +47,38 @@ export async function PUT(request: Request, { params }: { params: Promise<{ tena
     );
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${auth.backendUrl}/api/v1/central/tenants/${encodeURIComponent(trimmedId)}/quotas`,
-      {
-        method: 'PUT',
-        cache: 'no-store',
-        credentials: 'omit',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${auth.accessToken}`,
+  const proxy = await proxyPlatformAdminBackend({
+    auth,
+    method: 'PUT',
+    path: `/api/v1/central/tenants/${encodeURIComponent(trimmedId)}/quotas`,
+    body: validated.data,
+  });
+
+  if (!proxy.ok) {
+    return buildPlatformAdminProxyErrorResponse(proxy, {
+      networkErrorMessage:
+        'Không thể kết nối đến hệ thống cập nhật hạn ngạch. Vui lòng thử lại sau.',
+      invalidJsonMessage: 'Phản hồi cập nhật hạn ngạch không hợp lệ.',
+      domainErrorOverrides: {
+        TENANT_012: {
+          status: 400,
+          message: 'Không thể đặt hạn ngạch nhân sự thấp hơn số nhân sự đang hoạt động.',
         },
-        body: JSON.stringify(validated.data),
-      }
-    );
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến hệ thống cập nhật hạn ngạch. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi cập nhật hạn ngạch không hợp lệ.'
-    );
-  }
-
-  if (!upstream.ok) {
-    const mapped = mapBackendErrorEnvelope({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-
-    if (mapped.errorCode === 'TENANT_012') {
-      return buildBffErrorResponse(
-        400,
-        'TENANT_012',
-        'Không thể đặt hạn ngạch nhân sự thấp hơn số nhân sự đang hoạt động.'
-      );
-    }
-
-    if (mapped.errorCode === 'TENANT_013') {
-      return buildBffErrorResponse(
-        400,
-        'TENANT_013',
-        'Chỉ có thể điều chỉnh hạn ngạch khi cơ sở đang ở trạng thái hoạt động.'
-      );
-    }
-
-    if (mapped.errorCode === 'TENANT_014') {
-      return buildBffErrorResponse(
-        400,
-        'TENANT_014',
-        'Giá trị hạn ngạch không hợp lệ. Vui lòng kiểm tra lại và thử lại.'
-      );
-    }
-
-    if (mapped.errorCode === 'SYS_005') {
-      return buildBffErrorResponse(
-        500,
-        'SYS_005',
-        'Không thể lưu thay đổi hạn ngạch do lỗi cơ sở dữ liệu. Vui lòng thử lại.'
-      );
-    }
-
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
+        TENANT_013: {
+          status: 400,
+          message: 'Chỉ có thể điều chỉnh hạn ngạch khi cơ sở đang ở trạng thái hoạt động.',
+        },
+        TENANT_014: {
+          status: 400,
+          message: 'Giá trị hạn ngạch không hợp lệ. Vui lòng kiểm tra lại và thử lại.',
+        },
+        SYS_005: {
+          status: 500,
+          message: 'Không thể lưu thay đổi hạn ngạch do lỗi cơ sở dữ liệu. Vui lòng thử lại.',
+        },
+      },
     });
   }
 
-  const envelope = parseBackendSuccessEnvelope(payload);
-  return NextResponse.json(
-    { success: true, data: envelope ? envelope.data : payload },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } }
-  );
+  return buildPlatformAdminSuccessResponse(proxy.payload);
 }
