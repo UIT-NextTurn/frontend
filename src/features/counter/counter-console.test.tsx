@@ -333,10 +333,16 @@ describe('CounterConsole', () => {
     expect(screen.getByRole('heading', { name: 'Đang chờ' })).toBeInTheDocument();
     expect(screen.getByText('Trần Văn B')).toBeInTheDocument();
     expect(screen.getByText('Bác sĩ Lan')).toBeInTheDocument();
+    expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
+    const shortcutTrigger = screen.getByRole('button', { name: 'Phím tắt' });
+    await user.click(shortcutTrigger);
     const legend = screen.getByTestId('shortcut-legend');
     for (const key of ['Space', 'R', 'S', 'C', 'N']) {
       expect(within(legend).getByText(key)).toBeInTheDocument();
     }
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
+    expect(shortcutTrigger).toHaveFocus();
     const spotlight = screen.getByTestId('active-ticket-spotlight');
     expect(spotlight).toHaveAttribute('data-spotlight-status', 'SERVING');
     expect(within(spotlight).getByText('C-001')).toBeInTheDocument();
@@ -501,9 +507,66 @@ describe('CounterConsole', () => {
     renderConsole();
     await screen.findByTestId('calling-card-t-call-1');
 
-    const quickPick = screen.getByRole('button', { name: 'Quầy 05' });
-    await user.click(quickPick);
     expect(screen.getByLabelText('Quầy phục vụ')).toHaveValue('Quầy 05');
+
+    const quickPick = screen.getByRole('button', { name: 'Phòng 201' });
+    await user.click(quickPick);
+    expect(screen.getByLabelText('Quầy phục vụ')).toHaveValue('Phòng 201');
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Phòng 201', 'Quầy 05']);
+  });
+
+  it('restores the most recent Call Label on mount, allows immediate Call Next without diff note, and isolates by tenant:user scope', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      COUNTER_CALL_LABELS_STORAGE_KEY,
+      JSON.stringify({
+        'pk-alpha:user-1': ['Quầy 02', 'Phòng 201'],
+        'pk-beta:user-1': ['Quầy 99'],
+      })
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-2');
+
+    expect(screen.getByLabelText('Quầy phục vụ')).toHaveValue('Quầy 02');
+    expect(
+      within(screen.getByTestId('calling-card-t-call-2')).queryByTestId('call-label-diff-note')
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+    await waitFor(() => {
+      expect(mockedCallNext).toHaveBeenCalledWith({
+        serviceId: 'svc-1',
+        counterLabel: 'Quầy 02',
+      });
+    });
+  });
+
+  it('persists normalized non-empty Call Label on blur without overwriting manual clear', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      COUNTER_CALL_LABELS_STORAGE_KEY,
+      JSON.stringify({ 'pk-alpha:user-1': ['Quầy 05'] })
+    );
+    renderConsole();
+    await screen.findByTestId('calling-card-t-call-1');
+
+    const input = screen.getByLabelText('Quầy phục vụ');
+    expect(input).toHaveValue('Quầy 05');
+
+    await user.clear(input);
+    await user.type(input, '  Quầy 08  ');
+    await user.tab();
+    expect(input).toHaveValue('Quầy 08');
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Quầy 08', 'Quầy 05']);
+
+    await user.clear(input);
+    await user.tab();
+    expect(input).toHaveValue('');
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Quầy 08', 'Quầy 05']);
+
+    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
+    expect(screen.getByText('Nhập quầy phục vụ trước khi gọi số')).toBeInTheDocument();
+    expect(mockedCallNext).not.toHaveBeenCalled();
   });
 
   it('shows the inline diff note when the desk input differs from a card label', async () => {
