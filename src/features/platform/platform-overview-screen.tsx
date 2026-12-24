@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { AccessibleChartFrame } from '@/components/ui/accessible-chart-frame';
 import { Button } from '@/components/ui/button';
 import {
   OVERVIEW_RANGE_OPTIONS,
@@ -25,31 +26,34 @@ function normalizeDays(value: number | null): OverviewRangeDays {
   return 7;
 }
 
-function buildPolylinePoints(
+function buildSeriesCoordinates(
   points: readonly FilledTicketSeriesPoint[],
   accessor: (point: FilledTicketSeriesPoint) => number,
   maxValue: number,
   width: number,
   height: number,
   padding: number
-): string {
+): Array<{ point: FilledTicketSeriesPoint; x: number; y: number; value: number }> {
   if (points.length === 0) {
-    return '';
+    return [];
   }
   const innerWidth = width - padding * 2;
   const innerHeight = height - padding * 2;
   const safeMax = Math.max(1, maxValue);
 
-  return points
-    .map((point, index) => {
-      const x =
-        points.length === 1
-          ? padding + innerWidth / 2
-          : padding + (index / (points.length - 1)) * innerWidth;
-      const y = padding + innerHeight - (accessor(point) / safeMax) * innerHeight;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
+  return points.map((point, index) => {
+    const value = accessor(point);
+    const x =
+      points.length === 1
+        ? padding + innerWidth / 2
+        : padding + (index / (points.length - 1)) * innerWidth;
+    const y = padding + innerHeight - (value / safeMax) * innerHeight;
+    return { point, x, y, value };
+  });
+}
+
+function toPolylinePoints(coords: ReadonlyArray<{ x: number; y: number }>): string {
+  return coords.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 }
 
 const DONUT_STROKE_CLASSES: Record<
@@ -208,6 +212,43 @@ export function PlatformOverviewScreen() {
     return max;
   }, [filledSeries]);
 
+  const issuedCoords = useMemo(
+    () =>
+      buildSeriesCoordinates(filledSeries, (p) => p.ticketsIssued, maxTicketValue, 640, 220, 24),
+    [filledSeries, maxTicketValue]
+  );
+
+  const completedCoords = useMemo(
+    () =>
+      buildSeriesCoordinates(filledSeries, (p) => p.ticketsCompleted, maxTicketValue, 640, 220, 24),
+    [filledSeries, maxTicketValue]
+  );
+
+  const noShowCoords = useMemo(
+    () =>
+      buildSeriesCoordinates(filledSeries, (p) => p.ticketsNoShow, maxTicketValue, 640, 220, 24),
+    [filledSeries, maxTicketValue]
+  );
+
+  const trafficChartSummary = useMemo(() => {
+    if (filledSeries.length === 0) {
+      return `Chưa có dữ liệu lưu lượng phiếu thứ tự trong ${days} ngày.`;
+    }
+    const totalIssued = filledSeries.reduce((sum, p) => sum + p.ticketsIssued, 0);
+    const totalCompleted = filledSeries.reduce((sum, p) => sum + p.ticketsCompleted, 0);
+    const totalNoShow = filledSeries.reduce((sum, p) => sum + p.ticketsNoShow, 0);
+    return `Lưu lượng ${days} ngày từ ${filledSeries[0].reportDate} đến ${filledSeries[filledSeries.length - 1].reportDate}: tổng ${totalIssued} phiếu phát hành, ${totalCompleted} hoàn thành và ${totalNoShow} vắng mặt.`;
+  }, [filledSeries, days]);
+
+  const trafficTableRows = useMemo(
+    () =>
+      filledSeries.map((point) => ({
+        key: point.reportDate,
+        cells: [point.reportDate, point.ticketsIssued, point.ticketsCompleted, point.ticketsNoShow],
+      })),
+    [filledSeries]
+  );
+
   const totalDonutCount = useMemo(
     () => donutSlices.reduce((sum, slice) => sum + slice.count, 0),
     [donutSlices]
@@ -346,84 +387,198 @@ export function PlatformOverviewScreen() {
                 Số phiếu thứ tự phát hành, hoàn thành và vắng mặt theo từng ngày.
               </p>
             </div>
-            <div className="flex items-center gap-4 text-xs font-medium text-nt-ink-muted">
+            <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-nt-ink-muted">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-nt-platform-accent" />
+                <svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
+                  <line
+                    x1="1"
+                    y1="6"
+                    x2="23"
+                    y2="6"
+                    className="stroke-nt-platform-accent"
+                    strokeWidth="2.5"
+                  />
+                  <circle
+                    cx="12"
+                    cy="6"
+                    r="3"
+                    className="fill-nt-platform-surface stroke-nt-platform-accent"
+                    strokeWidth="1.75"
+                  />
+                </svg>
                 Phát hành
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-nt-brand" />
+                <svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
+                  <line
+                    x1="1"
+                    y1="6"
+                    x2="23"
+                    y2="6"
+                    className="stroke-nt-brand"
+                    strokeWidth="2"
+                    strokeDasharray="6 4"
+                  />
+                  <rect
+                    x="9"
+                    y="3"
+                    width="6"
+                    height="6"
+                    className="fill-nt-platform-surface stroke-nt-brand"
+                    strokeWidth="1.5"
+                  />
+                </svg>
                 Hoàn thành
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-nt-crimson-ink" />
+                <svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
+                  <line
+                    x1="1"
+                    y1="6"
+                    x2="23"
+                    y2="6"
+                    className="stroke-nt-crimson-ink"
+                    strokeWidth="2"
+                    strokeDasharray="2 3"
+                  />
+                  <polygon
+                    points="12,2.5 15.5,6 12,9.5 8.5,6"
+                    className="fill-nt-platform-surface stroke-nt-crimson-ink"
+                    strokeWidth="1.5"
+                  />
+                </svg>
                 Vắng mặt
               </span>
             </div>
           </div>
 
           <div className="mt-4">
-            <svg
-              viewBox="0 0 640 220"
-              role="img"
-              aria-label={`Biểu đồ lưu lượng phiếu thứ tự ${days} ngày`}
-              data-series-days={filledSeries.length}
-              className="h-56 w-full"
+            <AccessibleChartFrame
+              title={`Biểu đồ lưu lượng phiếu thứ tự ${days} ngày`}
+              summary={trafficChartSummary}
+              columns={[
+                { key: 'date', label: 'Ngày' },
+                { key: 'issued', label: 'Phát hành', align: 'right' },
+                { key: 'completed', label: 'Hoàn thành', align: 'right' },
+                { key: 'noShow', label: 'Vắng mặt', align: 'right' },
+              ]}
+              rows={trafficTableRows}
+              emptyMessage={`Chưa có dữ liệu lưu lượng phiếu thứ tự ${days} ngày.`}
             >
-              <line x1="24" y1="196" x2="616" y2="196" className="stroke-nt-rule" strokeWidth="1" />
-              <line x1="24" y1="110" x2="616" y2="110" className="stroke-nt-well" strokeWidth="1" />
-              <line x1="24" y1="24" x2="616" y2="24" className="stroke-nt-well" strokeWidth="1" />
-
-              {filledSeries.length > 0 ? (
+              {({ isTableExpanded, summaryId }) => (
                 <>
-                  <polyline
-                    fill="none"
-                    className="stroke-nt-platform-accent"
-                    strokeWidth="2.5"
-                    points={buildPolylinePoints(
-                      filledSeries,
-                      (p) => p.ticketsIssued,
-                      maxTicketValue,
-                      640,
-                      220,
-                      24
-                    )}
-                  />
-                  <polyline
-                    fill="none"
-                    className="stroke-nt-brand"
-                    strokeWidth="2"
-                    points={buildPolylinePoints(
-                      filledSeries,
-                      (p) => p.ticketsCompleted,
-                      maxTicketValue,
-                      640,
-                      220,
-                      24
-                    )}
-                  />
-                  <polyline
-                    fill="none"
-                    className="stroke-nt-crimson-ink"
-                    strokeWidth="2"
-                    points={buildPolylinePoints(
-                      filledSeries,
-                      (p) => p.ticketsNoShow,
-                      maxTicketValue,
-                      640,
-                      220,
-                      24
-                    )}
-                  />
+                  <svg
+                    viewBox="0 0 640 220"
+                    role="img"
+                    aria-label={`Biểu đồ lưu lượng phiếu thứ tự ${days} ngày`}
+                    aria-describedby={isTableExpanded ? undefined : summaryId}
+                    aria-hidden={isTableExpanded || undefined}
+                    data-series-days={filledSeries.length}
+                    className="h-56 w-full"
+                  >
+                    <line
+                      x1="24"
+                      y1="196"
+                      x2="616"
+                      y2="196"
+                      className="stroke-nt-rule"
+                      strokeWidth="1"
+                    />
+                    <line
+                      x1="24"
+                      y1="110"
+                      x2="616"
+                      y2="110"
+                      className="stroke-nt-well"
+                      strokeWidth="1"
+                    />
+                    <line
+                      x1="24"
+                      y1="24"
+                      x2="616"
+                      y2="24"
+                      className="stroke-nt-well"
+                      strokeWidth="1"
+                    />
+
+                    {filledSeries.length > 0 ? (
+                      <>
+                        <polyline
+                          data-series-line="issued"
+                          fill="none"
+                          className="stroke-nt-platform-accent"
+                          strokeWidth="2.5"
+                          points={toPolylinePoints(issuedCoords)}
+                        />
+                        <polyline
+                          data-series-line="completed"
+                          fill="none"
+                          className="stroke-nt-brand"
+                          strokeWidth="2"
+                          strokeDasharray="6 4"
+                          points={toPolylinePoints(completedCoords)}
+                        />
+                        <polyline
+                          data-series-line="no-show"
+                          fill="none"
+                          className="stroke-nt-crimson-ink"
+                          strokeWidth="2"
+                          strokeDasharray="2 3"
+                          points={toPolylinePoints(noShowCoords)}
+                        />
+
+                        {issuedCoords.map(({ point, x, y, value }) => (
+                          <circle
+                            key={`issued-${point.reportDate}`}
+                            data-series-marker="issued"
+                            cx={x}
+                            cy={y}
+                            r="3"
+                            className="fill-nt-platform-surface stroke-nt-platform-accent"
+                            strokeWidth="1.75"
+                          >
+                            <title>{`${point.reportDate} — Phát hành: ${value}`}</title>
+                          </circle>
+                        ))}
+
+                        {completedCoords.map(({ point, x, y, value }) => (
+                          <rect
+                            key={`completed-${point.reportDate}`}
+                            data-series-marker="completed"
+                            x={x - 3}
+                            y={y - 3}
+                            width="6"
+                            height="6"
+                            className="fill-nt-platform-surface stroke-nt-brand"
+                            strokeWidth="1.5"
+                          >
+                            <title>{`${point.reportDate} — Hoàn thành: ${value}`}</title>
+                          </rect>
+                        ))}
+
+                        {noShowCoords.map(({ point, x, y, value }) => (
+                          <polygon
+                            key={`no-show-${point.reportDate}`}
+                            data-series-marker="no-show"
+                            points={`${x.toFixed(1)},${(y - 3.5).toFixed(1)} ${(x + 3.5).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + 3.5).toFixed(1)} ${(x - 3.5).toFixed(1)},${y.toFixed(1)}`}
+                            className="fill-nt-platform-surface stroke-nt-crimson-ink"
+                            strokeWidth="1.5"
+                          >
+                            <title>{`${point.reportDate} — Vắng mặt: ${value}`}</title>
+                          </polygon>
+                        ))}
+                      </>
+                    ) : null}
+                  </svg>
+                  {filledSeries.length > 0 ? (
+                    <div className="flex items-center justify-between px-6 font-mono text-xs text-nt-ink-subtle">
+                      <span>{filledSeries[0]?.reportDate}</span>
+                      <span>{filledSeries[filledSeries.length - 1]?.reportDate}</span>
+                    </div>
+                  ) : null}
                 </>
-              ) : null}
-            </svg>
-            {filledSeries.length > 0 ? (
-              <div className="flex items-center justify-between px-6 font-mono text-xs text-nt-ink-subtle">
-                <span>{filledSeries[0]?.reportDate}</span>
-                <span>{filledSeries[filledSeries.length - 1]?.reportDate}</span>
-              </div>
-            ) : null}
+              )}
+            </AccessibleChartFrame>
           </div>
         </section>
 

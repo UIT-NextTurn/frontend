@@ -16,6 +16,7 @@ import {
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
 import { Button } from '@/components/ui/button';
+import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FormPaneSkeleton, TableSkeleton } from '@/components/ui/skeleton';
@@ -281,14 +282,15 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         <div className="grid gap-5 lg:grid-cols-12">
           <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface lg:col-span-7">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
+              <DataTable>
+                <DataTableCaption>Danh sách điểm tiếp đón</DataTableCaption>
                 <thead>
                   <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                    <th className="px-4 py-3">Mã điểm</th>
-                    <th className="px-4 py-3">Tên & vị trí</th>
-                    <th className="px-4 py-3">Chế độ QR</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
+                    <DataTableHead>Mã điểm</DataTableHead>
+                    <DataTableHead>Tên & vị trí</DataTableHead>
+                    <DataTableHead>Chế độ QR</DataTableHead>
+                    <DataTableHead>Trạng thái</DataTableHead>
+                    <DataTableHead className="text-right">Thao tác</DataTableHead>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-nt-rule">
@@ -412,7 +414,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                     })
                   )}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           </section>
 

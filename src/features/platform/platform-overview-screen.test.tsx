@@ -142,4 +142,40 @@ describe('PlatformOverviewScreen', () => {
       );
     });
   });
+
+  it('exposes non-color dashes, distinct point markers, and a semantic data table for the 3-series chart', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(makeOverviewResponse());
+
+    renderOverview();
+
+    await waitFor(() => {
+      expect(screen.getByText('1250')).toBeInTheDocument();
+    });
+
+    const issuedLine = document.querySelector('[data-series-line="issued"]');
+    const completedLine = document.querySelector('[data-series-line="completed"]');
+    const noShowLine = document.querySelector('[data-series-line="no-show"]');
+
+    expect(issuedLine).not.toHaveAttribute('stroke-dasharray');
+    expect(completedLine).toHaveAttribute('stroke-dasharray', '6 4');
+    expect(noShowLine).toHaveAttribute('stroke-dasharray', '2 3');
+
+    expect(document.querySelectorAll('circle[data-series-marker="issued"]').length).toBeGreaterThan(
+      0
+    );
+    expect(
+      document.querySelectorAll('rect[data-series-marker="completed"]').length
+    ).toBeGreaterThan(0);
+    expect(
+      document.querySelectorAll('polygon[data-series-marker="no-show"]').length
+    ).toBeGreaterThan(0);
+
+    const table = screen.getByRole('table', {
+      name: 'Bảng dữ liệu: Biểu đồ lưu lượng phiếu thứ tự 7 ngày',
+    });
+    expect(table).toHaveTextContent('2026-12-17');
+    expect(table).toHaveTextContent('340');
+    expect(table).toHaveTextContent('290');
+    expect(table).toHaveTextContent('12');
+  });
 });

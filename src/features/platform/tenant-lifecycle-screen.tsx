@@ -6,6 +6,12 @@ import { parseAsInteger, parseAsString, useQueryState, useQueryStates } from 'nu
 import { useCallback, useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import {
+  DataTable,
+  DataTableCaption,
+  DataTableHead,
+  type DataTableSortDirection,
+} from '@/components/ui/data-table';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
@@ -413,15 +419,32 @@ export function TenantLifecycleScreen() {
 
       {/* Table */}
       <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
-        <table className="w-full border-collapse text-left text-sm">
+        <DataTable>
+          <DataTableCaption>Danh sách cơ sở trên nền tảng</DataTableCaption>
           <thead>
             <tr className="border-b border-nt-rule bg-nt-well text-xs font-semibold text-nt-ink-muted">
-              <th className="px-4 py-3">Cơ sở</th>
-              <th className="px-4 py-3">Trạng thái</th>
-              <th className="px-4 py-3 text-right">Vé hôm nay</th>
-              <th className="px-4 py-3 text-right">Nhân sự</th>
-              <th className="px-4 py-3 text-right">Hạn ngạch vé</th>
-              <th className="px-4 py-3 text-right">Thao tác</th>
+              <DataTableHead
+                sortDirection={
+                  sort === 'tenantName' || sort === 'tenantCode'
+                    ? ((dir === 'asc' ? 'asc' : 'desc') as DataTableSortDirection)
+                    : 'none'
+                }
+              >
+                Cơ sở
+              </DataTableHead>
+              <DataTableHead
+                sortDirection={
+                  sort === 'status'
+                    ? ((dir === 'asc' ? 'asc' : 'desc') as DataTableSortDirection)
+                    : 'none'
+                }
+              >
+                Trạng thái
+              </DataTableHead>
+              <DataTableHead className="text-right">Vé hôm nay</DataTableHead>
+              <DataTableHead className="text-right">Nhân sự</DataTableHead>
+              <DataTableHead className="text-right">Hạn ngạch vé</DataTableHead>
+              <DataTableHead className="text-right">Thao tác</DataTableHead>
             </tr>
           </thead>
           <tbody className="divide-y divide-nt-rule">
@@ -579,7 +602,7 @@ export function TenantLifecycleScreen() {
               })
             )}
           </tbody>
-        </table>
+        </DataTable>
       </div>
 
       {/* Pagination Footer */}

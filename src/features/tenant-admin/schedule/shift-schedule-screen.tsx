@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
 import { BookingPolicyDrawer } from '@/features/tenant-admin/schedule/booking-policy-drawer';
@@ -313,17 +314,20 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse text-left text-xs">
+            <DataTable className="min-w-[920px] text-xs">
+              <DataTableCaption>
+                {`Lịch ca làm việc theo ${urlState.pivot === 'staff' ? 'Điểm phục vụ' : 'dịch vụ'} tuần ${formatDayHeader(weekStart)} – ${formatDayHeader(weekEnd)}`}
+              </DataTableCaption>
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-paper text-nt-ink-muted">
-                  <th className="w-[210px] border-r border-nt-rule px-3 py-3 font-semibold">
+                  <DataTableHead className="w-[210px] border-r border-nt-rule px-3 py-3 font-semibold">
                     {urlState.pivot === 'staff' ? 'Điểm phục vụ' : 'Dịch vụ'}
-                  </th>
+                  </DataTableHead>
                   {weekDates.map((dateIso, index) => {
                     const isToday = dateIso === todayIso;
                     const isPast = dateIso < todayIso;
                     return (
-                      <th
+                      <DataTableHead
                         key={dateIso}
                         className={cn(
                           'border-r border-nt-rule px-2.5 py-2.5 text-center font-semibold last:border-r-0',
@@ -335,7 +339,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                         <div className="font-tabular text-[11px] font-normal">
                           {formatDayHeader(dateIso)}
                         </div>
-                      </th>
+                      </DataTableHead>
                     );
                   })}
                 </tr>
@@ -511,7 +515,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                   ))
                 )}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         </section>
       </div>
