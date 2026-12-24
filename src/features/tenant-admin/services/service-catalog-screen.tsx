@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
@@ -361,7 +362,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
 
           <label className="flex items-center gap-2 text-xs font-medium text-nt-ink-muted">
             <span>Trạng thái</span>
-            <select
+            <Select
               aria-label="Lọc theo trạng thái dịch vụ"
               value={urlState.status ?? ''}
               onChange={(event) => {
@@ -371,12 +372,12 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                   page: null,
                 });
               }}
-              className="h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 min-h-0 w-auto px-3 py-0"
             >
               <option value="">Tất cả trạng thái</option>
               <option value="ACTIVE">Hoạt động</option>
               <option value="INACTIVE">Ngừng hoạt động</option>
-            </select>
+            </Select>
           </label>
         </section>
 
@@ -686,14 +687,10 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
           {editingService && (
             <div className="space-y-1.5">
               <Label htmlFor="status">Trạng thái</Label>
-              <select
-                id="status"
-                {...form.register('status')}
-                className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
-              >
+              <Select id="status" {...form.register('status')} className="h-11 min-h-0 px-3 py-0">
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
-              </select>
+              </Select>
             </div>
           )}
         </form>

@@ -4,6 +4,7 @@ import { CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatBackendTimestamp } from '@/lib/bff/timestamp';
 
@@ -174,14 +175,15 @@ export function AppointmentCheckInTab({
           >
             Mã lịch hẹn hoặc mã QR lịch hẹn
           </label>
-          <input
+          <Input
             id="checkin-appointment-input"
             name="appointmentId"
             type="text"
             value={appointmentInput}
             onChange={(e) => onAppointmentInputChange(e.target.value)}
             placeholder="Ví dụ: APT-20261217-0001"
-            className="min-h-12 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3.5 text-base text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+            aria-invalid={Boolean(fieldError)}
+            className="min-h-12 text-base"
           />
           <p className="text-xs text-nt-ink-subtle">
             Bạn có thể làm thủ tục tiếp đón từ 15 phút trước đến 10 phút sau giờ hẹn.
@@ -197,7 +199,7 @@ export function AppointmentCheckInTab({
           type="submit"
           size="lg"
           disabled={isSubmitting}
-          className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+          className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
         >
           <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{isSubmitting ? 'Đang xác nhận...' : 'Xác nhận tiếp đón lịch hẹn'}</span>

@@ -91,6 +91,17 @@ Semantic colors never drift per tenant. `SemanticStatusBadge` pairs each state w
 | `--nt-crimson-wash` | `#fee4e2` | Negative background wash |
 | `--nt-crimson-border` | `#fca5a5` | Negative border |
 
+## Focus ring tokens
+
+High-contrast solid `:focus-visible` outline colors (WCAG 2.2 SC 1.4.11 and SC 2.4.7) used with `outline-2 outline-offset-2` across buttons, inputs, selects, textareas, and dark-rail navigation links.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `--nt-focus-ring` | `#0e5a4f` | Default focus outline on light operational and customer surfaces |
+| `--nt-focus-ring-inverse` | `#f3f5f4` | Focus outline on dark tenant and platform rails |
+| `--nt-focus-ring-platform` | `#1d4e78` | Focus outline on platform governance actions |
+| `--nt-focus-ring-danger` | `#b42318` | Focus outline on destructive actions and invalid form controls |
+
 | Status | Vietnamese label | Tone tokens | Paired icon |
 | --- | --- | --- | --- |
 | `WAITING` | Đang chờ | `border-nt-rule bg-nt-well text-nt-ink-muted` | Clock |

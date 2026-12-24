@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 import type { CounterReceptionPoint } from './counter-intake.schema';
 
@@ -59,7 +60,7 @@ export function CounterAppointmentIntakePanel({
           >
             Mã lịch hẹn hoặc mã QR lịch hẹn
           </label>
-          <input
+          <Input
             id="intake-appointment-input"
             name="appointmentId"
             type="text"
@@ -67,7 +68,8 @@ export function CounterAppointmentIntakePanel({
             onChange={(event) => onAppointmentInputChange(event.target.value)}
             disabled={!selectedPoint || isSubmitting}
             placeholder="Ví dụ: APT-20261220-0001"
-            className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none disabled:opacity-60"
+            aria-invalid={Boolean(fieldError)}
+            className="min-h-11 px-3 py-2"
           />
           <p className="text-xs text-nt-ink-subtle">
             Nhập mã lịch hẹn hoặc quét mã QR lịch hẹn của khách.

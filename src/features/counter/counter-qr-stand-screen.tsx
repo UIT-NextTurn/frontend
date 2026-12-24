@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -583,13 +584,13 @@ export function CounterQrStandScreen({
                 >
                   Điểm tiếp đón
                 </label>
-                <select
+                <Select
                   id="qr-stand-reception-point"
                   aria-label="Điểm tiếp đón"
                   value={selectedPoint?.id ?? ''}
                   onChange={(event) => handleSelectPoint(event.target.value)}
                   disabled={isLoadingPoints || sessionExpired || activePoints.length === 0}
-                  className="min-h-10 min-w-[220px] rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none disabled:opacity-60"
+                  className="min-h-10 w-auto min-w-[220px] px-3 py-2"
                 >
                   <option value="">Chọn Điểm tiếp đón</option>
                   {selectedPoint?.status === 'INACTIVE' ? (
@@ -601,7 +602,7 @@ export function CounterQrStandScreen({
                       {point.locationLabel ? ` — ${point.locationLabel}` : ''}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <Button
                 type="button"

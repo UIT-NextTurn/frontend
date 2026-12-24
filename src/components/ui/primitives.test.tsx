@@ -7,21 +7,32 @@ import { Button } from './button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './card';
 import { Input } from './input';
 import { Label } from './label';
+import { Select } from './select';
+import { Textarea } from './textarea';
 
 describe('UI primitives', () => {
-  it('renders accessible Button with >= 44px touch-target classes and supports asChild', () => {
+  it('renders accessible Button with >= 44px touch-target classes, solid focus-visible outlines, and supports asChild', () => {
     render(
       <>
         <Button size="lg">Tiếp tục</Button>
         <Button asChild variant="secondary">
           <Link href="/login">Quay lại</Link>
         </Button>
+        <Button variant="platform">Quản trị nền tảng</Button>
+        <Button variant="destructive">Xóa</Button>
+        <Button variant="ghost" focusTone="inverse">
+          Đăng xuất
+        </Button>
       </>
     );
 
     const primaryButton = screen.getByRole('button', { name: 'Tiếp tục' });
     expect(primaryButton.className).toContain('min-h-[48px]');
-    expect(primaryButton.className).toContain('focus-visible:ring-4');
+    expect(primaryButton.className).toContain('focus-visible:outline-2');
+    expect(primaryButton.className).toContain('focus-visible:outline-offset-2');
+    expect(primaryButton.className).toContain('focus-visible:outline-nt-focus-ring');
+    expect(primaryButton.className).not.toContain('focus-visible:outline-none');
+    expect(primaryButton.className).not.toContain('focus-visible:ring-');
     expect(primaryButton.className).toContain('bg-nt-brand');
     expect(primaryButton.className).toContain('text-nt-on-brand');
     expect(primaryButton.className).toContain('rounded-nt-control');
@@ -32,6 +43,19 @@ describe('UI primitives', () => {
     expect(linkButton.className).toContain('min-w-6');
     expect(linkButton.className).toContain('border-nt-rule-strong');
     expect(linkButton.className).toContain('bg-nt-surface');
+    expect(linkButton.className).toContain('focus-visible:outline-nt-focus-ring');
+
+    const platformButton = screen.getByRole('button', { name: 'Quản trị nền tảng' });
+    expect(platformButton.className).toContain('focus-visible:outline-nt-focus-ring-platform');
+
+    const destructiveButton = screen.getByRole('button', { name: 'Xóa' });
+    expect(destructiveButton.className).toContain('focus-visible:outline-nt-focus-ring-danger');
+
+    const inverseRailButton = screen.getByRole('button', { name: 'Đăng xuất' });
+    expect(inverseRailButton.className).toContain('focus-visible:outline-2');
+    expect(inverseRailButton.className).toContain('focus-visible:outline-offset-2');
+    expect(inverseRailButton.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
+    expect(inverseRailButton.className).not.toContain('focus-visible:outline-nt-focus-ring ');
   });
 
   it('supports compact xs Button size with WCAG 2.2 minimum 24x24px target classes', () => {
@@ -46,7 +70,7 @@ describe('UI primitives', () => {
     expect(compactButton.className).toContain('min-w-6');
   });
 
-  it('associates Label with Input and forwards ref + invalid state', () => {
+  it('associates Label with Input and forwards ref + invalid state + solid focus-visible outline', () => {
     const inputRef = createRef<HTMLInputElement>();
 
     render(
@@ -63,11 +87,77 @@ describe('UI primitives', () => {
     expect(input.className).toContain('border-nt-rule-strong');
     expect(input.className).toContain('bg-nt-surface');
     expect(input.className).toContain('placeholder:text-nt-ink-subtle');
+    expect(input.className).toContain('focus-visible:outline-2');
+    expect(input.className).toContain('focus-visible:outline-offset-2');
+    expect(input.className).toContain('focus-visible:outline-nt-focus-ring');
+    expect(input.className).toContain(
+      'aria-[invalid=true]:focus-visible:outline-nt-focus-ring-danger'
+    );
+    expect(input.className).not.toContain('focus-visible:outline-none');
+    expect(input.className).not.toContain('focus-visible:ring-');
     expect(inputRef.current).toBe(input);
 
     const label = screen.getByText('Mã cơ sở');
     expect(label.className).toContain('text-nt-ink');
     expect(label.className).toContain('leading-[1.45]');
+  });
+
+  it('renders Select with ref forwarding, invalid state, and solid focus-visible outline', () => {
+    const selectRef = createRef<HTMLSelectElement>();
+
+    render(
+      <div>
+        <Label htmlFor="service-select">Dịch vụ</Label>
+        <Select id="service-select" ref={selectRef} aria-invalid="true" defaultValue="svc-1">
+          <option value="svc-1">Khám tổng quát</option>
+          <option value="svc-2">Xét nghiệm</option>
+        </Select>
+      </div>
+    );
+
+    const select = screen.getByLabelText('Dịch vụ');
+    expect(select).toHaveAttribute('aria-invalid', 'true');
+    expect(select.className).toContain('min-h-[48px]');
+    expect(select.className).toContain('rounded-nt-control');
+    expect(select.className).toContain('border-nt-rule-strong');
+    expect(select.className).toContain('bg-nt-surface');
+    expect(select.className).toContain('focus-visible:outline-2');
+    expect(select.className).toContain('focus-visible:outline-offset-2');
+    expect(select.className).toContain('focus-visible:outline-nt-focus-ring');
+    expect(select.className).toContain(
+      'aria-[invalid=true]:focus-visible:outline-nt-focus-ring-danger'
+    );
+    expect(select.className).not.toContain('focus-visible:outline-none');
+    expect(select.className).not.toContain('focus:outline-none');
+    expect(selectRef.current).toBe(select);
+  });
+
+  it('renders Textarea with ref forwarding, invalid state, and solid focus-visible outline', () => {
+    const textareaRef = createRef<HTMLTextAreaElement>();
+
+    render(
+      <div>
+        <Label htmlFor="cancel-note">Lý do hủy</Label>
+        <Textarea id="cancel-note" ref={textareaRef} aria-invalid="true" placeholder="Nhập lý do" />
+      </div>
+    );
+
+    const textarea = screen.getByLabelText('Lý do hủy');
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    expect(textarea.className).toContain('min-h-[96px]');
+    expect(textarea.className).toContain('rounded-nt-control');
+    expect(textarea.className).toContain('border-nt-rule-strong');
+    expect(textarea.className).toContain('bg-nt-surface');
+    expect(textarea.className).toContain('placeholder:text-nt-ink-subtle');
+    expect(textarea.className).toContain('focus-visible:outline-2');
+    expect(textarea.className).toContain('focus-visible:outline-offset-2');
+    expect(textarea.className).toContain('focus-visible:outline-nt-focus-ring');
+    expect(textarea.className).toContain(
+      'aria-[invalid=true]:focus-visible:outline-nt-focus-ring-danger'
+    );
+    expect(textarea.className).not.toContain('focus-visible:outline-none');
+    expect(textarea.className).not.toContain('focus:outline-none');
+    expect(textareaRef.current).toBe(textarea);
   });
 
   it('renders Card structure and Alert with role="alert" for warning/destructive variants', () => {

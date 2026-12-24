@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import {
   tenantRegistrationSchema,
@@ -259,12 +260,13 @@ export function TenantRegistrationScreen() {
                     >
                       Tên cơ sở *
                     </label>
-                    <input
+                    <Input
                       id="reg-tenant-name"
                       type="text"
                       {...register('tenantName')}
                       placeholder="Phòng khám Đa khoa Sài Gòn"
-                      className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+                      aria-invalid={Boolean(errors.tenantName)}
+                      className="min-h-11 px-3 py-2"
                     />
                     {errors.tenantName ? (
                       <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -280,12 +282,13 @@ export function TenantRegistrationScreen() {
                     >
                       Mã cơ sở *
                     </label>
-                    <input
+                    <Input
                       id="reg-tenant-code"
                       type="text"
                       {...register('tenantCode')}
                       placeholder="pk-sai-gon"
-                      className="font-mono min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+                      aria-invalid={Boolean(errors.tenantCode)}
+                      className="min-h-11 px-3 py-2 font-mono"
                     />
                     <p className="text-xs text-nt-ink-subtle">
                       3–30 ký tự gồm chữ thường, chữ số và dấu gạch ngang.
@@ -301,12 +304,13 @@ export function TenantRegistrationScreen() {
                     <label htmlFor="reg-logo-url" className="block text-sm font-medium text-nt-ink">
                       Đường dẫn logo (không bắt buộc)
                     </label>
-                    <input
+                    <Input
                       id="reg-logo-url"
                       type="url"
                       {...register('logoUrl')}
                       placeholder="https://cdn.example.vn/logo.png"
-                      className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+                      aria-invalid={Boolean(errors.logoUrl)}
+                      className="min-h-11 px-3 py-2"
                     />
                     {errors.logoUrl ? (
                       <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -332,12 +336,13 @@ export function TenantRegistrationScreen() {
                     >
                       Email quản trị *
                     </label>
-                    <input
+                    <Input
                       id="reg-admin-email"
                       type="email"
                       {...register('adminEmail')}
                       placeholder="admin@saigonclinic.vn"
-                      className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+                      aria-invalid={Boolean(errors.adminEmail)}
+                      className="min-h-11 px-3 py-2"
                     />
                     {errors.adminEmail ? (
                       <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -353,12 +358,13 @@ export function TenantRegistrationScreen() {
                     >
                       Họ tên quản trị viên
                     </label>
-                    <input
+                    <Input
                       id="reg-admin-name"
                       type="text"
                       {...register('adminFullName')}
                       placeholder="Trần Thị Mai"
-                      className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+                      aria-invalid={Boolean(errors.adminFullName)}
+                      className="min-h-11 px-3 py-2"
                     />
                     {errors.adminFullName ? (
                       <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -371,14 +377,15 @@ export function TenantRegistrationScreen() {
                     <label htmlFor="reg-phone" className="block text-sm font-medium text-nt-ink">
                       Số điện thoại liên hệ *
                     </label>
-                    <input
+                    <Input
                       id="reg-phone"
                       type="tel"
                       inputMode="numeric"
                       maxLength={10}
                       {...register('phoneNumber')}
                       placeholder="0912345678"
-                      className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+                      aria-invalid={Boolean(errors.phoneNumber)}
+                      className="min-h-11 px-3 py-2"
                     />
                     {errors.phoneNumber ? (
                       <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -391,12 +398,13 @@ export function TenantRegistrationScreen() {
                     <label htmlFor="reg-password" className="block text-sm font-medium text-nt-ink">
                       Mật khẩu khởi tạo (không bắt buộc)
                     </label>
-                    <input
+                    <Input
                       id="reg-password"
                       type="password"
                       {...register('initialPassword')}
                       placeholder="Để trống để thiết lập qua email"
-                      className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+                      aria-invalid={Boolean(errors.initialPassword)}
+                      className="min-h-11 px-3 py-2"
                     />
                     {errors.initialPassword ? (
                       <p role="alert" className="text-xs font-medium text-nt-crimson-ink">

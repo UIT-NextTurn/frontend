@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
 import type { CheckInServiceOption } from '@/features/check-in/check-in.types';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
@@ -269,7 +270,7 @@ export function WalkInCheckInTab({
               <span>Không có số điện thoại?</span>
             </Button>
           </div>
-          <input
+          <Input
             ref={phoneInputRef}
             id="walkin-phone"
             name="customerPhone"
@@ -280,7 +281,8 @@ export function WalkInCheckInTab({
             value={customerPhone}
             onChange={(e) => onCustomerPhoneChange(e.target.value)}
             placeholder="0901234567"
-            className="min-h-12 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3.5 text-base text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+            aria-invalid={Boolean(phoneError)}
+            className="min-h-12 text-base"
           />
           {phoneError ? (
             <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -338,7 +340,7 @@ export function WalkInCheckInTab({
           <label htmlFor="walkin-name" className="block text-sm font-medium text-nt-ink">
             Họ và tên (không bắt buộc)
           </label>
-          <input
+          <Input
             id="walkin-name"
             name="customerName"
             type="text"
@@ -346,7 +348,7 @@ export function WalkInCheckInTab({
             value={customerName}
             onChange={(e) => onCustomerNameChange(e.target.value)}
             placeholder="Nguyễn Văn A"
-            className="min-h-12 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3.5 text-base text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+            className="min-h-12 text-base"
           />
         </div>
 
@@ -354,7 +356,7 @@ export function WalkInCheckInTab({
           type="submit"
           size="lg"
           disabled={isSubmitting}
-          className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+          className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
         >
           <Footprints className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{isSubmitting ? 'Đang phát hành phiếu...' : 'Lấy số vãng lai'}</span>

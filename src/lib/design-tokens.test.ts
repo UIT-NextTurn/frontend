@@ -48,6 +48,11 @@ const TOKENS = {
   '--nt-crimson-wash': '#fee4e2',
   '--nt-crimson-border': '#fca5a5',
 
+  '--nt-focus-ring': '#0e5a4f',
+  '--nt-focus-ring-inverse': '#f3f5f4',
+  '--nt-focus-ring-platform': '#1d4e78',
+  '--nt-focus-ring-danger': '#b42318',
+
   '--nt-radius-instrument': '4px',
   '--nt-radius-control': '6px',
   '--nt-radius-pane': '10px',
