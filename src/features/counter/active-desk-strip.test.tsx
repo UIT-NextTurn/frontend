@@ -76,7 +76,10 @@ describe('ActiveDeskStrip', () => {
     expect(callLabelInput).toHaveValue('Quầy 02');
     expect(callLabelInput).toHaveAttribute('maxlength', '50');
     expect(screen.getByRole('group', { name: 'Quầy phục vụ gần đây' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Quầy 01' })).toBeInTheDocument();
+    const quickPickButton = screen.getByRole('button', { name: 'Quầy 01' });
+    expect(quickPickButton).toBeInTheDocument();
+    expect(quickPickButton.className).toContain('min-h-[44px]');
+    expect(quickPickButton.className).toContain('min-w-6');
     expect(screen.getByText('Làm mới sau 7s')).toBeInTheDocument();
     expect(screen.getByTestId('refresh-countdown')).not.toHaveAttribute('aria-live');
     expect(screen.getByRole('button', { name: 'Làm mới' })).toBeEnabled();

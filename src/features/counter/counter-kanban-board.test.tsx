@@ -332,7 +332,8 @@ describe('CounterKanbanBoard', () => {
     expect(screen.getByText('Điểm phục vụ đặt hẹn đang bận')).toBeInTheDocument();
   });
 
-  it('keeps Vắng mặt inside a locked aria-disabled wrapper with a hover tooltip until the gate unlocks', () => {
+  it('keeps Vắng mặt inside a locked aria-disabled wrapper with an accessible hoverable and Escape-dismissible tooltip until the gate unlocks', async () => {
+    const user = userEvent.setup();
     const lockedCall = makeTicket({
       id: 't-call-locked',
       ticketCode: 'B-020',
@@ -359,12 +360,25 @@ describe('CounterKanbanBoard', () => {
     const tooltip = within(lockedCard).getByRole('tooltip');
     expect(tooltip).toHaveAttribute('id', 'no-show-tooltip-t-call-locked');
     expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    expect(tooltip).toHaveAttribute('data-state', 'closed');
     expect(tooltip.className).toContain('hidden');
-    expect(tooltip.className).toContain('group-hover:block');
-    expect(tooltip.className).toContain('group-focus-within:block');
+    expect(tooltip.className).not.toContain('pointer-events-none');
     expect(
       within(lockedCard).queryByText('Chưa đủ điều kiện vắng mặt', { selector: 'p' })
     ).toBeNull();
+
+    await user.hover(lockedButton);
+    expect(tooltip).toHaveAttribute('data-state', 'open');
+    expect(tooltip.className).toContain('block');
+
+    await user.hover(tooltip);
+    expect(tooltip).toHaveAttribute('data-state', 'open');
+
+    await user.keyboard('{Escape}');
+    expect(tooltip).toHaveAttribute('data-state', 'closed');
+    expect(tooltip.className).toContain('hidden');
+
+    await user.unhover(tooltip);
 
     rerender(
       <CounterKanbanBoard
