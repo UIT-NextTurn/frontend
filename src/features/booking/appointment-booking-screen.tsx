@@ -8,6 +8,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import {
   type EmailOtpSendPayload,
   type EmailOtpSendResult,
@@ -754,9 +755,13 @@ export function AppointmentBookingScreen({
             <section className="space-y-2.5" aria-label="Chọn dịch vụ">
               <h2 className="text-sm font-semibold text-nt-ink">Dịch vụ</h2>
               {servicesQuery.isPending ? (
-                <p role="status" className="text-sm text-nt-ink-muted">
-                  Đang tải danh mục dịch vụ...
-                </p>
+                <CardListSkeleton
+                  count={3}
+                  itemHeightClassName="h-12"
+                  surface="bare"
+                  compact
+                  label="Đang tải danh mục dịch vụ..."
+                />
               ) : servicesQuery.isError ? (
                 <Alert variant="destructive" className="space-y-2">
                   <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -814,9 +819,13 @@ export function AppointmentBookingScreen({
 
             {selectedService ? (
               directoryQuery.isPending ? (
-                <p role="status" className="text-sm text-nt-ink-muted">
-                  Đang tải lịch phục vụ...
-                </p>
+                <CardListSkeleton
+                  count={3}
+                  itemHeightClassName="h-12"
+                  surface="bare"
+                  compact
+                  label="Đang tải lịch phục vụ..."
+                />
               ) : directoryQuery.isError ? (
                 <Alert variant="destructive" className="space-y-2">
                   <AlertTriangle className="h-4 w-4" aria-hidden="true" />

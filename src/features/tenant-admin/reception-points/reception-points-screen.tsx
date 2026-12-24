@@ -18,6 +18,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FormPaneSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
@@ -293,8 +294,14 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                 <tbody className="divide-y divide-nt-rule">
                   {pointsQuery.isLoading ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-10 text-center text-sm text-nt-ink-muted">
-                        Đang tải danh sách điểm tiếp đón…
+                      <td colSpan={5} className="p-0">
+                        <TableSkeleton
+                          rows={4}
+                          columns={5}
+                          showHeader={false}
+                          surface="bare"
+                          label="Đang tải danh sách điểm tiếp đón…"
+                        />
                       </td>
                     </tr>
                   ) : points.length === 0 ? (
@@ -479,9 +486,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                       </p>
                     </div>
                   ) : qrQuery.isLoading ? (
-                    <div className="rounded-nt-control border border-nt-rule bg-nt-paper p-6 text-center text-sm text-nt-ink-muted">
-                      Đang tải mã QR…
-                    </div>
+                    <FormPaneSkeleton fields={2} showActions={false} label="Đang tải mã QR…" />
                   ) : qrQuery.isError ? (
                     <Alert variant="destructive">
                       <AlertDescription>

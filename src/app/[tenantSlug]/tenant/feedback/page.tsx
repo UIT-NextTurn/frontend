@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
+import { KpiGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { TenantFeedbackScreen } from '@/features/tenant-admin/feedback/feedback-screen';
 import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
@@ -52,7 +53,10 @@ export default async function TenantFeedbackPage({ params }: TenantFeedbackPageP
 
         <Suspense
           fallback={
-            <div className="py-6 text-sm text-nt-ink-muted">Đang tải đánh giá trải nghiệm…</div>
+            <div className="space-y-5">
+              <KpiGridSkeleton count={4} columns={4} label="Đang tải đánh giá trải nghiệm…" />
+              <TableSkeleton rows={5} columns={5} decorative />
+            </div>
           }
         >
           <TenantFeedbackScreen tenantSlug={tenantSlug} />

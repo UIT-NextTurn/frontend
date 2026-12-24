@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.schema';
 import { ShiftScheduleScreen } from '@/features/tenant-admin/schedule/shift-schedule-screen';
 
@@ -18,7 +19,11 @@ export default async function TenantSchedulePage({ params }: TenantSchedulePageP
 
   return (
     <Suspense
-      fallback={<div className="p-6 text-sm text-nt-ink-muted">Đang tải lịch ca làm việc…</div>}
+      fallback={
+        <div className="p-6">
+          <TableSkeleton rows={5} columns={8} label="Đang tải lịch ca làm việc…" />
+        </div>
+      }
     >
       <ShiftScheduleScreen tenantSlug={tenantSlug} initialTodayIso={initialTodayIso} />
     </Suspense>

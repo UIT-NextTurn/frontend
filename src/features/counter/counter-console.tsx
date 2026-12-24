@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { BoardSkeleton } from '@/components/ui/skeleton';
 import { resolveServerAdjustedNowMs } from '@/lib/bff/server-clock';
 import { ActiveDeskStrip, resolveActiveDeskSpotlight } from './active-desk-strip';
 import { evaluateCounterReservations } from './counter-appointment-reservation';
@@ -840,51 +841,51 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                 <AlertDescription>{actionError}</AlertDescription>
               </Alert>
             )}
-            {!snapshot && isRefreshing && (
-              <p
-                role="status"
-                className="rounded-nt-pane border border-nt-rule bg-nt-surface px-4 py-3 text-sm text-nt-ink-muted"
-              >
-                Đang tải bảng điều phối...
-              </p>
-            )}
-
-            <div className="flex min-h-0 items-start gap-4">
-              <div className="min-w-0 flex-1">
-                <CounterKanbanBoard
-                  callingTickets={board?.callingTickets ?? EMPTY_TICKETS}
-                  servingTickets={board?.servingTickets ?? EMPTY_TICKETS}
-                  waitingTickets={board?.waitingTickets ?? EMPTY_TICKETS}
-                  localClaim={localClaim}
-                  deskCallLabel={callLabel}
-                  isBusy={isMutationInFlight}
-                  pendingAction={pendingAction}
-                  serverNowMs={serverNowMs}
-                  canCallNext={Boolean(selectedService)}
-                  callNextHint={callNextHint}
-                  onCallNext={() => {
-                    void handleCallNext();
-                  }}
-                  onRecall={handleRecall}
-                  onServe={handleServe}
-                  onComplete={handleComplete}
-                  onNoShow={handleNoShow}
-                  registerCallingCard={registerCallingCard}
-                  services={services}
-                  fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
-                  autoCompletionEnabled={autoCompletionEnabled}
-                />
+            {!snapshot && isRefreshing ? (
+              <BoardSkeleton
+                columns={3}
+                cardsPerColumn={3}
+                showDock={Boolean(selectedService)}
+                label="Đang tải bảng điều phối..."
+              />
+            ) : (
+              <div className="flex min-h-0 items-start gap-4">
+                <div className="min-w-0 flex-1">
+                  <CounterKanbanBoard
+                    callingTickets={board?.callingTickets ?? EMPTY_TICKETS}
+                    servingTickets={board?.servingTickets ?? EMPTY_TICKETS}
+                    waitingTickets={board?.waitingTickets ?? EMPTY_TICKETS}
+                    localClaim={localClaim}
+                    deskCallLabel={callLabel}
+                    isBusy={isMutationInFlight}
+                    pendingAction={pendingAction}
+                    serverNowMs={serverNowMs}
+                    canCallNext={Boolean(selectedService)}
+                    callNextHint={callNextHint}
+                    onCallNext={() => {
+                      void handleCallNext();
+                    }}
+                    onRecall={handleRecall}
+                    onServe={handleServe}
+                    onComplete={handleComplete}
+                    onNoShow={handleNoShow}
+                    registerCallingCard={registerCallingCard}
+                    services={services}
+                    fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
+                    autoCompletionEnabled={autoCompletionEnabled}
+                  />
+                </div>
+                {selectedService ? (
+                  <CounterServicePointDock
+                    specialists={specialists}
+                    evaluation={reservationEvaluation}
+                    selectedProviderId={selectedProviderId}
+                    isOverrideLocked={isDockOverrideLocked}
+                    onSelectProvider={handleSelectProvider}
+                  />
+                ) : null}
               </div>
-              {selectedService ? (
-                <CounterServicePointDock
-                  specialists={specialists}
-                  evaluation={reservationEvaluation}
-                  selectedProviderId={selectedProviderId}
-                  isOverrideLocked={isDockOverrideLocked}
-                  onSelectProvider={handleSelectProvider}
-                />
-              ) : null}
-            </div>
+            )}
           </div>
         )}
       </div>

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
+import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { NotificationsScreen } from '@/features/tenant-admin/notifications/notifications-screen';
 import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
@@ -48,9 +49,7 @@ export default async function TenantNotificationsPage({ params }: TenantNotifica
           )}
         </header>
 
-        <Suspense
-          fallback={<div className="py-6 text-sm text-nt-ink-muted">Đang tải thông báo…</div>}
-        >
+        <Suspense fallback={<FormPaneSkeleton fields={4} label="Đang tải thông báo…" />}>
           <NotificationsScreen tenantSlug={tenantSlug} />
         </Suspense>
       </div>

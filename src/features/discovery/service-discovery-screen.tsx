@@ -4,6 +4,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 import { BookingPolicyBanner } from './booking-policy-banner';
@@ -53,13 +54,13 @@ export function ServiceDiscoveryScreen({
         </header>
 
         {bookingPolicyQuery.isPending ? (
-          <p
-            role="status"
-            aria-live="polite"
-            className="rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-3 text-sm text-nt-ink-muted"
-          >
-            Đang tải chính sách đặt hẹn...
-          </p>
+          <CardListSkeleton
+            count={1}
+            itemHeightClassName="h-10"
+            surface="customer"
+            compact
+            label="Đang tải chính sách đặt hẹn..."
+          />
         ) : null}
 
         {bookingPolicyQuery.isError ? (

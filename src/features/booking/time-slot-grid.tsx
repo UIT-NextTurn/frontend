@@ -2,6 +2,7 @@ import { AlertTriangle, Clock, RefreshCw } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 import type { TimeSlot } from './booking.schema';
@@ -40,13 +41,14 @@ export function TimeSlotGrid({
 }: TimeSlotGridProps) {
   if (isLoading) {
     return (
-      <p
-        role="status"
-        aria-live="polite"
-        className="rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-4 text-sm text-nt-ink-muted"
-      >
-        Đang tải danh sách khung giờ trống...
-      </p>
+      <CardListSkeleton
+        count={6}
+        columns={3}
+        itemHeightClassName="h-11"
+        surface="customer"
+        compact
+        label="Đang tải danh sách khung giờ trống..."
+      />
     );
   }
 

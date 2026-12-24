@@ -12,6 +12,7 @@ import {
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 import {
@@ -475,9 +476,14 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
         </div>
 
         {isLoadingPoints ? (
-          <p role="status" className="mt-2 text-xs text-nt-ink-muted">
-            Đang tải danh sách Điểm tiếp đón...
-          </p>
+          <CardListSkeleton
+            count={1}
+            itemHeightClassName="h-9"
+            surface="bare"
+            compact
+            label="Đang tải danh sách Điểm tiếp đón..."
+            className="mt-2"
+          />
         ) : null}
         {pointsError ? (
           <Alert variant="destructive" className="mt-2" data-testid="points-error">

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 import { fetchCounterReceptionPoints, fetchCounterReceptionQr } from './counter-intake-api';
@@ -370,9 +371,14 @@ export function CounterQrDisplayCard({
           ) : null}
         </div>
       ) : hasError ? null : (
-        <p role="status" data-testid="qr-loading" className="py-16 text-sm text-nt-ink-muted">
-          Đang tải mã QR...
-        </p>
+        <FormPaneSkeleton
+          fields={2}
+          showActions={false}
+          surface="bare"
+          data-testid="qr-loading"
+          label="Đang tải mã QR..."
+          className="w-full max-w-sm py-8"
+        />
       )}
     </div>
   );
@@ -634,9 +640,13 @@ export function CounterQrStandScreen({
             onRetry={handleReloadPoints}
           />
         ) : isLoadingPoints ? (
-          <p role="status" data-testid="qr-points-loading" className="text-sm text-nt-ink-muted">
-            Đang tải danh sách Điểm tiếp đón...
-          </p>
+          <FormPaneSkeleton
+            fields={2}
+            showActions={false}
+            data-testid="qr-points-loading"
+            label="Đang tải danh sách Điểm tiếp đón..."
+            className="w-full max-w-xl"
+          />
         ) : pointsError ? (
           <Alert variant="destructive" data-testid="qr-points-error" className="max-w-xl">
             <AlertDescription>{QR_STAND_LOAD_ERROR_MESSAGE}</AlertDescription>

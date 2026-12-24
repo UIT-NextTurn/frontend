@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import type { TimeSlot } from '@/features/booking/booking.schema';
 import { toUtcWorkDate } from '@/lib/bff/server-clock';
 import { cn } from '@/lib/utils';
@@ -302,9 +303,13 @@ export function CounterAppointmentLookupList({
         </Alert>
       ) : null}
       {isLoadingAppointments && appointments.length === 0 ? (
-        <p role="status" className="text-xs text-nt-ink-muted">
-          Đang tải lịch hẹn...
-        </p>
+        <CardListSkeleton
+          count={3}
+          itemHeightClassName="h-16"
+          surface="bare"
+          compact
+          label="Đang tải lịch hẹn..."
+        />
       ) : null}
       {!isLoadingAppointments && !appointmentsError && todayAppointments.length === 0 ? (
         <p className="text-sm text-nt-ink-muted" data-testid="appointments-empty">
@@ -446,9 +451,14 @@ export function CounterAppointmentLookupList({
                 >
                   <p className="text-xs font-semibold text-nt-ink">Chọn khung giờ mới</p>
                   {slotsLoading ? (
-                    <p role="status" className="text-xs text-nt-ink-muted">
-                      Đang tải khung giờ trống...
-                    </p>
+                    <CardListSkeleton
+                      count={4}
+                      columns={2}
+                      itemHeightClassName="h-9"
+                      surface="bare"
+                      compact
+                      label="Đang tải khung giờ trống..."
+                    />
                   ) : slotsError ? (
                     <div
                       role="alert"
