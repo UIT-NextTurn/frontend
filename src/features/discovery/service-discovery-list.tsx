@@ -6,6 +6,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 
 import type { PublicService } from './discovery.schemas';
 import { ServiceCard } from './service-card';
@@ -46,20 +47,12 @@ export function ServiceDiscoveryList({
   function renderContent() {
     if (isPending) {
       return (
-        <div
-          role="status"
-          aria-live="polite"
-          className="space-y-3 rounded-nt-pane border border-nt-rule bg-nt-customer-card p-4"
-        >
-          <p className="text-sm text-nt-ink-muted">Đang tải danh sách dịch vụ...</p>
-          {[0, 1, 2].map((row) => (
-            <div
-              key={row}
-              aria-hidden="true"
-              className="h-10 rounded-nt-control bg-nt-well motion-safe:animate-pulse"
-            />
-          ))}
-        </div>
+        <CardListSkeleton
+          count={3}
+          itemHeightClassName="h-10"
+          surface="customer"
+          label="Đang tải danh sách dịch vụ..."
+        />
       );
     }
 

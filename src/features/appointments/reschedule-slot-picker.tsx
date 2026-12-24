@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import {
   BookingApiError,
   fetchAvailableSlots,
@@ -604,13 +605,13 @@ function RescheduleSlotPickerContent({
             </Button>
           </div>
         ) : directoryLoading ? (
-          <p
-            role="status"
-            aria-live="polite"
-            className="rounded-nt-pane border border-nt-rule bg-nt-well px-4 py-4 text-sm text-nt-ink-muted"
-          >
-            Đang tải lịch phục vụ...
-          </p>
+          <CardListSkeleton
+            count={3}
+            itemHeightClassName="h-12"
+            surface="customer"
+            compact
+            label="Đang tải lịch phục vụ..."
+          />
         ) : directoryError ? (
           <Alert variant="destructive" className="space-y-2">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />

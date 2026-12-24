@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
+import { CardListSkeleton, KpiGridSkeleton } from '@/components/ui/skeleton';
 import { TenantAnalyticsScreen } from '@/features/tenant-admin/analytics/analytics-screen';
 import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
@@ -52,7 +53,10 @@ export default async function TenantAnalyticsPage({ params }: TenantAnalyticsPag
 
         <Suspense
           fallback={
-            <div className="py-6 text-sm text-nt-ink-muted">Đang tải dữ liệu phân tích…</div>
+            <div className="space-y-5">
+              <KpiGridSkeleton count={4} columns={4} label="Đang tải dữ liệu phân tích…" />
+              <CardListSkeleton count={2} columns={2} itemHeightClassName="h-44" decorative />
+            </div>
           }
         >
           <TenantAnalyticsScreen tenantSlug={tenantSlug} />

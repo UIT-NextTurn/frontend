@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { CardListSkeleton, KpiGridSkeleton } from '@/components/ui/skeleton';
 import { zeroFillHourlyBreakdown } from '@/features/tenant-admin/analytics/analytics-model';
 import type { CancellationNoShowAnalytics } from '@/features/tenant-admin/analytics/analytics.schema';
 import { AvgWaitChart, HourlyTrafficChart } from '@/features/tenant-admin/analytics/hourly-charts';
@@ -199,9 +200,10 @@ export function CancellationsTab({ analytics, isLoading, errorMessage }: Cancell
 
   if (isLoading && !analytics) {
     return (
-      <p role="status" className="text-sm text-nt-ink-muted">
-        Đang tải dữ liệu hủy lịch và vắng mặt…
-      </p>
+      <div className="space-y-5">
+        <KpiGridSkeleton count={4} columns={4} label="Đang tải dữ liệu hủy lịch và vắng mặt…" />
+        <CardListSkeleton count={2} columns={2} itemHeightClassName="h-44" decorative />
+      </div>
     );
   }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { KpiGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import {
   zeroFillHourlyServeTrend,
   sortStaffLeaderboard,
@@ -231,9 +232,14 @@ export function PerformanceTab({ analytics, isLoading, errorMessage }: Performan
 
   if (isLoading && !analytics) {
     return (
-      <p role="status" className="text-sm text-nt-ink-muted">
-        Đang tải dữ liệu hiệu suất dịch vụ và nhân sự…
-      </p>
+      <div className="space-y-5">
+        <KpiGridSkeleton
+          count={4}
+          columns={4}
+          label="Đang tải dữ liệu hiệu suất dịch vụ và nhân sự…"
+        />
+        <TableSkeleton rows={4} columns={5} decorative />
+      </div>
     );
   }
 

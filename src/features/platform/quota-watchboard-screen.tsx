@@ -7,6 +7,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import type { TenantStatus } from '@/features/platform/tenant.types';
 import { cn } from '@/lib/utils';
@@ -255,8 +256,14 @@ export function QuotaWatchboardScreen() {
           <tbody className="divide-y divide-nt-rule">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-nt-ink-muted">
-                  Đang tải dữ liệu hạn ngạch...
+                <td colSpan={6} className="p-0">
+                  <TableSkeleton
+                    rows={5}
+                    columns={6}
+                    showHeader={false}
+                    surface="bare"
+                    label="Đang tải dữ liệu hạn ngạch..."
+                  />
                 </td>
               </tr>
             ) : filteredAndSortedRows.length === 0 ? (
