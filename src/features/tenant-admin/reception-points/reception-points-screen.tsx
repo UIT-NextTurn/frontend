@@ -16,8 +16,9 @@ import {
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
 import { Button } from '@/components/ui/button';
+import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -282,14 +283,15 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         <div className="grid gap-5 lg:grid-cols-12">
           <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface lg:col-span-7">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
+              <DataTable>
+                <DataTableCaption>Danh sách điểm tiếp đón</DataTableCaption>
                 <thead>
                   <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                    <th className="px-4 py-3">Mã điểm</th>
-                    <th className="px-4 py-3">Tên & vị trí</th>
-                    <th className="px-4 py-3">Chế độ QR</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
+                    <DataTableHead>Mã điểm</DataTableHead>
+                    <DataTableHead>Tên & vị trí</DataTableHead>
+                    <DataTableHead>Chế độ QR</DataTableHead>
+                    <DataTableHead>Trạng thái</DataTableHead>
+                    <DataTableHead className="text-right">Thao tác</DataTableHead>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-nt-rule">
@@ -413,7 +415,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                     })
                   )}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           </section>
 
@@ -620,53 +622,42 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
             </Alert>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="rp-pointCode">Mã điểm tiếp đón</Label>
+          <FormField
+            id="rp-pointCode"
+            label="Mã điểm tiếp đón"
+            required
+            error={form.formState.errors.pointCode?.message}
+          >
             <Input
-              id="rp-pointCode"
               {...form.register('pointCode')}
               placeholder="Ví dụ: LOBBY-01"
               className="font-mono uppercase"
-              aria-invalid={Boolean(form.formState.errors.pointCode)}
             />
-            {form.formState.errors.pointCode && (
-              <p className="text-xs text-nt-crimson-ink">
-                {form.formState.errors.pointCode.message}
-              </p>
-            )}
-          </div>
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="rp-pointName">Tên điểm tiếp đón</Label>
-            <Input
-              id="rp-pointName"
-              {...form.register('pointName')}
-              placeholder="Ví dụ: Sảnh tiếp đón tầng 1"
-              aria-invalid={Boolean(form.formState.errors.pointName)}
-            />
-            {form.formState.errors.pointName && (
-              <p className="text-xs text-nt-crimson-ink">
-                {form.formState.errors.pointName.message}
-              </p>
-            )}
-          </div>
+          <FormField
+            id="rp-pointName"
+            label="Tên điểm tiếp đón"
+            required
+            error={form.formState.errors.pointName?.message}
+          >
+            <Input {...form.register('pointName')} placeholder="Ví dụ: Sảnh tiếp đón tầng 1" />
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="rp-locationLabel">Vị trí hiển thị (không bắt buộc)</Label>
-            <Input
-              id="rp-locationLabel"
-              {...form.register('locationLabel')}
-              placeholder="Ví dụ: Tầng 1 — Khu A"
-            />
-          </div>
+          <FormField
+            id="rp-locationLabel"
+            label="Vị trí hiển thị (không bắt buộc)"
+            error={form.formState.errors.locationLabel?.message}
+          >
+            <Input {...form.register('locationLabel')} placeholder="Ví dụ: Tầng 1 — Khu A" />
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="rp-serviceId">Dịch vụ liên kết (không bắt buộc)</Label>
-            <Select
-              id="rp-serviceId"
-              {...form.register('serviceId')}
-              className="h-11 min-h-0 px-3 py-0"
-            >
+          <FormField
+            id="rp-serviceId"
+            label="Dịch vụ liên kết (không bắt buộc)"
+            error={form.formState.errors.serviceId?.message}
+          >
+            <Select {...form.register('serviceId')} className="h-11 min-h-0 px-3 py-0">
               <option value="">Tiếp đón chung (tất cả dịch vụ)</option>
               {(activeServicesQuery.data?.items ?? []).map((service) => (
                 <option key={service.id} value={service.id}>
@@ -674,33 +665,34 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                 </option>
               ))}
             </Select>
-          </div>
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="rp-qrMode">Chế độ mã QR</Label>
-            <Select id="rp-qrMode" {...form.register('qrMode')} className="h-11 min-h-0 px-3 py-0">
+          <FormField
+            id="rp-qrMode"
+            label="Chế độ mã QR"
+            required
+            error={form.formState.errors.qrMode?.message}
+          >
+            <Select {...form.register('qrMode')} className="h-11 min-h-0 px-3 py-0">
               <option value="DYNAMIC">Mã QR động (xoay vòng định kỳ)</option>
               <option value="STATIC">Mã QR tĩnh (in áp phích tại quầy)</option>
             </Select>
-          </div>
+          </FormField>
 
           {watchedQrMode === 'DYNAMIC' && (
-            <div className="space-y-1.5">
-              <Label htmlFor="rp-rotationSeconds">Chu kỳ xoay vòng (giây)</Label>
+            <FormField
+              id="rp-rotationSeconds"
+              label="Chu kỳ xoay vòng (giây)"
+              required
+              error={form.formState.errors.rotationSeconds?.message}
+            >
               <Input
-                id="rp-rotationSeconds"
                 type="number"
                 min={15}
                 step={1}
                 {...form.register('rotationSeconds', { valueAsNumber: true })}
-                aria-invalid={Boolean(form.formState.errors.rotationSeconds)}
               />
-              {form.formState.errors.rotationSeconds && (
-                <p className="text-xs text-nt-crimson-ink">
-                  {form.formState.errors.rotationSeconds.message}
-                </p>
-              )}
-            </div>
+            </FormField>
           )}
         </form>
       </SlideOverDrawer>

@@ -2,9 +2,10 @@
 
 import { AlertCircle, CalendarCheck, Footprints, HelpCircle, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
 import type { CheckInServiceOption } from '@/features/check-in/check-in.types';
@@ -60,6 +61,7 @@ export function WalkInCheckInTab({
   onIssuedTicket,
   onDynamicQrExpired,
 }: WalkInCheckInTabProps) {
+  const serviceErrorId = useId();
   const phoneInputRef = useRef<HTMLInputElement | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [serviceError, setServiceError] = useState<string | null>(null);
@@ -216,6 +218,8 @@ export function WalkInCheckInTab({
           ) : (
             <RadioCardGroup
               aria-label="Chọn dịch vụ"
+              aria-invalid={serviceError ? true : undefined}
+              aria-describedby={serviceError ? serviceErrorId : undefined}
               value={selectedServiceId}
               onValueChange={onSelectServiceId}
               className="gap-2"
@@ -247,18 +251,17 @@ export function WalkInCheckInTab({
             </RadioCardGroup>
           )}
           {serviceError ? (
-            <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
+            <p id={serviceErrorId} role="alert" className="text-xs font-medium text-nt-crimson-ink">
               {serviceError}
             </p>
           ) : null}
         </div>
 
         {/* Phone Field */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="walkin-phone" className="block text-sm font-medium text-nt-ink">
-              Số điện thoại (bắt buộc, 10 chữ số)
-            </label>
+        <FormField
+          id="walkin-phone"
+          label="Số điện thoại (bắt buộc, 10 chữ số)"
+          labelAction={
             <Button
               type="button"
               variant="ghost"
@@ -269,10 +272,14 @@ export function WalkInCheckInTab({
               <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Không có số điện thoại?</span>
             </Button>
-          </div>
+          }
+          required
+          error={phoneError}
+          errorRole="alert"
+          labelClassName="text-sm font-medium"
+        >
           <Input
             ref={phoneInputRef}
-            id="walkin-phone"
             name="customerPhone"
             type="tel"
             inputMode="numeric"
@@ -281,15 +288,9 @@ export function WalkInCheckInTab({
             value={customerPhone}
             onChange={(e) => onCustomerPhoneChange(e.target.value)}
             placeholder="0901234567"
-            aria-invalid={Boolean(phoneError)}
             className="min-h-12 text-base"
           />
-          {phoneError ? (
-            <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-              {phoneError}
-            </p>
-          ) : null}
-        </div>
+        </FormField>
 
         {/* Phone-less Walk-in Guidance (ISS-010 §C7) */}
         {showPhoneLessHelp ? (
@@ -336,21 +337,22 @@ export function WalkInCheckInTab({
         ) : null}
 
         {/* Optional Name Field */}
-        <div className="space-y-1.5">
-          <label htmlFor="walkin-name" className="block text-sm font-medium text-nt-ink">
-            Họ và tên (không bắt buộc)
-          </label>
+        <FormField
+          id="walkin-name"
+          label="Họ và tên (không bắt buộc)"
+          labelClassName="text-sm font-medium"
+        >
           <Input
-            id="walkin-name"
             name="customerName"
             type="text"
+            autoComplete="name"
             maxLength={150}
             value={customerName}
             onChange={(e) => onCustomerNameChange(e.target.value)}
             placeholder="Nguyễn Văn A"
             className="min-h-12 text-base"
           />
-        </div>
+        </FormField>
 
         <Button
           type="submit"

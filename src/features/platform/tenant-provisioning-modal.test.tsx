@@ -27,6 +27,26 @@ describe('TenantProvisioningModal', () => {
 
     const alerts = screen.getAllByRole('alert');
     expect(alerts.length).toBeGreaterThanOrEqual(4);
+
+    for (const labelText of [
+      'Nhân sự tối đa (>= 1)',
+      'Vé mỗi ngày',
+      'Số dịch vụ',
+      'Lịch hẹn tương lai',
+    ]) {
+      const input = screen.getByLabelText(labelText);
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      const describedBy = input.getAttribute('aria-describedby');
+      expect(describedBy).toBeTruthy();
+      expect(document.getElementById(describedBy!)).toBeInTheDocument();
+    }
+
+    const tenantNameInput = screen.getByLabelText('Tên cơ sở *');
+    expect(tenantNameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(tenantNameInput).toHaveAttribute('aria-required', 'true');
+    const tenantNameErrorId = tenantNameInput.getAttribute('aria-describedby');
+    expect(tenantNameErrorId).toBeTruthy();
+    expect(document.getElementById(tenantNameErrorId!)).toBeInTheDocument();
   });
 
   it('toggles unlimited on and off while preserving the prior finite quota and submits -1', async () => {

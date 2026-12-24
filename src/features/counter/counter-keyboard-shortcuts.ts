@@ -3,7 +3,7 @@ import type { CounterBoardTicket } from './counter-snapshot.schema';
 export type CounterShortcut = 'call-next' | 'recall' | 'serve' | 'complete' | 'no-show';
 
 export const COUNTER_SHORTCUT_KEYS = {
-  callNext: 'Alt+Space',
+  callNext: 'Alt+Enter',
   recall: 'Alt+R',
   serve: 'Alt+S',
   complete: 'Alt+C',
@@ -69,7 +69,7 @@ export function resolveCounterShortcut(
   if (isInteractiveShortcutTarget(target) || isInteractiveShortcutTarget(activeElement)) {
     return null;
   }
-  if (event.key === ' ' || event.code === 'Space') {
+  if (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') {
     return 'call-next';
   }
   switch (event.key.toLowerCase()) {

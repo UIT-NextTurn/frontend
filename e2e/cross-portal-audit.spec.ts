@@ -1558,7 +1558,11 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/tickets/A102`);
     const ticketBanner = page.locator('[data-ticket-status-banner="CALLING"]');
     await expect(ticketBanner).toBeVisible({ timeout: 15_000 });
-    await expect(ticketBanner).toHaveAttribute('aria-live', 'polite');
+    await expect(ticketBanner).toHaveAttribute('role', 'status');
+    await expect(page.locator('[data-live-announcer="polite"]')).toHaveAttribute(
+      'aria-live',
+      'polite'
+    );
     const ticketMotion = await collectMotionAudit(page, 'main');
     expect(
       ticketMotion.animatedElements,
@@ -1727,9 +1731,10 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     await widgetPage.clock.install();
     await widgetPage.goto(`${servers.baseUrl}/${TENANT_SLUG}/widget`);
     await widgetPage.clock.runFor(8_200);
+    await widgetPage.clock.resume();
     await expect(
       widgetPage.getByRole('heading', { name: 'Không thể kết nối phiên tài khoản', exact: true })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
     await expect(widgetPage.locator('main [role="alert"]').first()).toBeVisible();
     await scanCurrentDom('/pk-alpha/widget (timeout recovery)', widgetPage);
     await widgetPage.close();

@@ -259,7 +259,7 @@ export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
                 <div className="flex flex-wrap items-center gap-3">
                   <Link
                     href={`/${encodeURIComponent(tenantSlug)}/book`}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-nt-control bg-nt-tenant-brand px-4 py-2 text-sm font-semibold text-nt-tenant-brand-contrast transition-colors hover:bg-nt-tenant-brand/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+                    className="inline-flex min-h-[48px] items-center justify-center rounded-nt-control bg-nt-tenant-brand px-4 py-2 text-sm font-semibold text-nt-tenant-brand-contrast transition-colors hover:bg-nt-tenant-brand/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
                   >
                     Đặt lịch hẹn
                   </Link>

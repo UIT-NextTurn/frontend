@@ -2,16 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Briefcase,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-} from 'lucide-react';
+import { Briefcase, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
@@ -19,8 +10,15 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  DataTable,
+  DataTableCaption,
+  DataTableHead,
+  DataTableSortableHead,
+  type DataTableSortDirection,
+} from '@/components/ui/data-table';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { CardListSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -373,22 +371,8 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
     });
   };
 
-  const renderSortIcon = (field: StaffSortField) => {
-    if (sanitizedSort.sort !== field) {
-      return (
-        <ArrowUpDown
-          className="h-3.5 w-3.5 text-nt-ink-subtle"
-          strokeWidth={1.5}
-          aria-hidden="true"
-        />
-      );
-    }
-    return sanitizedSort.direction === 'asc' ? (
-      <ArrowUp className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    ) : (
-      <ArrowDown className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    );
-  };
+  const getSortDirection = (field: StaffSortField): DataTableSortDirection =>
+    sanitizedSort.sort === field ? sanitizedSort.direction : 'none';
 
   const items = staffQuery.data?.items ?? [];
   const activeServices = activeServicesQuery.data?.items ?? [];
@@ -478,59 +462,32 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
+            <DataTable>
+              <DataTableCaption>Danh sách nhân sự</DataTableCaption>
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('staffCode')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Mã nhân sự</span>
-                      {renderSortIcon('staffCode')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('fullName')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Họ tên & liên hệ</span>
-                      {renderSortIcon('fullName')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('role')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Vai trò</span>
-                      {renderSortIcon('role')}
-                    </Button>
-                  </th>
-                  <th className="px-4 py-3">Dịch vụ phụ trách</th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('status')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Trạng thái</span>
-                      {renderSortIcon('status')}
-                    </Button>
-                  </th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+                  <DataTableSortableHead
+                    label="Mã nhân sự"
+                    sortDirection={getSortDirection('staffCode')}
+                    onSort={() => handleSortToggle('staffCode')}
+                  />
+                  <DataTableSortableHead
+                    label="Họ tên & liên hệ"
+                    sortDirection={getSortDirection('fullName')}
+                    onSort={() => handleSortToggle('fullName')}
+                  />
+                  <DataTableSortableHead
+                    label="Vai trò"
+                    sortDirection={getSortDirection('role')}
+                    onSort={() => handleSortToggle('role')}
+                  />
+                  <DataTableHead>Dịch vụ phụ trách</DataTableHead>
+                  <DataTableSortableHead
+                    label="Trạng thái"
+                    sortDirection={getSortDirection('status')}
+                    onSort={() => handleSortToggle('status')}
+                  />
+                  <DataTableHead className="text-right">Thao tác</DataTableHead>
                 </tr>
               </thead>
               <tbody className="divide-y divide-nt-rule">
@@ -648,7 +605,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                   ))
                 )}
               </tbody>
-            </table>
+            </DataTable>
           </div>
 
           {staffQuery.data && (
@@ -718,90 +675,84 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
             </Alert>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="staff-fullName">Họ và tên</Label>
-            <Input
-              id="staff-fullName"
-              {...form.register('fullName')}
-              aria-invalid={Boolean(form.formState.errors.fullName)}
-            />
-            {form.formState.errors.fullName && (
-              <p className="text-xs text-nt-crimson-ink">
-                {form.formState.errors.fullName.message}
-              </p>
-            )}
-          </div>
+          <FormField
+            id="staff-fullName"
+            label="Họ và tên"
+            required
+            error={form.formState.errors.fullName?.message}
+          >
+            <Input autoComplete="name" {...form.register('fullName')} />
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="staff-email">Email</Label>
+          <FormField
+            id="staff-email"
+            label="Email"
+            required={!editingStaff}
+            hint={editingStaff ? 'Email không thể chỉnh sửa sau khi tạo hồ sơ nhân sự.' : undefined}
+            hintClassName="text-nt-ink-muted"
+            error={form.formState.errors.email?.message}
+          >
             <Input
-              id="staff-email"
               type="email"
+              autoComplete="email"
               {...form.register('email')}
               readOnly={editingStaff !== null}
               disabled={editingStaff !== null}
-              aria-invalid={Boolean(form.formState.errors.email)}
             />
-            {editingStaff && (
-              <p className="text-xs text-nt-ink-muted">
-                Email không thể chỉnh sửa sau khi tạo hồ sơ nhân sự.
-              </p>
-            )}
-            {form.formState.errors.email && (
-              <p className="text-xs text-nt-crimson-ink">{form.formState.errors.email.message}</p>
-            )}
-          </div>
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="staff-phoneNumber">Số điện thoại</Label>
+          <FormField
+            id="staff-phoneNumber"
+            label="Số điện thoại"
+            error={form.formState.errors.phoneNumber?.message}
+          >
             <Input
-              id="staff-phoneNumber"
+              type="tel"
+              autoComplete="tel"
               {...form.register('phoneNumber')}
               placeholder="0901234567"
-              aria-invalid={Boolean(form.formState.errors.phoneNumber)}
             />
-            {form.formState.errors.phoneNumber && (
-              <p className="text-xs text-nt-crimson-ink">
-                {form.formState.errors.phoneNumber.message}
-              </p>
-            )}
-          </div>
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="staff-role">Vai trò</Label>
-            <Select id="staff-role" {...form.register('role')} className="h-11 min-h-0 px-3 py-0">
+          <FormField
+            id="staff-role"
+            label="Vai trò"
+            required
+            hint={watchedRole === 'SPECIALIST' ? SPECIALIST_NO_LOGIN_CAPTION : undefined}
+            hintClassName="text-nt-ink-muted"
+            error={form.formState.errors.role?.message}
+            afterControl={
+              roleChangedOnEdit ? (
+                <div
+                  role="note"
+                  className="rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink"
+                >
+                  Đổi vai trò không tự động cập nhật quyền đăng nhập tài khoản. Liên hệ Quản trị
+                  viên nền tảng nếu cần thu hồi quyền.
+                </div>
+              ) : null
+            }
+          >
+            <Select {...form.register('role')} className="h-11 min-h-0 px-3 py-0">
               {STAFF_ROLES.map((role) => (
                 <option key={role} value={role}>
                   {STAFF_ROLE_LABELS[role]}
                 </option>
               ))}
             </Select>
-            {watchedRole === 'SPECIALIST' && (
-              <p className="text-xs text-nt-ink-muted">{SPECIALIST_NO_LOGIN_CAPTION}</p>
-            )}
-            {roleChangedOnEdit && (
-              <div
-                role="note"
-                className="rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink"
-              >
-                Đổi vai trò không tự động cập nhật quyền đăng nhập tài khoản. Liên hệ Quản trị viên
-                nền tảng nếu cần thu hồi quyền.
-              </div>
-            )}
-          </div>
+          </FormField>
 
           {editingStaff && (
-            <div className="space-y-1.5">
-              <Label htmlFor="staff-status">Trạng thái</Label>
-              <Select
-                id="staff-status"
-                {...form.register('status')}
-                className="h-11 min-h-0 px-3 py-0"
-              >
+            <FormField
+              id="staff-status"
+              label="Trạng thái"
+              error={form.formState.errors.status?.message}
+            >
+              <Select {...form.register('status')} className="h-11 min-h-0 px-3 py-0">
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
               </Select>
-            </div>
+            </FormField>
           )}
         </form>
       </SlideOverDrawer>

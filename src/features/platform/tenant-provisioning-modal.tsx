@@ -14,6 +14,8 @@ import {
   DialogFooter,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
 import { QuotaLimitField } from '@/features/platform/quota-limit-field';
 import { ENTERPRISE_QUOTA_PRESET, normalizeTenantQuotas } from '@/features/platform/quota-preset';
 import { tenantIdentityFieldsSchema } from '@/features/platform/registration.schema';
@@ -166,103 +168,93 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
           noValidate
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-2">
-              <label htmlFor="prov-tenant-name" className="block text-xs font-semibold text-nt-ink">
-                Tên cơ sở *
-              </label>
-              <input
-                id="prov-tenant-name"
+            <FormField
+              id="prov-tenant-name"
+              label="Tên cơ sở *"
+              required
+              error={errors.tenantName?.message}
+              errorRole="alert"
+              className="space-y-1 sm:col-span-2"
+            >
+              <Input
                 type="text"
+                autoComplete="organization"
                 {...register('tenantName')}
-                className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
+                className="min-h-10 px-3 py-0"
               />
-              {errors.tenantName ? (
-                <p role="alert" className="text-xs text-nt-crimson-ink">
-                  {errors.tenantName.message}
-                </p>
-              ) : null}
-            </div>
+            </FormField>
 
-            <div className="space-y-1">
-              <label htmlFor="prov-tenant-code" className="block text-xs font-semibold text-nt-ink">
-                Mã cơ sở *
-              </label>
-              <input
-                id="prov-tenant-code"
+            <FormField
+              id="prov-tenant-code"
+              label="Mã cơ sở *"
+              required
+              error={errors.tenantCode?.message}
+              errorRole="alert"
+              className="space-y-1"
+            >
+              <Input
                 type="text"
                 {...register('tenantCode')}
-                className="font-mono min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
+                className="font-mono min-h-10 px-3 py-0"
               />
-              {errors.tenantCode ? (
-                <p role="alert" className="text-xs text-nt-crimson-ink">
-                  {errors.tenantCode.message}
-                </p>
-              ) : null}
-            </div>
+            </FormField>
 
-            <div className="space-y-1">
-              <label htmlFor="prov-phone" className="block text-xs font-semibold text-nt-ink">
-                Số điện thoại *
-              </label>
-              <input
-                id="prov-phone"
+            <FormField
+              id="prov-phone"
+              label="Số điện thoại *"
+              required
+              error={errors.phoneNumber?.message}
+              errorRole="alert"
+              className="space-y-1"
+            >
+              <Input
                 type="tel"
+                autoComplete="tel"
                 maxLength={10}
                 {...register('phoneNumber')}
-                className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
+                className="min-h-10 px-3 py-0"
               />
-              {errors.phoneNumber ? (
-                <p role="alert" className="text-xs text-nt-crimson-ink">
-                  {errors.phoneNumber.message}
-                </p>
-              ) : null}
-            </div>
+            </FormField>
 
-            <div className="space-y-1">
-              <label htmlFor="prov-email" className="block text-xs font-semibold text-nt-ink">
-                Email quản trị *
-              </label>
-              <input
-                id="prov-email"
+            <FormField
+              id="prov-email"
+              label="Email quản trị *"
+              required
+              error={errors.adminEmail?.message}
+              errorRole="alert"
+              className="space-y-1"
+            >
+              <Input
                 type="email"
+                autoComplete="email"
                 {...register('adminEmail')}
-                className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
+                className="min-h-10 px-3 py-0"
               />
-              {errors.adminEmail ? (
-                <p role="alert" className="text-xs text-nt-crimson-ink">
-                  {errors.adminEmail.message}
-                </p>
-              ) : null}
-            </div>
+            </FormField>
 
-            <div className="space-y-1">
-              <label htmlFor="prov-fullname" className="block text-xs font-semibold text-nt-ink">
-                Họ tên quản trị viên
-              </label>
-              <input
-                id="prov-fullname"
+            <FormField
+              id="prov-fullname"
+              label="Họ tên quản trị viên"
+              error={errors.adminFullName?.message}
+              className="space-y-1"
+            >
+              <Input
                 type="text"
+                autoComplete="name"
                 {...register('adminFullName')}
-                className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
+                className="min-h-10 px-3 py-0"
               />
-            </div>
+            </FormField>
 
-            <div className="space-y-1 sm:col-span-2">
-              <label htmlFor="prov-logo" className="block text-xs font-semibold text-nt-ink">
-                Đường dẫn logo (không bắt buộc)
-              </label>
-              <input
-                id="prov-logo"
-                type="url"
-                {...register('logoUrl')}
-                className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong px-3 text-sm"
-              />
-              {errors.logoUrl ? (
-                <p role="alert" className="text-xs text-nt-crimson-ink">
-                  {errors.logoUrl.message}
-                </p>
-              ) : null}
-            </div>
+            <FormField
+              id="prov-logo"
+              label="Đường dẫn logo (không bắt buộc)"
+              error={errors.logoUrl?.message}
+              errorRole="alert"
+              className="space-y-1 sm:col-span-2"
+            >
+              <Input type="url" {...register('logoUrl')} className="min-h-10 px-3 py-0" />
+            </FormField>
           </div>
 
           {/* Standard Quota Fields */}

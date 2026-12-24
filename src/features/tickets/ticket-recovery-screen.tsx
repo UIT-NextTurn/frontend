@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
@@ -172,12 +173,15 @@ export function TicketRecoveryScreen({
           </div>
 
           <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4" noValidate>
-            <div className="space-y-1.5">
-              <label htmlFor="recover-phone" className="block text-sm font-medium text-nt-ink">
-                Số điện thoại (10 chữ số)
-              </label>
+            <FormField
+              id="recover-phone"
+              label="Số điện thoại (10 chữ số)"
+              required
+              error={fieldError}
+              errorRole="alert"
+              labelClassName="text-sm font-medium"
+            >
               <Input
-                id="recover-phone"
                 name="customerPhone"
                 type="tel"
                 inputMode="numeric"
@@ -186,15 +190,9 @@ export function TicketRecoveryScreen({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="0901234567"
-                aria-invalid={Boolean(fieldError)}
                 className="min-h-12 text-base"
               />
-              {fieldError ? (
-                <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                  {fieldError}
-                </p>
-              ) : null}
-            </div>
+            </FormField>
 
             <Button
               type="submit"

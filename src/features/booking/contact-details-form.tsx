@@ -8,8 +8,8 @@ import { z } from 'zod';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { customerEmailSchema } from '@/features/customer-auth/customer-otp.schema';
 import { cn } from '@/lib/utils';
 
@@ -105,12 +105,8 @@ export function ContactDetailsForm({
   onSubmit,
 }: ContactDetailsFormProps) {
   const requiresFirstAttestation = !claimedPhone;
-  const nameId = useId();
-  const phoneId = useId();
-  const phoneConfirmId = useId();
   const attestId = useId();
-  const emailId = useId();
-  const notesId = useId();
+  const attestErrorId = `${attestId}-error`;
 
   const {
     control,
@@ -240,27 +236,24 @@ export function ContactDetailsForm({
         </Alert>
       ) : null}
 
-      <div className="space-y-1.5">
-        <Label htmlFor={nameId}>Họ và tên</Label>
+      <FormField label="Họ và tên" required error={errors.customerName?.message}>
         <Input
-          id={nameId}
           type="text"
           autoComplete="name"
           placeholder="Nguyễn Văn An"
           disabled={isSubmitting}
-          aria-invalid={Boolean(errors.customerName)}
           className="min-h-[48px]"
           {...register('customerName')}
         />
-        {errors.customerName?.message ? (
-          <p className="text-xs font-medium text-nt-crimson-ink">{errors.customerName.message}</p>
-        ) : null}
-      </div>
+      </FormField>
 
-      <div className="space-y-1.5">
-        <Label htmlFor={phoneId}>Số điện thoại liên hệ</Label>
+      <FormField
+        label="Số điện thoại liên hệ"
+        required
+        hint="Dùng để cơ sở liên hệ và tra cứu lịch hẹn bằng mã lịch hẹn cùng số điện thoại."
+        error={errors.customerPhone?.message}
+      >
         <Input
-          id={phoneId}
           type="tel"
           inputMode="numeric"
           autoComplete="tel"
@@ -268,42 +261,32 @@ export function ContactDetailsForm({
           placeholder="0901234567"
           readOnly={Boolean(claimedPhone)}
           disabled={isSubmitting}
-          aria-invalid={Boolean(errors.customerPhone)}
           className={cn(
             'min-h-[48px] font-tabular',
             claimedPhone && 'bg-nt-well text-nt-ink-muted'
           )}
           {...register('customerPhone')}
         />
-        <p className="text-xs text-nt-ink-subtle">
-          Dùng để cơ sở liên hệ và tra cứu lịch hẹn bằng mã lịch hẹn cùng số điện thoại.
-        </p>
-        {errors.customerPhone?.message ? (
-          <p className="text-xs font-medium text-nt-crimson-ink">{errors.customerPhone.message}</p>
-        ) : null}
-      </div>
+      </FormField>
 
       {requiresFirstAttestation ? (
         <div className="space-y-3 rounded-nt-pane border border-nt-rule bg-nt-well/60 p-3.5">
-          <div className="space-y-1.5">
-            <Label htmlFor={phoneConfirmId}>Nhập lại số điện thoại</Label>
+          <FormField
+            label="Nhập lại số điện thoại"
+            required
+            error={errors.customerPhoneConfirm?.message}
+          >
             <Input
-              id={phoneConfirmId}
               type="tel"
               inputMode="numeric"
+              autoComplete="tel"
               maxLength={10}
               placeholder="0901234567"
               disabled={isSubmitting}
-              aria-invalid={Boolean(errors.customerPhoneConfirm)}
               className="min-h-[48px] font-tabular"
               {...register('customerPhoneConfirm')}
             />
-            {errors.customerPhoneConfirm?.message ? (
-              <p className="text-xs font-medium text-nt-crimson-ink">
-                {errors.customerPhoneConfirm.message}
-              </p>
-            ) : null}
-          </div>
+          </FormField>
 
           <div className="space-y-1">
             <label
@@ -314,6 +297,9 @@ export function ContactDetailsForm({
                 id={attestId}
                 type="checkbox"
                 disabled={isSubmitting}
+                aria-required="true"
+                aria-invalid={errors.phoneAttested ? true : undefined}
+                aria-describedby={errors.phoneAttested ? attestErrorId : undefined}
                 className="mt-1 h-4 w-4 shrink-0 rounded border-nt-rule-strong accent-nt-tenant-brand"
                 {...register('phoneAttested')}
               />
@@ -322,7 +308,7 @@ export function ContactDetailsForm({
               </span>
             </label>
             {errors.phoneAttested?.message ? (
-              <p className="text-xs font-medium text-nt-crimson-ink">
+              <p id={attestErrorId} className="text-xs font-medium text-nt-crimson-ink">
                 {errors.phoneAttested.message}
               </p>
             ) : null}
@@ -330,58 +316,53 @@ export function ContactDetailsForm({
         </div>
       ) : null}
 
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <Label htmlFor={emailId}>Email xác nhận</Label>
-          {emailLocked ? (
+      <FormField
+        label="Email xác nhận"
+        labelAction={
+          emailLocked ? (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-nt-brand">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               Đã khóa theo email đã xác minh
             </span>
-          ) : null}
-        </div>
+          ) : undefined
+        }
+        required
+        hint={
+          !emailLocked
+            ? 'Vui lòng nhập email để nhận thông tin xác nhận và quản lý lịch hẹn.'
+            : undefined
+        }
+        error={errors.customerEmail?.message}
+      >
         <Input
-          id={emailId}
           type="email"
           autoComplete="email"
           placeholder="khach@example.vn"
           readOnly={emailLocked}
           disabled={isSubmitting}
-          aria-invalid={Boolean(errors.customerEmail)}
           className={cn('min-h-[48px]', emailLocked && 'bg-nt-well text-nt-ink-muted')}
           {...register('customerEmail')}
         />
-        {!emailLocked ? (
-          <p className="text-xs text-nt-ink-subtle">
-            Vui lòng nhập email để nhận thông tin xác nhận và quản lý lịch hẹn.
-          </p>
-        ) : null}
-        {errors.customerEmail?.message ? (
-          <p className="text-xs font-medium text-nt-crimson-ink">{errors.customerEmail.message}</p>
-        ) : null}
-      </div>
+      </FormField>
 
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <Label htmlFor={notesId}>Ghi chú (không bắt buộc)</Label>
+      <FormField
+        label="Ghi chú (không bắt buộc)"
+        labelAction={
           <span className="font-tabular text-xs text-nt-ink-subtle">{notesValue.length}/255</span>
-        </div>
+        }
+        error={errors.notes?.message}
+      >
         <textarea
-          id={notesId}
           rows={3}
           maxLength={255}
           disabled={isSubmitting}
           placeholder="Nhu cầu hoặc lưu ý thêm cho cơ sở..."
-          aria-invalid={Boolean(errors.notes)}
           className={cn(
-            'w-full rounded-nt-control border border-nt-rule-strong bg-nt-customer-card px-3 py-2 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/20 disabled:cursor-not-allowed disabled:opacity-60'
+            'w-full rounded-nt-control border border-nt-rule-strong bg-nt-customer-card px-3 py-2 text-sm text-nt-ink placeholder:text-nt-ink-subtle aria-[invalid=true]:border-nt-crimson-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/20 disabled:cursor-not-allowed disabled:opacity-60'
           )}
           {...register('notes')}
         />
-        {errors.notes?.message ? (
-          <p className="text-xs font-medium text-nt-crimson-ink">{errors.notes.message}</p>
-        ) : null}
-      </div>
+      </FormField>
 
       <div className="flex flex-col gap-2 sm:flex-row">
         {onBackToSlots ? (

@@ -2,15 +2,22 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ArrowUpDown, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  DataTable,
+  DataTableCaption,
+  DataTableHead,
+  DataTableSortableHead,
+  type DataTableSortDirection,
+} from '@/components/ui/data-table';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -295,22 +302,8 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
     });
   };
 
-  const renderSortIcon = (field: ServiceSortField) => {
-    if (sanitizedSort.sort !== field) {
-      return (
-        <ArrowUpDown
-          className="h-3.5 w-3.5 text-nt-ink-subtle"
-          strokeWidth={1.5}
-          aria-hidden="true"
-        />
-      );
-    }
-    return sanitizedSort.direction === 'asc' ? (
-      <ArrowUp className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    ) : (
-      <ArrowDown className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    );
-  };
+  const getSortDirection = (field: ServiceSortField): DataTableSortDirection =>
+    sanitizedSort.sort === field ? sanitizedSort.direction : 'none';
 
   const items = servicesQuery.data?.items ?? [];
   const hasActiveFilters = Boolean(urlState.keyword.trim() || urlState.status);
@@ -393,70 +386,38 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
+            <DataTable>
+              <DataTableCaption>Danh mục dịch vụ</DataTableCaption>
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('serviceCode')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Mã dịch vụ</span>
-                      {renderSortIcon('serviceCode')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('serviceName')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Tên dịch vụ</span>
-                      {renderSortIcon('serviceName')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1 text-right">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('standardDuration')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Thời lượng chuẩn</span>
-                      {renderSortIcon('standardDuration')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1 text-right">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('price')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Đơn giá</span>
-                      {renderSortIcon('price')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('status')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Trạng thái</span>
-                      {renderSortIcon('status')}
-                    </Button>
-                  </th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+                  <DataTableSortableHead
+                    label="Mã dịch vụ"
+                    sortDirection={getSortDirection('serviceCode')}
+                    onSort={() => handleSortToggle('serviceCode')}
+                  />
+                  <DataTableSortableHead
+                    label="Tên dịch vụ"
+                    sortDirection={getSortDirection('serviceName')}
+                    onSort={() => handleSortToggle('serviceName')}
+                  />
+                  <DataTableSortableHead
+                    label="Thời lượng chuẩn"
+                    align="right"
+                    sortDirection={getSortDirection('standardDuration')}
+                    onSort={() => handleSortToggle('standardDuration')}
+                  />
+                  <DataTableSortableHead
+                    label="Đơn giá"
+                    align="right"
+                    sortDirection={getSortDirection('price')}
+                    onSort={() => handleSortToggle('price')}
+                  />
+                  <DataTableSortableHead
+                    label="Trạng thái"
+                    sortDirection={getSortDirection('status')}
+                    onSort={() => handleSortToggle('status')}
+                  />
+                  <DataTableHead className="text-right">Thao tác</DataTableHead>
                 </tr>
               </thead>
               <tbody className="divide-y divide-nt-rule">
@@ -567,7 +528,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                   ))
                 )}
               </tbody>
-            </table>
+            </DataTable>
           </div>
 
           {servicesQuery.data && (
@@ -629,69 +590,60 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
             </Alert>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="serviceName">Tên dịch vụ</Label>
-            <Input
-              id="serviceName"
-              {...form.register('serviceName')}
-              aria-invalid={Boolean(form.formState.errors.serviceName)}
-              placeholder="Ví dụ: Khám tổng quát"
-            />
-            {form.formState.errors.serviceName && (
-              <p className="text-xs text-nt-crimson-ink">
-                {form.formState.errors.serviceName.message}
-              </p>
-            )}
-          </div>
+          <FormField
+            id="serviceName"
+            label="Tên dịch vụ"
+            required
+            error={form.formState.errors.serviceName?.message}
+          >
+            <Input {...form.register('serviceName')} placeholder="Ví dụ: Khám tổng quát" />
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="standardDuration">Thời lượng chuẩn (phút)</Label>
+          <FormField
+            id="standardDuration"
+            label="Thời lượng chuẩn (phút)"
+            required
+            error={form.formState.errors.standardDuration?.message}
+            afterControl={
+              durationChangedOnEdit ? (
+                <div
+                  role="note"
+                  className="rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink"
+                >
+                  Thay đổi thời lượng chuẩn không cập nhật các khung giờ đã tạo.
+                </div>
+              ) : null
+            }
+          >
             <Input
-              id="standardDuration"
               type="number"
               min={1}
               step={1}
               {...form.register('standardDuration', { valueAsNumber: true })}
-              aria-invalid={Boolean(form.formState.errors.standardDuration)}
             />
-            {form.formState.errors.standardDuration && (
-              <p className="text-xs text-nt-crimson-ink">
-                {form.formState.errors.standardDuration.message}
-              </p>
-            )}
-            {durationChangedOnEdit && (
-              <div
-                role="note"
-                className="rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink"
-              >
-                Thay đổi thời lượng chuẩn không cập nhật các khung giờ đã tạo.
-              </div>
-            )}
-          </div>
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="price">Đơn giá (VND)</Label>
+          <FormField
+            id="price"
+            label="Đơn giá (VND)"
+            required
+            error={form.formState.errors.price?.message}
+          >
             <Input
-              id="price"
               type="number"
               min={0}
               step={1000}
               {...form.register('price', { valueAsNumber: true })}
-              aria-invalid={Boolean(form.formState.errors.price)}
             />
-            {form.formState.errors.price && (
-              <p className="text-xs text-nt-crimson-ink">{form.formState.errors.price.message}</p>
-            )}
-          </div>
+          </FormField>
 
           {editingService && (
-            <div className="space-y-1.5">
-              <Label htmlFor="status">Trạng thái</Label>
-              <Select id="status" {...form.register('status')} className="h-11 min-h-0 px-3 py-0">
+            <FormField id="status" label="Trạng thái" error={form.formState.errors.status?.message}>
+              <Select {...form.register('status')} className="h-11 min-h-0 px-3 py-0">
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
               </Select>
-            </div>
+            </FormField>
           )}
         </form>
       </SlideOverDrawer>
