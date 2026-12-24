@@ -96,5 +96,14 @@ describe('TenantRegistrationScreen', () => {
     expect(errorEl).toBeInTheDocument();
     expect(errorEl).not.toHaveAttribute('role', 'alert');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Submitting with invalid/missing fields announces a single form-level role="alert" summary.
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi hồ sơ đăng ký' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Vui lòng kiểm tra lại các trường thông tin bắt buộc còn thiếu hoặc chưa hợp lệ.'
+      );
+    });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 });

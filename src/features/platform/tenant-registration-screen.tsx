@@ -68,6 +68,10 @@ export function TenantRegistrationScreen() {
     },
   });
 
+  const onInvalid = () => {
+    setFormError('Vui lòng kiểm tra lại các trường thông tin bắt buộc còn thiếu hoặc chưa hợp lệ.');
+  };
+
   const onSubmit = async (values: TenantRegistrationInput) => {
     setFormError(null);
 
@@ -243,7 +247,7 @@ export function TenantRegistrationScreen() {
             ) : null}
 
             <form
-              onSubmit={(e) => void handleSubmit(onSubmit)(e)}
+              onSubmit={(e) => void handleSubmit(onSubmit, onInvalid)(e)}
               className="mt-6 space-y-6"
               noValidate
             >
