@@ -42,6 +42,7 @@ export interface CounterKanbanBoardProps {
   services?: CounterService[];
   fullTickets?: CounterTicket[];
   autoCompletionEnabled?: boolean;
+  shortcutsEnabled?: boolean;
 }
 
 interface BoardColumnProps {
@@ -100,6 +101,7 @@ export function CounterKanbanBoard({
   services = [],
   fullTickets = [],
   autoCompletionEnabled = true,
+  shortcutsEnabled = true,
 }: CounterKanbanBoardProps) {
   const calling = getCallingColumnTickets(callingTickets, localClaim);
   const serving = getStatusColumnTickets(servingTickets, 'SERVING');
@@ -127,6 +129,7 @@ export function CounterKanbanBoard({
             onServe={onServe}
             onNoShow={onNoShow}
             registerRef={registerCallingCard}
+            shortcutsEnabled={shortcutsEnabled}
           />
         ))}
       </BoardColumn>
@@ -147,6 +150,7 @@ export function CounterKanbanBoard({
             serviceStandardDuration={resolveTicketStandardDuration(ticket, fullTickets, services)}
             serverNowMs={serverNowMs}
             autoCompletionEnabled={autoCompletionEnabled}
+            shortcutsEnabled={shortcutsEnabled}
           />
         ))}
       </BoardColumn>
@@ -163,7 +167,7 @@ export function CounterKanbanBoard({
               onClick={onCallNext}
               disabled={!canCallNext || isBusy}
               aria-busy={isCallNextPending ? 'true' : undefined}
-              aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.callNext}
+              aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.callNext : undefined}
             >
               {isCallNextPending ? (
                 <>

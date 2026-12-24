@@ -552,8 +552,10 @@ export function CounterQrStandScreen({
   const trimmedTenantName = tenantName?.trim() ?? '';
   const displayTenantName = isKioskMode ? trimmedTenantName : trimmedTenantName || tenantCode;
 
+  const Container = isKioskMode ? 'main' : 'div';
+
   return (
-    <main
+    <Container
       data-mode="operational"
       data-presentation={presentationMode}
       data-testid={isKioskMode ? 'counter-qr-kiosk-stand' : 'counter-qr-stand'}
@@ -685,6 +687,6 @@ export function CounterQrStandScreen({
       </section>
 
       {isKioskMode ? <CounterQrGuardedExit onExit={handleGuardedExit} /> : null}
-    </main>
+    </Container>
   );
 }

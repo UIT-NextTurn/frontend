@@ -43,3 +43,17 @@ if (typeof globalThis.fetch === 'undefined') {
     writable: true,
   });
 }
+
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  class PolyfillResizeObserver {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+
+  Object.defineProperty(globalThis, 'ResizeObserver', {
+    value: PolyfillResizeObserver,
+    configurable: true,
+    writable: true,
+  });
+}

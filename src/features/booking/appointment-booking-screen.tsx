@@ -9,6 +9,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import {
   type EmailOtpSendPayload,
@@ -840,37 +841,26 @@ export function AppointmentBookingScreen({
                   Cơ sở hiện chưa có dịch vụ nào mở đặt lịch.
                 </p>
               ) : (
-                <div role="radiogroup" aria-label="Dịch vụ" className="grid gap-2">
-                  {activeServices.map((service) => {
-                    const isSelected = selectedServiceId === service.id;
-                    return (
-                      <Button
-                        key={service.id}
-                        type="button"
-                        variant="outline"
-                        role="radio"
-                        aria-checked={isSelected}
-                        onClick={() => handleSelectService(service.id)}
-                        className={cn(
-                          'h-auto min-h-[48px] w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left font-normal focus-visible:ring-nt-tenant-brand/25',
-                          isSelected
-                            ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
-                            : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-rule-strong'
-                        )}
-                      >
-                        <div>
-                          <p className="text-sm font-semibold">{service.serviceName}</p>
-                          <p className="font-tabular text-xs text-nt-ink-muted">
-                            {service.standardDuration} phút
-                          </p>
-                        </div>
-                        <span className="font-tabular text-sm font-bold text-nt-ink">
-                          {formatVnd(service.price)}
-                        </span>
-                      </Button>
-                    );
-                  })}
-                </div>
+                <RadioCardGroup
+                  aria-label="Dịch vụ"
+                  value={selectedServiceId ?? ''}
+                  onValueChange={handleSelectService}
+                  className="grid gap-2"
+                >
+                  {activeServices.map((service) => (
+                    <RadioCardItem key={service.id} value={service.id} tone="tenant">
+                      <div>
+                        <p className="text-sm font-semibold">{service.serviceName}</p>
+                        <p className="font-tabular text-xs text-nt-ink-muted">
+                          {service.standardDuration} phút
+                        </p>
+                      </div>
+                      <span className="font-tabular text-sm font-bold text-nt-ink">
+                        {formatVnd(service.price)}
+                      </span>
+                    </RadioCardItem>
+                  ))}
+                </RadioCardGroup>
               )}
             </section>
 

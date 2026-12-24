@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -12,6 +13,23 @@ export const dynamic = 'force-dynamic';
 
 interface PublicTicketPageProps {
   params: Promise<{ tenantSlug: string; code: string }>;
+}
+
+export async function generateMetadata({ params }: PublicTicketPageProps): Promise<Metadata> {
+  const { code } = await params;
+  let decodedCode = code;
+  try {
+    decodedCode = decodeURIComponent(code);
+  } catch {
+    decodedCode = code;
+  }
+  const normalizedCode = decodedCode.trim();
+
+  return {
+    title: normalizedCode
+      ? `Phiếu thứ tự ${normalizedCode} — NextTurn`
+      : 'Theo dõi phiếu thứ tự — NextTurn',
+  };
 }
 
 /**

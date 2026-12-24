@@ -54,10 +54,12 @@ import {
   getCounterLocalClaimSnapshot,
   getRecentCallLabelsSnapshot,
   normalizeCounterCallLabel,
+  readCounterShortcutsEnabled,
   readRecentCallLabels,
   readRememberedCounterService,
   rememberRecentCallLabel,
   writeCounterLocalClaim,
+  writeCounterShortcutsEnabled,
   writeRememberedCounterService,
 } from './counter-queue-storage';
 import {
@@ -135,9 +137,11 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
 
   const [callLabel, setCallLabel] = useState('');
   const [callLabelError, setCallLabelError] = useState<string | null>(null);
+  const [shortcutsEnabled, setShortcutsEnabled] = useState(true);
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const callLabelInputRef = useRef<HTMLInputElement>(null);
   const restoredCallLabelScopeRef = useRef<string | null>(null);
+  const restoredShortcutsScopeRef = useRef<string | null>(null);
   const recentCallLabels = useSyncExternalStore(
     subscribeCounterStorage,
     () => getRecentCallLabelsSnapshot(tenantCode, userId),
@@ -234,6 +238,19 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       setCallLabelError(null);
     };
     restoreCallLabel();
+  }, [tenantCode, userId]);
+
+  useEffect(() => {
+    const scope = buildCounterStorageScope(tenantCode, userId);
+    if (restoredShortcutsScopeRef.current === scope) {
+      return;
+    }
+    restoredShortcutsScopeRef.current = scope;
+    const storedEnabled = readCounterShortcutsEnabled(tenantCode, userId);
+    const restoreShortcutsEnabled = () => {
+      setShortcutsEnabled(storedEnabled);
+    };
+    restoreShortcutsEnabled();
   }, [tenantCode, userId]);
 
   useEffect(() => {
@@ -426,6 +443,14 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     },
     [saveCallLabel]
   );
+
+  const handleToggleShortcuts = useCallback(() => {
+    setShortcutsEnabled((previous) => {
+      const next = !previous;
+      writeCounterShortcutsEnabled(tenantCode, userId, next);
+      return next;
+    });
+  }, [tenantCode, userId]);
 
   const handleRetrySession = useCallback(() => {
     setActionError(null);
@@ -703,6 +728,10 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   }, [activeNoShowConfirmTicket, isMutationInFlight, handleTicketTransition]);
 
   useEffect(() => {
+    if (!shortcutsEnabled) {
+      return;
+    }
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (sessionExpired || activeNoShowConfirmTicket !== null) {
         return;
@@ -776,6 +805,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [
+    shortcutsEnabled,
     sessionExpired,
     activeNoShowConfirmTicket,
     selectedService,
@@ -801,7 +831,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const board = snapshot?.board;
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-console">
+    <div className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-console">
       <h1 className="sr-only">Bảng điều phối hàng đợi</h1>
 
       <ActiveDeskStrip
@@ -815,6 +845,8 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         callLabelInputRef={callLabelInputRef}
         recentCallLabels={recentCallLabels}
         onSelectRecentCallLabel={handleSelectRecentCallLabel}
+        shortcutsEnabled={shortcutsEnabled}
+        onToggleShortcuts={handleToggleShortcuts}
         spotlight={spotlight}
         countdownSeconds={countdownSeconds}
         isRefreshing={isRefreshing}
@@ -879,6 +911,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                     services={services}
                     fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
                     autoCompletionEnabled={autoCompletionEnabled}
+                    shortcutsEnabled={shortcutsEnabled}
                   />
                 </div>
                 {selectedService ? (
@@ -951,6 +984,6 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
           }
         }}
       />
-    </main>
+    </div>
   );
 }

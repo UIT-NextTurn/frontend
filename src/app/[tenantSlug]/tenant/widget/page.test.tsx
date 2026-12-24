@@ -163,8 +163,7 @@ describe('/[tenantSlug]/tenant/widget', () => {
     const ui = await TenantWidgetSetupPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
     const { container } = render(ui);
 
-    const main = screen.getByRole('main');
-    expect(main).toHaveAttribute('data-mode', 'operational');
+    expect(container.firstElementChild).toHaveAttribute('data-mode', 'operational');
     expect(screen.queryByRole('button', { name: 'Đăng xuất' })).not.toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Tích hợp Widget đặt lịch' })

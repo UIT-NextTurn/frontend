@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import {
   DayPicker,
@@ -65,7 +65,13 @@ function CalendarChevron({ orientation = 'right', className }: ChevronProps) {
   return <Icon className={cn('h-4 w-4', className)} strokeWidth={1.5} aria-hidden="true" />;
 }
 
-function CalendarDayButton({ day, modifiers, className, ...buttonProps }: DayButtonProps) {
+function CalendarDayButton({
+  day,
+  modifiers,
+  className,
+  children,
+  ...buttonProps
+}: DayButtonProps) {
   const ref = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -85,7 +91,7 @@ function CalendarDayButton({ day, modifiers, className, ...buttonProps }: DayBut
       data-day={day.isoDate}
       data-today={modifiers.today ? 'true' : undefined}
       className={cn(
-        'inline-flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-nt-control border border-transparent text-sm font-medium text-nt-ink transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 motion-reduce:transition-none',
+        'relative inline-flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-nt-control border border-transparent text-sm font-medium text-nt-ink transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 motion-reduce:transition-none',
         !modifiers.disabled && 'hover:border-nt-rule-strong hover:bg-nt-well',
         modifiers.today && !modifiers.selected && 'border-nt-rule-strong',
         modifiers.selected && 'border-nt-tenant-brand bg-nt-brand-wash font-semibold text-nt-ink',
@@ -94,7 +100,17 @@ function CalendarDayButton({ day, modifiers, className, ...buttonProps }: DayBut
         'aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:border-nt-rule aria-disabled:bg-nt-well aria-disabled:text-nt-ink-subtle aria-disabled:opacity-60',
         className
       )}
-    />
+    >
+      <span>{children}</span>
+      {modifiers.selected ? (
+        <Check
+          data-selected-indicator="true"
+          className="pointer-events-none absolute top-0.5 right-0.5 h-3 w-3 text-nt-tenant-brand"
+          strokeWidth={2.5}
+          aria-hidden="true"
+        />
+      ) : null}
+    </button>
   );
 }
 

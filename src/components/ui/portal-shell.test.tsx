@@ -1,0 +1,140 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Building2, LayoutDashboard, Shield } from 'lucide-react';
+import { useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { PortalShell, type PortalNavGroup, type PortalShellTheme } from './portal-shell';
+
+const TEST_THEME: PortalShellTheme = {
+  shellClassName: 'bg-nt-paper text-nt-ink',
+  railClassName: 'border-r border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
+  railHeaderBorderClassName: 'border-nt-on-brand/15',
+  railFooterBorderClassName: 'border-nt-on-brand/15 p-2.5',
+  mobileBarClassName: 'border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
+  mobileBarButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
+  collapseButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
+  navListClassName: 'px-2 py-3',
+  navItemActiveClassName: 'bg-nt-brand text-nt-on-brand font-semibold',
+  navItemInactiveClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
+  navGroupLabelClassName: 'text-nt-on-brand/60',
+  navGroupDividerClassName: 'border-nt-on-brand/15',
+};
+
+const TEST_GROUPS: PortalNavGroup[] = [
+  {
+    id: 'primary',
+    label: 'Chính',
+    items: [
+      {
+        id: 'overview',
+        href: '/portal',
+        label: 'Tổng quan',
+        icon: LayoutDashboard,
+        active: true,
+      },
+      {
+        id: 'tenants',
+        href: '/portal/tenants',
+        label: 'Cơ sở',
+        icon: Building2,
+        badge: 3,
+        badgeDataAttr: true,
+      },
+      {
+        id: 'upcoming',
+        href: '/portal/upcoming',
+        label: 'Báo cáo nâng cao',
+        icon: Shield,
+        disabled: true,
+      },
+    ],
+  },
+];
+
+function CollapsibleHarness() {
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <PortalShell
+      asideLabel="Điều hướng cổng kiểm thử"
+      navLabel="Menu chính"
+      navGroups={TEST_GROUPS}
+      theme={TEST_THEME}
+      collapsible
+      collapsed={collapsed}
+      onToggleCollapse={() => setCollapsed((prev) => !prev)}
+      railHeader={({ collapsed: isCollapsed }) =>
+        !isCollapsed ? <span>Cổng kiểm thử</span> : null
+      }
+      railFooter={() => <Button type="button">Đăng xuất</Button>}
+    >
+      <div>Nội dung chính</div>
+    </PortalShell>
+  );
+}
+
+describe('PortalShell', () => {
+  it('renders a SkipLink targeting #main-content on <main tabIndex={-1}> and an accessible <aside>', () => {
+    render(<CollapsibleHarness />);
+
+    const skipLink = screen.getByRole('link', { name: 'Chuyển đến nội dung chính' });
+    expect(skipLink).toHaveAttribute('href', '#main-content');
+
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('id', 'main-content');
+    expect(main).toHaveAttribute('tabindex', '-1');
+
+    const aside = screen.getByLabelText('Điều hướng cổng kiểm thử');
+    expect(aside.tagName).toBe('ASIDE');
+  });
+
+  it('keeps collapsed nav link labels in the DOM via sr-only and omits aria-disabled on generic spans', async () => {
+    const user = userEvent.setup();
+    render(<CollapsibleHarness />);
+
+    // Disabled item never uses invalid aria-disabled on a generic <span>
+    expect(document.querySelector('span[aria-disabled="true"]')).toBeNull();
+    expect(screen.getByText('Báo cáo nâng cao')).toBeInTheDocument();
+    expect(screen.getByText('(Sắp ra mắt)')).toHaveClass('sr-only');
+
+    await user.click(screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' }));
+
+    const overviewLink = screen.getByRole('link', { name: 'Tổng quan' });
+    const overviewLabel = within(overviewLink).getByText('Tổng quan');
+    expect(overviewLabel).toHaveClass('sr-only');
+
+    const tenantsLink = screen.getByRole('link', { name: 'Cơ sở' });
+    expect(within(tenantsLink).getByText('Cơ sở')).toHaveClass('sr-only');
+  });
+
+  it('opens the mobile drawer, closes on Escape or backdrop click, and restores focus to the trigger', async () => {
+    const user = userEvent.setup();
+    render(<CollapsibleHarness />);
+
+    const trigger = screen.getByRole('button', { name: 'Mở menu điều hướng' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    const drawerId = trigger.getAttribute('aria-controls');
+    expect(drawerId).toBeTruthy();
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    const drawer = screen.getByRole('dialog', { name: 'Điều hướng cổng kiểm thử' });
+    expect(drawer).toHaveAttribute('id', drawerId);
+    expect(within(drawer).getByRole('link', { name: 'Tổng quan' })).toBeInTheDocument();
+
+    // Escape closes the drawer and returns focus to the trigger button
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+
+    // Backdrop click also closes the drawer and returns focus to the trigger button
+    await user.click(trigger);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.click(screen.getByTestId('portal-drawer-backdrop'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+});

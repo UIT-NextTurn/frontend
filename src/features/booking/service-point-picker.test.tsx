@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { BookingStepper } from './booking-stepper';
@@ -60,5 +60,54 @@ describe('BookingStepper and ServicePointDirectoryPicker', () => {
     const lanBtn = screen.getByRole('radio', { name: /Bác sĩ Lan/i });
     await user.click(lanBtn);
     expect(onSelect).toHaveBeenCalledWith('sp-1');
+  });
+
+  it('supports roving tabIndex, arrow-key navigation, and displays a non-color checkmark on the selected card', async () => {
+    const user = userEvent.setup();
+    const onSelect = jest.fn();
+
+    render(
+      <ServicePointDirectoryPicker
+        specialistSelectionMode="OPTIONAL"
+        specialists={[
+          {
+            id: 'sp-1',
+            staffCode: 'STAFF-01',
+            fullName: 'Bác sĩ Lan',
+            availableDates: ['2026-12-12'],
+          },
+          {
+            id: 'sp-2',
+            staffCode: 'STAFF-02',
+            fullName: 'Phòng C302',
+            availableDates: ['2026-12-13'],
+          },
+        ]}
+        selectedServicePointId={null}
+        onSelectServicePoint={onSelect}
+      />
+    );
+
+    const pooled = screen.getByRole('radio', { name: /Để cơ sở sắp xếp/i });
+    const lan = screen.getByRole('radio', { name: /Bác sĩ Lan/i });
+    const room = screen.getByRole('radio', { name: /Phòng C302/i });
+
+    const indicator = pooled.querySelector('[data-selected-indicator="true"]');
+    expect(indicator).not.toBeNull();
+    expect(indicator).toHaveAttribute('aria-hidden', 'true');
+    expect(lan.querySelector('[data-selected-indicator="true"]')).toBeNull();
+
+    await user.tab();
+    expect(pooled).toHaveFocus();
+    expect(pooled).toHaveAttribute('tabindex', '0');
+    expect(lan).toHaveAttribute('tabindex', '-1');
+    expect(room).toHaveAttribute('tabindex', '-1');
+
+    await user.keyboard('{ArrowRight>}');
+    await waitFor(() => {
+      expect(lan).toHaveFocus();
+      expect(onSelect).toHaveBeenCalledWith('sp-1');
+    });
+    await user.keyboard('{/ArrowRight}');
   });
 });
