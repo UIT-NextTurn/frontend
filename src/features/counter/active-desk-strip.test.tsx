@@ -133,7 +133,7 @@ describe('ActiveDeskStrip', () => {
     const legend = screen.getByTestId('shortcut-legend');
     expect(legend).toHaveAttribute('id', trigger.getAttribute('aria-controls'));
     expect(legend).toHaveAttribute('aria-label', 'Phím tắt nhanh');
-    for (const key of ['Alt+Space', 'Alt+R', 'Alt+S', 'Alt+C', 'Alt+N']) {
+    for (const key of ['Alt+Enter', 'Alt+R', 'Alt+S', 'Alt+C', 'Alt+N']) {
       expect(within(legend).getByText(key).tagName).toBe('KBD');
     }
 

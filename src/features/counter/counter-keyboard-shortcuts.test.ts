@@ -108,10 +108,12 @@ describe('counter keyboard shortcuts', () => {
     expect(isInteractiveShortcutTarget(input)).toBe(true);
   });
 
-  it('requires Alt modifier and maps Alt+Space, Alt+R, Alt+S, Alt+C, and Alt+N including macOS Option codes', () => {
+  it('requires Alt modifier and maps Alt+Enter, Alt+R, Alt+S, Alt+C, and Alt+N including macOS Option codes', () => {
     const target = document.createElement('div');
 
     // Bare keys without Alt must return null.
+    expect(resolveCounterShortcut({ key: 'Enter', code: 'Enter', target })).toBeNull();
+    expect(resolveCounterShortcut({ key: 'Enter', code: 'NumpadEnter', target })).toBeNull();
     expect(resolveCounterShortcut({ key: ' ', code: 'Space', target })).toBeNull();
     expect(resolveCounterShortcut({ key: 'r', code: 'KeyR', target })).toBeNull();
     expect(resolveCounterShortcut({ key: 'R', code: 'KeyR', target })).toBeNull();
@@ -120,12 +122,16 @@ describe('counter keyboard shortcuts', () => {
     expect(resolveCounterShortcut({ key: 'n', code: 'KeyN', target })).toBeNull();
 
     // Alt combinations resolve case-insensitively on non-interactive targets.
-    expect(resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target })).toBe(
+    expect(resolveCounterShortcut({ key: 'Enter', code: 'Enter', altKey: true, target })).toBe(
       'call-next'
     );
-    expect(resolveCounterShortcut({ key: '\u00A0', code: 'Space', altKey: true, target })).toBe(
+    expect(
+      resolveCounterShortcut({ key: 'Enter', code: 'NumpadEnter', altKey: true, target })
+    ).toBe('call-next');
+    expect(resolveCounterShortcut({ key: '', code: 'NumpadEnter', altKey: true, target })).toBe(
       'call-next'
     );
+    expect(resolveCounterShortcut({ key: 'Enter', altKey: true, target })).toBe('call-next');
     expect(resolveCounterShortcut({ key: 'r', altKey: true, target })).toBe('recall');
     expect(resolveCounterShortcut({ key: 'R', altKey: true, target })).toBe('recall');
     expect(resolveCounterShortcut({ key: 's', altKey: true, target })).toBe('serve');
@@ -145,7 +151,11 @@ describe('counter keyboard shortcuts', () => {
       'no-show'
     );
 
-    expect(resolveCounterShortcut({ key: 'Enter', altKey: true, target })).toBeNull();
+    // Alt+Space is OS/browser-reserved and must be ignored.
+    expect(resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target })).toBeNull();
+    expect(
+      resolveCounterShortcut({ key: '\u00A0', code: 'Space', altKey: true, target })
+    ).toBeNull();
     expect(resolveCounterShortcut({ key: 'Escape', altKey: true, target })).toBeNull();
   });
 
@@ -156,7 +166,16 @@ describe('counter keyboard shortcuts', () => {
     ).toBeNull();
     expect(resolveCounterShortcut({ key: 's', altKey: true, repeat: true, target })).toBeNull();
     expect(
-      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, repeat: true, target })
+      resolveCounterShortcut({ key: 'Enter', code: 'Enter', altKey: true, repeat: true, target })
+    ).toBeNull();
+    expect(
+      resolveCounterShortcut({
+        key: 'Enter',
+        code: 'NumpadEnter',
+        altKey: true,
+        repeat: true,
+        target,
+      })
     ).toBeNull();
 
     for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey'] as const) {
@@ -174,10 +193,13 @@ describe('counter keyboard shortcuts', () => {
     const button = document.createElement('button');
     document.body.appendChild(button);
     expect(
-      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target: button })
+      resolveCounterShortcut({ key: 'Enter', code: 'Enter', altKey: true, target: button })
     ).toBeNull();
     expect(
-      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target }, button)
+      resolveCounterShortcut({ key: 'Enter', code: 'Enter', altKey: true, target }, button)
+    ).toBeNull();
+    expect(
+      resolveCounterShortcut({ key: 'Enter', code: 'NumpadEnter', altKey: true, target: button })
     ).toBeNull();
     expect(resolveCounterShortcut({ key: 's', altKey: true, target: button })).toBeNull();
     expect(resolveCounterShortcut({ key: 's', altKey: true, target }, button)).toBeNull();
@@ -189,7 +211,7 @@ describe('counter keyboard shortcuts', () => {
     link.setAttribute('href', '/counter');
     document.body.appendChild(link);
     expect(
-      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target: link })
+      resolveCounterShortcut({ key: 'Enter', code: 'Enter', altKey: true, target: link })
     ).toBeNull();
     expect(resolveCounterShortcut({ key: 's', altKey: true, target: link })).toBeNull();
 
@@ -197,7 +219,7 @@ describe('counter keyboard shortcuts', () => {
     tab.setAttribute('role', 'tab');
     document.body.appendChild(tab);
     expect(
-      resolveCounterShortcut({ key: ' ', code: 'Space', altKey: true, target: tab })
+      resolveCounterShortcut({ key: 'Enter', code: 'Enter', altKey: true, target: tab })
     ).toBeNull();
     expect(resolveCounterShortcut({ key: 'c', altKey: true, target: tab })).toBeNull();
   });
