@@ -16,8 +16,8 @@ import {
   DataTableSortableHead,
   type DataTableSortDirection,
 } from '@/components/ui/data-table';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -590,69 +590,60 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
             </Alert>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="serviceName">Tên dịch vụ</Label>
-            <Input
-              id="serviceName"
-              {...form.register('serviceName')}
-              aria-invalid={Boolean(form.formState.errors.serviceName)}
-              placeholder="Ví dụ: Khám tổng quát"
-            />
-            {form.formState.errors.serviceName && (
-              <p className="text-xs text-nt-crimson-ink">
-                {form.formState.errors.serviceName.message}
-              </p>
-            )}
-          </div>
+          <FormField
+            id="serviceName"
+            label="Tên dịch vụ"
+            required
+            error={form.formState.errors.serviceName?.message}
+          >
+            <Input {...form.register('serviceName')} placeholder="Ví dụ: Khám tổng quát" />
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="standardDuration">Thời lượng chuẩn (phút)</Label>
+          <FormField
+            id="standardDuration"
+            label="Thời lượng chuẩn (phút)"
+            required
+            error={form.formState.errors.standardDuration?.message}
+            afterControl={
+              durationChangedOnEdit ? (
+                <div
+                  role="note"
+                  className="rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink"
+                >
+                  Thay đổi thời lượng chuẩn không cập nhật các khung giờ đã tạo.
+                </div>
+              ) : null
+            }
+          >
             <Input
-              id="standardDuration"
               type="number"
               min={1}
               step={1}
               {...form.register('standardDuration', { valueAsNumber: true })}
-              aria-invalid={Boolean(form.formState.errors.standardDuration)}
             />
-            {form.formState.errors.standardDuration && (
-              <p className="text-xs text-nt-crimson-ink">
-                {form.formState.errors.standardDuration.message}
-              </p>
-            )}
-            {durationChangedOnEdit && (
-              <div
-                role="note"
-                className="rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink"
-              >
-                Thay đổi thời lượng chuẩn không cập nhật các khung giờ đã tạo.
-              </div>
-            )}
-          </div>
+          </FormField>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="price">Đơn giá (VND)</Label>
+          <FormField
+            id="price"
+            label="Đơn giá (VND)"
+            required
+            error={form.formState.errors.price?.message}
+          >
             <Input
-              id="price"
               type="number"
               min={0}
               step={1000}
               {...form.register('price', { valueAsNumber: true })}
-              aria-invalid={Boolean(form.formState.errors.price)}
             />
-            {form.formState.errors.price && (
-              <p className="text-xs text-nt-crimson-ink">{form.formState.errors.price.message}</p>
-            )}
-          </div>
+          </FormField>
 
           {editingService && (
-            <div className="space-y-1.5">
-              <Label htmlFor="status">Trạng thái</Label>
-              <Select id="status" {...form.register('status')} className="h-11 min-h-0 px-3 py-0">
+            <FormField id="status" label="Trạng thái" error={form.formState.errors.status?.message}>
+              <Select {...form.register('status')} className="h-11 min-h-0 px-3 py-0">
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
               </Select>
-            </div>
+            </FormField>
           )}
         </form>
       </SlideOverDrawer>

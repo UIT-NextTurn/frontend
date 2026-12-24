@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 
@@ -192,9 +193,9 @@ export function CounterWalkInIntakePanel({
   return (
     <>
       <form onSubmit={handleWalkInFormSubmit} className="space-y-3" noValidate>
-        <div className="space-y-1.5">
-          <p className="text-sm font-medium text-nt-ink">Dịch vụ</p>
-          {scopedServiceId ? (
+        {scopedServiceId ? (
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-nt-ink">Dịch vụ</p>
             <div
               data-scoped-service="true"
               className="rounded-nt-control border border-nt-brand-border bg-nt-brand-wash/50 p-3"
@@ -206,14 +207,25 @@ export function CounterWalkInIntakePanel({
                 Dịch vụ được gắn cố định theo Điểm tiếp đón đã chọn.
               </p>
             </div>
-          ) : (
+            {serviceError ? (
+              <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
+                {serviceError}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <FormField
+            id="intake-walkin-service"
+            label="Dịch vụ"
+            required
+            error={serviceError}
+            errorRole="alert"
+            labelClassName="text-sm font-medium"
+          >
             <Select
-              id="intake-walkin-service"
-              aria-label="Dịch vụ"
               value={serviceId}
               onChange={(event) => onServiceChange(event.target.value)}
               disabled={!selectedPoint || isSubmitting}
-              aria-invalid={Boolean(serviceError)}
               className="min-h-11 px-3 py-2"
             >
               <option value="">Chọn dịch vụ</option>
@@ -223,19 +235,13 @@ export function CounterWalkInIntakePanel({
                 </option>
               ))}
             </Select>
-          )}
-          {serviceError ? (
-            <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-              {serviceError}
-            </p>
-          ) : null}
-        </div>
+          </FormField>
+        )}
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="intake-walkin-phone" className="block text-sm font-medium text-nt-ink">
-              Số điện thoại (bắt buộc, 10 chữ số)
-            </label>
+        <FormField
+          id="intake-walkin-phone"
+          label="Số điện thoại (bắt buộc, 10 chữ số)"
+          labelAction={
             <Button
               type="button"
               variant="ghost"
@@ -247,10 +253,14 @@ export function CounterWalkInIntakePanel({
               <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Không có số điện thoại?</span>
             </Button>
-          </div>
+          }
+          required
+          error={phoneError}
+          errorRole="alert"
+          labelClassName="text-sm font-medium"
+        >
           <Input
             ref={phoneInputRef}
-            id="intake-walkin-phone"
             name="customerPhone"
             type="tel"
             inputMode="numeric"
@@ -260,15 +270,9 @@ export function CounterWalkInIntakePanel({
             onChange={(event) => setWalkInPhone(event.target.value)}
             disabled={!selectedPoint || isSubmitting}
             placeholder="0901234567"
-            aria-invalid={Boolean(phoneError)}
             className="min-h-11 px-3 py-2"
           />
-          {phoneError ? (
-            <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-              {phoneError}
-            </p>
-          ) : null}
-        </div>
+        </FormField>
 
         {showPhoneLessHelp ? (
           <div
@@ -297,14 +301,15 @@ export function CounterWalkInIntakePanel({
           </div>
         ) : null}
 
-        <div className="space-y-1.5">
-          <label htmlFor="intake-walkin-name" className="block text-sm font-medium text-nt-ink">
-            Họ và tên (không bắt buộc)
-          </label>
+        <FormField
+          id="intake-walkin-name"
+          label="Họ và tên (không bắt buộc)"
+          labelClassName="text-sm font-medium"
+        >
           <Input
-            id="intake-walkin-name"
             name="customerName"
             type="text"
+            autoComplete="name"
             maxLength={150}
             value={walkInName}
             onChange={(event) => setWalkInName(event.target.value)}
@@ -312,7 +317,7 @@ export function CounterWalkInIntakePanel({
             placeholder="Nguyễn Văn A"
             className="min-h-11 px-3 py-2"
           />
-        </div>
+        </FormField>
 
         <Button type="submit" disabled={!selectedPoint || isSubmitting} className="w-full">
           <Footprints className="h-4 w-4 shrink-0" aria-hidden="true" />

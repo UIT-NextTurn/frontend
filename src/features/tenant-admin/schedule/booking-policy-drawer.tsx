@@ -7,8 +7,8 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import {
@@ -149,67 +149,61 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
           </Alert>
         )}
 
-        <div className="space-y-1.5">
-          <Label htmlFor="policy-minLeadTimeHours">Thời gian đặt trước tối thiểu (giờ)</Label>
+        <FormField
+          id="policy-minLeadTimeHours"
+          label="Thời gian đặt trước tối thiểu (giờ)"
+          required
+          error={policyForm.formState.errors.minLeadTimeHours?.message}
+        >
           <Input
-            id="policy-minLeadTimeHours"
             type="number"
             min={0}
             step={1}
             {...policyForm.register('minLeadTimeHours', { valueAsNumber: true })}
           />
-          {policyForm.formState.errors.minLeadTimeHours && (
-            <p className="text-xs text-nt-crimson-ink">
-              {policyForm.formState.errors.minLeadTimeHours.message}
-            </p>
-          )}
-        </div>
+        </FormField>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="policy-maxAdvanceBookingDays">Số ngày đặt trước tối đa (ngày)</Label>
+        <FormField
+          id="policy-maxAdvanceBookingDays"
+          label="Số ngày đặt trước tối đa (ngày)"
+          required
+          error={policyForm.formState.errors.maxAdvanceBookingDays?.message}
+        >
           <Input
-            id="policy-maxAdvanceBookingDays"
             type="number"
             min={1}
             step={1}
             {...policyForm.register('maxAdvanceBookingDays', { valueAsNumber: true })}
           />
-          {policyForm.formState.errors.maxAdvanceBookingDays && (
-            <p className="text-xs text-nt-crimson-ink">
-              {policyForm.formState.errors.maxAdvanceBookingDays.message}
-            </p>
-          )}
-        </div>
+        </FormField>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="policy-cancellationDeadlineHours">
-            Thời hạn khách tự hủy trước giờ hẹn (giờ)
-          </Label>
+        <FormField
+          id="policy-cancellationDeadlineHours"
+          label="Thời hạn khách tự hủy trước giờ hẹn (giờ)"
+          required
+          error={policyForm.formState.errors.cancellationDeadlineHours?.message}
+        >
           <Input
-            id="policy-cancellationDeadlineHours"
             type="number"
             min={0}
             step={1}
             {...policyForm.register('cancellationDeadlineHours', { valueAsNumber: true })}
           />
-          {policyForm.formState.errors.cancellationDeadlineHours && (
-            <p className="text-xs text-nt-crimson-ink">
-              {policyForm.formState.errors.cancellationDeadlineHours.message}
-            </p>
-          )}
-        </div>
+        </FormField>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="policy-specialistSelectionMode">Chế độ chọn Điểm phục vụ</Label>
+        <FormField
+          id="policy-specialistSelectionMode"
+          label="Chế độ chọn Điểm phục vụ"
+          error={policyForm.formState.errors.specialistSelectionMode?.message}
+        >
           <Select
-            id="policy-specialistSelectionMode"
             {...policyForm.register('specialistSelectionMode')}
             className="h-11 min-h-0 px-3 py-0"
           >
             <option value="NONE">Không hiển thị lựa chọn Điểm phục vụ</option>
             <option value="OPTIONAL">Cho phép khách tùy chọn Điểm phục vụ</option>
           </Select>
-        </div>
+        </FormField>
       </form>
     </SlideOverDrawer>
   );

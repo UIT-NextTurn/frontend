@@ -12,8 +12,8 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   CustomerAuthApiError,
   type EmailOtpSendPayload,
@@ -116,8 +116,7 @@ function EmailOtpSheetContent({
   onVerifyOtp,
 }: EmailOtpSheetContentProps) {
   const titleId = useId();
-  const emailInputId = useId();
-  const otpInputId = useId();
+  const errorAlertId = useId();
   const emailInputRef = useRef<HTMLInputElement>(null);
   const otpInputRef = useRef<HTMLInputElement>(null);
   const previousStepRef = useRef<'email' | 'verify'>('email');
@@ -347,37 +346,39 @@ function EmailOtpSheetContent({
       </div>
 
       {displayedError ? (
-        <Alert variant="destructive" className="mb-4">
+        <Alert id={errorAlertId} variant="destructive" className="mb-4">
           <AlertDescription>{displayedError}</AlertDescription>
         </Alert>
       ) : null}
 
       {step === 'email' ? (
         <form onSubmit={handleSendSubmit} noValidate className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor={emailInputId}>Email nhận mã</Label>
-            <div className="relative">
+          <FormField
+            label="Email nhận mã"
+            required
+            invalid={Boolean(displayedError)}
+            externalDescribedBy={displayedError ? errorAlertId : undefined}
+            hint="Mã xác minh 6 chữ số sẽ được gửi qua email và có hiệu lực trong 5 phút."
+            controlPrefix={
               <Mail
                 className="pointer-events-none absolute top-3.5 left-3.5 h-5 w-5 text-nt-ink-subtle"
                 strokeWidth={1.5}
+                aria-hidden="true"
               />
-              <Input
-                ref={emailInputRef}
-                id={emailInputId}
-                type="email"
-                autoComplete="email"
-                placeholder="khachhang@example.com"
-                value={email}
-                readOnly={emailLocked}
-                disabled={isSending}
-                onChange={(event) => setEmail(event.target.value)}
-                className="min-h-[48px] pl-10"
-              />
-            </div>
-            <p className="text-xs text-nt-ink-subtle">
-              Mã xác minh 6 chữ số sẽ được gửi qua email và có hiệu lực trong 5 phút.
-            </p>
-          </div>
+            }
+          >
+            <Input
+              ref={emailInputRef}
+              type="email"
+              autoComplete="email"
+              placeholder="khachhang@example.com"
+              value={email}
+              readOnly={emailLocked}
+              disabled={isSending}
+              onChange={(event) => setEmail(event.target.value)}
+              className="min-h-[48px] pl-10"
+            />
+          </FormField>
 
           <Button
             type="submit"
@@ -414,17 +415,25 @@ function EmailOtpSheetContent({
             ) : null}
           </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor={otpInputId}>Mã xác minh (6 chữ số)</Label>
+          <FormField
+            label="Mã xác minh (6 chữ số)"
+            labelAction={
               <span className="inline-flex items-center gap-1 font-tabular text-xs font-semibold text-nt-ink-muted">
-                <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                 <span>{formatCountdown(expirySeconds)}</span>
               </span>
-            </div>
+            }
+            required
+            invalid={Boolean(displayedError)}
+            externalDescribedBy={displayedError ? errorAlertId : undefined}
+            hint={
+              attemptsRemaining > 0
+                ? `Hiệu lực 5 phút. Còn ${attemptsRemaining} lần thử.`
+                : 'Bạn đã nhập sai mã xác minh 3 lần. Vui lòng yêu cầu mã mới.'
+            }
+          >
             <Input
               ref={otpInputRef}
-              id={otpInputId}
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -438,12 +447,7 @@ function EmailOtpSheetContent({
               }}
               className="min-h-[48px] font-tabular text-center text-lg font-semibold tracking-[0.28em]"
             />
-            <p className="text-xs text-nt-ink-subtle">
-              {attemptsRemaining > 0
-                ? `Hiệu lực 5 phút. Còn ${attemptsRemaining} lần thử.`
-                : 'Bạn đã nhập sai mã xác minh 3 lần. Vui lòng yêu cầu mã mới.'}
-            </p>
-          </div>
+          </FormField>
 
           <div className="space-y-2">
             <Button

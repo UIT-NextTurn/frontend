@@ -8,8 +8,8 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import {
@@ -208,14 +208,26 @@ export function CreateShiftDrawer({
           </Alert>
         )}
 
-        <div className="space-y-1.5">
-          <Label htmlFor="shift-staffId">Điểm phục vụ</Label>
-          <Select
-            id="shift-staffId"
-            {...createForm.register('staffId')}
-            aria-invalid={Boolean(createForm.formState.errors.staffId)}
-            className="h-11 min-h-0 px-3 py-0"
-          >
+        <FormField
+          id="shift-staffId"
+          label="Điểm phục vụ"
+          required
+          error={createForm.formState.errors.staffId?.message}
+          afterControl={
+            activeSpecialists.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
+                <span>Chưa có Điểm phục vụ đang hoạt động để xếp ca.</span>
+                <Link
+                  href={`/${encodeURIComponent(tenantSlug)}/tenant/staff`}
+                  className="font-semibold underline hover:text-nt-ink"
+                >
+                  Đi tới Nhân sự
+                </Link>
+              </div>
+            ) : null
+          }
+        >
+          <Select {...createForm.register('staffId')} className="h-11 min-h-0 px-3 py-0">
             <option value="">Chọn Điểm phục vụ đang hoạt động</option>
             {activeSpecialists.map((staff) => (
               <option key={staff.id} value={staff.id}>
@@ -223,31 +235,33 @@ export function CreateShiftDrawer({
               </option>
             ))}
           </Select>
-          {activeSpecialists.length === 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
-              <span>Chưa có Điểm phục vụ đang hoạt động để xếp ca.</span>
-              <Link
-                href={`/${encodeURIComponent(tenantSlug)}/tenant/staff`}
-                className="font-semibold underline hover:text-nt-ink"
-              >
-                Đi tới Nhân sự
-              </Link>
-            </div>
-          )}
-          {createForm.formState.errors.staffId && (
-            <p className="text-xs text-nt-crimson-ink">
-              {createForm.formState.errors.staffId.message}
-            </p>
-          )}
-        </div>
+        </FormField>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="shift-serviceId">Dịch vụ</Label>
+        <FormField
+          id="shift-serviceId"
+          label="Dịch vụ"
+          required
+          error={createForm.formState.errors.serviceId?.message}
+          afterControl={
+            selectedCreateStaff && assignedServicesForStaff.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
+                <span>
+                  Điểm phục vụ này chưa có dịch vụ đang hoạt động. Vui lòng phân công dịch vụ trước
+                  khi xếp ca.
+                </span>
+                <Link
+                  href={`/${encodeURIComponent(tenantSlug)}/tenant/staff`}
+                  className="font-semibold underline hover:text-nt-ink"
+                >
+                  Phân công tại Nhân sự
+                </Link>
+              </div>
+            ) : null
+          }
+        >
           <Select
-            id="shift-serviceId"
             {...createForm.register('serviceId')}
             disabled={assignedServicesForStaff.length === 0}
-            aria-invalid={Boolean(createForm.formState.errors.serviceId)}
             className="h-11 min-h-0 px-3 py-0"
           >
             {assignedServicesForStaff.length === 0 ? (
@@ -265,81 +279,54 @@ export function CreateShiftDrawer({
               </>
             )}
           </Select>
-          {selectedCreateStaff && assignedServicesForStaff.length === 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
-              <span>
-                Điểm phục vụ này chưa có dịch vụ đang hoạt động. Vui lòng phân công dịch vụ trước
-                khi xếp ca.
-              </span>
-              <Link
-                href={`/${encodeURIComponent(tenantSlug)}/tenant/staff`}
-                className="font-semibold underline hover:text-nt-ink"
-              >
-                Phân công tại Nhân sự
-              </Link>
-            </div>
-          )}
-          {createForm.formState.errors.serviceId && (
-            <p className="text-xs text-nt-crimson-ink">
-              {createForm.formState.errors.serviceId.message}
-            </p>
-          )}
-        </div>
+        </FormField>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="shift-workDate">Ngày làm việc</Label>
-          <Input
-            id="shift-workDate"
-            type="date"
-            min={todayIso}
-            {...createForm.register('workDate')}
-          />
-          {createForm.formState.errors.workDate && (
-            <p className="text-xs text-nt-crimson-ink">
-              {createForm.formState.errors.workDate.message}
-            </p>
-          )}
-        </div>
+        <FormField
+          id="shift-workDate"
+          label="Ngày làm việc"
+          required
+          error={createForm.formState.errors.workDate?.message}
+        >
+          <Input type="date" min={todayIso} {...createForm.register('workDate')} />
+        </FormField>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="shift-start">Giờ bắt đầu</Label>
-            <Input id="shift-start" type="time" {...createForm.register('shiftStart')} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="shift-end">Giờ kết thúc</Label>
-            <Input id="shift-end" type="time" {...createForm.register('shiftEnd')} />
-          </div>
+          <FormField
+            id="shift-start"
+            label="Giờ bắt đầu"
+            required
+            error={createForm.formState.errors.shiftStart?.message}
+          >
+            <Input type="time" {...createForm.register('shiftStart')} />
+          </FormField>
+          <FormField
+            id="shift-end"
+            label="Giờ kết thúc"
+            required
+            error={
+              createForm.formState.errors.shiftEnd?.message ??
+              (durationBelowStandard && selectedServiceRecord
+                ? `Thời lượng ca làm việc phải đạt tối thiểu ${selectedServiceRecord.standardDuration} phút theo thời lượng chuẩn của dịch vụ.`
+                : undefined)
+            }
+          >
+            <Input type="time" {...createForm.register('shiftEnd')} />
+          </FormField>
         </div>
 
-        {createForm.formState.errors.shiftEnd && (
-          <p className="text-xs text-nt-crimson-ink">
-            {createForm.formState.errors.shiftEnd.message}
-          </p>
-        )}
-        {durationBelowStandard && selectedServiceRecord && (
-          <p className="text-xs text-nt-crimson-ink">
-            Thời lượng ca làm việc phải đạt tối thiểu {selectedServiceRecord.standardDuration} phút
-            theo thời lượng chuẩn của dịch vụ.
-          </p>
-        )}
-
         <div className="space-y-2 border-t border-nt-rule pt-3">
-          <Label htmlFor="shift-repeatUntil">
-            Lặp lại đến ngày (không bắt buộc, tối đa 90 ngày)
-          </Label>
-          <Input
+          <FormField
             id="shift-repeatUntil"
-            type="date"
-            min={watchedWorkDate || todayIso}
-            max={watchedWorkDate ? addIsoDays(watchedWorkDate, 89) : undefined}
-            {...createForm.register('repeatUntil')}
-          />
-          {createForm.formState.errors.repeatUntil && (
-            <p className="text-xs text-nt-crimson-ink">
-              {createForm.formState.errors.repeatUntil.message}
-            </p>
-          )}
+            label="Lặp lại đến ngày (không bắt buộc, tối đa 90 ngày)"
+            error={createForm.formState.errors.repeatUntil?.message}
+          >
+            <Input
+              type="date"
+              min={watchedWorkDate || todayIso}
+              max={watchedWorkDate ? addIsoDays(watchedWorkDate, 89) : undefined}
+              {...createForm.register('repeatUntil')}
+            />
+          </FormField>
 
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-nt-ink-muted">

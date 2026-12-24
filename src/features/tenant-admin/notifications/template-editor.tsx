@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -273,88 +274,71 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
         onSubmit={handleSave}
         noValidate
       >
-        <div className="space-y-1">
-          <label
-            htmlFor="notification-template-name"
-            className="block text-xs font-medium text-nt-ink-muted"
-          >
-            Tên mẫu thông báo
-          </label>
+        <FormField
+          id="notification-template-name"
+          label="Tên mẫu thông báo"
+          required={!isReadOnly}
+          error={errors.templateName?.message}
+          errorRole="alert"
+          errorTestId="template-field-error-templateName"
+          className="space-y-1"
+          labelClassName="font-medium text-nt-ink-muted"
+        >
           <Input
-            id="notification-template-name"
             aria-label="Tên mẫu thông báo"
             readOnly={isReadOnly}
             {...register('templateName')}
             className={inputClassName}
           />
-          {errors.templateName?.message && (
-            <p
-              role="alert"
-              data-testid="template-field-error-templateName"
-              className="text-xs text-nt-crimson-ink"
-            >
-              {errors.templateName.message}
-            </p>
-          )}
-        </div>
+        </FormField>
 
-        <div className="space-y-1">
-          <label
-            htmlFor="notification-template-channel"
-            className="block text-xs font-medium text-nt-ink-muted"
-          >
-            Kênh gửi
-          </label>
+        <FormField
+          id="notification-template-channel"
+          label="Kênh gửi"
+          hint="Kênh gửi được cố định theo luồng gửi thông báo và không thể thay đổi."
+          className="space-y-1"
+          labelClassName="font-medium text-nt-ink-muted"
+          hintClassName="text-[11px] text-nt-ink-muted"
+        >
           <Input
-            id="notification-template-channel"
             aria-label="Kênh gửi"
             value={getChannelLabel(template.channel)}
             readOnly
             className={inputClassName}
           />
-          <p className="text-[11px] text-nt-ink-muted">
-            Kênh gửi được cố định theo luồng gửi thông báo và không thể thay đổi.
-          </p>
-        </div>
+        </FormField>
 
         {includeSubject && (
-          <div className="space-y-1">
-            <label
-              htmlFor="notification-template-subject"
-              className="block text-xs font-medium text-nt-ink-muted"
-            >
-              Tiêu đề
-            </label>
+          <FormField
+            id="notification-template-subject"
+            label="Tiêu đề"
+            error={errors.subjectTemplate?.message}
+            errorRole="alert"
+            errorTestId="template-field-error-subjectTemplate"
+            className="space-y-1"
+            labelClassName="font-medium text-nt-ink-muted"
+          >
             <Input
-              id="notification-template-subject"
               aria-label="Tiêu đề"
               readOnly={isReadOnly}
               {...register('subjectTemplate')}
               className={inputClassName}
             />
-            {errors.subjectTemplate?.message && (
-              <p
-                role="alert"
-                data-testid="template-field-error-subjectTemplate"
-                className="text-xs text-nt-crimson-ink"
-              >
-                {errors.subjectTemplate.message}
-              </p>
-            )}
-          </div>
+          </FormField>
         )}
 
-        <div className="space-y-1">
-          <label
-            htmlFor="notification-template-body"
-            className="block text-xs font-medium text-nt-ink-muted"
-          >
-            Nội dung
-          </label>
+        <FormField
+          id="notification-template-body"
+          label="Nội dung"
+          required={!isReadOnly}
+          error={errors.bodyTemplate?.message}
+          errorRole="alert"
+          errorTestId="template-field-error-bodyTemplate"
+          className="space-y-1"
+          labelClassName="font-medium text-nt-ink-muted"
+        >
           <Textarea
-            id="notification-template-body"
             aria-label="Nội dung"
-            aria-invalid={Boolean(errors.bodyTemplate)}
             ref={(node) => {
               bodyRef.current = node;
               registerBodyRef(node);
@@ -364,16 +348,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
             {...bodyField}
             className="px-3 py-2 leading-relaxed read-only:bg-nt-well read-only:text-nt-ink-muted"
           />
-          {errors.bodyTemplate?.message && (
-            <p
-              role="alert"
-              data-testid="template-field-error-bodyTemplate"
-              className="text-xs text-nt-crimson-ink"
-            >
-              {errors.bodyTemplate.message}
-            </p>
-          )}
-        </div>
+        </FormField>
 
         {!isReadOnly && chips.length > 0 && (
           <div className="space-y-1.5">

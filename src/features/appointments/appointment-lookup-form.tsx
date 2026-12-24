@@ -1,12 +1,12 @@
 'use client';
 
 import { Search } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 
 import {
   AppointmentApiError,
@@ -45,8 +45,6 @@ export function AppointmentLookupForm({
   submitLabel = 'Tra cứu lịch hẹn',
   onResolved,
 }: AppointmentLookupFormProps) {
-  const codeInputId = useId();
-  const phoneInputId = useId();
   const [appointmentCode, setAppointmentCode] = useState(initialCode);
   const [customerPhone, setCustomerPhone] = useState('');
   const [fieldErrors, setFieldErrors] = useState<LookupFieldErrors>({});
@@ -121,10 +119,18 @@ export function AppointmentLookupForm({
         </Alert>
       ) : null}
 
-      <div className="space-y-1.5">
-        <Label htmlFor={codeInputId}>Mã lịch hẹn</Label>
+      <FormField
+        label="Mã lịch hẹn"
+        required
+        error={fieldErrors.appointmentCode}
+        errorClassName="font-semibold"
+        hint={
+          fieldErrors.appointmentCode
+            ? undefined
+            : 'Mã lịch hẹn có dạng APT-20261211-0001 và có trong email xác nhận.'
+        }
+      >
         <Input
-          id={codeInputId}
           name="appointmentCode"
           type="text"
           autoComplete="off"
@@ -132,25 +138,23 @@ export function AppointmentLookupForm({
           placeholder="APT-20261211-0001"
           value={appointmentCode}
           disabled={isSubmitting}
-          aria-invalid={fieldErrors.appointmentCode ? true : undefined}
           onChange={(event) => {
             setAppointmentCode(event.target.value.toUpperCase());
           }}
           className="min-h-[48px] font-mono"
         />
-        {fieldErrors.appointmentCode ? (
-          <p className="text-xs font-semibold text-nt-crimson-ink">{fieldErrors.appointmentCode}</p>
-        ) : (
-          <p className="text-xs text-nt-ink-subtle">
-            Mã lịch hẹn có dạng APT-20261211-0001 và có trong email xác nhận.
-          </p>
-        )}
-      </div>
+      </FormField>
 
-      <div className="space-y-1.5">
-        <Label htmlFor={phoneInputId}>Số điện thoại</Label>
+      <FormField
+        label="Số điện thoại"
+        required
+        error={fieldErrors.customerPhone}
+        errorClassName="font-semibold"
+        hint={
+          fieldErrors.customerPhone ? undefined : 'Nhập số điện thoại đã dùng khi đặt lịch hẹn.'
+        }
+      >
         <Input
-          id={phoneInputId}
           name="customerPhone"
           type="tel"
           inputMode="numeric"
@@ -159,18 +163,12 @@ export function AppointmentLookupForm({
           placeholder="0912345678"
           value={customerPhone}
           disabled={isSubmitting}
-          aria-invalid={fieldErrors.customerPhone ? true : undefined}
           onChange={(event) => {
             setCustomerPhone(event.target.value.replace(/\D/g, '').slice(0, 10));
           }}
           className="min-h-[48px]"
         />
-        {fieldErrors.customerPhone ? (
-          <p className="text-xs font-semibold text-nt-crimson-ink">{fieldErrors.customerPhone}</p>
-        ) : (
-          <p className="text-xs text-nt-ink-subtle">Nhập số điện thoại đã dùng khi đặt lịch hẹn.</p>
-        )}
-      </div>
+      </FormField>
 
       <Button
         type="submit"

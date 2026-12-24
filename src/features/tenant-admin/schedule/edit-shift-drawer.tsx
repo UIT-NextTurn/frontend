@@ -7,8 +7,8 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import {
   formatShortTime,
@@ -123,20 +123,23 @@ export function EditShiftDrawer({ tenantSlug, shift, onClose }: EditShiftDrawerP
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="edit-shift-start">Giờ bắt đầu</Label>
-            <Input id="edit-shift-start" type="time" {...editForm.register('shiftStart')} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="edit-shift-end">Giờ kết thúc</Label>
-            <Input id="edit-shift-end" type="time" {...editForm.register('shiftEnd')} />
-          </div>
+          <FormField
+            id="edit-shift-start"
+            label="Giờ bắt đầu"
+            required
+            error={editForm.formState.errors.shiftStart?.message}
+          >
+            <Input type="time" {...editForm.register('shiftStart')} />
+          </FormField>
+          <FormField
+            id="edit-shift-end"
+            label="Giờ kết thúc"
+            required
+            error={editForm.formState.errors.shiftEnd?.message}
+          >
+            <Input type="time" {...editForm.register('shiftEnd')} />
+          </FormField>
         </div>
-        {editForm.formState.errors.shiftEnd && (
-          <p className="text-xs text-nt-crimson-ink">
-            {editForm.formState.errors.shiftEnd.message}
-          </p>
-        )}
       </form>
     </SlideOverDrawer>
   );
