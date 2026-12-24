@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import {
   SELECT_CLASSNAME,
   type TenantFilterOption,
@@ -46,7 +47,7 @@ export function FeedbackFilterToolbar({
       <div className="flex flex-wrap items-end gap-3 rounded-nt-pane border border-nt-rule bg-nt-surface p-3.5">
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
           <span>Số sao</span>
-          <select
+          <Select
             aria-label="Số sao"
             value={filters.ratingScore === null ? '' : String(filters.ratingScore)}
             onChange={(event) => {
@@ -62,12 +63,12 @@ export function FeedbackFilterToolbar({
                 {score} sao
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
           <span>Dịch vụ</span>
-          <select
+          <Select
             aria-label="Dịch vụ"
             value={filters.serviceId ?? ''}
             onChange={(event) => onServiceChange(event.target.value)}
@@ -82,12 +83,12 @@ export function FeedbackFilterToolbar({
                 {service.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
           <span>Điểm phục vụ</span>
-          <select
+          <Select
             aria-label="Điểm phục vụ"
             value={filters.providerId ?? ''}
             onChange={(event) => onProviderChange(event.target.value)}
@@ -102,7 +103,7 @@ export function FeedbackFilterToolbar({
                 {provider.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">

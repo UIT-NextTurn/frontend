@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useRestoreFocusOnClose } from '@/components/ui/use-restore-focus';
 import { cn } from '@/lib/utils';
 
 export const Drawer = DialogPrimitive.Root;
@@ -67,12 +68,21 @@ export function DrawerContent({
   onEscapeKeyDown,
   onPointerDownOutside,
   onInteractOutside,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: DrawerContentProps) {
+  const { handleOpenAutoFocus, handleCloseAutoFocus } = useRestoreFocusOnClose({
+    onOpenAutoFocus,
+    onCloseAutoFocus,
+  });
+
   return (
     <DrawerPortal>
       <DrawerOverlay className={overlayClassName} />
       <DialogPrimitive.Content
+        onOpenAutoFocus={handleOpenAutoFocus}
+        onCloseAutoFocus={handleCloseAutoFocus}
         onEscapeKeyDown={(event) => {
           if (preventClose) {
             event.preventDefault();

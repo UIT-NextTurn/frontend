@@ -16,8 +16,10 @@ import {
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
 import { Button } from '@/components/ui/button';
+import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
@@ -281,14 +283,15 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         <div className="grid gap-5 lg:grid-cols-12">
           <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface lg:col-span-7">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
+              <DataTable>
+                <DataTableCaption>Danh sách điểm tiếp đón</DataTableCaption>
                 <thead>
                   <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                    <th className="px-4 py-3">Mã điểm</th>
-                    <th className="px-4 py-3">Tên & vị trí</th>
-                    <th className="px-4 py-3">Chế độ QR</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
+                    <DataTableHead>Mã điểm</DataTableHead>
+                    <DataTableHead>Tên & vị trí</DataTableHead>
+                    <DataTableHead>Chế độ QR</DataTableHead>
+                    <DataTableHead>Trạng thái</DataTableHead>
+                    <DataTableHead className="text-right">Thao tác</DataTableHead>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-nt-rule">
@@ -412,7 +415,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                     })
                   )}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           </section>
 
@@ -661,10 +664,10 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
 
           <div className="space-y-1.5">
             <Label htmlFor="rp-serviceId">Dịch vụ liên kết (không bắt buộc)</Label>
-            <select
+            <Select
               id="rp-serviceId"
               {...form.register('serviceId')}
-              className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 min-h-0 px-3 py-0"
             >
               <option value="">Tiếp đón chung (tất cả dịch vụ)</option>
               {(activeServicesQuery.data?.items ?? []).map((service) => (
@@ -672,19 +675,15 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                   {service.serviceName} ({service.serviceCode})
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="rp-qrMode">Chế độ mã QR</Label>
-            <select
-              id="rp-qrMode"
-              {...form.register('qrMode')}
-              className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
-            >
+            <Select id="rp-qrMode" {...form.register('qrMode')} className="h-11 min-h-0 px-3 py-0">
               <option value="DYNAMIC">Mã QR động (xoay vòng định kỳ)</option>
               <option value="STATIC">Mã QR tĩnh (in áp phích tại quầy)</option>
-            </select>
+            </Select>
           </div>
 
           {watchedQrMode === 'DYNAMIC' && (

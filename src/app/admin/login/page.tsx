@@ -55,7 +55,9 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
           <span className="inline-flex w-fit items-center rounded-nt-control bg-nt-platform-accent-wash px-3 py-1 text-xs font-semibold text-nt-platform-accent-strong">
             Quản trị viên nền tảng
           </span>
-          <CardTitle className="text-[22px] leading-[1.28]">Đăng nhập cổng nền tảng</CardTitle>
+          <CardTitle as="h1" className="text-[22px] leading-[1.28]">
+            Đăng nhập cổng nền tảng
+          </CardTitle>
           <CardDescription>
             Cổng điều hành dành riêng cho Quản trị viên nền tảng của NextTurn.
           </CardDescription>
@@ -67,7 +69,7 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
             className="border-nt-platform-accent bg-nt-platform-accent-wash text-nt-platform-accent-strong [&>svg]:text-nt-platform-accent"
           >
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle>Phạm vi truy cập</AlertTitle>
+            <AlertTitle as="h2">Phạm vi truy cập</AlertTitle>
             <AlertDescription>
               Chỉ tài khoản Quản trị viên nền tảng được phép đăng nhập tại đây. Phiên làm việc áp
               dụng cho toàn nền tảng và không gắn với một cơ sở cụ thể.
@@ -77,7 +79,7 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
           {hasOutage ? (
             <Alert variant="platformError">
               <AlertCircle className="h-4 w-4" aria-hidden="true" />
-              <AlertTitle>Không thể khởi tạo phiên đăng nhập</AlertTitle>
+              <AlertTitle as="h2">Không thể khởi tạo phiên đăng nhập</AlertTitle>
               <AlertDescription>
                 Nền tảng đăng nhập đang tạm thời gián đoạn. Vui lòng thử lại.
               </AlertDescription>
@@ -90,7 +92,7 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
             Bạn là Quản trị viên cơ sở hoặc Nhân viên quầy?{' '}
             <Link
               href="/login"
-              className="font-semibold text-nt-platform-accent underline-offset-4 hover:underline"
+              className="font-semibold text-nt-platform-accent underline underline-offset-4"
             >
               Đăng nhập tại cổng nhân sự
             </Link>

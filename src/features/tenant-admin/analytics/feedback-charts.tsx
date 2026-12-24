@@ -1,5 +1,6 @@
 'use client';
 
+import { AccessibleChartFrame } from '@/components/ui/accessible-chart-frame';
 import type { CsatTrendPoint } from '@/features/tenant-admin/analytics/analytics.schema';
 import { formatCsat, formatPercent } from '@/features/tenant-admin/overview/overview-model';
 import { clampPercentage } from '@/features/tenant-admin/shared/tenant-admin-helpers';
@@ -44,53 +45,91 @@ export function CsatTrendChart({ points, testId, ariaLabel, emptyMessage }: Csat
   });
   const polyline = coordinates.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 
+  const firstPoint = points[0];
+  const latestPoint = points[points.length - 1];
+  const summary = `Gồm ${points.length} kỳ từ ${firstPoint.periodLabel} đến ${latestPoint.periodLabel}; kỳ gần nhất đạt CSAT ${formatPercent(latestPoint.csatPercentage)}, điểm trung bình ${formatCsat(latestPoint.averageRating)}/5 (${latestPoint.totalFeedbacks} đánh giá).`;
+
+  const tableRows = points.map((point) => ({
+    key: `${point.periodLabel}-${point.periodStart}`,
+    cells: [
+      `${point.periodLabel} (${point.periodStart})`,
+      formatPercent(point.csatPercentage),
+      `${formatCsat(point.averageRating)}/5`,
+      point.totalFeedbacks,
+    ],
+  }));
+
   return (
-    <svg
-      data-testid={testId}
-      role="img"
-      aria-label={ariaLabel}
-      viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-      className="mt-4 h-56 w-full"
+    <AccessibleChartFrame
+      title={ariaLabel}
+      summary={summary}
+      columns={[
+        { key: 'period', label: 'Kỳ' },
+        { key: 'csat', label: 'CSAT', align: 'right' },
+        { key: 'rating', label: 'Điểm TB', align: 'right' },
+        { key: 'feedbacks', label: 'Số đánh giá', align: 'right' },
+      ]}
+      rows={tableRows}
+      emptyMessage={emptyMessage}
+      className="mt-4"
     >
-      <line
-        x1={PADDING_LEFT}
-        y1={baselineY}
-        x2={CHART_WIDTH - PADDING_RIGHT}
-        y2={baselineY}
-        className="stroke-nt-rule"
-      />
-      <line
-        x1={PADDING_LEFT}
-        y1={PADDING_TOP}
-        x2={CHART_WIDTH - PADDING_RIGHT}
-        y2={PADDING_TOP}
-        className="stroke-nt-rule"
-        strokeDasharray="4 4"
-      />
-      <polyline
-        points={polyline}
-        fill="none"
-        strokeWidth={2}
-        className="stroke-nt-brand"
-        vectorEffect="non-scaling-stroke"
-      />
-      {coordinates.map(({ point, x, y }) => (
-        <g key={`${point.periodLabel}-${point.periodStart}`} data-testid={`${testId}-point`}>
-          <circle cx={x} cy={y} r={3} className="fill-nt-surface stroke-nt-brand" strokeWidth={1.5}>
-            <title>
-              {`${point.periodLabel}: CSAT ${formatPercent(point.csatPercentage)}, điểm TB ${formatCsat(point.averageRating)}/5, ${point.totalFeedbacks} đánh giá`}
-            </title>
-          </circle>
-          <text
-            x={x}
-            y={CHART_HEIGHT - 10}
-            textAnchor="middle"
-            className="fill-nt-ink-muted text-[11px]"
-          >
-            {point.periodLabel}
-          </text>
-        </g>
-      ))}
-    </svg>
+      {({ isTableExpanded, summaryId }) => (
+        <svg
+          data-testid={testId}
+          role="img"
+          aria-label={ariaLabel}
+          aria-describedby={isTableExpanded ? undefined : summaryId}
+          aria-hidden={isTableExpanded || undefined}
+          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+          className="h-56 w-full"
+        >
+          <line
+            x1={PADDING_LEFT}
+            y1={baselineY}
+            x2={CHART_WIDTH - PADDING_RIGHT}
+            y2={baselineY}
+            className="stroke-nt-rule"
+          />
+          <line
+            x1={PADDING_LEFT}
+            y1={PADDING_TOP}
+            x2={CHART_WIDTH - PADDING_RIGHT}
+            y2={PADDING_TOP}
+            className="stroke-nt-rule"
+            strokeDasharray="4 4"
+          />
+          <polyline
+            points={polyline}
+            fill="none"
+            strokeWidth={2}
+            className="stroke-nt-brand"
+            vectorEffect="non-scaling-stroke"
+          />
+          {coordinates.map(({ point, x, y }) => (
+            <g key={`${point.periodLabel}-${point.periodStart}`} data-testid={`${testId}-point`}>
+              <circle
+                cx={x}
+                cy={y}
+                r={3}
+                className="fill-nt-surface stroke-nt-brand"
+                strokeWidth={1.5}
+              >
+                <title>
+                  {`${point.periodLabel}: CSAT ${formatPercent(point.csatPercentage)}, điểm TB ${formatCsat(point.averageRating)}/5, ${point.totalFeedbacks} đánh giá`}
+                </title>
+              </circle>
+              <text
+                x={x}
+                y={CHART_HEIGHT - 10}
+                textAnchor="middle"
+                className="fill-nt-ink-muted text-[11px]"
+              >
+                {point.periodLabel}
+              </text>
+            </g>
+          ))}
+        </svg>
+      )}
+    </AccessibleChartFrame>
   );
 }

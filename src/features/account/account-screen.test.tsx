@@ -355,7 +355,7 @@ describe('AccountScreen', () => {
     expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).not.toBeNull();
   });
 
-  it('navigates from a ledger card by click and keyboard', async () => {
+  it('renders a native appointment link and sibling retry button without nested interactive controls', async () => {
     const user = userEvent.setup();
     recordLedgerEntry('scope-alpha', makeEntry({ appointmentCode: 'APT-A1' }));
     mockInspectSession.mockResolvedValue({
@@ -363,18 +363,32 @@ describe('AccountScreen', () => {
       tenantCode: 'pk-alpha',
       session: mockSessionA,
     });
-    mockFetchConfirmation.mockResolvedValue(makeConfirmation('APT-A1'));
+    mockFetchConfirmation.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 503,
+        errorCode: 'SYS_001',
+        message: 'Không thể kết nối đến hệ thống tra cứu lịch hẹn. Vui lòng thử lại sau.',
+      })
+    );
 
     renderScreen();
 
-    const card = await screen.findByRole('link', { name: 'Xem lịch hẹn APT-A1' });
-    await user.click(card);
-    expect(mockPush).toHaveBeenCalledWith('/pk-alpha/appointments/APT-A1');
+    const link = await screen.findByRole('link', { name: 'Xem lịch hẹn APT-A1' });
+    const retryButton = await screen.findByRole('button', { name: 'Thử đồng bộ lại' });
+    const card = screen.getByTestId('ledger-card-APT-A1');
 
-    card.focus();
-    await user.keyboard('{Enter}');
-    await user.keyboard(' ');
-    expect(mockPush).toHaveBeenCalledTimes(3);
+    expect(card.tagName).toBe('ARTICLE');
+    expect(card).not.toHaveAttribute('role');
+    expect(card).not.toHaveAttribute('tabindex');
+    expect(link.tagName).toBe('A');
+    expect(link).toHaveAttribute('href', '/pk-alpha/appointments/APT-A1');
+    expect(link.contains(retryButton)).toBe(false);
+    expect(retryButton.contains(link)).toBe(false);
+
+    link.focus();
+    expect(link).toHaveFocus();
+    await user.tab();
+    expect(retryButton).toHaveFocus();
   });
 
   it('toggles the lookup panel manually when the ledger has entries', async () => {

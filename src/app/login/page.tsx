@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 const railLinkClassName =
-  'inline-flex min-h-[44px] w-full items-center rounded-nt-control border border-nt-paper/50 px-4 text-sm font-semibold text-nt-paper transition-colors duration-150 hover:bg-nt-paper/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-paper/30 motion-reduce:transition-none';
+  'inline-flex min-h-[44px] w-full items-center rounded-nt-control border border-nt-paper/50 px-4 text-sm font-semibold text-nt-paper transition-colors duration-150 hover:bg-nt-paper/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nt-paper motion-reduce:transition-none';
 
 export default async function LoginPage() {
   const { accessToken, refreshToken, session } = await getServerAuthCookies();
@@ -41,7 +41,7 @@ export default async function LoginPage() {
           </div>
 
           <div className="space-y-2">
-            <h2 className="text-2xl font-bold leading-[1.28]">Dành cho nhân sự cơ sở</h2>
+            <p className="text-2xl font-bold leading-[1.28]">Dành cho nhân sự cơ sở</p>
             <p className="text-sm leading-[1.55] text-nt-paper/75">
               Quản trị viên cơ sở và Nhân viên quầy đăng nhập bằng mã cơ sở do nền tảng cấp.
             </p>

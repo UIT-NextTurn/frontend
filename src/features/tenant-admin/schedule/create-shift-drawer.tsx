@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import {
   addIsoDays,
@@ -209,10 +210,11 @@ export function CreateShiftDrawer({
 
         <div className="space-y-1.5">
           <Label htmlFor="shift-staffId">Điểm phục vụ</Label>
-          <select
+          <Select
             id="shift-staffId"
             {...createForm.register('staffId')}
-            className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+            aria-invalid={Boolean(createForm.formState.errors.staffId)}
+            className="h-11 min-h-0 px-3 py-0"
           >
             <option value="">Chọn Điểm phục vụ đang hoạt động</option>
             {activeSpecialists.map((staff) => (
@@ -220,7 +222,7 @@ export function CreateShiftDrawer({
                 {staff.fullName} ({staff.staffCode})
               </option>
             ))}
-          </select>
+          </Select>
           {activeSpecialists.length === 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
               <span>Chưa có Điểm phục vụ đang hoạt động để xếp ca.</span>
@@ -241,11 +243,12 @@ export function CreateShiftDrawer({
 
         <div className="space-y-1.5">
           <Label htmlFor="shift-serviceId">Dịch vụ</Label>
-          <select
+          <Select
             id="shift-serviceId"
             {...createForm.register('serviceId')}
             disabled={assignedServicesForStaff.length === 0}
-            className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none disabled:bg-nt-well"
+            aria-invalid={Boolean(createForm.formState.errors.serviceId)}
+            className="h-11 min-h-0 px-3 py-0"
           >
             {assignedServicesForStaff.length === 0 ? (
               <option value="">Điểm phục vụ chưa được phân công dịch vụ nào</option>
@@ -261,7 +264,7 @@ export function CreateShiftDrawer({
                 ))}
               </>
             )}
-          </select>
+          </Select>
           {selectedCreateStaff && assignedServicesForStaff.length === 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
               <span>

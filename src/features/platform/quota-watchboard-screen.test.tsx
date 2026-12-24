@@ -116,4 +116,80 @@ describe('QuotaWatchboardScreen', () => {
     expect(exceededTab).toHaveAttribute('aria-controls', exceededPanel.id);
     expect(allTab).not.toHaveAttribute('aria-controls');
   });
+
+  it('exposes role="progressbar", text status labels, and DataTable semantic headers', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            generatedAt: '2026-12-17T08:00:00',
+            filter: 'ALL',
+            totalTenants: 1,
+            warningCount: 1,
+            criticalCount: 0,
+            tenants: [
+              {
+                tenantId: 't-warn',
+                tenantCode: 'pk-warn',
+                tenantName: 'Phòng khám Cảnh Báo',
+                status: 'ACTIVE',
+                dailyTicketsUsed: 170,
+                dailyTicketQuota: 200,
+                ticketUsagePercentage: 85,
+                activeStaffCount: 18,
+                maxStaffQuota: 20,
+                staffUsagePercentage: 90,
+                activeServicesCount: 5,
+                maxServicesQuota: 20,
+                quotaExceeded: false,
+                alertLevel: 'WARNING',
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <NuqsTestingAdapter>
+        <QueryClientProvider client={queryClient}>
+          <QuotaWatchboardScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Phòng khám Cảnh Báo')).toBeInTheDocument();
+    });
+
+    const table = screen.getByRole('table', {
+      name: 'Bảng giám sát hạn ngạch cơ sở toàn nền tảng',
+    });
+    const headers = table.querySelectorAll('th[scope="col"]');
+    expect(headers).toHaveLength(6);
+    expect(headers[2]).toHaveAttribute('aria-sort', 'descending');
+    expect(headers[0]).toHaveAttribute('aria-sort', 'none');
+
+    const ticketBar = screen.getByRole('progressbar', {
+      name: 'Hạn ngạch vé trong ngày của Phòng khám Cảnh Báo',
+    });
+    expect(ticketBar).toHaveAttribute('aria-valuemin', '0');
+    expect(ticketBar).toHaveAttribute('aria-valuemax', '100');
+    expect(ticketBar).toHaveAttribute('aria-valuenow', '85');
+
+    const staffBar = screen.getByRole('progressbar', {
+      name: 'Hạn ngạch nhân sự của Phòng khám Cảnh Báo',
+    });
+    expect(staffBar).toHaveAttribute('aria-valuemin', '0');
+    expect(staffBar).toHaveAttribute('aria-valuemax', '100');
+    expect(staffBar).toHaveAttribute('aria-valuenow', '90');
+
+    expect(screen.getAllByText('Cảnh báo')).toHaveLength(2);
+  });
 });

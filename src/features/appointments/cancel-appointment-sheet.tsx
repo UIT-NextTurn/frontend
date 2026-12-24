@@ -5,7 +5,13 @@ import { type FormEvent, useId, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogCloseButton,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import {
   sendDelegatedBookingOtp,
@@ -140,7 +146,6 @@ export function CancelAppointmentSheet({
       >
         <DialogContent
           align="bottom-sm-center"
-          aria-describedby={undefined}
           data-presentation={presentation}
           preventClose={preventClose}
           showCloseButton={false}
@@ -159,10 +164,10 @@ export function CancelAppointmentSheet({
                   Hủy lịch hẹn
                 </DialogTitle>
               </div>
-              <p className="text-sm text-nt-ink-muted">
+              <DialogDescription className="text-sm text-nt-ink-muted">
                 {appointment.serviceName} · {formatAppointmentDate(appointment.workDate)},{' '}
                 {formatSlotRange(appointment.slotStart, appointment.slotEnd)}
-              </p>
+              </DialogDescription>
               <p className="font-mono text-xs font-semibold text-nt-ink-subtle">
                 {appointment.appointmentCode}
               </p>

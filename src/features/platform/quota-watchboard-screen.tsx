@@ -7,6 +7,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -63,9 +64,25 @@ function getBarColorClass(alertLevel: QuotaAlertLevel): string {
     return 'bg-nt-crimson-ink';
   }
   if (alertLevel === 'WARNING') {
-    return 'bg-nt-amber-border';
+    return 'bg-nt-amber-ink';
   }
   return 'bg-nt-brand';
+}
+
+function getQuotaStatusMeta(alertLevel: QuotaAlertLevel): {
+  label: string;
+  textClassName: string;
+} {
+  if (alertLevel === 'CRITICAL') {
+    return { label: 'Vượt ngưỡng', textClassName: 'text-nt-crimson-ink' };
+  }
+  if (alertLevel === 'WARNING') {
+    return { label: 'Cảnh báo', textClassName: 'text-nt-amber-ink' };
+  }
+  if (alertLevel === 'UNLIMITED') {
+    return { label: 'Không giới hạn', textClassName: 'text-nt-ink-muted' };
+  }
+  return { label: 'Bình thường', textClassName: 'text-nt-brand' };
 }
 
 /**
@@ -238,15 +255,26 @@ export function QuotaWatchboardScreen() {
 
           {/* Unpaged Table */}
           <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
-            <table className="w-full border-collapse text-left text-sm">
+            <DataTable>
+              <DataTableCaption>Bảng giám sát hạn ngạch cơ sở toàn nền tảng</DataTableCaption>
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-well text-xs font-semibold text-nt-ink-muted">
-                  <th className="px-4 py-3">Cơ sở</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3">Vé trong ngày</th>
-                  <th className="px-4 py-3">Nhân sự</th>
-                  <th className="px-4 py-3 text-right">Dịch vụ</th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+                  <DataTableHead sortDirection={sortKey === 'tenantName' ? sortDir : 'none'}>
+                    Cơ sở
+                  </DataTableHead>
+                  <DataTableHead>Trạng thái</DataTableHead>
+                  <DataTableHead
+                    sortDirection={sortKey === 'ticketUsagePercentage' ? sortDir : 'none'}
+                  >
+                    Vé trong ngày
+                  </DataTableHead>
+                  <DataTableHead
+                    sortDirection={sortKey === 'staffUsagePercentage' ? sortDir : 'none'}
+                  >
+                    Nhân sự
+                  </DataTableHead>
+                  <DataTableHead className="text-right">Dịch vụ</DataTableHead>
+                  <DataTableHead className="text-right">Thao tác</DataTableHead>
                 </tr>
               </thead>
               <tbody className="divide-y divide-nt-rule">
@@ -274,7 +302,16 @@ export function QuotaWatchboardScreen() {
                     const isUnlimitedTickets = row.dailyTicketQuota === -1;
                     const clampedTicketPct = Math.min(100, Math.max(0, row.ticketUsagePercentage));
                     const clampedStaffPct = Math.min(100, Math.max(0, row.staffUsagePercentage));
+                    const roundedTicketPct = Math.round(row.ticketUsagePercentage);
+                    const roundedStaffPct = Math.round(row.staffUsagePercentage);
                     const barColor = getBarColorClass(row.alertLevel);
+                    const statusMeta = getQuotaStatusMeta(row.alertLevel);
+                    const staffStatusMeta =
+                      row.maxStaffQuota === -1
+                        ? getQuotaStatusMeta('UNLIMITED')
+                        : row.alertLevel === 'UNLIMITED'
+                          ? getQuotaStatusMeta('NORMAL')
+                          : statusMeta;
 
                     return (
                       <tr key={row.tenantId} data-quota-row={row.tenantCode}>
@@ -289,14 +326,22 @@ export function QuotaWatchboardScreen() {
                           {!isActive ? (
                             <span className="font-tabular text-nt-ink-subtle">-</span>
                           ) : isUnlimitedTickets ? (
-                            <div className="w-40 space-y-1">
+                            <div className="w-44 space-y-1">
                               <div className="flex justify-between text-xs">
                                 <span className="font-tabular">{row.dailyTicketsUsed}</span>
                                 <span className="font-semibold text-nt-ink-muted">
                                   Không giới hạn
                                 </span>
                               </div>
-                              <div className="h-2 w-full overflow-hidden rounded-full bg-nt-well">
+                              <div
+                                role="progressbar"
+                                aria-label={`Hạn ngạch vé trong ngày của ${row.tenantName}`}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={0}
+                                aria-valuetext={`${row.dailyTicketsUsed} vé — Không giới hạn`}
+                                className="h-2 w-full overflow-hidden rounded-full bg-nt-well"
+                              >
                                 <div
                                   data-unlimited-bar="true"
                                   className="h-full w-full bg-nt-rule-strong"
@@ -304,21 +349,37 @@ export function QuotaWatchboardScreen() {
                               </div>
                             </div>
                           ) : (
-                            <div className="w-40 space-y-1">
+                            <div className="w-44 space-y-1">
                               <div className="flex justify-between text-xs">
                                 <span className="font-tabular">
                                   {row.dailyTicketsUsed} / {formatQuotaLimit(row.dailyTicketQuota)}
                                 </span>
                                 <span className="font-tabular font-semibold">
-                                  {Math.round(row.ticketUsagePercentage)}%
+                                  {roundedTicketPct}%
                                 </span>
                               </div>
-                              <div className="h-2 w-full overflow-hidden rounded-full bg-nt-well">
+                              <div
+                                role="progressbar"
+                                aria-label={`Hạn ngạch vé trong ngày của ${row.tenantName}`}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={Math.round(clampedTicketPct)}
+                                aria-valuetext={`${row.dailyTicketsUsed} / ${formatQuotaLimit(row.dailyTicketQuota)} (${roundedTicketPct}%) — ${statusMeta.label}`}
+                                className="h-2 w-full overflow-hidden rounded-full bg-nt-well"
+                              >
                                 <div
                                   className={cn('h-full rounded-full', barColor)}
                                   style={{ width: `${clampedTicketPct}%` }}
                                 />
                               </div>
+                              <p
+                                className={cn(
+                                  'text-[11px] font-semibold',
+                                  statusMeta.textClassName
+                                )}
+                              >
+                                {statusMeta.label}
+                              </p>
                             </div>
                           )}
                         </td>
@@ -326,21 +387,37 @@ export function QuotaWatchboardScreen() {
                           {!isActive ? (
                             <span className="font-tabular text-nt-ink-subtle">-</span>
                           ) : (
-                            <div className="w-36 space-y-1">
+                            <div className="w-40 space-y-1">
                               <div className="flex justify-between text-xs">
                                 <span className="font-tabular">
                                   {row.activeStaffCount} / {formatQuotaLimit(row.maxStaffQuota)}
                                 </span>
                                 <span className="font-tabular font-semibold">
-                                  {Math.round(row.staffUsagePercentage)}%
+                                  {roundedStaffPct}%
                                 </span>
                               </div>
-                              <div className="h-2 w-full overflow-hidden rounded-full bg-nt-well">
+                              <div
+                                role="progressbar"
+                                aria-label={`Hạn ngạch nhân sự của ${row.tenantName}`}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={Math.round(clampedStaffPct)}
+                                aria-valuetext={`${row.activeStaffCount} / ${formatQuotaLimit(row.maxStaffQuota)} (${roundedStaffPct}%) — ${staffStatusMeta.label}`}
+                                className="h-2 w-full overflow-hidden rounded-full bg-nt-well"
+                              >
                                 <div
                                   className={cn('h-full rounded-full', barColor)}
                                   style={{ width: `${clampedStaffPct}%` }}
                                 />
                               </div>
+                              <p
+                                className={cn(
+                                  'text-[11px] font-semibold',
+                                  staffStatusMeta.textClassName
+                                )}
+                              >
+                                {staffStatusMeta.label}
+                              </p>
                             </div>
                           )}
                         </td>
@@ -366,7 +443,7 @@ export function QuotaWatchboardScreen() {
                   })
                 )}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         </TabsContent>
       </Tabs>

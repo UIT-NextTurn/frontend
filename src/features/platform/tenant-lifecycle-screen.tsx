@@ -6,6 +6,13 @@ import { parseAsInteger, parseAsString, useQueryState, useQueryStates } from 'nu
 import { useCallback, useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import {
+  DataTable,
+  DataTableCaption,
+  DataTableHead,
+  type DataTableSortDirection,
+} from '@/components/ui/data-table';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -203,11 +210,25 @@ export function TenantLifecycleScreen() {
     void setDrawerQuery({ tenant: '', drawer: '' });
   }, [setDrawerQuery]);
 
+  const { announce } = useLiveAnnouncer();
+
   const mutations = useTenantLifecycleMutations({
     selectedTenantId,
     activeTenant,
     onCloseDrawer: clearDrawerQuery,
   });
+
+  useEffect(() => {
+    if (mutations.toastMessage) {
+      announce(mutations.toastMessage, 'polite');
+    }
+  }, [announce, mutations.toastMessage]);
+
+  useEffect(() => {
+    if (mutations.quotaWarningBanner?.message) {
+      announce(mutations.quotaWarningBanner.message, 'assertive');
+    }
+  }, [announce, mutations.quotaWarningBanner?.message]);
 
   const closeDrawer = useCallback(() => {
     mutations.resetMutationErrors();
@@ -249,6 +270,7 @@ export function TenantLifecycleScreen() {
       {mutations.toastMessage ? (
         <div
           role="status"
+          aria-live="off"
           className="flex items-center justify-between gap-3 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-4 py-3 text-sm font-medium text-nt-brand"
         >
           <span>{mutations.toastMessage}</span>
@@ -268,6 +290,7 @@ export function TenantLifecycleScreen() {
       {mutations.quotaWarningBanner ? (
         <div
           role="alert"
+          aria-live="off"
           data-quota-elevation-warning="true"
           className="flex flex-wrap items-center justify-between gap-3 rounded-nt-pane border border-nt-amber-border bg-nt-amber-wash p-4 text-sm text-nt-amber-ink"
         >
@@ -409,15 +432,32 @@ export function TenantLifecycleScreen() {
 
           {/* Table */}
           <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
-            <table className="w-full border-collapse text-left text-sm">
+            <DataTable>
+              <DataTableCaption>Danh sách cơ sở trên nền tảng</DataTableCaption>
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-well text-xs font-semibold text-nt-ink-muted">
-                  <th className="px-4 py-3">Cơ sở</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3 text-right">Vé hôm nay</th>
-                  <th className="px-4 py-3 text-right">Nhân sự</th>
-                  <th className="px-4 py-3 text-right">Hạn ngạch vé</th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+                  <DataTableHead
+                    sortDirection={
+                      sort === 'tenantName' || sort === 'tenantCode'
+                        ? ((dir === 'asc' ? 'asc' : 'desc') as DataTableSortDirection)
+                        : 'none'
+                    }
+                  >
+                    Cơ sở
+                  </DataTableHead>
+                  <DataTableHead
+                    sortDirection={
+                      sort === 'status'
+                        ? ((dir === 'asc' ? 'asc' : 'desc') as DataTableSortDirection)
+                        : 'none'
+                    }
+                  >
+                    Trạng thái
+                  </DataTableHead>
+                  <DataTableHead className="text-right">Vé hôm nay</DataTableHead>
+                  <DataTableHead className="text-right">Nhân sự</DataTableHead>
+                  <DataTableHead className="text-right">Hạn ngạch vé</DataTableHead>
+                  <DataTableHead className="text-right">Thao tác</DataTableHead>
                 </tr>
               </thead>
               <tbody className="divide-y divide-nt-rule">
@@ -577,7 +617,7 @@ export function TenantLifecycleScreen() {
                   })
                 )}
               </tbody>
-            </table>
+            </DataTable>
           </div>
 
           {/* Pagination Footer */}

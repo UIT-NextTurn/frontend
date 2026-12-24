@@ -9,6 +9,7 @@ import {
   DrawerBody,
   DrawerCloseButton,
   DrawerContent,
+  DrawerDescription,
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
@@ -178,7 +179,6 @@ export function TenantQuotaDrawer({
       }}
     >
       <DrawerContent
-        aria-describedby={undefined}
         preventClose={isSaving}
         showCloseButton={false}
         overlayClassName="bg-nt-platform-rail/50"
@@ -189,12 +189,14 @@ export function TenantQuotaDrawer({
             <DrawerTitle className="truncate text-lg font-bold text-nt-ink">
               Điều chỉnh hạn ngạch
             </DrawerTitle>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-sm font-medium text-nt-ink-muted">
-                {tenant.tenantName}
-              </span>
-              <SemanticStatusBadge status={effectiveStatus} />
-            </div>
+            <DrawerDescription asChild>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate text-sm font-medium text-nt-ink-muted">
+                  {tenant.tenantName}
+                </span>
+                <SemanticStatusBadge status={effectiveStatus} />
+              </div>
+            </DrawerDescription>
           </div>
           <DrawerCloseButton disabled={isSaving} />
         </DrawerHeader>

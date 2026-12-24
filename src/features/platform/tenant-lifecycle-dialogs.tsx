@@ -2,6 +2,14 @@
 
 import { useState, type FormEvent } from 'react';
 
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,6 +23,7 @@ import {
   DrawerBody,
   DrawerCloseButton,
   DrawerContent,
+  DrawerDescription,
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
@@ -62,7 +71,6 @@ export function TenantDetailDrawer({
       }}
     >
       <DrawerContent
-        aria-describedby={undefined}
         preventClose={isBusy}
         showCloseButton={false}
         overlayClassName="bg-nt-platform-rail/50"
@@ -73,10 +81,12 @@ export function TenantDetailDrawer({
             <DrawerTitle className="truncate text-lg font-bold text-nt-ink">
               {tenant.tenantName}
             </DrawerTitle>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs text-nt-ink-muted">{tenant.tenantCode}</span>
-              <SemanticStatusBadge status={tenant.status} />
-            </div>
+            <DrawerDescription asChild>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs text-nt-ink-muted">{tenant.tenantCode}</span>
+                <SemanticStatusBadge status={tenant.status} />
+              </div>
+            </DrawerDescription>
           </div>
           <DrawerCloseButton disabled={isBusy} />
         </DrawerHeader>
@@ -329,7 +339,7 @@ export function DeleteTenantDialog({
   onSwitchToSuspend,
 }: DeleteTenantDialogProps) {
   return (
-    <Dialog
+    <AlertDialog
       open
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !isBusy) {
@@ -337,17 +347,15 @@ export function DeleteTenantDialog({
         }
       }}
     >
-      <DialogContent
-        role="alertdialog"
+      <AlertDialogContent
         preventClose={isBusy}
-        showCloseButton={false}
         overlayClassName="bg-nt-platform-rail/60"
         className="space-y-4 bg-nt-platform-surface p-6"
       >
-        <DialogTitle className="text-lg font-bold text-nt-ink">Xóa cơ sở</DialogTitle>
-        <DialogDescription>
+        <AlertDialogTitle className="text-lg font-bold text-nt-ink">Xóa cơ sở</AlertDialogTitle>
+        <AlertDialogDescription>
           Cơ sở sẽ bị tạm ngưng và ẩn khỏi danh sách. Dữ liệu lịch sử không bị xóa.
-        </DialogDescription>
+        </AlertDialogDescription>
 
         {conflictTenants016 ? (
           <div
@@ -377,18 +385,20 @@ export function DeleteTenantDialog({
           </p>
         ) : null}
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
-            Đóng
-          </Button>
+        <AlertDialogFooter>
+          <AlertDialogCancel asChild>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
+              Đóng
+            </Button>
+          </AlertDialogCancel>
           {!conflictTenants016 ? (
             <Button type="button" variant="destructive" disabled={isBusy} onClick={onConfirmDelete}>
               {isBusy ? 'Đang xóa...' : 'Xóa cơ sở'}
             </Button>
           ) : null}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -412,7 +422,7 @@ export function ConfirmStatusDialog({
   const isSuspend = mode === 'suspend';
 
   return (
-    <Dialog
+    <AlertDialog
       open
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !isBusy) {
@@ -420,21 +430,19 @@ export function ConfirmStatusDialog({
         }
       }}
     >
-      <DialogContent
-        role="alertdialog"
+      <AlertDialogContent
         preventClose={isBusy}
-        showCloseButton={false}
         overlayClassName="bg-nt-platform-rail/60"
         className="space-y-4 bg-nt-platform-surface p-6"
       >
-        <DialogTitle className="text-lg font-bold text-nt-ink">
+        <AlertDialogTitle className="text-lg font-bold text-nt-ink">
           {isSuspend ? 'Tạm ngưng hoạt động cơ sở' : 'Kích hoạt cơ sở'}
-        </DialogTitle>
-        <DialogDescription>
+        </AlertDialogTitle>
+        <AlertDialogDescription>
           {isSuspend
             ? 'Nhân sự sẽ không thể đăng nhập, các phiên đang hoạt động bị thu hồi và kênh đặt lịch, xếp hàng công khai sẽ tạm dừng.'
             : 'Nhân sự sẽ có thể đăng nhập lại và các kênh công khai sẽ hoạt động trở lại.'}
-        </DialogDescription>
+        </AlertDialogDescription>
         <p className="text-xs font-medium text-nt-ink">
           Cơ sở: {tenant.tenantName} (<span className="font-mono">{tenant.tenantCode}</span>)
         </p>
@@ -445,15 +453,17 @@ export function ConfirmStatusDialog({
           </p>
         ) : null}
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
-            Hủy
-          </Button>
+        <AlertDialogFooter>
+          <AlertDialogCancel asChild>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
+              Hủy
+            </Button>
+          </AlertDialogCancel>
           <Button type="button" variant="platform" disabled={isBusy} onClick={onConfirm}>
             {isBusy ? 'Đang xử lý...' : isSuspend ? 'Tạm ngưng cơ sở' : 'Kích hoạt cơ sở'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

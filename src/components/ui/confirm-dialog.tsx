@@ -3,14 +3,14 @@
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 
-import { Button } from '@/components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-} from '@/components/ui/dialog';
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -93,7 +93,7 @@ export function ConfirmDialog({
   }, [open, isPending, confirmDisabled, onCancel, onConfirm]);
 
   return (
-    <Dialog
+    <AlertDialog
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !isPending) {
@@ -101,10 +101,13 @@ export function ConfirmDialog({
         }
       }}
     >
-      <DialogContent
-        role="alertdialog"
+      <AlertDialogContent
         preventClose={isPending}
-        showCloseButton={false}
+        onEscapeKeyDown={(event) => {
+          if (isPending) {
+            event.preventDefault();
+          }
+        }}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           if (!confirmDisabled && !isPending) {
@@ -127,10 +130,12 @@ export function ConfirmDialog({
           )}
 
           <div className="min-w-0 flex-1 space-y-2">
-            <DialogTitle className="text-base font-semibold text-nt-ink">{title}</DialogTitle>
-            <DialogDescription asChild>
+            <AlertDialogTitle className="text-base font-semibold text-nt-ink">
+              {title}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
               <div className="text-sm leading-relaxed text-nt-ink-muted">{description}</div>
-            </DialogDescription>
+            </AlertDialogDescription>
           </div>
         </div>
 
@@ -143,7 +148,7 @@ export function ConfirmDialog({
           </div>
         )}
 
-        <DialogFooter className="mt-5 pt-0">
+        <AlertDialogFooter className="mt-5 pt-0">
           <Button
             ref={cancelButtonRef}
             type="button"
@@ -175,8 +180,8 @@ export function ConfirmDialog({
               confirmLabel
             )}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

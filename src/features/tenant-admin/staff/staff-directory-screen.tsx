@@ -2,16 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Briefcase,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-} from 'lucide-react';
+import { Briefcase, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
@@ -19,8 +10,16 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  DataTable,
+  DataTableCaption,
+  DataTableHead,
+  DataTableSortableHead,
+  type DataTableSortDirection,
+} from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { CardListSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
@@ -372,22 +371,8 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
     });
   };
 
-  const renderSortIcon = (field: StaffSortField) => {
-    if (sanitizedSort.sort !== field) {
-      return (
-        <ArrowUpDown
-          className="h-3.5 w-3.5 text-nt-ink-subtle"
-          strokeWidth={1.5}
-          aria-hidden="true"
-        />
-      );
-    }
-    return sanitizedSort.direction === 'asc' ? (
-      <ArrowUp className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    ) : (
-      <ArrowDown className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    );
-  };
+  const getSortDirection = (field: StaffSortField): DataTableSortDirection =>
+    sanitizedSort.sort === field ? sanitizedSort.direction : 'none';
 
   const items = staffQuery.data?.items ?? [];
   const activeServices = activeServicesQuery.data?.items ?? [];
@@ -429,14 +414,14 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
           <label className="flex items-center gap-2 text-xs font-medium text-nt-ink-muted">
             <span>Vai trò</span>
-            <select
+            <Select
               aria-label="Lọc theo vai trò"
               value={urlState.role ?? ''}
               onChange={(event) => {
                 const value = event.target.value as StaffRole | '';
                 void setUrlState({ role: value === '' ? null : value, page: null });
               }}
-              className="h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 min-h-0 w-auto px-3 py-0"
             >
               <option value="">Tất cả vai trò</option>
               {STAFF_ROLES.map((role) => (
@@ -444,24 +429,24 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                   {STAFF_ROLE_LABELS[role]}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <label className="flex items-center gap-2 text-xs font-medium text-nt-ink-muted">
             <span>Trạng thái</span>
-            <select
+            <Select
               aria-label="Lọc theo trạng thái nhân sự"
               value={urlState.status ?? ''}
               onChange={(event) => {
                 const value = event.target.value as StaffStatus | '';
                 void setUrlState({ status: value === '' ? null : value, page: null });
               }}
-              className="h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 min-h-0 w-auto px-3 py-0"
             >
               <option value="">Tất cả trạng thái</option>
               <option value="ACTIVE">Hoạt động</option>
               <option value="INACTIVE">Ngừng hoạt động</option>
-            </select>
+            </Select>
           </label>
         </section>
 
@@ -477,59 +462,32 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
+            <DataTable>
+              <DataTableCaption>Danh sách nhân sự</DataTableCaption>
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('staffCode')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Mã nhân sự</span>
-                      {renderSortIcon('staffCode')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('fullName')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Họ tên & liên hệ</span>
-                      {renderSortIcon('fullName')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('role')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Vai trò</span>
-                      {renderSortIcon('role')}
-                    </Button>
-                  </th>
-                  <th className="px-4 py-3">Dịch vụ phụ trách</th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('status')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Trạng thái</span>
-                      {renderSortIcon('status')}
-                    </Button>
-                  </th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+                  <DataTableSortableHead
+                    label="Mã nhân sự"
+                    sortDirection={getSortDirection('staffCode')}
+                    onSort={() => handleSortToggle('staffCode')}
+                  />
+                  <DataTableSortableHead
+                    label="Họ tên & liên hệ"
+                    sortDirection={getSortDirection('fullName')}
+                    onSort={() => handleSortToggle('fullName')}
+                  />
+                  <DataTableSortableHead
+                    label="Vai trò"
+                    sortDirection={getSortDirection('role')}
+                    onSort={() => handleSortToggle('role')}
+                  />
+                  <DataTableHead>Dịch vụ phụ trách</DataTableHead>
+                  <DataTableSortableHead
+                    label="Trạng thái"
+                    sortDirection={getSortDirection('status')}
+                    onSort={() => handleSortToggle('status')}
+                  />
+                  <DataTableHead className="text-right">Thao tác</DataTableHead>
                 </tr>
               </thead>
               <tbody className="divide-y divide-nt-rule">
@@ -647,7 +605,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                   ))
                 )}
               </tbody>
-            </table>
+            </DataTable>
           </div>
 
           {staffQuery.data && (
@@ -768,17 +726,13 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
           <div className="space-y-1.5">
             <Label htmlFor="staff-role">Vai trò</Label>
-            <select
-              id="staff-role"
-              {...form.register('role')}
-              className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
-            >
+            <Select id="staff-role" {...form.register('role')} className="h-11 min-h-0 px-3 py-0">
               {STAFF_ROLES.map((role) => (
                 <option key={role} value={role}>
                   {STAFF_ROLE_LABELS[role]}
                 </option>
               ))}
-            </select>
+            </Select>
             {watchedRole === 'SPECIALIST' && (
               <p className="text-xs text-nt-ink-muted">{SPECIALIST_NO_LOGIN_CAPTION}</p>
             )}
@@ -796,14 +750,14 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
           {editingStaff && (
             <div className="space-y-1.5">
               <Label htmlFor="staff-status">Trạng thái</Label>
-              <select
+              <Select
                 id="staff-status"
                 {...form.register('status')}
-                className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+                className="h-11 min-h-0 px-3 py-0"
               >
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
-              </select>
+              </Select>
             </div>
           )}
         </form>

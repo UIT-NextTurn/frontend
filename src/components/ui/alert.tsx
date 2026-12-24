@@ -31,8 +31,15 @@ export function Alert({ className, variant, role = 'alert', ...props }: AlertPro
   return <div role={role} className={cn(alertVariants({ variant }), className)} {...props} />;
 }
 
-export function AlertTitle({ className, ...props }: ComponentProps<'h2'>) {
-  return <h2 className={cn('mb-1 font-semibold leading-[1.38]', className)} {...props} />;
+export type AlertHeadingLevel = 'h1' | 'h2' | 'h3' | 'h4';
+
+export interface AlertTitleProps extends ComponentProps<'h3'> {
+  as?: AlertHeadingLevel;
+}
+
+export function AlertTitle({ as = 'h3', className, ...props }: AlertTitleProps) {
+  const Heading = as;
+  return <Heading className={cn('mb-1 font-semibold leading-[1.38]', className)} {...props} />;
 }
 
 export function AlertDescription({ className, ...props }: ComponentProps<'div'>) {

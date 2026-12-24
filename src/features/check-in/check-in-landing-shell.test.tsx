@@ -62,6 +62,10 @@ describe('CheckInLandingShell', () => {
     );
 
     expect(screen.getByText('Quét mã QR tại điểm tiếp đón')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Quét mã QR tại điểm tiếp đón' })
+    ).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

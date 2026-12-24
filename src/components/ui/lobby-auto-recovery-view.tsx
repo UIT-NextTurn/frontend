@@ -149,7 +149,7 @@ export function LobbyAutoRecoveryView({
             <Tv className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Màn hình sảnh chờ</span>
           </span>
-          <CardTitle className="text-2xl text-nt-lobby-ink sm:text-3xl">
+          <CardTitle as="h1" className="text-2xl text-nt-lobby-ink sm:text-3xl">
             Màn hình sảnh chờ tạm gián đoạn
           </CardTitle>
           <CardDescription className="text-base text-nt-lobby-muted">
@@ -164,7 +164,7 @@ export function LobbyAutoRecoveryView({
             className="border-nt-lobby-call-beacon bg-nt-lobby-bg text-nt-lobby-ink [&>svg]:text-nt-lobby-call-beacon"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle>Đang tự động khôi phục kết nối</AlertTitle>
+            <AlertTitle as="h2">Đang tự động khôi phục kết nối</AlertTitle>
             <AlertDescription className="text-nt-lobby-muted">
               {reloadDeferred ? (
                 <span>

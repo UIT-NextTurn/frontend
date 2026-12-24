@@ -2,15 +2,23 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ArrowUpDown, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  DataTable,
+  DataTableCaption,
+  DataTableHead,
+  DataTableSortableHead,
+  type DataTableSortDirection,
+} from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
@@ -294,22 +302,8 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
     });
   };
 
-  const renderSortIcon = (field: ServiceSortField) => {
-    if (sanitizedSort.sort !== field) {
-      return (
-        <ArrowUpDown
-          className="h-3.5 w-3.5 text-nt-ink-subtle"
-          strokeWidth={1.5}
-          aria-hidden="true"
-        />
-      );
-    }
-    return sanitizedSort.direction === 'asc' ? (
-      <ArrowUp className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    ) : (
-      <ArrowDown className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.75} aria-hidden="true" />
-    );
-  };
+  const getSortDirection = (field: ServiceSortField): DataTableSortDirection =>
+    sanitizedSort.sort === field ? sanitizedSort.direction : 'none';
 
   const items = servicesQuery.data?.items ?? [];
   const hasActiveFilters = Boolean(urlState.keyword.trim() || urlState.status);
@@ -361,7 +355,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
 
           <label className="flex items-center gap-2 text-xs font-medium text-nt-ink-muted">
             <span>Trạng thái</span>
-            <select
+            <Select
               aria-label="Lọc theo trạng thái dịch vụ"
               value={urlState.status ?? ''}
               onChange={(event) => {
@@ -371,12 +365,12 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                   page: null,
                 });
               }}
-              className="h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 min-h-0 w-auto px-3 py-0"
             >
               <option value="">Tất cả trạng thái</option>
               <option value="ACTIVE">Hoạt động</option>
               <option value="INACTIVE">Ngừng hoạt động</option>
-            </select>
+            </Select>
           </label>
         </section>
 
@@ -392,70 +386,38 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
+            <DataTable>
+              <DataTableCaption>Danh mục dịch vụ</DataTableCaption>
               <thead>
                 <tr className="border-b border-nt-rule bg-nt-paper text-xs font-semibold text-nt-ink-muted">
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('serviceCode')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Mã dịch vụ</span>
-                      {renderSortIcon('serviceCode')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('serviceName')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Tên dịch vụ</span>
-                      {renderSortIcon('serviceName')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1 text-right">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('standardDuration')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Thời lượng chuẩn</span>
-                      {renderSortIcon('standardDuration')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1 text-right">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('price')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Đơn giá</span>
-                      {renderSortIcon('price')}
-                    </Button>
-                  </th>
-                  <th className="px-2 py-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSortToggle('status')}
-                      className="px-2 text-xs font-semibold text-nt-ink-muted hover:text-nt-ink"
-                    >
-                      <span>Trạng thái</span>
-                      {renderSortIcon('status')}
-                    </Button>
-                  </th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
+                  <DataTableSortableHead
+                    label="Mã dịch vụ"
+                    sortDirection={getSortDirection('serviceCode')}
+                    onSort={() => handleSortToggle('serviceCode')}
+                  />
+                  <DataTableSortableHead
+                    label="Tên dịch vụ"
+                    sortDirection={getSortDirection('serviceName')}
+                    onSort={() => handleSortToggle('serviceName')}
+                  />
+                  <DataTableSortableHead
+                    label="Thời lượng chuẩn"
+                    align="right"
+                    sortDirection={getSortDirection('standardDuration')}
+                    onSort={() => handleSortToggle('standardDuration')}
+                  />
+                  <DataTableSortableHead
+                    label="Đơn giá"
+                    align="right"
+                    sortDirection={getSortDirection('price')}
+                    onSort={() => handleSortToggle('price')}
+                  />
+                  <DataTableSortableHead
+                    label="Trạng thái"
+                    sortDirection={getSortDirection('status')}
+                    onSort={() => handleSortToggle('status')}
+                  />
+                  <DataTableHead className="text-right">Thao tác</DataTableHead>
                 </tr>
               </thead>
               <tbody className="divide-y divide-nt-rule">
@@ -566,7 +528,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                   ))
                 )}
               </tbody>
-            </table>
+            </DataTable>
           </div>
 
           {servicesQuery.data && (
@@ -686,14 +648,10 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
           {editingService && (
             <div className="space-y-1.5">
               <Label htmlFor="status">Trạng thái</Label>
-              <select
-                id="status"
-                {...form.register('status')}
-                className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
-              >
+              <Select id="status" {...form.register('status')} className="h-11 min-h-0 px-3 py-0">
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
-              </select>
+              </Select>
             </div>
           )}
         </form>

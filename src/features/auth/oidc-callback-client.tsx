@@ -174,7 +174,9 @@ export function CallbackProcessingCard() {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-nt-brand-wash text-nt-brand">
           <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
         </div>
-        <CardTitle className="text-2xl">Đang hoàn tất đăng nhập</CardTitle>
+        <CardTitle as="h1" className="text-2xl">
+          Đang hoàn tất đăng nhập
+        </CardTitle>
         <CardDescription>
           Đang xác thực phiên làm việc và chuyển hướng đến cổng phù hợp.
         </CardDescription>
@@ -351,13 +353,15 @@ export function OidcCallbackClient() {
     return (
       <Card className="w-full max-w-[420px]">
         <CardHeader className="space-y-2">
-          <CardTitle className="text-2xl">Không thể hoàn tất đăng nhập</CardTitle>
+          <CardTitle as="h1" className="text-2xl">
+            Không thể hoàn tất đăng nhập
+          </CardTitle>
           <CardDescription>Quá trình xác thực tài khoản chưa thể tiếp tục.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle>{activeError.title}</AlertTitle>
+            <AlertTitle as="h2">{activeError.title}</AlertTitle>
             <AlertDescription>{activeError.message}</AlertDescription>
           </Alert>
           <RecoveryActions
