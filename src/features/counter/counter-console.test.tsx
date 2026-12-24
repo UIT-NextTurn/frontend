@@ -339,7 +339,7 @@ describe('CounterConsole', () => {
     const shortcutTrigger = screen.getByRole('button', { name: 'Phím tắt' });
     await user.click(shortcutTrigger);
     const legend = screen.getByTestId('shortcut-legend');
-    for (const key of ['Alt+Space', 'Alt+R', 'Alt+S', 'Alt+C', 'Alt+N']) {
+    for (const key of ['Alt+Enter', 'Alt+R', 'Alt+S', 'Alt+C', 'Alt+N']) {
       expect(within(legend).getByText(key)).toBeInTheDocument();
     }
     await user.keyboard('{Escape}');
@@ -1740,7 +1740,7 @@ describe('CounterConsole', () => {
     expect(toasts).toHaveLength(1);
   });
 
-  it('routes Alt+Space, Alt+R, Alt+S, and Alt+N shortcuts to the sole CALLING card and call-next, and ignores bare keys', async () => {
+  it('routes Alt+Enter, Alt+R, Alt+S, and Alt+N shortcuts to the sole CALLING card and call-next, and ignores bare keys and Alt+Space', async () => {
     const user = userEvent.setup();
     currentSnapshot = makeSnapshot({
       board: {
@@ -1774,8 +1774,11 @@ describe('CounterConsole', () => {
       input.blur();
     });
 
-    // Bare single-character keys without Alt must not fire transitions.
+    // Bare keys without Alt and OS-reserved Alt+Space must not fire transitions.
+    fireEvent.keyDown(window, { key: 'Enter', code: 'Enter' });
+    fireEvent.keyDown(window, { key: 'Enter', code: 'NumpadEnter' });
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    fireEvent.keyDown(window, { key: ' ', code: 'Space', altKey: true });
     fireEvent.keyDown(window, { key: 'r', code: 'KeyR' });
     fireEvent.keyDown(window, { key: 's', code: 'KeyS' });
     fireEvent.keyDown(window, { key: 'n', code: 'KeyN' });
@@ -1787,7 +1790,7 @@ describe('CounterConsole', () => {
     expect(mockedServe).not.toHaveBeenCalled();
     expect(mockedNoShow).not.toHaveBeenCalled();
 
-    fireEvent.keyDown(window, { key: ' ', code: 'Space', altKey: true });
+    fireEvent.keyDown(window, { key: 'Enter', code: 'Enter', altKey: true });
     await waitFor(() => {
       expect(mockedCallNext).toHaveBeenCalledWith({
         serviceId: 'svc-1',
@@ -2021,7 +2024,8 @@ describe('CounterConsole', () => {
     completeButton.focus();
 
     for (const [key, code] of [
-      [' ', 'Space'],
+      ['Enter', 'Enter'],
+      ['Enter', 'NumpadEnter'],
       ['r', 'KeyR'],
       ['s', 'KeyS'],
       ['c', 'KeyC'],
@@ -2108,7 +2112,7 @@ describe('CounterConsole', () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).toHaveAttribute(
       'aria-keyshortcuts',
-      'Alt+Space'
+      'Alt+Enter'
     );
 
     await user.click(toggle);
@@ -2139,7 +2143,7 @@ describe('CounterConsole', () => {
     expect(readCounterShortcutsEnabled('pk-alpha', 'user-1')).toBe(true);
     expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).toHaveAttribute(
       'aria-keyshortcuts',
-      'Alt+Space'
+      'Alt+Enter'
     );
 
     act(() => {
@@ -2203,8 +2207,8 @@ describe('CounterConsole', () => {
     });
 
     const repeatEvent = new KeyboardEvent('keydown', {
-      key: ' ',
-      code: 'Space',
+      key: 'Enter',
+      code: 'Enter',
       altKey: true,
       repeat: true,
       bubbles: true,
@@ -2233,8 +2237,8 @@ describe('CounterConsole', () => {
       callLabelInput.blur();
     });
     const applicableEvent = new KeyboardEvent('keydown', {
-      key: ' ',
-      code: 'Space',
+      key: 'Enter',
+      code: 'NumpadEnter',
       altKey: true,
       bubbles: true,
       cancelable: true,
@@ -2320,7 +2324,7 @@ describe('CounterConsole', () => {
     expect(confirmButton.className).toContain('bg-nt-crimson-ink');
 
     // Global shortcuts must be ignored while dialog is open.
-    fireEvent.keyDown(window, { key: ' ', code: 'Space', altKey: true });
+    fireEvent.keyDown(window, { key: 'Enter', code: 'Enter', altKey: true });
     fireEvent.keyDown(window, { key: 'r', altKey: true });
     fireEvent.keyDown(window, { key: 's', altKey: true });
     fireEvent.keyDown(window, { key: 'c', altKey: true });

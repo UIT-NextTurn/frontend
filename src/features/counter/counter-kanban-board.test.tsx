@@ -408,7 +408,7 @@ describe('CounterKanbanBoard', () => {
     const { rerender } = render(<CounterKanbanBoard {...buildBoardProps()} />);
 
     const callNext = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
-    expect(callNext).toHaveAttribute('aria-keyshortcuts', 'Alt+Space');
+    expect(callNext).toHaveAttribute('aria-keyshortcuts', 'Alt+Enter');
     expect(callNext.className).toContain('focus-visible:outline-2');
     expect(callNext.className).toContain('focus-visible:outline-offset-2');
 

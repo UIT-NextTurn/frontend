@@ -471,7 +471,7 @@ test.describe('Counter Staff Portal E2E', () => {
     await shortcutTrigger.click();
     const legend = page.getByTestId('shortcut-legend');
     await expect(legend).toBeVisible();
-    for (const key of ['Alt+Space', 'Alt+R', 'Alt+S', 'Alt+C', 'Alt+N']) {
+    for (const key of ['Alt+Enter', 'Alt+R', 'Alt+S', 'Alt+C', 'Alt+N']) {
       await expect(
         legend.locator('kbd', { hasText: new RegExp(`^${key.replace('+', '\\+')}$`) })
       ).toBeVisible();
