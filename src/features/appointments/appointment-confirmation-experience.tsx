@@ -261,12 +261,26 @@ export function AppointmentConfirmationExperience({
         renderActions={resolvedRenderActions}
       />
       {isWidget ? null : (
-        <Link
-          href={`/${encodeURIComponent(tenantSlug)}/appointments/lookup`}
-          className="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-nt-tenant-brand underline-offset-4 hover:underline"
-        >
-          Tra cứu lịch hẹn khác
-        </Link>
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Link
+            href={`/${encodeURIComponent(tenantSlug)}/appointments/lookup`}
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-nt-tenant-brand underline-offset-4 hover:underline"
+          >
+            Tra cứu lịch hẹn khác
+          </Link>
+          <Link
+            href={`/${encodeURIComponent(tenantSlug)}/account`}
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-nt-tenant-brand underline-offset-4 hover:underline"
+          >
+            Xem tài khoản
+          </Link>
+          <Link
+            href={`/${encodeURIComponent(tenantSlug)}`}
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-nt-ink-muted underline-offset-4 hover:text-nt-ink hover:underline"
+          >
+            Về trang dịch vụ
+          </Link>
+        </div>
       )}
     </Shell>
   );

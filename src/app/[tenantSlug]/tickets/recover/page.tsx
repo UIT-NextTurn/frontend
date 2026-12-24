@@ -1,8 +1,10 @@
 import { notFound } from 'next/navigation';
 
+import { CustomerWebShell } from '@/features/customer/customer-web-shell';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 import { TicketRecoveryScreen } from '@/features/tickets/ticket-recovery-screen';
+import { resolveTenantBranding } from '@/lib/tenant/branding';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,10 +25,18 @@ export default async function TicketRecoverPage({ params }: TicketRecoverPagePro
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 
+  const branding = resolveTenantBranding(profileResult.profile.tenantCode);
+
   return (
-    <TicketRecoveryScreen
+    <CustomerWebShell
       tenantSlug={profileResult.profile.tenantCode}
       tenantName={profileResult.profile.tenantName}
-    />
+      tenantLogo={branding.logo}
+    >
+      <TicketRecoveryScreen
+        tenantSlug={profileResult.profile.tenantCode}
+        tenantName={profileResult.profile.tenantName}
+      />
+    </CustomerWebShell>
   );
 }

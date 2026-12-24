@@ -14,6 +14,10 @@ import { KpiGridSkeleton } from '@/components/ui/skeleton';
 import { TenantDashboardConnectionStatus } from '@/features/dashboard/tenant-dashboard-connection-status';
 import { OvertimeAlertCard } from '@/features/tenant-admin/components/overtime-alert-card';
 import { BADGE_CLASSNAME } from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import {
+  TENANT_ADMIN_ROUTE_REGISTRY,
+  buildTenantAdminRouteHref,
+} from '@/features/tenant-admin/tenant-admin-route-registry';
 import { cn } from '@/lib/utils';
 
 import {
@@ -32,53 +36,14 @@ import type {
 } from './overview.schema';
 import { useLiveOverview } from './use-live-overview';
 
-const QUICK_LINKS = [
-  {
-    path: 'services',
-    title: 'Danh mục dịch vụ',
-    description: 'Quản lý dịch vụ, thời lượng chuẩn, đơn giá và trạng thái hoạt động.',
-  },
-  {
-    path: 'staff',
-    title: 'Nhân sự',
-    description: 'Quản lý tài khoản cơ sở, điểm phục vụ và phân công dịch vụ.',
-  },
-  {
-    path: 'schedule',
-    title: 'Lịch ca làm việc',
-    description: 'Lập lịch ca theo điểm phục vụ hoặc dịch vụ và cấu hình chính sách đặt hẹn.',
-  },
-  {
-    path: 'reception-points',
-    title: 'Điểm tiếp đón',
-    description: 'Tạo điểm tiếp đón, xem mã QR động hoặc in mã QR tĩnh tại quầy.',
-  },
-  {
-    path: 'analytics',
-    title: 'Phân tích và báo cáo',
-    description: 'Xem báo cáo hủy lịch, vắng mặt, hiệu suất dịch vụ và xu hướng hài lòng.',
-  },
-  {
-    path: 'feedback',
-    title: 'Đánh giá trải nghiệm',
-    description: 'Theo dõi đánh giá trải nghiệm của khách hàng và xu hướng hài lòng.',
-  },
-  {
-    path: 'notifications',
-    title: 'Thông báo',
-    description: 'Quản lý mẫu thông báo, xem nhật ký gửi và quét nhắc lịch hẹn.',
-  },
-  {
-    path: 'widget',
-    title: 'Tích hợp Widget',
-    description: 'Xem cấu hình nhúng tiện ích đặt lịch vào trang web cơ sở.',
-  },
-  {
-    path: 'sso',
-    title: 'Đăng nhập doanh nghiệp',
-    description: 'Cấu hình nhà cung cấp danh tính cho nhân sự đăng nhập tập trung.',
-  },
-] as const;
+const QUICK_LINKS = TENANT_ADMIN_ROUTE_REGISTRY.filter(
+  (entry) => entry.segment !== '' && !entry.disabled
+).map((entry) => ({
+  id: entry.id,
+  segment: entry.segment,
+  title: entry.label,
+  description: entry.overviewDescription,
+}));
 
 function NoShowSeverityBadge({ severity }: { severity: NoShowSeverity }) {
   return (
@@ -241,8 +206,6 @@ function ticketOrLabelKey(alert: CounterOvertimeAlert): string {
 }
 
 function OverviewQuickLinks({ tenantSlug }: { tenantSlug: string }) {
-  const base = `/${encodeURIComponent(tenantSlug)}/tenant`;
-
   return (
     <section aria-labelledby="overview-quick-links-heading" className="space-y-3">
       <div className="space-y-1">
@@ -256,8 +219,8 @@ function OverviewQuickLinks({ tenantSlug }: { tenantSlug: string }) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {QUICK_LINKS.map((item) => (
           <Link
-            key={item.path}
-            href={`${base}/${item.path}`}
+            key={item.id}
+            href={buildTenantAdminRouteHref(tenantSlug, item.segment)}
             className="group flex flex-col justify-between rounded-nt-control border border-nt-rule-strong bg-nt-surface p-4 transition-colors hover:border-nt-brand-border hover:bg-nt-brand-wash/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30"
           >
             <div className="space-y-1">

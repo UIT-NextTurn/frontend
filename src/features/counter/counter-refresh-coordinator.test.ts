@@ -1,3 +1,4 @@
+import { CounterApiError } from './counter-request';
 import type { CounterService, CounterSnapshot } from './counter-snapshot.schema';
 
 import {
@@ -609,6 +610,95 @@ describe('CounterSnapshotCoordinator', () => {
     await flushPromises();
     expect(fetchSnapshot).toHaveBeenCalledTimes(2);
     expect(coordinator.getState().countdownSeconds).toBe(10);
+
+    coordinator.stop();
+  });
+
+  it('halts polling and ignores focus and visibilitychange events after a 401 snapshot error', async () => {
+    const unauthorizedError = new CounterApiError(
+      'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      401,
+      { errorCode: 'SYS_008' }
+    );
+    const fetchSnapshot = jest
+      .fn<Promise<CounterSnapshot>, [CounterSnapshotFetchInput]>()
+      .mockRejectedValueOnce(unauthorizedError)
+      .mockResolvedValue(makeSnapshot());
+    const { coordinator } = createCoordinator({ fetchSnapshot });
+
+    coordinator.start();
+    await flushPromises();
+
+    expect(coordinator.getState().sessionExpired).toBe(true);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(30_000);
+    window.dispatchEvent(new Event('focus'));
+    setVisibility('hidden');
+    setVisibility('visible');
+    await flushPromises();
+
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+    expect(coordinator.getState().sessionExpired).toBe(true);
+
+    coordinator.refresh();
+    await flushPromises();
+
+    expect(fetchSnapshot).toHaveBeenCalledTimes(2);
+    expect(coordinator.getState().sessionExpired).toBe(false);
+
+    coordinator.stop();
+  });
+
+  it('halts polling when fetchServices rejects with HTTP 401 and reloads services on manual retry', async () => {
+    const unauthorizedError = new CounterApiError(
+      'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      401,
+      { errorCode: 'SYS_008' }
+    );
+    const service = makeService();
+    const fetchServices = jest
+      .fn<Promise<CounterService[]>, [{ signal: AbortSignal }]>()
+      .mockRejectedValueOnce(unauthorizedError)
+      .mockResolvedValue([service]);
+    const { coordinator, fetchSnapshot } = createCoordinator({ fetchServices });
+
+    coordinator.start();
+    await flushPromises();
+
+    expect(coordinator.getState().sessionExpired).toBe(true);
+    const snapshotCallsAfterExpiry = fetchSnapshot.mock.calls.length;
+
+    await jest.advanceTimersByTimeAsync(30_000);
+    window.dispatchEvent(new Event('focus'));
+    await flushPromises();
+    expect(fetchSnapshot).toHaveBeenCalledTimes(snapshotCallsAfterExpiry);
+
+    coordinator.refresh();
+    await flushPromises();
+    expect(coordinator.getState().sessionExpired).toBe(false);
+    expect(coordinator.getState().services).toEqual([service]);
+    expect(fetchServices).toHaveBeenCalledTimes(2);
+
+    coordinator.stop();
+  });
+
+  it('prevents post-mutation refresh when markSessionExpired is called during a mutation', async () => {
+    const { coordinator, fetchSnapshot } = createCoordinator();
+    coordinator.start();
+    await flushPromises();
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+
+    await coordinator.runMutation(async () => {
+      coordinator.markSessionExpired();
+    });
+    await flushPromises();
+
+    expect(coordinator.getState().sessionExpired).toBe(true);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
 
     coordinator.stop();
   });
