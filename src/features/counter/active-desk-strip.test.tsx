@@ -46,6 +46,8 @@ function buildProps(overrides: Partial<ActiveDeskStripProps> = {}): ActiveDeskSt
     callLabelInputRef: inputRef,
     recentCallLabels: ['Quầy 01', 'Phòng 201'],
     onSelectRecentCallLabel: jest.fn(),
+    shortcutsEnabled: true,
+    onToggleShortcuts: jest.fn(),
     spotlight: null,
     countdownSeconds: 7,
     isRefreshing: false,
@@ -131,7 +133,7 @@ describe('ActiveDeskStrip', () => {
     const legend = screen.getByTestId('shortcut-legend');
     expect(legend).toHaveAttribute('id', trigger.getAttribute('aria-controls'));
     expect(legend).toHaveAttribute('aria-label', 'Phím tắt nhanh');
-    for (const key of ['Space', 'R', 'S', 'C', 'N']) {
+    for (const key of ['Alt+Space', 'Alt+R', 'Alt+S', 'Alt+C', 'Alt+N']) {
       expect(within(legend).getByText(key).tagName).toBe('KBD');
     }
 
@@ -151,6 +153,32 @@ describe('ActiveDeskStrip', () => {
     await user.click(trigger);
     expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('renders an accessible aria-pressed toggle for workstation shortcuts', async () => {
+    const user = userEvent.setup();
+    const onToggleShortcuts = jest.fn();
+    const { rerender } = render(
+      <ActiveDeskStrip {...buildProps({ shortcutsEnabled: true, onToggleShortcuts })} />
+    );
+
+    const toggle = screen.getByRole('button', { name: 'Dùng phím tắt' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await user.click(toggle);
+    expect(onToggleShortcuts).toHaveBeenCalledTimes(1);
+
+    rerender(<ActiveDeskStrip {...buildProps({ shortcutsEnabled: false, onToggleShortcuts })} />);
+    expect(screen.getByRole('button', { name: 'Dùng phím tắt' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Phím tắt' }));
+    expect(
+      within(screen.getByTestId('shortcut-legend')).getByText(
+        'Phím tắt đang tắt trên máy trạm này.'
+      )
+    ).toBeInTheDocument();
   });
 
   it('shows the CALLING spotlight card with the snapshotted Call Label', () => {

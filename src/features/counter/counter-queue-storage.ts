@@ -3,6 +3,7 @@ import { isRecord } from '@/lib/sse/projection';
 export const COUNTER_CALL_LABELS_STORAGE_KEY = 'nt.counter.callLabels.v1';
 export const COUNTER_CLAIM_STORAGE_KEY = 'nt.counter.claim.v1';
 export const COUNTER_SERVICE_STORAGE_KEY = 'nt.counter.service.v1';
+export const COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY = 'nt.counter.shortcutsEnabled.v1';
 export const MAX_CALL_LABEL_LENGTH = 50;
 export const MAX_RECENT_CALL_LABELS = 5;
 export const COUNTER_STORAGE_CHANGE_EVENT = 'nt-counter-storage-change';
@@ -259,6 +260,44 @@ export function clearCounterLocalClaim(
   const record = readStorageRecord(resolved, COUNTER_CLAIM_STORAGE_KEY);
   delete record[buildCounterStorageScope(tenantCode, userId)];
   writeStorageRecord(resolved, COUNTER_CLAIM_STORAGE_KEY, record);
+}
+
+/**
+ * Reads whether workstation keyboard shortcuts are enabled for one Tenant Staff
+ * member on this device, keyed strictly by `<tenantCode>:<userId>`. Defaults to
+ * enabled when unset, malformed, or when browser storage is unavailable.
+ */
+export function readCounterShortcutsEnabled(
+  tenantCode: string,
+  userId: string,
+  storage?: CounterKeyValueStorage | null
+): boolean {
+  const resolved = resolveStorage(storage);
+  if (!resolved) {
+    return true;
+  }
+  const record = readStorageRecord(resolved, COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY);
+  const stored = record[buildCounterStorageScope(tenantCode, userId)];
+  return typeof stored === 'boolean' ? stored : true;
+}
+
+/**
+ * Persists whether workstation keyboard shortcuts are enabled for one Tenant
+ * Staff member on this device, keyed strictly by `<tenantCode>:<userId>`.
+ */
+export function writeCounterShortcutsEnabled(
+  tenantCode: string,
+  userId: string,
+  enabled: boolean,
+  storage?: CounterKeyValueStorage | null
+): void {
+  const resolved = resolveStorage(storage);
+  if (!resolved) {
+    return;
+  }
+  const record = readStorageRecord(resolved, COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY);
+  record[buildCounterStorageScope(tenantCode, userId)] = enabled;
+  writeStorageRecord(resolved, COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY, record);
 }
 
 function readRawStorageValue(key: string): string | null {

@@ -35,6 +35,7 @@ export interface CallingTicketCardProps {
   onServe: (ticket: CounterBoardTicket) => void;
   onNoShow: (ticket: CounterBoardTicket) => void;
   registerRef?: (ticketId: string, element: HTMLDivElement | null) => void;
+  shortcutsEnabled?: boolean;
 }
 
 /**
@@ -53,6 +54,7 @@ export function CallingTicketCard({
   onServe,
   onNoShow,
   registerRef,
+  shortcutsEnabled = true,
 }: CallingTicketCardProps) {
   const label = ticket.counterLabel?.trim() || 'Chưa ghi nhận';
   const staffName = ticket.counterStaffName?.trim() || 'Chưa ghi nhận';
@@ -134,7 +136,7 @@ export function CallingTicketCard({
           onClick={() => onRecall(ticket)}
           disabled={isBusy}
           aria-busy={isRecallPending ? 'true' : undefined}
-          aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.recall}
+          aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.recall : undefined}
         >
           {isRecallPending ? (
             <>
@@ -154,7 +156,7 @@ export function CallingTicketCard({
           onClick={() => onServe(ticket)}
           disabled={isBusy}
           aria-busy={isServePending ? 'true' : undefined}
-          aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.serve}
+          aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.serve : undefined}
         >
           {isServePending ? (
             <>
@@ -185,7 +187,7 @@ export function CallingTicketCard({
             aria-busy={isNoShowPending ? 'true' : undefined}
             aria-disabled={noShowLocked ? 'true' : undefined}
             aria-describedby={noShowLocked ? `no-show-tooltip-${ticket.id}` : undefined}
-            aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.noShow}
+            aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.noShow : undefined}
             className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
           >
             {isNoShowPending ? (
@@ -215,6 +217,7 @@ export interface ServingTicketCardProps {
   serviceStandardDuration?: number | null;
   serverNowMs?: number;
   autoCompletionEnabled?: boolean;
+  shortcutsEnabled?: boolean;
 }
 
 /**
@@ -229,6 +232,7 @@ export function ServingTicketCard({
   serviceStandardDuration = null,
   serverNowMs = Number.NaN,
   autoCompletionEnabled = true,
+  shortcutsEnabled = true,
 }: ServingTicketCardProps) {
   const staffName = ticket.counterStaffName?.trim() || 'Chưa ghi nhận';
   const providerName = ticket.providerName?.trim() || 'Chưa phân công';
@@ -282,7 +286,7 @@ export function ServingTicketCard({
           onClick={() => onComplete(ticket)}
           disabled={isBusy}
           aria-busy={isCompletePending ? 'true' : undefined}
-          aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.complete}
+          aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.complete : undefined}
         >
           {isCompletePending ? (
             <>
