@@ -78,7 +78,7 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 
 - `tenant-verify.schema.ts`, `tenant-selection-form.tsx`: Zod schema and interactive form for verifying `Mã cơ sở` (`tenantCode`) and starting OIDC sign-in.
 - `auth-session.schema.ts`, `oidc-callback-client.tsx`: Token-exchange schemas and callback client state machine (XSS-safe error rendering, recovery actions, role-based redirect).
-- `portal-guard-view.tsx`, `tenant-portal-shell.tsx`, `logout-button.tsx`: Shared `PortalAccessDenied`, Tenant Administrator and Counter Staff portal shell, and `Đăng xuất` button calling `POST /api/auth/logout`.
+- `portal-guard-view.tsx`, `tenant-portal-shell.tsx`, `logout-button.tsx`: Shared `PortalAccessDenied`, Tenant Administrator authorization guard, and `Đăng xuất` button calling `POST /api/auth/logout`.
 - `admin-entry-service.ts`, `admin-retry-button.tsx`: Platform Administrator OIDC entry URL lookup helper and client retry button without Tenant switching chrome.
 
 ## Feature Modules (`src/features/customer-auth/`)
