@@ -1,5 +1,6 @@
 import { computeServerClockOffsetMs } from '@/lib/bff/server-clock';
 
+import { readCounterErrorInfo } from './counter-queue-view';
 import type { CounterService, CounterSnapshot } from './counter-snapshot.schema';
 
 export const COUNTER_REFRESH_INTERVAL_SECONDS = 10;
@@ -15,6 +16,7 @@ export interface CounterRefreshState {
   isRefreshing: boolean;
   isMutationInFlight: boolean;
   error: string | null;
+  sessionExpired: boolean;
   countdownSeconds: number;
   serverClockOffsetMs: number | null;
 }
@@ -26,6 +28,7 @@ export const INITIAL_COUNTER_REFRESH_STATE: CounterRefreshState = {
   isRefreshing: false,
   isMutationInFlight: false,
   error: null,
+  sessionExpired: false,
   countdownSeconds: COUNTER_REFRESH_INTERVAL_SECONDS,
   serverClockOffsetMs: null,
 };
@@ -76,6 +79,7 @@ export class CounterSnapshotCoordinator {
   private servicesError: string | null = null;
   private isRefreshing = false;
   private error: string | null = null;
+  private sessionExpired = false;
   private countdownSeconds = COUNTER_REFRESH_INTERVAL_SECONDS;
   private serverClockOffsetMs: number | null = null;
   private mutationsInFlight = 0;
@@ -147,10 +151,19 @@ export class CounterSnapshotCoordinator {
       controller.abort();
     }
     this.emit();
-    if (!this.active) {
+    if (!this.active || this.sessionExpired) {
       return;
     }
     this.refresh({ ensureFresh: true });
+  }
+
+  markSessionExpired(): void {
+    this.sessionExpired = true;
+    this.clearTimer();
+    this.pendingRefresh = false;
+    if (this.active) {
+      this.emit();
+    }
   }
 
   refresh(options: { ensureFresh?: boolean } = {}): void {
@@ -165,9 +178,15 @@ export class CounterSnapshotCoordinator {
       return;
     }
 
+    const wasSessionExpired = this.sessionExpired;
+    if (wasSessionExpired) {
+      this.sessionExpired = false;
+      this.error = null;
+    }
+
     this.countdownSeconds = this.intervalSeconds;
     this.emit();
-    if (this.servicesError !== null) {
+    if (this.servicesError !== null || (wasSessionExpired && this.services.length === 0)) {
       void this.loadServices();
     }
     if (!this.isVisible()) {
@@ -199,7 +218,7 @@ export class CounterSnapshotCoordinator {
     if (this.mutationsInFlight > 0) {
       return;
     }
-    if (this.active) {
+    if (this.active && !this.sessionExpired) {
       this.refresh({ ensureFresh: true });
     }
   }
@@ -221,6 +240,7 @@ export class CounterSnapshotCoordinator {
       isRefreshing: this.isRefreshing,
       isMutationInFlight: this.mutationsInFlight > 0,
       error: this.error,
+      sessionExpired: this.sessionExpired,
       countdownSeconds: this.countdownSeconds,
       serverClockOffsetMs: this.serverClockOffsetMs,
     };
@@ -241,7 +261,7 @@ export class CounterSnapshotCoordinator {
   }
 
   private readonly handleVisibilityChange = (): void => {
-    if (!this.active) {
+    if (!this.active || this.sessionExpired) {
       return;
     }
     if (!this.isVisible()) {
@@ -254,7 +274,7 @@ export class CounterSnapshotCoordinator {
   };
 
   private readonly handleWindowFocus = (): void => {
-    if (!this.active || !this.isVisible() || this.mutationsInFlight > 0) {
+    if (!this.active || this.sessionExpired || !this.isVisible() || this.mutationsInFlight > 0) {
       return;
     }
     this.refresh();
@@ -271,7 +291,7 @@ export class CounterSnapshotCoordinator {
     if (this.tickTimer !== null) {
       return;
     }
-    if (!this.active || this.mutationsInFlight > 0 || !this.isVisible()) {
+    if (!this.active || this.sessionExpired || this.mutationsInFlight > 0 || !this.isVisible()) {
       return;
     }
     this.tickTimer = setTimeout(() => this.handleTick(), TICK_INTERVAL_MS);
@@ -279,7 +299,7 @@ export class CounterSnapshotCoordinator {
 
   private handleTick(): void {
     this.tickTimer = null;
-    if (!this.active || this.mutationsInFlight > 0 || !this.isVisible()) {
+    if (!this.active || this.sessionExpired || this.mutationsInFlight > 0 || !this.isVisible()) {
       return;
     }
 
@@ -325,6 +345,11 @@ export class CounterSnapshotCoordinator {
       if (!this.active || controller.signal.aborted || this.snapshotController !== controller) {
         return;
       }
+      if (readCounterErrorInfo(error)?.status === 401) {
+        this.sessionExpired = true;
+        this.clearTimer();
+        this.pendingRefresh = false;
+      }
       this.error = resolveErrorMessage(error, DEFAULT_SNAPSHOT_ERROR);
     } finally {
       if (this.snapshotController === controller) {
@@ -335,6 +360,7 @@ export class CounterSnapshotCoordinator {
         }
         if (
           this.active &&
+          !this.sessionExpired &&
           this.pendingRefresh &&
           this.mutationsInFlight === 0 &&
           this.isVisible()
@@ -364,6 +390,11 @@ export class CounterSnapshotCoordinator {
     } catch (error) {
       if (!this.active || controller.signal.aborted || this.servicesController !== controller) {
         return;
+      }
+      if (readCounterErrorInfo(error)?.status === 401) {
+        this.sessionExpired = true;
+        this.clearTimer();
+        this.pendingRefresh = false;
       }
       this.servicesError = resolveErrorMessage(error, DEFAULT_SERVICES_ERROR);
     } finally {

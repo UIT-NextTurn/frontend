@@ -309,4 +309,208 @@ describe('counter client API', () => {
     jest.spyOn(global, 'fetch').mockRejectedValueOnce(abortError);
     await expect(markTicketNoShow('t-1', { expectedVersion: 1 })).rejects.toBe(abortError);
   });
+
+  it('deduplicates concurrent POST /api/auth/refresh calls on 401 SYS_008 and retries both callers once', async () => {
+    let snapshotAttempts = 0;
+    let servicesAttempts = 0;
+    let refreshAttempts = 0;
+    let resolveRefresh: (response: Response) => void = () => {};
+    const refreshResponsePromise = new Promise<Response>((resolve) => {
+      resolveRefresh = resolve;
+    });
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/refresh') {
+        refreshAttempts += 1;
+        return refreshResponsePromise;
+      }
+      if (url.startsWith('/api/counter/snapshot')) {
+        snapshotAttempts += 1;
+        if (snapshotAttempts === 1) {
+          return jsonResponse(
+            {
+              success: false,
+              errorCode: 'SYS_008',
+              message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+            },
+            401
+          );
+        }
+        return jsonResponse({
+          success: true,
+          data: {
+            board: {
+              workDate: '2026-12-20',
+              serviceId: 'svc-1',
+              waitingTickets: [snapshotPayload],
+              callingTickets: [],
+              servingTickets: [],
+              completedTickets: [],
+              specialists: [],
+            },
+            appointments: [],
+            tickets: [],
+            serverTimeUtc: '2026-12-20T10:00:00.000Z',
+          },
+        });
+      }
+      if (url === '/api/counter/services') {
+        servicesAttempts += 1;
+        if (servicesAttempts === 1) {
+          return jsonResponse(
+            {
+              success: false,
+              errorCode: 'SYS_008',
+              message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+            },
+            401
+          );
+        }
+        return jsonResponse({ success: true, data: [service] });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const snapshotPromise = fetchCounterSnapshot('svc-1');
+    const servicesPromise = fetchCounterServices();
+
+    await Promise.resolve();
+    await Promise.resolve();
+    resolveRefresh(jsonResponse({ success: true }, 200));
+
+    const [snapshot, loadedServices] = await Promise.all([snapshotPromise, servicesPromise]);
+
+    expect(refreshAttempts).toBe(1);
+    expect(snapshotAttempts).toBe(2);
+    expect(servicesAttempts).toBe(2);
+    expect(snapshot.board.waitingTickets[0]?.ticketCode).toBe('A-001');
+    expect(loadedServices).toHaveLength(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/auth/refresh',
+      expect.objectContaining({
+        method: 'POST',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
+    );
+  });
+
+  it('throws 401 CounterApiError without retrying when POST /api/auth/refresh returns 401 AUTH_005', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'SYS_008',
+            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+          },
+          401
+        )
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'AUTH_005',
+            message: 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.',
+          },
+          401
+        )
+      );
+
+    await expect(fetchCounterSnapshot('svc-1')).rejects.toMatchObject({
+      name: 'CounterApiError',
+      status: 401,
+      errorCode: 'SYS_008',
+    });
+
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      '/api/counter/snapshot?serviceId=svc-1',
+      '/api/auth/refresh',
+    ]);
+  });
+
+  it('never retries more than once when the retried request still returns HTTP 401', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'SYS_008',
+            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+          },
+          401
+        )
+      )
+      .mockResolvedValueOnce(jsonResponse({ success: true }, 200))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'SYS_008',
+            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+          },
+          401
+        )
+      );
+
+    await expect(fetchCounterSnapshot('svc-1')).rejects.toMatchObject({
+      name: 'CounterApiError',
+      status: 401,
+      errorCode: 'SYS_008',
+    });
+
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      '/api/counter/snapshot?serviceId=svc-1',
+      '/api/auth/refresh',
+      '/api/counter/snapshot?serviceId=svc-1',
+    ]);
+  });
+
+  it('retries POST mutations once after 401 SYS_008 refresh but never retries network failures', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'SYS_008',
+            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+          },
+          401
+        )
+      )
+      .mockResolvedValueOnce(jsonResponse({ success: true }, 200))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            id: 't-1',
+            ticketCode: 'A-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterLabel: 'Quầy 02',
+          },
+        })
+      );
+
+    const ticket = await callNextTicket({ serviceId: 'svc-1', counterLabel: 'Quầy 02' });
+    expect(ticket.ticketCode).toBe('A-001');
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      '/api/counter/queue/call-next',
+      '/api/auth/refresh',
+      '/api/counter/queue/call-next',
+    ]);
+
+    fetchSpy.mockClear();
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(callNextTicket({ serviceId: 'svc-1', counterLabel: 'Quầy 02' })).rejects.toThrow(
+      'Không thể kết nối đến máy chủ. Vui lòng thử lại.'
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
 });

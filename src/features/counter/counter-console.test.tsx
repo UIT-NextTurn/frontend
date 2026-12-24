@@ -2085,4 +2085,58 @@ describe('CounterConsole', () => {
       });
     });
   });
+
+  it('replaces the empty Kanban board with a Vietnamese session-expired recovery card on HTTP 401 and allows manual retry', async () => {
+    const user = userEvent.setup();
+    const unauthorizedError = Object.assign(
+      new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'),
+      { name: 'CounterApiError', status: 401, errorCode: 'SYS_008' }
+    );
+    mockedFetchSnapshot.mockRejectedValueOnce(unauthorizedError);
+
+    renderConsole();
+
+    const expiredCard = await screen.findByTestId('counter-session-expired-card');
+    expect(expiredCard).toBeInTheDocument();
+    expect(screen.queryByTestId('calling-column')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('waiting-column')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('snapshot-error-banner')).not.toBeInTheDocument();
+    expect(expiredCard.textContent).not.toContain('SYS_008');
+    expect(expiredCard.textContent).not.toContain('AUTH_005');
+
+    const loginLink = within(expiredCard).getByRole('link', { name: /Đăng nhập lại/i });
+    expect(loginLink).toHaveAttribute('href', '/login');
+
+    mockedFetchSnapshot.mockResolvedValue(makeSnapshot());
+    await user.click(within(expiredCard).getByRole('button', { name: /Thử lại/i }));
+
+    await screen.findByTestId('calling-column');
+    expect(screen.queryByTestId('counter-session-expired-card')).not.toBeInTheDocument();
+  });
+
+  it('switches to the session-expired recovery card when a queue mutation returns HTTP 401', async () => {
+    const user = userEvent.setup();
+    const unauthorizedError = Object.assign(
+      new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'),
+      { name: 'CounterApiError', status: 401, errorCode: 'SYS_008' }
+    );
+    mockedCallNext.mockRejectedValueOnce(unauthorizedError);
+
+    renderConsole();
+    await screen.findByTestId('calling-column');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    });
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Quầy 02');
+    await user.click(screen.getByRole('button', { name: /Gọi số tiếp theo/i }));
+
+    const expiredCard = await screen.findByTestId('counter-session-expired-card');
+    expect(expiredCard).toBeInTheDocument();
+    expect(screen.queryByTestId('calling-column')).not.toBeInTheDocument();
+    expect(within(expiredCard).getByRole('link', { name: /Đăng nhập lại/i })).toHaveAttribute(
+      'href',
+      '/login'
+    );
+  });
 });
