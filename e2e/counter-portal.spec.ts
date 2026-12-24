@@ -446,7 +446,8 @@ test.describe('Counter Staff Portal E2E', () => {
       for (const locator of [
         page.getByLabel('Dịch vụ đang phụ trách'),
         callLabelInput,
-        page.getByRole('button', { name: 'Phím tắt' }),
+        page.getByTestId('toggle-shortcuts-button'),
+        page.getByRole('button', { name: 'Phím tắt', exact: true }),
         page.getByTestId('active-ticket-spotlight'),
         page.getByTestId('refresh-countdown'),
         page.getByRole('button', { name: 'Làm mới' }),
@@ -466,12 +467,14 @@ test.describe('Counter Staff Portal E2E', () => {
 
     // Back to 1280x800 for shortcut popover and error verification.
     await page.setViewportSize({ width: 1280, height: 800 });
-    const shortcutTrigger = page.getByRole('button', { name: 'Phím tắt' });
+    const shortcutTrigger = page.getByRole('button', { name: 'Phím tắt', exact: true });
     await shortcutTrigger.click();
     const legend = page.getByTestId('shortcut-legend');
     await expect(legend).toBeVisible();
-    for (const key of ['Space', 'R', 'S', 'C', 'N']) {
-      await expect(legend.locator('kbd', { hasText: new RegExp(`^${key}$`) })).toBeVisible();
+    for (const key of ['Alt+Space', 'Alt+R', 'Alt+S', 'Alt+C', 'Alt+N']) {
+      await expect(
+        legend.locator('kbd', { hasText: new RegExp(`^${key.replace('+', '\\+')}$`) })
+      ).toBeVisible();
     }
     if (captureScreenshots) {
       await page.screenshot({ path: '/tmp/counter-strip-1280-popover.png' });

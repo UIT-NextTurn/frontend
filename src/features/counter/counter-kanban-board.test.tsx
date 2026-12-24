@@ -389,31 +389,51 @@ describe('CounterKanbanBoard', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('exposes aria-keyshortcuts and visible focus rings on workstation actions', () => {
-    render(<CounterKanbanBoard {...buildBoardProps()} />);
+  it('exposes Alt+ aria-keyshortcuts when enabled, omits them when disabled, and keeps visible focus rings', () => {
+    const { rerender } = render(<CounterKanbanBoard {...buildBoardProps()} />);
 
     const callNext = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
-    expect(callNext).toHaveAttribute('aria-keyshortcuts', 'Space');
+    expect(callNext).toHaveAttribute('aria-keyshortcuts', 'Alt+Space');
     expect(callNext.className).toContain('focus-visible:ring');
 
     const callingCard = screen.getByTestId('calling-card-t-call-1');
     const recall = within(callingCard).getByRole('button', { name: 'Gọi lại' });
     const serve = within(callingCard).getByRole('button', { name: 'Tiếp nhận phục vụ' });
     const noShow = within(callingCard).getByRole('button', { name: 'Vắng mặt' });
-    expect(recall).toHaveAttribute('aria-keyshortcuts', 'R');
-    expect(serve).toHaveAttribute('aria-keyshortcuts', 'S');
-    expect(noShow).toHaveAttribute('aria-keyshortcuts', 'N');
+    expect(recall).toHaveAttribute('aria-keyshortcuts', 'Alt+R');
+    expect(serve).toHaveAttribute('aria-keyshortcuts', 'Alt+S');
+    expect(noShow).toHaveAttribute('aria-keyshortcuts', 'Alt+N');
     expect(recall.className).toContain('focus-visible:ring');
     expect(serve.className).toContain('focus-visible:ring');
     expect(noShow.className).toContain('focus-visible:ring');
 
     const servingCard = screen.getByTestId('serving-card-t-serve-1');
     const complete = within(servingCard).getByRole('button', { name: 'Hoàn thành' });
-    expect(complete).toHaveAttribute('aria-keyshortcuts', 'C');
+    expect(complete).toHaveAttribute('aria-keyshortcuts', 'Alt+C');
     expect(complete.className).toContain('focus-visible:ring');
     expect(servingCard).toHaveAttribute('data-card-status', 'SERVING');
     expect(servingCard).toHaveAttribute('tabindex', '-1');
     expect(servingCard.className).toContain('focus-visible:ring');
+
+    rerender(<CounterKanbanBoard {...buildBoardProps({ shortcutsEnabled: false })} />);
+    expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).not.toHaveAttribute(
+      'aria-keyshortcuts'
+    );
+    const disabledCallingCard = screen.getByTestId('calling-card-t-call-1');
+    expect(
+      within(disabledCallingCard).getByRole('button', { name: 'Gọi lại' })
+    ).not.toHaveAttribute('aria-keyshortcuts');
+    expect(
+      within(disabledCallingCard).getByRole('button', { name: 'Tiếp nhận phục vụ' })
+    ).not.toHaveAttribute('aria-keyshortcuts');
+    expect(
+      within(disabledCallingCard).getByRole('button', { name: 'Vắng mặt' })
+    ).not.toHaveAttribute('aria-keyshortcuts');
+    expect(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+        name: 'Hoàn thành',
+      })
+    ).not.toHaveAttribute('aria-keyshortcuts');
   });
 
   it('styles Vắng mặt with the destructive variant while keeping locked state and tooltip intact', () => {
