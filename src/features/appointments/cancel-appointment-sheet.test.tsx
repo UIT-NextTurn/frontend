@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 
 import { fetchBookingPolicy } from '@/features/discovery/discovery-api';
 
@@ -268,5 +269,50 @@ describe('CancelAppointmentSheet', () => {
     await waitFor(() => {
       expect(onCancelled).toHaveBeenCalledWith(cancelledAppointment);
     });
+  });
+
+  it('binds aria-labelledby and aria-describedby, traps focus, and restores focus to trigger on Escape', async () => {
+    const user = userEvent.setup();
+
+    function CancelSheetHarness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Mở hủy lịch
+          </button>
+          <button type="button">Nút ngoài trang</button>
+          <CancelAppointmentSheet
+            open={open}
+            tenantSlug="pk-alpha"
+            appointment={buildAppointment()}
+            onClose={() => setOpen(false)}
+            onCancelled={jest.fn()}
+          />
+        </div>
+      );
+    }
+
+    render(<CancelSheetHarness />);
+
+    const trigger = screen.getByRole('button', { name: 'Mở hủy lịch' });
+    const outsideButton = screen.getByRole('button', { name: 'Nút ngoài trang' });
+    await user.click(trigger);
+
+    const dialog = screen.getByRole('dialog', { name: 'Hủy lịch hẹn' });
+    expect(dialog.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
+
+    for (let i = 0; i < 5; i += 1) {
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).not.toBe(outsideButton);
+    }
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(document.activeElement).toBe(trigger);
   });
 });

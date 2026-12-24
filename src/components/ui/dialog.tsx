@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useRestoreFocusOnClose } from '@/components/ui/use-restore-focus';
 import { cn } from '@/lib/utils';
 
 export const Dialog = DialogPrimitive.Root;
@@ -69,12 +70,21 @@ export function DialogContent({
   onEscapeKeyDown,
   onPointerDownOutside,
   onInteractOutside,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: DialogContentProps) {
+  const { handleOpenAutoFocus, handleCloseAutoFocus } = useRestoreFocusOnClose({
+    onOpenAutoFocus,
+    onCloseAutoFocus,
+  });
+
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
+        onOpenAutoFocus={handleOpenAutoFocus}
+        onCloseAutoFocus={handleCloseAutoFocus}
         onEscapeKeyDown={(event) => {
           if (preventClose) {
             event.preventDefault();

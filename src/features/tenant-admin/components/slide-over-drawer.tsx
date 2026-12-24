@@ -46,15 +46,15 @@ export function SlideOverDrawer({
         }
       }}
     >
-      <DrawerContent
-        aria-describedby={description ? undefined : undefined}
-        showCloseButton={false}
-        className={cn(widthClassName)}
-      >
+      <DrawerContent showCloseButton={false} className={cn(widthClassName)}>
         <DrawerHeader>
           <div className="min-w-0 space-y-1">
             <DrawerTitle>{title}</DrawerTitle>
-            {description ? <DrawerDescription>{description}</DrawerDescription> : null}
+            {description ? (
+              <DrawerDescription>{description}</DrawerDescription>
+            ) : (
+              <DrawerDescription className="sr-only">{title}</DrawerDescription>
+            )}
           </div>
           <DrawerCloseButton label="Đóng bảng chi tiết" />
         </DrawerHeader>

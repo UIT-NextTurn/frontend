@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import type { LobbyDisplay } from '@/lib/sse/lobby';
@@ -265,5 +266,35 @@ describe('LobbyDisplayBoard', () => {
       jest.advanceTimersByTime(1_100);
     });
     expect(screen.queryByText('Mới gọi')).not.toBeInTheDocument();
+  });
+
+  it('traps focus in the audio setup dialog, binds aria-labelledby/aria-describedby, and dismisses on Escape', async () => {
+    jest.useRealTimers();
+    const user = userEvent.setup();
+    const mockSse = createMockEventSourceHarness();
+    render(
+      <LobbyDisplayBoard
+        tenantCode="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialDisplay={makeDisplay(1, 1)}
+        eventSourceFactory={mockSse.factory}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Bật âm thanh thông báo' });
+    expect(dialog.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
+
+    for (let i = 0; i < 4; i += 1) {
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Bật âm thanh thông báo' })
+      ).not.toBeInTheDocument();
+    });
   });
 });
