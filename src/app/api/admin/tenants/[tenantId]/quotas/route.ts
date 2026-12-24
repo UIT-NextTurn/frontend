@@ -57,7 +57,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ tena
   if (!proxy.ok) {
     return buildPlatformAdminProxyErrorResponse(proxy, {
       networkErrorMessage:
-        'Không thể kết nối đến hệ thống cập nhật hạn ngạch. Vui lòng thử lại sau.',
+        'Không thể kết nối đến nền tảng cập nhật hạn ngạch. Vui lòng thử lại sau.',
       invalidJsonMessage: 'Phản hồi cập nhật hạn ngạch không hợp lệ.',
       domainErrorOverrides: {
         TENANT_012: {

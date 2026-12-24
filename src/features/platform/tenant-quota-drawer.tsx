@@ -139,8 +139,8 @@ export function TenantQuotaDrawer({
           setSys005Failures(nextCount);
           setDrawerError(
             nextCount >= 2
-              ? 'Không thể lưu thay đổi hạn ngạch do lỗi hệ thống. Vui lòng thử lại hoặc Liên hệ hỗ trợ kỹ thuật.'
-              : 'Không thể lưu thay đổi hạn ngạch do lỗi hệ thống. Vui lòng thử lại.'
+              ? 'Không thể lưu thay đổi hạn ngạch do sự cố nền tảng. Vui lòng thử lại hoặc Liên hệ hỗ trợ kỹ thuật.'
+              : 'Không thể lưu thay đổi hạn ngạch do sự cố nền tảng. Vui lòng thử lại.'
           );
           return;
         }
@@ -157,7 +157,7 @@ export function TenantQuotaDrawer({
       setSys005Failures(0);
       onUpdated();
     } catch {
-      setDrawerError('Không thể kết nối đến hệ thống cập nhật hạn ngạch.');
+      setDrawerError('Không thể kết nối đến nền tảng cập nhật hạn ngạch.');
     } finally {
       setIsSaving(false);
     }
@@ -271,7 +271,7 @@ export function TenantQuotaDrawer({
                 <dd className="font-tabular font-semibold">-</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-nt-ink-muted">Hạn ngạch vé mỗi ngày</dt>
+                <dt className="text-nt-ink-muted">Hạn ngạch phiếu thứ tự mỗi ngày</dt>
                 <dd className="font-tabular font-semibold">-</dd>
               </div>
               <div className="flex justify-between">
@@ -292,7 +292,7 @@ export function TenantQuotaDrawer({
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-nt-ink-muted">Hạn ngạch vé mỗi ngày</dt>
+                <dt className="text-nt-ink-muted">Hạn ngạch phiếu thứ tự mỗi ngày</dt>
                 <dd className="font-tabular font-semibold">
                   {formatQuotaLimit(initialQuotas?.dailyTicketQuota)}
                 </dd>
@@ -324,7 +324,7 @@ export function TenantQuotaDrawer({
               <QuotaLimitField
                 key={`dailyTicketQuota-${presetResetNonce}`}
                 id="quota-dailyTicketQuota"
-                label="Hạn ngạch vé mỗi ngày"
+                label="Hạn ngạch phiếu thứ tự mỗi ngày"
                 value={dailyTicketQuota}
                 onChange={setDailyTicketQuota}
                 allowUnlimited

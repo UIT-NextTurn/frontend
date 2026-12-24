@@ -37,8 +37,7 @@ export async function GET(request: Request) {
 
   if (!proxy.ok) {
     return buildPlatformAdminProxyErrorResponse(proxy, {
-      networkErrorMessage:
-        'Không thể kết nối đến hệ thống tổng quan nền tảng. Vui lòng thử lại sau.',
+      networkErrorMessage: 'Không thể kết nối đến nền tảng tổng quan. Vui lòng thử lại sau.',
       invalidJsonMessage: 'Phản hồi tổng quan nền tảng không hợp lệ. Vui lòng thử lại sau.',
     });
   }

@@ -67,7 +67,7 @@ export const ANALYTICS_PRESET_LABELS: Record<DashboardPreset, string> = {
 };
 
 export const STAFF_FILTER_DUAL_MATCH_HELPER =
-  'Lọc theo Điểm phục vụ hoặc Nhân viên quầy (hệ thống khớp cả hai).';
+  'Lọc theo Điểm phục vụ hoặc Nhân viên quầy (nền tảng khớp cả hai).';
 export const STAFF_FILTER_FEEDBACK_HELPER = 'Lọc theo Điểm phục vụ được đánh giá.';
 
 const MAX_FILENAME_LENGTH = 120;

@@ -177,7 +177,7 @@ export function WalkInCheckInTab({
       const issued = (json as { success: true; data: ProjectedPublicTicket }).data;
       onIssuedTicket(issued);
     } catch {
-      setGeneralError('Không thể kết nối đến hệ thống lấy số trực tiếp. Vui lòng thử lại.');
+      setGeneralError('Không thể kết nối đến nền tảng lấy số trực tiếp. Vui lòng thử lại.');
     } finally {
       setIsSubmitting(false);
     }
@@ -307,7 +307,7 @@ export function WalkInCheckInTab({
               Số điện thoại là bắt buộc để phát hành và khôi phục phiếu
             </p>
             <p className="text-xs leading-relaxed text-nt-ink-muted">
-              Hệ thống hiện chưa hỗ trợ cấp phiếu vãng lai không có số điện thoại. Vui lòng chọn một
+              Nền tảng hiện chưa hỗ trợ cấp phiếu vãng lai không có số điện thoại. Vui lòng chọn một
               trong hai hướng dẫn bên dưới:
             </p>
             <div className="flex flex-col gap-2">

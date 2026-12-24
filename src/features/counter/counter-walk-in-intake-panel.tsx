@@ -275,8 +275,8 @@ export function CounterWalkInIntakePanel({
               Số điện thoại là bắt buộc để phát hành và khôi phục phiếu
             </p>
             <p className="text-xs leading-relaxed text-nt-ink-muted">
-              MVP hiện chưa hỗ trợ cấp phiếu vãng lai không có số điện thoại. Nhân viên quầy không
-              thể phát hành phiếu với số điện thoại giữ chỗ{' '}
+              Hiện chưa hỗ trợ cấp phiếu vãng lai không có số điện thoại. Nhân viên quầy không thể
+              phát hành phiếu với số điện thoại giữ chỗ{' '}
               <span className="font-mono">0000000000</span>; vui lòng dùng số điện thoại 10 chữ số
               của người đi cùng.
             </p>

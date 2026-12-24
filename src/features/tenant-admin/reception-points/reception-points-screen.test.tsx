@@ -138,7 +138,7 @@ describe('ReceptionPointsScreen', () => {
     const rotateModal = screen.getByRole('alertdialog');
     expect(rotateModal).toHaveTextContent('Xác nhận làm mới mã QR');
     expect(rotateModal).toHaveTextContent(
-      'Hệ thống sẽ tạo mới và vô hiệu hóa mã QR đang hiển thị ngay lập tức.'
+      'Nền tảng sẽ tạo mới và vô hiệu hóa mã QR đang hiển thị ngay lập tức.'
     );
   });
 

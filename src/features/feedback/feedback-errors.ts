@@ -78,7 +78,7 @@ export const feedbackErrorCopy: Record<FeedbackErrorState, FeedbackErrorCopy> = 
   },
   unavailable: {
     title: 'Chưa thể tải đánh giá',
-    description: 'Hệ thống đang gặp sự cố tạm thời. Vui lòng kiểm tra kết nối và thử lại.',
+    description: 'Nền tảng đang gặp sự cố tạm thời. Vui lòng kiểm tra kết nối và thử lại.',
     retryable: true,
   },
 };

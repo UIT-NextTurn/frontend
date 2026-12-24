@@ -40,7 +40,7 @@ export function CounterSessionExpiredCard({
             <ShieldAlert className="h-4 w-4" aria-hidden="true" />
             <AlertTitle>Cần đăng nhập lại</AlertTitle>
             <AlertDescription>
-              Phiên đăng nhập của bạn đã hết hạn hoặc bị thu hồi. Hệ thống đã tạm dừng tự động làm
+              Phiên đăng nhập của bạn đã hết hạn hoặc bị thu hồi. Nền tảng đã tạm dừng tự động làm
               mới dữ liệu.
             </AlertDescription>
           </Alert>

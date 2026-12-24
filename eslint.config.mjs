@@ -2,6 +2,7 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
 import nextTypescript from 'eslint-config-next/typescript';
 import prettierConfig from 'eslint-config-prettier/flat';
 
+import { noGlossaryViolations } from './eslint-rules/no-glossary-violations.mjs';
 import { noLiteralHex } from './eslint-rules/no-literal-hex.mjs';
 import { noRawButton } from './eslint-rules/no-raw-button.mjs';
 import { cssThemeHexProcessor } from './eslint-processors/css-theme-hex.mjs';
@@ -9,6 +10,7 @@ import { cssThemeHexProcessor } from './eslint-processors/css-theme-hex.mjs';
 const localPlugin = {
   local: {
     rules: {
+      'no-glossary-violations': noGlossaryViolations,
       'no-literal-hex': noLiteralHex,
       'no-raw-button': noRawButton,
     },
@@ -103,6 +105,19 @@ const eslintConfig = [
     plugins: localPlugin,
     rules: {
       'local/no-raw-button': 'error',
+    },
+  },
+  {
+    files: [
+      'src/features/**/*.{ts,tsx}',
+      'src/lib/bff/**/*.{ts,tsx}',
+      'src/components/**/*.{ts,tsx}',
+      'src/app/**/*.{ts,tsx}',
+    ],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/**/*.spec.{ts,tsx}'],
+    plugins: localPlugin,
+    rules: {
+      'local/no-glossary-violations': 'error',
     },
   },
   {

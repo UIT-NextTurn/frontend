@@ -21,7 +21,7 @@ export async function GET() {
       {
         success: false,
         errorCode: 'SYS_001',
-        message: 'Hệ thống kiểm tra kết nối máy chủ chưa được cấu hình hợp lệ.',
+        message: 'Nền tảng kiểm tra kết nối máy chủ chưa được cấu hình hợp lệ.',
       },
       { status: 503 }
     );

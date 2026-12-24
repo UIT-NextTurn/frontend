@@ -60,7 +60,7 @@ export async function GET(
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Hệ thống đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 
@@ -79,7 +79,7 @@ export async function GET(
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Không thể kết nối đến hệ thống đặt lịch. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.'
     );
   }
 

@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Hệ thống xác thực chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng xác thực chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 
@@ -124,7 +124,7 @@ export async function POST(request: Request) {
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Không thể kết nối đến hệ thống xác thực. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại sau.'
     );
   }
 

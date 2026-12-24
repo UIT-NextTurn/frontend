@@ -153,7 +153,7 @@ export function LobbyAutoRecoveryView({
             Màn hình sảnh chờ tạm gián đoạn
           </CardTitle>
           <CardDescription className="text-base text-nt-lobby-muted">
-            Hệ thống đang tự động kết nối lại bảng gọi số. Quý khách vui lòng chờ trong giây lát.
+            Nền tảng đang tự động kết nối lại bảng gọi số. Quý khách vui lòng chờ trong giây lát.
           </CardDescription>
         </CardHeader>
 
@@ -168,7 +168,7 @@ export function LobbyAutoRecoveryView({
             <AlertDescription className="text-nt-lobby-muted">
               {reloadDeferred ? (
                 <span>
-                  Máy chủ tạm thời chưa phản hồi. Hệ thống sẽ tự kiểm tra lại sau{' '}
+                  Máy chủ tạm thời chưa phản hồi. Nền tảng sẽ tự kiểm tra lại sau{' '}
                   <strong className="font-tabular text-nt-lobby-ink">{secondsLeft} giây</strong>.
                 </span>
               ) : isPendingReload ? (

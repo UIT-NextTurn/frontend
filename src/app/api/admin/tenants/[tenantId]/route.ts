@@ -31,7 +31,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ tena
 
   if (!proxy.ok) {
     return buildPlatformAdminProxyErrorResponse(proxy, {
-      networkErrorMessage: 'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.',
+      networkErrorMessage: 'Không thể kết nối đến nền tảng quản lý cơ sở. Vui lòng thử lại sau.',
       invalidJsonMessage: 'Phản hồi thông tin cơ sở không hợp lệ.',
     });
   }
@@ -71,7 +71,7 @@ export async function DELETE(
 
   if (!proxy.ok) {
     return buildPlatformAdminProxyErrorResponse(proxy, {
-      networkErrorMessage: 'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.',
+      networkErrorMessage: 'Không thể kết nối đến nền tảng quản lý cơ sở. Vui lòng thử lại sau.',
       invalidJsonMessage: 'Phản hồi xóa cơ sở không hợp lệ.',
       domainErrorOverrides: {
         TENANT_016: {

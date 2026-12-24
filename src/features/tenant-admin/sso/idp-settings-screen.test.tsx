@@ -85,6 +85,7 @@ describe('IdpSettingsScreen', () => {
     renderWithQuery(<IdpSettingsScreen tenantSlug="pk-alpha" />);
 
     expect(await screen.findByText('Google Phòng Khám')).toBeInTheDocument();
+    expect(screen.getByText('Google Workspace')).toBeInTheDocument();
     expect(screen.getByText('google-client-01')).toBeInTheDocument();
     expect(screen.getByText('clinic.vn')).toBeInTheDocument();
 

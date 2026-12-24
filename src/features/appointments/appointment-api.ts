@@ -9,7 +9,7 @@ import {
 } from './appointment.schema';
 
 export const APPOINTMENT_CONNECTION_ERROR_MESSAGE =
-  'Không thể kết nối đến hệ thống tra cứu lịch hẹn. Vui lòng thử lại sau.';
+  'Không thể kết nối đến nền tảng tra cứu lịch hẹn. Vui lòng thử lại sau.';
 export const APPOINTMENT_RESPONSE_ERROR_MESSAGE =
   'Phản hồi tra cứu lịch hẹn không hợp lệ. Vui lòng thử lại sau.';
 

@@ -310,7 +310,7 @@ describe('TenantAnalyticsScreen', () => {
     expect(screen.getByLabelText('Dịch vụ')).toBeInTheDocument();
     expect(screen.getByLabelText('Nhân sự')).toBeInTheDocument();
     expect(
-      screen.getByText('Lọc theo Điểm phục vụ hoặc Nhân viên quầy (hệ thống khớp cả hai).')
+      screen.getByText('Lọc theo Điểm phục vụ hoặc Nhân viên quầy (nền tảng khớp cả hai).')
     ).toBeInTheDocument();
     expect(screen.queryByLabelText('Điểm phục vụ')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Từ ngày')).not.toBeInTheDocument();
@@ -442,7 +442,7 @@ describe('TenantAnalyticsScreen', () => {
     expect(screen.getByTestId('performance-tab-mount')).toBeInTheDocument();
     expect(screen.getByLabelText('Nhân sự')).toHaveValue('staff-1');
     expect(
-      screen.getByText('Lọc theo Điểm phục vụ hoặc Nhân viên quầy (hệ thống khớp cả hai).')
+      screen.getByText('Lọc theo Điểm phục vụ hoặc Nhân viên quầy (nền tảng khớp cả hai).')
     ).toBeInTheDocument();
     const performanceUrl = fetchSpy.mock.calls
       .map(([input]) => new URL(String(input), 'http://localhost:3000'))
@@ -462,7 +462,7 @@ describe('TenantAnalyticsScreen', () => {
     expect(screen.getByLabelText('Điểm phục vụ')).toHaveValue('staff-1');
     expect(screen.queryByLabelText('Nhân sự')).not.toBeInTheDocument();
     expect(
-      screen.queryByText('Lọc theo Điểm phục vụ hoặc Nhân viên quầy (hệ thống khớp cả hai).')
+      screen.queryByText('Lọc theo Điểm phục vụ hoặc Nhân viên quầy (nền tảng khớp cả hai).')
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText('Dịch vụ')).toHaveValue('svc-1');
     expect(screen.getByLabelText('Khoảng thời gian')).toHaveValue('LAST_7_DAYS');

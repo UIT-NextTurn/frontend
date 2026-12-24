@@ -787,8 +787,8 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                 role="note"
                 className="rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink"
               >
-                Đổi vai trò không cập nhật quyền đăng nhập Keycloak. Liên hệ quản trị nền tảng nếu
-                cần thu hồi quyền.
+                Đổi vai trò không tự động cập nhật quyền đăng nhập tài khoản. Liên hệ Quản trị viên
+                nền tảng nếu cần thu hồi quyền.
               </div>
             )}
           </div>
@@ -934,7 +934,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
         title="Ngừng hoạt động nhân sự"
         description={
           deletingStaff
-            ? `Hồ sơ "${deletingStaff.fullName}" sẽ được chuyển sang trạng thái ngừng hoạt động (xóa mềm).`
+            ? `Hồ sơ "${deletingStaff.fullName}" sẽ được chuyển sang trạng thái ngừng hoạt động và vẫn lưu giữ lịch sử phục vụ.`
             : ''
         }
         confirmLabel="Xác nhận ngừng hoạt động"

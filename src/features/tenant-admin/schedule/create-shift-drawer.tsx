@@ -378,7 +378,7 @@ export function CreateShiftDrawer({
               </p>
             ) : (
               <p className="mt-0.5 text-nt-ink-muted">
-                Hệ thống kiểm tra toàn bộ ngày trước khi lưu; nếu có bất kỳ ngày nào trùng lịch,
+                Nền tảng kiểm tra toàn bộ ngày trước khi lưu; nếu có bất kỳ ngày nào trùng lịch,
                 không có ca nào được tạo.
               </p>
             )}

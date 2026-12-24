@@ -160,7 +160,7 @@ export function findSnapshotTicketState(
 }
 
 export function resolveAutoCompletedToast(ticketCode: string): string {
-  return `Hệ thống đã tự động hoàn thành vé ${ticketCode} (vượt 150% định mức).`;
+  return `Nền tảng đã tự động hoàn thành phiếu thứ tự ${ticketCode} (vượt 150% định mức).`;
 }
 
 /**

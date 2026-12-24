@@ -99,7 +99,7 @@ export async function requirePlatformAdminBff(): Promise<PlatformAdminBffAuthRes
       response: buildBffErrorResponse(
         503,
         'SYS_001',
-        'Hệ thống quản trị nền tảng chưa sẵn sàng. Vui lòng thử lại sau.'
+        'Nền tảng quản trị chưa sẵn sàng. Vui lòng thử lại sau.'
       ),
     };
   }

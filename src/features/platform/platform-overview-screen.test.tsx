@@ -130,7 +130,7 @@ describe('PlatformOverviewScreen', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Không thể kết nối đến hệ thống tổng quan nền tảng.'
+        'Không thể kết nối đến nền tảng tổng quan.'
       );
     });
 

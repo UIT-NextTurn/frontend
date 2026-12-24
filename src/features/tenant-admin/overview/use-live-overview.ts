@@ -29,8 +29,8 @@ export const overviewQueryKeys = {
     ['tenant-admin-overview', tenantSlug, 'service-performance', 'TODAY'] as const,
 };
 
-const OVERVIEW_NETWORK_ERROR = 'Không thể kết nối đến hệ thống tổng quan. Vui lòng thử lại.';
-const ALERTS_NETWORK_ERROR = 'Không thể kết nối đến hệ thống hiệu suất dịch vụ. Vui lòng thử lại.';
+const OVERVIEW_NETWORK_ERROR = 'Không thể kết nối đến nền tảng tổng quan. Vui lòng thử lại.';
+const ALERTS_NETWORK_ERROR = 'Không thể kết nối đến nền tảng hiệu suất dịch vụ. Vui lòng thử lại.';
 const OVERVIEW_LOAD_ERROR = 'Không thể tải tổng quan vận hành. Vui lòng thử lại.';
 const ALERTS_LOAD_ERROR = 'Không thể tải hiệu suất dịch vụ. Vui lòng thử lại.';
 const OVERVIEW_INVALID_ERROR = 'Dữ liệu tổng quan vận hành trả về không hợp lệ. Vui lòng thử lại.';

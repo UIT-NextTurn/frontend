@@ -404,7 +404,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
           >
             {`Cảnh báo: có ký hiệu giữ chỗ không xác định: ${unknownPlaceholders
               .map((key) => `{{${key}}}`)
-              .join(', ')}. Hệ thống sẽ giữ nguyên các ký hiệu này khi gửi.`}
+              .join(', ')}. Nền tảng sẽ giữ nguyên các ký hiệu này khi gửi.`}
           </p>
         )}
 

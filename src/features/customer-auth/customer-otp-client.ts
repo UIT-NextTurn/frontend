@@ -186,7 +186,7 @@ export async function sendCustomerOtp(payload: EmailOtpSendPayload): Promise<Ema
     throw new CustomerAuthApiError({
       status: 503,
       errorCode: 'SYS_001',
-      message: 'Không thể kết nối đến hệ thống xác minh. Vui lòng thử lại sau.',
+      message: 'Không thể kết nối đến nền tảng xác minh. Vui lòng thử lại sau.',
     });
   }
 

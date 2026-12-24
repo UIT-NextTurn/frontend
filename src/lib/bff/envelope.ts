@@ -46,7 +46,7 @@ const backendErrorCatalog: Record<string, ErrorCatalogEntry> = {
   },
   SYS_005: {
     defaultStatus: 500,
-    message: 'Không thể hoàn tất thao tác do lỗi hệ thống. Vui lòng thử lại sau.',
+    message: 'Không thể hoàn tất thao tác do sự cố nền tảng. Vui lòng thử lại sau.',
   },
   SYS_006: {
     defaultStatus: 400,
@@ -153,6 +153,95 @@ const backendErrorCatalog: Record<string, ErrorCatalogEntry> = {
   AUTH_023: {
     defaultStatus: 401,
     message: 'Phiên theo dõi bảng điều khiển đã bị thu hồi. Vui lòng tải lại trang.',
+  },
+  TENANT_001: {
+    defaultStatus: 404,
+    message: 'Không tìm thấy cơ sở yêu cầu.',
+  },
+  TENANT_002: {
+    defaultStatus: 409,
+    message: 'Mã cơ sở này đã được đăng ký. Vui lòng chọn mã cơ sở khác.',
+  },
+  TENANT_003: {
+    defaultStatus: 400,
+    message: 'Mã cơ sở chứa ký tự không hợp lệ. Vui lòng kiểm tra lại.',
+  },
+  TENANT_004: {
+    defaultStatus: 403,
+    message: 'Cơ sở hiện đang tạm ngưng hoạt động.',
+  },
+  TENANT_005: {
+    defaultStatus: 402,
+    message: 'Gói dịch vụ của cơ sở đã hết hạn. Vui lòng gia hạn để tiếp tục sử dụng.',
+  },
+  TENANT_006: {
+    defaultStatus: 500,
+    message: 'Không thể khởi tạo dữ liệu cho cơ sở mới. Vui lòng thử lại sau.',
+  },
+  TENANT_007: {
+    defaultStatus: 500,
+    message: 'Không thể cập nhật cấu trúc dữ liệu cho cơ sở. Vui lòng thử lại sau.',
+  },
+  TENANT_008: {
+    defaultStatus: 400,
+    message: 'Thiếu thông tin nhận diện cơ sở cho yêu cầu này. Vui lòng tải lại trang và thử lại.',
+  },
+  TENANT_009: {
+    defaultStatus: 429,
+    message:
+      'Cơ sở đã đạt giới hạn hạn ngạch hoạt động. Vui lòng liên hệ quản trị viên nền tảng để nâng hạn ngạch.',
+  },
+  TENANT_010: {
+    defaultStatus: 409,
+    message:
+      'Mã cơ sở hoặc email quản trị này đã được đăng ký trên nền tảng. Vui lòng kiểm tra lại.',
+  },
+  TENANT_011: {
+    defaultStatus: 500,
+    message: 'Không thể đồng bộ tài khoản quản trị với dịch vụ xác thực. Vui lòng thử lại sau.',
+  },
+  TENANT_012: {
+    defaultStatus: 400,
+    message: 'Hạn ngạch nhân sự mới không được nhỏ hơn số lượng nhân sự đang hoạt động của cơ sở.',
+  },
+  TENANT_013: {
+    defaultStatus: 400,
+    message: 'Cơ sở hiện không ở trạng thái đang hoạt động nên không thể thực hiện thao tác này.',
+  },
+  TENANT_014: {
+    defaultStatus: 400,
+    message:
+      'Giá trị hạn ngạch không hợp lệ. Vui lòng nhập số nguyên dương hoặc chọn không giới hạn.',
+  },
+  TENANT_015: {
+    defaultStatus: 400,
+    message: 'Email quản trị không đúng định dạng hợp lệ. Vui lòng kiểm tra lại.',
+  },
+  TENANT_016: {
+    defaultStatus: 409,
+    message:
+      'Không thể xóa vĩnh viễn cơ sở đã có dữ liệu lịch sử phiếu thứ tự, lịch hẹn hoặc đánh giá của khách hàng. Bạn có thể tạm ngưng cơ sở thay thế.',
+  },
+  TENANT_017: {
+    defaultStatus: 400,
+    message: 'Cơ sở này đã ở trạng thái tạm ngưng. Vui lòng làm mới danh sách để cập nhật.',
+  },
+  TENANT_018: {
+    defaultStatus: 400,
+    message: 'Cơ sở này đã ở trạng thái đang hoạt động. Vui lòng làm mới danh sách để cập nhật.',
+  },
+  TENANT_019: {
+    defaultStatus: 400,
+    message:
+      'Hồ sơ cơ sở không còn ở trạng thái chờ phê duyệt. Vui lòng làm mới danh sách để cập nhật.',
+  },
+  TENANT_020: {
+    defaultStatus: 400,
+    message: 'Vui lòng nhập lý do từ chối hồ sơ đăng ký cơ sở.',
+  },
+  TENANT_021: {
+    defaultStatus: 400,
+    message: 'Cơ sở hiện không ở trạng thái tạm ngưng nên không thể kích hoạt lại.',
   },
 };
 
@@ -279,7 +368,7 @@ function fallbackMessageForStatus(status: number): string {
     return rateLimitMessage(undefined);
   }
   if (status >= 500) {
-    return 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.';
+    return 'Nền tảng đang gặp sự cố. Vui lòng thử lại sau.';
   }
   return 'Yêu cầu không hợp lệ. Vui lòng kiểm tra lại thông tin và thử lại.';
 }

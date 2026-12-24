@@ -12,10 +12,12 @@ import {
 const INTERNAL_CODE_PATTERN =
   /\b(?:SYS|AUTH|TENANT|STF|SVC|CAL|APPT|TICKET|QUEUE|COUNTER|CHECKIN|FEEDBACK|NOTIF|DASH|ADMIN)_\d{3}\b/;
 
+const BANNED_COPY_PATTERN =
+  /\b(?:MVP|Keycloak|Flyway)\b|xóa mềm|hệ thống|tổ chức|backend\.internal/i;
+
 function expectPlainVietnamese(message: string) {
   expect(message).not.toMatch(INTERNAL_CODE_PATTERN);
-  expect(message).not.toContain('Keycloak');
-  expect(message).not.toContain('backend.internal');
+  expect(message).not.toMatch(BANNED_COPY_PATTERN);
 }
 
 describe('mapBackendErrorEnvelope', () => {
@@ -67,7 +69,7 @@ describe('mapBackendErrorEnvelope', () => {
       upstreamStatus: 500,
       errorCode: 'SYS_005',
       expectedStatus: 500,
-      expectedText: 'Không thể hoàn tất thao tác do lỗi hệ thống',
+      expectedText: 'Không thể hoàn tất thao tác do sự cố nền tảng',
     },
   ])(
     'maps $upstreamStatus $errorCode to a Vietnamese recovery message',
@@ -157,6 +159,55 @@ describe('mapBackendErrorEnvelope', () => {
 
       expect(fallback.recognized).toBe(false);
       expect(fallback.message).toBe(catalogued.message);
+    }
+  });
+
+  it('maps every documented SYS_*, AUTH_*, and TENANT_001..TENANT_021 code to specific glossary-compliant Vietnamese copy', () => {
+    const documentedCodes = [
+      'SYS_002',
+      'SYS_005',
+      'SYS_006',
+      'SYS_008',
+      'SYS_009',
+      'SYS_011',
+      ...Array.from({ length: 23 }, (unused, index) => {
+        void unused;
+        return `AUTH_${String(index + 1).padStart(3, '0')}`;
+      }),
+      ...Array.from({ length: 21 }, (unused, index) => {
+        void unused;
+        return `TENANT_${String(index + 1).padStart(3, '0')}`;
+      }),
+    ];
+
+    const genericFallbacks = new Set(
+      [400, 404, 409, 500, 502].map(
+        (status) =>
+          mapBackendErrorEnvelope({
+            upstreamStatus: status,
+            payload: { success: false },
+          }).message
+      )
+    );
+
+    for (const errorCode of documentedCodes) {
+      const mapped = mapBackendErrorEnvelope({
+        upstreamStatus: 500,
+        payload: {
+          success: false,
+          errorCode,
+          message: `Raw backend failure for ${errorCode} via Keycloak/Flyway`,
+        },
+      });
+
+      expect(mapped.recognized).toBe(true);
+      expect(mapped.errorCode).toBe(errorCode);
+      expect(mapped.message.trim().length).toBeGreaterThan(0);
+      expectPlainVietnamese(mapped.message);
+
+      if (errorCode.startsWith('TENANT_')) {
+        expect(genericFallbacks.has(mapped.message)).toBe(false);
+      }
     }
   });
 });

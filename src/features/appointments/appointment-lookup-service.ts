@@ -18,7 +18,7 @@ import {
 export const APPOINTMENT_LOOKUP_NOT_FOUND_MESSAGE =
   'Không tìm thấy lịch hẹn phù hợp. Vui lòng kiểm tra lại mã lịch hẹn và số điện thoại.';
 export const APPOINTMENT_LOOKUP_UNAVAILABLE_MESSAGE =
-  'Không thể kết nối đến hệ thống tra cứu lịch hẹn. Vui lòng thử lại sau.';
+  'Không thể kết nối đến nền tảng tra cứu lịch hẹn. Vui lòng thử lại sau.';
 export const APPOINTMENT_LOOKUP_INVALID_MESSAGE =
   'Phản hồi tra cứu lịch hẹn không hợp lệ. Vui lòng thử lại sau.';
 export const APPOINTMENT_VERIFICATION_REQUIRED_MESSAGE =

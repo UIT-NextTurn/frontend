@@ -182,7 +182,7 @@ describe('GET /api/public/[tenantSlug]/services', () => {
 
     expect(response.status).toBe(500);
     const body = (await response.json()) as { message: string };
-    expect(body.message).toBe('Hệ thống đang gặp sự cố. Vui lòng thử lại sau.');
+    expect(body.message).toBe('Nền tảng đang gặp sự cố. Vui lòng thử lại sau.');
     expect(body.message).not.toContain('Raw backend');
   });
 

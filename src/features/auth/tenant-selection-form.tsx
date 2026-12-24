@@ -91,7 +91,7 @@ const unknownTenantAlert: AlertBannerState = {
 const retryableSystemAlert: AlertBannerState = {
   variant: 'destructive',
   icon: 'warning',
-  title: 'Không thể kết nối đến hệ thống xác thực',
+  title: 'Không thể kết nối đến nền tảng xác thực',
   description: 'Dịch vụ đăng nhập hiện tạm thời gián đoạn. Vui lòng kiểm tra kết nối và thử lại.',
   retryable: true,
 };

@@ -121,7 +121,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
         (payload as { data?: { tenantCode?: string } }).data?.tenantCode ?? values.tenantCode;
       onSuccess(createdCode);
     } catch {
-      setFormError('Không thể kết nối đến hệ thống tạo cơ sở. Vui lòng thử lại.');
+      setFormError('Không thể kết nối đến nền tảng tạo cơ sở. Vui lòng thử lại.');
     }
   };
 

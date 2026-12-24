@@ -45,7 +45,7 @@ describe('notification model constants', () => {
     expect(READ_ONLY_BADGE_TEXT).toBe('Chưa được áp dụng');
     expect(REMINDER_CONFIRM_TITLE).toBe('Quét nhắc lịch hẹn');
     expect(REMINDER_CONFIRM_DESCRIPTION).toBe(
-      'Hệ thống sẽ gửi nhắc lịch 24 giờ và 1 giờ cho các lịch hẹn đủ điều kiện.'
+      'Nền tảng sẽ gửi nhắc lịch 24 giờ và 1 giờ cho các lịch hẹn đủ điều kiện.'
     );
     expect(DEFAULT_TEMPLATE_CODE).toBe('APT_CONFIRMATION');
   });

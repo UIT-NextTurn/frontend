@@ -231,7 +231,7 @@ export function CheckInLandingShell({
             </>
           ) : (
             <h1 className="text-2xl font-bold leading-snug text-nt-ink">
-              Check-in tại điểm tiếp đón
+              Làm thủ tục tại điểm tiếp đón
             </h1>
           )}
         </header>
@@ -335,8 +335,8 @@ export function CheckInLandingShell({
               </>
             ) : (
               <p className="text-sm text-nt-ink-muted">
-                Điểm tiếp đón hiện chưa mở tính năng check-in hoặc lấy số vãng lai. Vui lòng liên hệ
-                nhân viên quầy.
+                Điểm tiếp đón hiện chưa mở tính năng tiếp đón lịch hẹn hoặc lấy số vãng lai. Vui
+                lòng liên hệ nhân viên quầy.
               </p>
             )}
           </section>

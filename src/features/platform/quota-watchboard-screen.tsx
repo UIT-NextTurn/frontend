@@ -133,7 +133,7 @@ export function QuotaWatchboardScreen() {
       <div>
         <h1 className="text-2xl font-bold text-nt-ink">Giám sát hạn ngạch toàn nền tảng</h1>
         <p className="text-sm text-nt-ink-muted">
-          Theo dõi mức sử dụng vé trong ngày, nhân sự và dịch vụ theo từng cơ sở.
+          Theo dõi mức sử dụng phiếu thứ tự trong ngày, nhân sự và dịch vụ theo từng cơ sở.
         </p>
       </div>
 
@@ -149,17 +149,13 @@ export function QuotaWatchboardScreen() {
           </p>
         </div>
         <div className="p-4">
-          <p className="text-xs font-semibold text-nt-ink-muted">
-            Cảnh báo (toàn nền tảng, trước lọc)
-          </p>
+          <p className="text-xs font-semibold text-nt-ink-muted">Cảnh báo toàn nền tảng</p>
           <p className="font-tabular mt-1 text-xl font-bold text-nt-amber-ink">
             {data ? data.warningCount : '—'}
           </p>
         </div>
         <div className="p-4">
-          <p className="text-xs font-semibold text-nt-ink-muted">
-            Vượt ngưỡng (toàn nền tảng, trước lọc)
-          </p>
+          <p className="text-xs font-semibold text-nt-ink-muted">Vượt ngưỡng toàn nền tảng</p>
           <p className="font-tabular mt-1 text-xl font-bold text-nt-crimson-ink">
             {data ? data.criticalCount : '—'}
           </p>

@@ -90,7 +90,7 @@ export function TicketRecoveryScreen({
       setIsEmptyResult(list.length === 0);
     } catch {
       setRecoveredTickets([]);
-      setSubmitError('Không thể kết nối đến hệ thống tra cứu phiếu. Vui lòng thử lại sau.');
+      setSubmitError('Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.');
     } finally {
       setIsSearching(false);
     }

@@ -175,7 +175,7 @@ export function AppointmentConfirmationCard({
             {appointment.requestedProviderId && appointment.requestedProviderName ? (
               <DetailRow label="Điểm phục vụ">{appointment.requestedProviderName}</DetailRow>
             ) : null}
-            <DetailRow label="Thời gian check-in">
+            <DetailRow label="Thời gian tiếp đón">
               Từ {appointment.checkInWindow.opensAt} đến {appointment.checkInWindow.closesAt}
             </DetailRow>
             {appointment.customerName ? (

@@ -9,7 +9,7 @@ export default function RootNotFound() {
       mode="operational"
       kind="not-found"
       title="Không tìm thấy trang"
-      description="Đường dẫn bạn truy cập không tồn tại trên hệ thống NextTurn hoặc đã được thay đổi."
+      description="Đường dẫn bạn truy cập không tồn tại trên nền tảng NextTurn hoặc đã được thay đổi."
       alertTitle="Trang không tồn tại"
       alertMessage="Vui lòng kiểm tra lại địa chỉ đường dẫn hoặc quay về trang chủ để tiếp tục."
       primaryAction={{

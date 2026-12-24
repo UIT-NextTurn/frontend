@@ -72,7 +72,7 @@ function readBackendUrl(): string | NextResponse {
   try {
     return getServerEnv().backendUrl;
   } catch {
-    return errorResponse(503, 'SYS_001', 'Hệ thống đánh giá chưa sẵn sàng. Vui lòng thử lại sau.');
+    return errorResponse(503, 'SYS_001', 'Nền tảng đánh giá chưa sẵn sàng. Vui lòng thử lại sau.');
   }
 }
 
@@ -144,7 +144,7 @@ export async function GET(request: Request, context: FeedbackRouteContext): Prom
     return errorResponse(
       503,
       'SYS_001',
-      'Không thể kết nối đến hệ thống đánh giá. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng đánh giá. Vui lòng thử lại sau.'
     );
   }
 
@@ -225,7 +225,7 @@ export async function POST(request: Request, context: FeedbackRouteContext): Pro
     return errorResponse(
       503,
       'SYS_001',
-      'Không thể kết nối đến hệ thống đánh giá. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng đánh giá. Vui lòng thử lại sau.'
     );
   }
 

@@ -85,7 +85,7 @@ describe('StaffDirectoryScreen', () => {
     await user.selectOptions(within(dialog).getByLabelText('Vai trò'), 'COUNTER');
     expect(
       screen.getByText(
-        'Đổi vai trò không cập nhật quyền đăng nhập Keycloak. Liên hệ quản trị nền tảng nếu cần thu hồi quyền.'
+        'Đổi vai trò không tự động cập nhật quyền đăng nhập tài khoản. Liên hệ Quản trị viên nền tảng nếu cần thu hồi quyền.'
       )
     ).toBeInTheDocument();
   });

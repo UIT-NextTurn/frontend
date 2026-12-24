@@ -60,7 +60,7 @@ export async function GET(
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Hệ thống tra cứu phiếu chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng tra cứu phiếu chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 
@@ -80,7 +80,7 @@ export async function GET(
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Không thể kết nối đến hệ thống tra cứu phiếu. Vui lòng thử lại sau.'
+      'Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.'
     );
   }
 

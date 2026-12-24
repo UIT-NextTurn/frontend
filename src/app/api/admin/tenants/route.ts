@@ -69,7 +69,7 @@ export async function GET(request: Request) {
 
   if (!proxy.ok) {
     return buildPlatformAdminProxyErrorResponse(proxy, {
-      networkErrorMessage: 'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.',
+      networkErrorMessage: 'Không thể kết nối đến nền tảng quản lý cơ sở. Vui lòng thử lại sau.',
       invalidJsonMessage: 'Phản hồi danh sách cơ sở không hợp lệ. Vui lòng thử lại sau.',
     });
   }
@@ -164,7 +164,7 @@ export async function POST(request: Request) {
 
   if (!proxy.ok) {
     return buildPlatformAdminProxyErrorResponse(proxy, {
-      networkErrorMessage: 'Không thể kết nối đến hệ thống tạo cơ sở. Vui lòng thử lại sau.',
+      networkErrorMessage: 'Không thể kết nối đến nền tảng tạo cơ sở. Vui lòng thử lại sau.',
       invalidJsonMessage: 'Phản hồi tạo cơ sở không hợp lệ. Vui lòng thử lại sau.',
       domainErrorOverrides: {
         TENANT_010: {

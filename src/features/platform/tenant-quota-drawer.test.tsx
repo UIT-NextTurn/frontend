@@ -37,11 +37,11 @@ describe('TenantQuotaDrawer', () => {
     );
 
     // dailyTicketQuota starts at 500 -> toggle unlimited -> toggle back restores 500
-    const dailyCheckbox = screen.getByLabelText('Không giới hạn Hạn ngạch vé mỗi ngày');
+    const dailyCheckbox = screen.getByLabelText('Không giới hạn Hạn ngạch phiếu thứ tự mỗi ngày');
     fireEvent.click(dailyCheckbox);
-    expect(screen.queryByLabelText('Hạn ngạch vé mỗi ngày')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Hạn ngạch phiếu thứ tự mỗi ngày')).not.toBeInTheDocument();
     fireEvent.click(dailyCheckbox);
-    expect(screen.getByLabelText('Hạn ngạch vé mỗi ngày')).toHaveValue(500);
+    expect(screen.getByLabelText('Hạn ngạch phiếu thứ tự mỗi ngày')).toHaveValue(500);
 
     // maxServices started at -1 -> toggle off restores Standard Quota (100)
     const servicesCheckbox = screen.getByLabelText('Không giới hạn Hạn ngạch dịch vụ');

@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     return buildBffErrorResponse(
       503,
       'SYS_001',
-      'Hệ thống phiên khách hàng chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng phiên khách hàng chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 

@@ -192,7 +192,7 @@ describe('FeedbackExperience', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Hệ thống đang gặp sự cố tạm thời. Vui lòng kiểm tra kết nối và thử lại.'
+        'Nền tảng đang gặp sự cố tạm thời. Vui lòng kiểm tra kết nối và thử lại.'
       );
     });
     expect(screen.getByRole('button', { name: 'Gửi đánh giá' })).toBeInTheDocument();

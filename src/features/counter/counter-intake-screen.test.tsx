@@ -737,7 +737,7 @@ describe('CounterIntakeScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Không có số điện thoại?' }));
     const guidance = document.querySelector('[data-phoneless-guidance="true"]');
     expect(guidance).toHaveTextContent(
-      'MVP hiện chưa hỗ trợ cấp phiếu vãng lai không có số điện thoại'
+      'Hiện chưa hỗ trợ cấp phiếu vãng lai không có số điện thoại'
     );
     expect(guidance).toHaveTextContent('0000000000');
     await user.click(screen.getByRole('button', { name: 'Dùng số của người đi cùng' }));

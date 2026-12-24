@@ -79,7 +79,7 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
               <AlertCircle className="h-4 w-4" aria-hidden="true" />
               <AlertTitle>Không thể khởi tạo phiên đăng nhập</AlertTitle>
               <AlertDescription>
-                Hệ thống đăng nhập đang tạm thời gián đoạn. Vui lòng thử lại.
+                Nền tảng đăng nhập đang tạm thời gián đoạn. Vui lòng thử lại.
               </AlertDescription>
             </Alert>
           ) : null}

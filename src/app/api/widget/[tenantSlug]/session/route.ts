@@ -42,7 +42,7 @@ export async function GET(request: Request, context: WidgetSessionRouteContext) 
     return buildBffErrorResponse(
       503,
       'WIDGET_BACKEND_UNAVAILABLE',
-      'Hệ thống phiên tiện ích chưa sẵn sàng. Vui lòng thử lại sau.'
+      'Nền tảng phiên tiện ích chưa sẵn sàng. Vui lòng thử lại sau.'
     );
   }
 
