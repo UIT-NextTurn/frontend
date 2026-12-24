@@ -1,13 +1,12 @@
-export type TenantAdminNavIcon =
-  | 'activity'
-  | 'briefcase'
-  | 'users'
-  | 'calendar'
-  | 'qrCode'
-  | 'messageSquare'
-  | 'bell'
-  | 'code'
-  | 'shieldCheck';
+import {
+  TENANT_ADMIN_NAV_GROUP_DEFINITIONS,
+  TENANT_ADMIN_ROUTE_REGISTRY,
+  buildTenantAdminRouteHref,
+  type TenantAdminNavGroupId,
+  type TenantAdminNavIcon,
+} from './tenant-admin-route-registry';
+
+export type { TenantAdminNavGroupId, TenantAdminNavIcon };
 
 export interface TenantAdminNavItem {
   id: string;
@@ -19,95 +18,28 @@ export interface TenantAdminNavItem {
 }
 
 export interface TenantAdminNavGroup {
-  id: 'live-operations' | 'resources-and-schedule' | 'engagement-and-config';
+  id: TenantAdminNavGroupId;
   label: string;
   items: TenantAdminNavItem[];
 }
 
 /**
  * Builds the three-group navigation structure for the Tenant Administrator
- * Operational rail, aligned with GLOSSARY.md and DESIGN-SYSTEM.md.
+ * Operational rail from the shared route registry.
  */
 export function buildTenantAdminNavGroups(tenantSlug: string): TenantAdminNavGroup[] {
-  const base = `/${encodeURIComponent(tenantSlug)}/tenant`;
-
-  return [
-    {
-      id: 'live-operations',
-      label: 'Vận hành trực tiếp',
-      items: [
-        {
-          id: 'overview',
-          label: 'Tổng quan cơ sở',
-          href: base,
-          icon: 'activity',
-          exact: true,
-        },
-      ],
-    },
-    {
-      id: 'resources-and-schedule',
-      label: 'Tài nguyên và lịch',
-      items: [
-        {
-          id: 'services',
-          label: 'Danh mục dịch vụ',
-          href: `${base}/services`,
-          icon: 'briefcase',
-        },
-        {
-          id: 'staff',
-          label: 'Nhân sự',
-          href: `${base}/staff`,
-          icon: 'users',
-        },
-        {
-          id: 'schedule',
-          label: 'Lịch ca làm việc',
-          href: `${base}/schedule`,
-          icon: 'calendar',
-        },
-        {
-          id: 'reception-points',
-          label: 'Điểm tiếp đón',
-          href: `${base}/reception-points`,
-          icon: 'qrCode',
-        },
-      ],
-    },
-    {
-      id: 'engagement-and-config',
-      label: 'Tương tác và cấu hình',
-      items: [
-        {
-          id: 'feedback',
-          label: 'Đánh giá trải nghiệm',
-          href: `${base}/feedback`,
-          icon: 'messageSquare',
-          disabled: true,
-        },
-        {
-          id: 'notifications',
-          label: 'Thông báo',
-          href: `${base}/notifications`,
-          icon: 'bell',
-          disabled: true,
-        },
-        {
-          id: 'widget',
-          label: 'Tích hợp Widget',
-          href: `${base}/widget`,
-          icon: 'code',
-        },
-        {
-          id: 'sso',
-          label: 'Đăng nhập doanh nghiệp',
-          href: `${base}/sso`,
-          icon: 'shieldCheck',
-        },
-      ],
-    },
-  ];
+  return TENANT_ADMIN_NAV_GROUP_DEFINITIONS.map((group) => ({
+    id: group.id,
+    label: group.label,
+    items: TENANT_ADMIN_ROUTE_REGISTRY.filter((entry) => entry.group === group.id).map((entry) => ({
+      id: entry.id,
+      label: entry.label,
+      href: buildTenantAdminRouteHref(tenantSlug, entry.segment),
+      icon: entry.icon,
+      exact: entry.exact,
+      ...(entry.disabled ? { disabled: true } : {}),
+    })),
+  }));
 }
 
 function normalizePath(path: string): string {

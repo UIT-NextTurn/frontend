@@ -56,6 +56,10 @@ describe('TenantAdminShell', () => {
     const overviewLink = screen.getByRole('link', { name: 'Tổng quan cơ sở' });
     expect(overviewLink).not.toHaveAttribute('aria-current');
 
+    expect(screen.getByRole('link', { name: 'Phân tích và báo cáo' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/analytics'
+    );
     expect(screen.getByRole('link', { name: 'Nhân sự' })).toHaveAttribute(
       'href',
       '/pk-alpha/tenant/staff'
@@ -68,10 +72,14 @@ describe('TenantAdminShell', () => {
       'href',
       '/pk-alpha/tenant/reception-points'
     );
-    expect(screen.queryByRole('link', { name: 'Đánh giá trải nghiệm' })).not.toBeInTheDocument();
-    expect(screen.getByText('Đánh giá trải nghiệm').closest('[aria-disabled="true"]')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Thông báo' })).not.toBeInTheDocument();
-    expect(screen.getByText('Thông báo').closest('[aria-disabled="true"]')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Đánh giá trải nghiệm' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/feedback'
+    );
+    expect(screen.getByRole('link', { name: 'Thông báo' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant/notifications'
+    );
     expect(screen.getByRole('link', { name: 'Tích hợp Widget' })).toHaveAttribute(
       'href',
       '/pk-alpha/tenant/widget'
@@ -80,7 +88,63 @@ describe('TenantAdminShell', () => {
       'href',
       '/pk-alpha/tenant/sso'
     );
+    expect(document.querySelector('[aria-disabled="true"]')).toBeNull();
   });
+
+  it.each([
+    {
+      pathname: '/pk-alpha/tenant/analytics',
+      label: 'Phân tích và báo cáo',
+      href: '/pk-alpha/tenant/analytics',
+    },
+    {
+      pathname: '/pk-alpha/tenant/feedback',
+      label: 'Đánh giá trải nghiệm',
+      href: '/pk-alpha/tenant/feedback',
+    },
+    {
+      pathname: '/pk-alpha/tenant/notifications',
+      label: 'Thông báo',
+      href: '/pk-alpha/tenant/notifications',
+    },
+  ])(
+    'highlights $label with aria-current="page" on $pathname in both expanded and collapsed rail states',
+    async ({ pathname, label, href }) => {
+      const user = userEvent.setup();
+      mockUsePathname.mockReturnValue(pathname);
+
+      render(
+        <TenantAdminShell
+          tenantSlug="pk-alpha"
+          tenantCode="pk-alpha"
+          fullName="Nguyễn Văn An"
+          email="admin@pk-alpha.vn"
+        >
+          <div>Module content</div>
+        </TenantAdminShell>
+      );
+
+      const expandedLink = screen.getByRole('link', { name: label });
+      expect(expandedLink).toHaveAttribute('href', href);
+      expect(expandedLink).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByRole('link', { name: 'Tổng quan cơ sở' })).not.toHaveAttribute(
+        'aria-current'
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' }));
+
+      const collapsedLink = screen.getByRole('link', { name: label });
+      expect(collapsedLink).toHaveAttribute('href', href);
+      expect(collapsedLink).toHaveAttribute('aria-current', 'page');
+      expect(collapsedLink).toHaveAttribute('title', label);
+      expect(screen.getByRole('link', { name: 'Tổng quan cơ sở' })).not.toHaveAttribute(
+        'aria-current'
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Mở rộng thanh điều hướng' }));
+      expect(screen.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page');
+    }
+  );
 
   it('toggles rail collapse between 220px and 56px and persists state', async () => {
     const user = userEvent.setup();
