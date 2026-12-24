@@ -1051,6 +1051,9 @@ describe('AppointmentBookingScreen', () => {
 
     const mainEl = document.querySelector('main[data-presentation="widget"]');
     expect(mainEl).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /Quay lại danh mục dịch vụ/ })
+    ).not.toBeInTheDocument();
 
     await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
@@ -1077,5 +1080,20 @@ describe('AppointmentBookingScreen', () => {
       'APT-20261212-0099'
     );
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('renders a back link to the tenant service catalog in web mode', async () => {
+    mockFetchServices.mockResolvedValue(sampleServices);
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        presentation="web"
+      />
+    );
+
+    const backLink = await screen.findByRole('link', { name: /Quay lại danh mục dịch vụ/ });
+    expect(backLink).toHaveAttribute('href', '/pk-alpha');
   });
 });
