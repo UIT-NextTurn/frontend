@@ -1,11 +1,9 @@
-import { NextResponse } from 'next/server';
-
 import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
-import { requirePlatformAdminBff } from '@/lib/bff/platform-admin-auth';
+  buildPlatformAdminProxyErrorResponse,
+  buildPlatformAdminSuccessResponse,
+  proxyPlatformAdminBackend,
+  requirePlatformAdminBff,
+} from '@/lib/bff/platform-admin-auth';
 
 const ALLOWED_DAYS = new Set([7, 30, 90]);
 
@@ -30,57 +28,20 @@ export async function GET(request: Request) {
 
   const days = parseDaysParam(new URL(request.url).searchParams.get('days'));
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${auth.backendUrl}/api/v1/central/dashboard/overview?days=${days}`, {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${auth.accessToken}`,
-      },
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến hệ thống tổng quan nền tảng. Vui lòng thử lại sau.'
-    );
-  }
+  const proxy = await proxyPlatformAdminBackend({
+    auth,
+    method: 'GET',
+    path: '/api/v1/central/dashboard/overview',
+    query: { days: String(days) },
+  });
 
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi tổng quan nền tảng không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
+  if (!proxy.ok) {
+    return buildPlatformAdminProxyErrorResponse(proxy, {
+      networkErrorMessage:
+        'Không thể kết nối đến hệ thống tổng quan nền tảng. Vui lòng thử lại sau.',
+      invalidJsonMessage: 'Phản hồi tổng quan nền tảng không hợp lệ. Vui lòng thử lại sau.',
     });
   }
 
-  const envelope = parseBackendSuccessEnvelope(payload);
-  const data = envelope ? envelope.data : payload;
-
-  return NextResponse.json(
-    {
-      success: true,
-      data,
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPlatformAdminSuccessResponse(proxy.payload);
 }

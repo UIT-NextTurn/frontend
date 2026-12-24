@@ -1,5 +1,3 @@
-import { NextResponse } from 'next/server';
-
 import {
   normalizeTenantQuotas,
   validateQuotaInputs,
@@ -11,14 +9,14 @@ import {
 } from '@/features/platform/registration.schema';
 import { tenantMonitoringRowSchema, tenantStatusSchema } from '@/features/platform/tenant.types';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
-import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  mapBackendErrorEnvelope,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
+import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { normalizePaginatedResult, resolvePageRequest } from '@/lib/bff/pagination';
-import { requirePlatformAdminBff } from '@/lib/bff/platform-admin-auth';
+import {
+  buildPlatformAdminProxyErrorResponse,
+  buildPlatformAdminSuccessResponse,
+  proxyPlatformAdminBackend,
+  requirePlatformAdminBff,
+} from '@/lib/bff/platform-admin-auth';
 import { buildSortQuery } from '@/lib/bff/sort';
 
 /**
@@ -62,45 +60,21 @@ export async function GET(request: Request) {
     search.set('status', parsedStatus.data);
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${auth.backendUrl}/api/v1/central/tenants?${search.toString()}`, {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${auth.accessToken}`,
-      },
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.'
-    );
-  }
+  const proxy = await proxyPlatformAdminBackend({
+    auth,
+    method: 'GET',
+    path: '/api/v1/central/tenants',
+    query: search,
+  });
 
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi danh sách cơ sở không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
+  if (!proxy.ok) {
+    return buildPlatformAdminProxyErrorResponse(proxy, {
+      networkErrorMessage: 'Không thể kết nối đến hệ thống quản lý cơ sở. Vui lòng thử lại sau.',
+      invalidJsonMessage: 'Phản hồi danh sách cơ sở không hợp lệ. Vui lòng thử lại sau.',
     });
   }
 
-  const normalized = normalizePaginatedResult(payload, tenantMonitoringRowSchema);
+  const normalized = normalizePaginatedResult(proxy.payload, tenantMonitoringRowSchema);
   if (!normalized) {
     return buildBffErrorResponse(
       502,
@@ -109,18 +83,7 @@ export async function GET(request: Request) {
     );
   }
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: normalized,
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPlatformAdminSuccessResponse(normalized);
 }
 
 /**
@@ -192,67 +155,25 @@ export async function POST(request: Request) {
     outgoingBody.logoUrl = parsedIdentity.data.logoUrl;
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${auth.backendUrl}/api/v1/central/tenants`, {
-      method: 'POST',
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${auth.accessToken}`,
+  const proxy = await proxyPlatformAdminBackend({
+    auth,
+    method: 'POST',
+    path: '/api/v1/central/tenants',
+    body: outgoingBody,
+  });
+
+  if (!proxy.ok) {
+    return buildPlatformAdminProxyErrorResponse(proxy, {
+      networkErrorMessage: 'Không thể kết nối đến hệ thống tạo cơ sở. Vui lòng thử lại sau.',
+      invalidJsonMessage: 'Phản hồi tạo cơ sở không hợp lệ. Vui lòng thử lại sau.',
+      domainErrorOverrides: {
+        TENANT_010: {
+          status: 409,
+          message: TENANT_DUPLICATE_ERROR_MESSAGE,
+        },
       },
-      body: JSON.stringify(outgoingBody),
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến hệ thống tạo cơ sở. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi tạo cơ sở không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    const mapped = mapBackendErrorEnvelope({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-
-    if (mapped.errorCode === 'TENANT_010') {
-      return buildBffErrorResponse(409, 'TENANT_010', TENANT_DUPLICATE_ERROR_MESSAGE);
-    }
-
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
     });
   }
 
-  const envelope = parseBackendSuccessEnvelope(payload);
-  return NextResponse.json(
-    {
-      success: true,
-      data: envelope ? envelope.data : payload,
-    },
-    {
-      status: 201,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPlatformAdminSuccessResponse(proxy.payload, 201);
 }

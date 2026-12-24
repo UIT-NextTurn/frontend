@@ -62,6 +62,21 @@ describe('Tenant lifecycle BFF routes ([tenantId], reject, suspend, activate)', 
     expect(res.status).toBe(200);
   });
 
+  it('DELETE on upstream 204 returns HTTP 200 with null data and Cache-Control: no-store', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    const res = await DELETE(
+      new Request('http://localhost:3000/api/admin/tenants/t-1', {
+        method: 'DELETE',
+        headers: { origin: 'http://localhost:3000' },
+      }),
+      { params: Promise.resolve({ tenantId: 't-1' }) }
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toEqual({ success: true, data: null });
+  });
+
   it('DELETE maps 409 TENANT_016 without leaking raw code in message', async () => {
     jest
       .spyOn(global, 'fetch')
