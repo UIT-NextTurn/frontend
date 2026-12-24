@@ -157,7 +157,7 @@ export function AppointmentConfirmationExperience({
       <Shell presentation={presentation}>
         <Alert variant="destructive" className="space-y-3">
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-          <AlertTitle>Không thể tải thông tin lịch hẹn</AlertTitle>
+          <AlertTitle as="h1">Không thể tải thông tin lịch hẹn</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>{view.message}</p>
             <Button

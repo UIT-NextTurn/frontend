@@ -193,6 +193,7 @@ export function RouteRecoveryView({
             {resolvedEyebrow}
           </span>
           <CardTitle
+            as={contained ? 'h2' : 'h1'}
             className={cn(isWidget ? 'text-lg' : 'text-2xl', isLobby && 'text-nt-lobby-ink')}
           >
             {title}
@@ -215,7 +216,7 @@ export function RouteRecoveryView({
             ) : (
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
             )}
-            <AlertTitle>{resolvedAlertTitle}</AlertTitle>
+            <AlertTitle as={contained ? 'h3' : 'h2'}>{resolvedAlertTitle}</AlertTitle>
             <AlertDescription>{resolvedAlertMessage}</AlertDescription>
           </Alert>
 

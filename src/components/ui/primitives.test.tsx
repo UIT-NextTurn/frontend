@@ -74,7 +74,9 @@ describe('UI primitives', () => {
       </Card>
     );
 
-    expect(screen.getByText('Đăng nhập nhân sự')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Đăng nhập nhân sự' })
+    ).toBeInTheDocument();
     expect(screen.getByText('Mô tả')).toBeInTheDocument();
     expect(screen.getByText('Hỗ trợ')).toBeInTheDocument();
 
@@ -84,10 +86,37 @@ describe('UI primitives', () => {
     expect(card?.className).toContain('bg-nt-surface');
 
     const alert = screen.getByRole('alert');
+    expect(screen.getByRole('heading', { level: 3, name: 'Cảnh báo' })).toBeInTheDocument();
     expect(alert).toHaveTextContent('Cảnh báo');
     expect(alert).toHaveTextContent('Đang chờ phê duyệt');
     expect(alert.className).toContain('border-nt-amber-border');
     expect(alert.className).toContain('bg-nt-amber-wash');
     expect(alert.className).toContain('text-nt-amber-ink');
+  });
+
+  it('supports configurable heading levels via the `as` prop on CardTitle and AlertTitle', () => {
+    render(
+      <div>
+        <CardTitle as="h1">Tiêu đề trang</CardTitle>
+        <CardTitle as="h3">Tiêu đề phụ</CardTitle>
+        <CardTitle as="h4">Tiêu đề nhỏ</CardTitle>
+        <AlertTitle as="h1">Thông báo chính</AlertTitle>
+        <AlertTitle as="h2">Thông báo mục</AlertTitle>
+        <AlertTitle as="h4">Thông báo chi tiết</AlertTitle>
+      </div>
+    );
+
+    const h1Card = screen.getByRole('heading', { level: 1, name: 'Tiêu đề trang' });
+    expect(h1Card.className).toContain('text-xl');
+    expect(h1Card.className).toContain('font-bold');
+    expect(screen.getByRole('heading', { level: 3, name: 'Tiêu đề phụ' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: 'Tiêu đề nhỏ' })).toBeInTheDocument();
+
+    const h1Alert = screen.getByRole('heading', { level: 1, name: 'Thông báo chính' });
+    expect(h1Alert.className).toContain('font-semibold');
+    expect(screen.getByRole('heading', { level: 2, name: 'Thông báo mục' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'Thông báo chi tiết' })
+    ).toBeInTheDocument();
   });
 });

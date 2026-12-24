@@ -405,6 +405,7 @@ export function LobbyDisplayBoard({
       data-lobby-board="true"
       className="relative flex h-screen w-screen flex-col overflow-hidden bg-nt-lobby-bg text-nt-lobby-ink select-none"
     >
+      <h1 className="sr-only">{tenantName} — Màn hình sảnh</h1>
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-[clamp(1rem,2vw,2.25rem)] p-[clamp(1rem,2vw,2.25rem)]">
         {/* Left Column: Đang gọi số */}
         <section
@@ -481,9 +482,9 @@ export function LobbyDisplayBoard({
       {/* Footer Strip */}
       <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-nt-lobby-divider bg-nt-lobby-panel px-[clamp(1rem,2vw,2.25rem)] py-[clamp(0.6rem,1vw,1rem)]">
         <div className="flex min-w-0 items-center gap-3">
-          <h1 className="truncate text-[clamp(1rem,1.4vw,1.35rem)] font-bold text-nt-lobby-ink">
+          <p className="truncate text-[clamp(1rem,1.4vw,1.35rem)] font-bold text-nt-lobby-ink">
             {tenantName}
-          </h1>
+          </p>
           <span className="text-[clamp(0.8rem,1vw,0.95rem)] font-medium text-nt-lobby-muted">
             Màn hình sảnh
           </span>

@@ -69,6 +69,7 @@ export function CallingTicketCard({
       ref={(element) => {
         registerRef?.(ticket.id, element);
       }}
+      role="region"
       data-testid={`calling-card-${ticket.id}`}
       data-ticket-id={ticket.id}
       data-claimed={isClaimed ? 'true' : 'false'}
@@ -168,11 +169,7 @@ export function CallingTicketCard({
             'Tiếp nhận phục vụ'
           )}
         </Button>
-        <span
-          data-testid={`no-show-wrapper-${ticket.id}`}
-          aria-disabled={noShowLocked ? 'true' : undefined}
-          className="group relative inline-flex"
-        >
+        <span data-testid={`no-show-wrapper-${ticket.id}`} className="group relative inline-flex">
           <Button
             variant="destructive"
             size="sm"
@@ -243,6 +240,7 @@ export function ServingTicketCard({
 
   return (
     <div
+      role="region"
       data-testid={`serving-card-${ticket.id}`}
       data-ticket-id={ticket.id}
       data-card-status="SERVING"
@@ -327,7 +325,6 @@ export function WaitingTicketCard({ ticket }: WaitingTicketCardProps) {
       data-ticket-id={ticket.id}
       data-appointment={appointment ? 'true' : 'false'}
       data-locked={locked ? 'true' : 'false'}
-      aria-disabled={locked ? 'true' : undefined}
       className={cn(
         'rounded-nt-pane border border-nt-rule bg-nt-surface p-3',
         appointment && 'border-l-[3px] border-l-nt-brand',

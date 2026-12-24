@@ -194,7 +194,7 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
     <Card className="w-full max-w-[460px]">
       <CardHeader className="space-y-3">
         <div className="space-y-1">
-          <CardTitle>Đăng nhập nhân sự</CardTitle>
+          <CardTitle as="h1">Đăng nhập nhân sự</CardTitle>
           <CardDescription>
             Nhập mã cơ sở để chuyển đến cổng đăng nhập dành cho Quản trị viên cơ sở và Nhân viên
             quầy.
@@ -206,7 +206,7 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
         {bannerAlert ? (
           <Alert variant={bannerAlert.variant}>
             {renderAlertIcon(bannerAlert.icon)}
-            <AlertTitle>{bannerAlert.title}</AlertTitle>
+            <AlertTitle as="h2">{bannerAlert.title}</AlertTitle>
             <AlertDescription className="space-y-3">
               <p>{bannerAlert.description}</p>
               {bannerAlert.retryable ? (

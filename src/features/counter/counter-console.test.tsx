@@ -1343,9 +1343,8 @@ describe('CounterConsole', () => {
     renderConsole();
 
     const card = await screen.findByTestId('calling-card-t-call-1');
-    expect(within(card).getByTestId('no-show-wrapper-t-call-1')).toHaveAttribute(
-      'aria-disabled',
-      'true'
+    expect(within(card).getByTestId('no-show-wrapper-t-call-1')).not.toHaveAttribute(
+      'aria-disabled'
     );
     const noShowButton = within(card).getByRole('button', { name: 'Vắng mặt' });
     expect(noShowButton).toHaveAttribute('aria-disabled', 'true');
@@ -1469,9 +1468,8 @@ describe('CounterConsole', () => {
     renderConsole();
 
     const fastCard = await screen.findByTestId('calling-card-t-call-1');
-    expect(within(fastCard).getByTestId('no-show-wrapper-t-call-1')).toHaveAttribute(
-      'aria-disabled',
-      'true'
+    expect(within(fastCard).getByTestId('no-show-wrapper-t-call-1')).not.toHaveAttribute(
+      'aria-disabled'
     );
     const fastButton = within(fastCard).getByRole('button', { name: 'Vắng mặt' });
     expect(fastButton).toHaveAttribute('aria-disabled', 'true');

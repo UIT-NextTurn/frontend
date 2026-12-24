@@ -230,7 +230,7 @@ describe('CounterKanbanBoard', () => {
 
     const lockedCard = screen.getByTestId('waiting-card-t-wait-3');
     expect(lockedCard).toHaveAttribute('data-locked', 'true');
-    expect(lockedCard).toHaveAttribute('aria-disabled', 'true');
+    expect(lockedCard).not.toHaveAttribute('aria-disabled');
     expect(lockedCard.className).toContain('opacity-60');
     expect(within(lockedCard).getByText('Điểm phục vụ đặt hẹn đang bận')).toBeInTheDocument();
   });
@@ -319,9 +319,10 @@ describe('CounterKanbanBoard', () => {
       />
     );
     expect(registerRef).toHaveBeenCalledWith('t-call-1', expect.any(HTMLDivElement));
-    expect(screen.getByTestId('calling-card-t-call-1')).toBeInTheDocument();
+    expect(screen.getByTestId('calling-card-t-call-1')).toHaveAttribute('role', 'region');
 
     rerender(<ServingTicketCard ticket={servingTicket} isBusy={false} onComplete={onComplete} />);
+    expect(screen.getByTestId('serving-card-t-serve-1')).toHaveAttribute('role', 'region');
     expect(screen.getByTestId('serving-timer-t-serve-1')).toHaveTextContent('--:--');
     expect(screen.getByTestId('serving-timer-content-t-serve-1')).toHaveAttribute(
       'data-tone',
@@ -351,7 +352,7 @@ describe('CounterKanbanBoard', () => {
 
     const lockedCard = screen.getByTestId('calling-card-t-call-locked');
     const lockedWrapper = within(lockedCard).getByTestId('no-show-wrapper-t-call-locked');
-    expect(lockedWrapper).toHaveAttribute('aria-disabled', 'true');
+    expect(lockedWrapper).not.toHaveAttribute('aria-disabled');
     const lockedButton = within(lockedCard).getByRole('button', { name: 'Vắng mặt' });
     expect(lockedButton).toHaveAttribute('aria-disabled', 'true');
     expect(lockedButton).toBeEnabled();
