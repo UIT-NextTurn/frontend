@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { CheckInLandingShell } from '@/features/check-in/check-in-landing-shell';
@@ -5,6 +6,10 @@ import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Check-in tại điểm tiếp đón — NextTurn',
+};
 
 interface CheckInPageProps {
   params: Promise<{ tenantSlug: string }>;

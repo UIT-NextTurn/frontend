@@ -1,0 +1,134 @@
+import { expect, test } from '@playwright/test';
+
+import { type E2eServerHandle, startE2eServers } from './support/e2e-harness';
+import { createMockCounterRoutes, createCounterMockState } from './support/mock-counter-routes';
+import { createMockPlatformRoutes, createPlatformMockState } from './support/mock-platform-routes';
+import { installLoopbackNetworkGuard, type LoopbackNetworkGuard } from './support/network-guard';
+
+let servers: E2eServerHandle;
+let networkGuard: LoopbackNetworkGuard;
+
+const CAPTURE_SCREENSHOTS = process.env.CAPTURE_SCREENSHOTS === '1';
+
+test.beforeAll(async () => {
+  const counterState = createCounterMockState();
+  const platformState = createPlatformMockState();
+  servers = await startE2eServers({
+    extraRouteHandlers: [
+      ...createMockCounterRoutes(counterState),
+      ...createMockPlatformRoutes(platformState),
+    ],
+  });
+});
+
+test.afterAll(async () => {
+  await servers?.stop();
+});
+
+test.beforeEach(async ({ context }) => {
+  servers.resetState();
+  await context.clearCookies();
+  networkGuard = await installLoopbackNetworkGuard(context);
+});
+
+test.afterEach(() => {
+  networkGuard?.assertNoExternalRequests();
+});
+
+test.describe('PortalShell WCAG 2.2 accessibility and 320px reflow', () => {
+  test.use({ viewport: { width: 320, height: 800 } });
+
+  test('Platform Governance portal reflows at 320px, supports SkipLink and mobile drawer Escape, and sets unique titles', async ({
+    page,
+  }) => {
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-superadmin`);
+    await page.waitForURL('**/admin');
+    await expect(page).toHaveTitle('Tổng quan nền tảng — NextTurn');
+
+    // Zero horizontal overflow at 320px
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(overflow).toBe(false);
+
+    if (CAPTURE_SCREENSHOTS) {
+      await page.screenshot({ path: '/tmp/platform-320.png' });
+    }
+
+    // One Tab reveals SkipLink; Enter moves focus to <main id="main-content">
+    await page.keyboard.press('Tab');
+    const skipLink = page.getByRole('link', { name: 'Chuyển đến nội dung chính' });
+    await expect(skipLink).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#main-content')).toBeFocused();
+
+    // Open mobile drawer, verify navigation, press Escape to close and restore focus
+    const menuTrigger = page.getByRole('button', { name: 'Mở menu điều hướng' });
+    await menuTrigger.click();
+    const drawer = page.getByRole('dialog', { name: 'Điều hướng quản trị nền tảng' });
+    await expect(drawer).toBeVisible();
+
+    if (CAPTURE_SCREENSHOTS) {
+      await page.screenshot({ path: '/tmp/platform-320-drawer.png' });
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    await expect(menuTrigger).toBeFocused();
+
+    // Verify distinct titles on /admin/tenants and /admin/quotas
+    await page.goto(`${servers.baseUrl}/admin/tenants`);
+    await expect(page).toHaveTitle('Quản lý cơ sở — NextTurn');
+    await page.goto(`${servers.baseUrl}/admin/quotas`);
+    await expect(page).toHaveTitle('Giám sát hạn ngạch — NextTurn');
+  });
+
+  test('Counter portal and ActiveDeskStrip reflow at 320px with SkipLink and mobile drawer', async ({
+    page,
+  }) => {
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-counter-staff`);
+    await page.waitForURL('**/pk-alpha/counter');
+
+    const strip = page.getByTestId('active-desk-strip');
+    await expect(strip).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(overflow).toBe(false);
+
+    if (CAPTURE_SCREENSHOTS) {
+      await page.screenshot({ path: '/tmp/counter-320.png' });
+    }
+
+    await page.keyboard.press('Tab');
+    const skipLink = page.getByRole('link', { name: 'Chuyển đến nội dung chính' });
+    await expect(skipLink).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#main-content')).toBeFocused();
+  });
+
+  test('Tenant Admin portal reflows at 320px and exposes SkipLink on first Tab', async ({
+    page,
+  }) => {
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL('**/pk-alpha/tenant');
+    await expect(page.getByRole('heading', { name: 'Tổng quan cơ sở' })).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(overflow).toBe(false);
+
+    await page.keyboard.press('Tab');
+    const skipLink = page.getByRole('link', { name: 'Chuyển đến nội dung chính' });
+    await expect(skipLink).toBeFocused();
+
+    if (CAPTURE_SCREENSHOTS) {
+      await page.screenshot({ path: '/tmp/tenant-320-skiplink.png' });
+    }
+
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#main-content')).toBeFocused();
+  });
+});

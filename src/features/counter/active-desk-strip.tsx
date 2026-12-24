@@ -142,9 +142,9 @@ export function ActiveDeskStrip({
   return (
     <div
       data-testid="active-desk-strip"
-      className="sticky top-0 z-30 flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-nt-rule bg-nt-surface px-4 py-2"
+      className="z-30 flex min-h-16 h-auto shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-nt-rule bg-nt-surface px-4 py-2 md:sticky md:top-0"
     >
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         <Label htmlFor="counter-service-scope" className="whitespace-nowrap">
           Dịch vụ đang phụ trách
         </Label>
@@ -155,7 +155,7 @@ export function ActiveDeskStrip({
             const value = event.target.value;
             onServiceChange(value === '' ? null : value);
           }}
-          className="h-10 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2.5 text-sm text-nt-ink transition-colors duration-150 focus-visible:border-nt-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/15 motion-reduce:transition-none"
+          className="h-10 max-w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2.5 text-sm text-nt-ink transition-colors duration-150 focus-visible:border-nt-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/15 motion-reduce:transition-none"
         >
           <option value="">Chọn dịch vụ</option>
           {services.map((service) => (
@@ -166,8 +166,8 @@ export function ActiveDeskStrip({
         </select>
       </div>
 
-      <div className="flex min-w-0 shrink-0 flex-col justify-center gap-1">
-        <div className="flex items-center gap-2">
+      <div className="flex min-w-0 max-w-full flex-col justify-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Label htmlFor="counter-call-label" className="whitespace-nowrap">
             Quầy phục vụ
           </Label>
@@ -181,7 +181,7 @@ export function ActiveDeskStrip({
             placeholder="Ví dụ: Quầy 02"
             aria-invalid={callLabelError ? 'true' : undefined}
             aria-describedby={callLabelError ? 'counter-call-label-error' : undefined}
-            className="h-10 min-h-[40px] w-40 py-1.5"
+            className="h-10 min-h-[40px] w-40 max-w-full py-1.5"
           />
         </div>
         {callLabelError && (
@@ -299,7 +299,7 @@ export function ActiveDeskStrip({
           data-testid="active-ticket-spotlight"
           data-spotlight-status={spotlight.status}
           className={cn(
-            'flex min-w-0 shrink-0 items-center gap-2 rounded-nt-control border px-2.5 py-1',
+            'flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-nt-control border px-2.5 py-1',
             spotlight.status === 'CALLING'
               ? 'border-nt-amber-border bg-nt-amber-wash'
               : 'border-nt-moss-border bg-nt-moss-wash'
@@ -329,7 +329,7 @@ export function ActiveDeskStrip({
         </div>
       ) : null}
 
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
         <span
           data-testid="refresh-countdown"
           className="font-tabular whitespace-nowrap font-mono text-xs text-nt-ink-muted"

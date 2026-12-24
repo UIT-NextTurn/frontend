@@ -31,10 +31,10 @@ export default async function TenantWidgetSetupPage({ params }: TenantWidgetSetu
   const setup = await loadTenantWidgetSetup(tenantSlug);
 
   return (
-    <main data-mode="operational" className="flex-1 bg-nt-paper text-nt-ink">
+    <div data-mode="operational" className="flex-1 bg-nt-paper text-nt-ink">
       <div className="mx-auto w-full max-w-[960px] px-4 py-8 sm:px-6">
         <TenantWidgetSetupScreen setup={setup} />
       </div>
-    </main>
+    </div>
   );
 }

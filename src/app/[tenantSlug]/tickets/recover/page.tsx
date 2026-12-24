@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { CustomerWebShell } from '@/features/customer/customer-web-shell';
@@ -7,6 +8,10 @@ import { TicketRecoveryScreen } from '@/features/tickets/ticket-recovery-screen'
 import { resolveTenantBranding } from '@/lib/tenant/branding';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Tra cứu phiếu thứ tự — NextTurn',
+};
 
 interface TicketRecoverPageProps {
   params: Promise<{ tenantSlug: string }>;

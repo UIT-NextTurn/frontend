@@ -1,9 +1,14 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { TenantLifecycleScreen } from '@/features/platform/tenant-lifecycle-screen';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Quản lý cơ sở — NextTurn',
+};
 
 export default function AdminTenantsPage() {
   return (

@@ -1,9 +1,14 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
 import { KpiGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { PlatformOverviewScreen } from '@/features/platform/platform-overview-screen';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Tổng quan nền tảng — NextTurn',
+};
 
 export default function AdminOverviewPage() {
   return (

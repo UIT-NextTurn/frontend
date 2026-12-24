@@ -52,10 +52,10 @@ describe('/[tenantSlug]/tenant/feedback page', () => {
     mockCookieGet.mockReturnValue(undefined);
 
     const ui = await TenantFeedbackPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
-    render(ui);
+    const { container } = render(ui);
 
     expect(mockRedirect).not.toHaveBeenCalled();
-    expect(screen.getByRole('main')).toHaveAttribute('data-mode', 'operational');
+    expect(container.firstElementChild).toHaveAttribute('data-mode', 'operational');
     expect(
       screen.getByRole('heading', { level: 1, name: 'Đánh giá trải nghiệm' })
     ).toBeInTheDocument();
@@ -74,9 +74,9 @@ describe('/[tenantSlug]/tenant/feedback page', () => {
     });
 
     const ui = await TenantFeedbackPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
-    render(ui);
+    const { container } = render(ui);
 
-    expect(screen.getByRole('main')).toHaveAttribute('data-mode', 'operational');
+    expect(container.firstElementChild).toHaveAttribute('data-mode', 'operational');
     expect(screen.getByText('Quản trị viên cơ sở')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Đánh giá trải nghiệm' })

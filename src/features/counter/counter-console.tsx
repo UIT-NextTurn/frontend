@@ -825,7 +825,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const board = snapshot?.board;
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-console">
+    <div className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-console">
       <h1 className="sr-only">Bảng điều phối hàng đợi</h1>
 
       <ActiveDeskStrip
@@ -980,6 +980,6 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
           }
         }}
       />
-    </main>
+    </div>
   );
 }

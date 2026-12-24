@@ -192,7 +192,7 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
   };
 
   return (
-    <main data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
+    <div data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
       <div className="mx-auto max-w-[920px] space-y-5">
         <header className="border-b border-nt-rule pb-4">
           <h1 className="text-xl font-semibold tracking-tight text-nt-ink">
@@ -478,6 +478,6 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
         isPending={deleteMutation.isPending}
         errorMessage={deleteError}
       />
-    </main>
+    </div>
   );
 }
