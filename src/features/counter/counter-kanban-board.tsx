@@ -1,9 +1,15 @@
 'use client';
 
+import { Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { CallingTicketCard, ServingTicketCard, WaitingTicketCard } from './counter-ticket-cards';
+import {
+  CallingTicketCard,
+  ServingTicketCard,
+  WaitingTicketCard,
+  type PendingCounterAction,
+} from './counter-ticket-cards';
 import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import {
   getCallingColumnTickets,
@@ -14,6 +20,8 @@ import type { CounterLocalClaim } from './counter-queue-storage';
 import type { CounterBoardTicket, CounterService, CounterTicket } from './counter-snapshot.schema';
 import { resolveTicketStandardDuration } from './counter-workstation-timing';
 
+export type { PendingCounterAction } from './counter-ticket-cards';
+
 export interface CounterKanbanBoardProps {
   callingTickets: CounterBoardTicket[];
   servingTickets: CounterBoardTicket[];
@@ -21,6 +29,7 @@ export interface CounterKanbanBoardProps {
   localClaim: CounterLocalClaim | null;
   deskCallLabel: string;
   isBusy: boolean;
+  pendingAction?: PendingCounterAction | null;
   serverNowMs?: number;
   canCallNext: boolean;
   callNextHint?: string | null;
@@ -78,6 +87,7 @@ export function CounterKanbanBoard({
   localClaim,
   deskCallLabel,
   isBusy,
+  pendingAction = null,
   serverNowMs = Number.NaN,
   canCallNext,
   callNextHint,
@@ -94,6 +104,7 @@ export function CounterKanbanBoard({
   const calling = getCallingColumnTickets(callingTickets, localClaim);
   const serving = getStatusColumnTickets(servingTickets, 'SERVING');
   const waiting = getStatusColumnTickets(waitingTickets, 'WAITING');
+  const isCallNextPending = pendingAction?.type === 'call-next';
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -110,6 +121,7 @@ export function CounterKanbanBoard({
             isClaimed={isCallingTicketClaimed(ticket, localClaim)}
             deskCallLabel={deskCallLabel}
             isBusy={isBusy}
+            pendingAction={pendingAction}
             serverNowMs={serverNowMs}
             onRecall={onRecall}
             onServe={onServe}
@@ -130,6 +142,7 @@ export function CounterKanbanBoard({
             key={ticket.id}
             ticket={ticket}
             isBusy={isBusy}
+            pendingAction={pendingAction}
             onComplete={onComplete}
             serviceStandardDuration={resolveTicketStandardDuration(ticket, fullTickets, services)}
             serverNowMs={serverNowMs}
@@ -149,9 +162,21 @@ export function CounterKanbanBoard({
               className="w-full"
               onClick={onCallNext}
               disabled={!canCallNext || isBusy}
+              aria-busy={isCallNextPending ? 'true' : undefined}
               aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.callNext}
             >
-              Gọi số tiếp theo
+              {isCallNextPending ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>Đang gọi số…</span>
+                </>
+              ) : (
+                'Gọi số tiếp theo'
+              )}
             </Button>
             {callNextHint && <p className="mt-1.5 text-xs text-nt-ink-muted">{callNextHint}</p>}
           </>

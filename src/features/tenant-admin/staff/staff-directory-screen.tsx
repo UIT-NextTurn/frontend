@@ -12,6 +12,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -861,9 +862,16 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               label="Đang tải danh sách dịch vụ đang hoạt động…"
             />
           ) : activeServices.length === 0 ? (
-            <p className="text-sm text-nt-ink-muted">
-              Chưa có dịch vụ nào ở trạng thái hoạt động để phân công.
-            </p>
+            <div className="space-y-3 rounded-nt-control border border-nt-rule bg-nt-paper p-4">
+              <p className="text-sm text-nt-ink-muted">
+                Chưa có dịch vụ nào ở trạng thái hoạt động để phân công.
+              </p>
+              <Button asChild size="sm" variant="default" className="min-h-[38px]">
+                <Link href={`/${encodeURIComponent(tenantSlug)}/tenant/services`}>
+                  Tạo dịch vụ hoạt động
+                </Link>
+              </Button>
+            </div>
           ) : (
             <ul className="space-y-2">
               {activeServices.map((service) => {

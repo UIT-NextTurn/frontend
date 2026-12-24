@@ -233,6 +233,19 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
     }
   };
 
+  const openCreateDrawer = () => {
+    setCreateError(null);
+    form.reset({
+      pointCode: '',
+      pointName: '',
+      locationLabel: '',
+      serviceId: '',
+      qrMode: 'DYNAMIC',
+      rotationSeconds: 60,
+    });
+    setCreateOpen(true);
+  };
+
   return (
     <main data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
       <div className="mx-auto max-w-[1240px] space-y-5">
@@ -243,21 +256,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
               Quản lý điểm quét mã QR check-in tại sảnh và quầy phục vụ.
             </p>
           </div>
-          <Button
-            type="button"
-            onClick={() => {
-              setCreateError(null);
-              form.reset({
-                pointCode: '',
-                pointName: '',
-                locationLabel: '',
-                serviceId: '',
-                qrMode: 'DYNAMIC',
-                rotationSeconds: 60,
-              });
-              setCreateOpen(true);
-            }}
-          >
+          <Button type="button" onClick={openCreateDrawer}>
             <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <span>Tạo điểm tiếp đón</span>
           </Button>
@@ -307,8 +306,24 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                     </tr>
                   ) : points.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-10 text-center text-sm text-nt-ink-muted">
-                        Chưa có điểm tiếp đón nào được tạo.
+                      <td colSpan={5} className="px-4 py-10 text-center">
+                        <div className="mx-auto flex max-w-md flex-col items-center gap-3">
+                          <p className="text-sm font-medium text-nt-ink">
+                            Chưa có điểm tiếp đón nào được tạo.
+                          </p>
+                          <p className="text-xs text-nt-ink-muted">
+                            Tạo điểm tiếp đón đầu tiên để hiển thị mã QR check-in tại quầy.
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="min-h-[38px]"
+                            onClick={openCreateDrawer}
+                          >
+                            <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Tạo điểm tiếp đón đầu tiên</span>
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ) : (

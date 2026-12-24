@@ -649,6 +649,10 @@ describe('CounterConsole', () => {
         name: 'Vắng mặt',
       })
     );
+    const confirmDialog = await screen.findByRole('alertdialog');
+    expect(confirmDialog).toHaveTextContent('B-001');
+    expect(mockedNoShow).not.toHaveBeenCalled();
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Xác nhận vắng mặt' }));
     await waitFor(() => {
       expect(mockedNoShow).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
     });
@@ -1397,7 +1401,11 @@ describe('CounterConsole', () => {
     expect(within(card).queryByRole('tooltip')).not.toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'n' });
+    const confirmDialog = await screen.findByRole('alertdialog');
+    expect(confirmDialog).toHaveTextContent('B-001');
+    expect(mockedNoShow).not.toHaveBeenCalled();
 
+    fireEvent.keyDown(window, { key: 'Enter' });
     await waitFor(() => {
       expect(mockedNoShow).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
     });
@@ -1809,6 +1817,10 @@ describe('CounterConsole', () => {
     });
 
     fireEvent.keyDown(window, { key: 'n' });
+    const confirmDialog = await screen.findByRole('alertdialog');
+    expect(confirmDialog).toHaveTextContent('B-001');
+    expect(mockedNoShow).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'Enter' });
     await waitFor(() => {
       expect(mockedNoShow).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
     });
@@ -2147,6 +2159,194 @@ describe('CounterConsole', () => {
         counterLabel: 'Quầy 02',
       });
     });
+  });
+
+  it('shows per-action pending spinner and aria-busy only on the active button while a mutation is in flight', async () => {
+    const user = userEvent.setup();
+    let resolveRecall: ((ticket: CounterTicket) => void) | null = null;
+    mockedRecall.mockImplementationOnce(
+      () =>
+        new Promise<CounterTicket>((resolve) => {
+          resolveRecall = resolve;
+        })
+    );
+    renderConsole();
+    const card1 = await screen.findByTestId('calling-card-t-call-1');
+    const card2 = await screen.findByTestId('calling-card-t-call-2');
+
+    await user.click(within(card1).getByRole('button', { name: 'Gọi lại' }));
+
+    const activeRecall = await within(card1).findByRole('button', { name: 'Đang gọi lại…' });
+    expect(activeRecall).toBeDisabled();
+    expect(activeRecall).toHaveAttribute('aria-busy', 'true');
+    expect(activeRecall.querySelector('svg.animate-spin')).not.toBeNull();
+
+    const siblingServe = within(card1).getByRole('button', { name: 'Tiếp nhận phục vụ' });
+    expect(siblingServe).toBeDisabled();
+    expect(siblingServe).not.toHaveAttribute('aria-busy');
+    expect(siblingServe.querySelector('svg.animate-spin')).toBeNull();
+
+    const otherCardRecall = within(card2).getByRole('button', { name: 'Gọi lại' });
+    expect(otherCardRecall).toBeDisabled();
+    expect(otherCardRecall).not.toHaveAttribute('aria-busy');
+
+    await act(async () => {
+      resolveRecall?.(makeTicketResponse());
+    });
+
+    await waitFor(() => {
+      expect(within(card1).getByRole('button', { name: 'Gọi lại' })).toBeEnabled();
+    });
+    expect(within(card1).getByRole('button', { name: 'Gọi lại' })).not.toHaveAttribute('aria-busy');
+  });
+
+  it('focuses confirm button on no-show dialog open, cancels with Escape restoring calling card focus, and suppresses global shortcuts while open', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            counterLabel: 'Quầy 02',
+            version: 4,
+            recallCount: 3,
+          }),
+        ],
+      },
+    });
+    renderConsole();
+    const card = await screen.findByTestId('calling-card-t-call-1');
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Quầy 02');
+
+    await user.click(within(card).getByRole('button', { name: 'Vắng mặt' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('B-001');
+    const confirmButton = within(dialog).getByRole('button', { name: 'Xác nhận vắng mặt' });
+    expect(confirmButton).toHaveFocus();
+    expect(confirmButton.className).toContain('bg-nt-crimson-ink');
+
+    // Global shortcuts must be ignored while dialog is open.
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    fireEvent.keyDown(window, { key: 'r' });
+    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.keyDown(window, { key: 'c' });
+    fireEvent.keyDown(window, { key: 'n' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockedCallNext).not.toHaveBeenCalled();
+    expect(mockedRecall).not.toHaveBeenCalled();
+    expect(mockedServe).not.toHaveBeenCalled();
+    expect(mockedComplete).not.toHaveBeenCalled();
+    expect(mockedNoShow).not.toHaveBeenCalled();
+
+    // Pressing Escape cancels and restores focus to the calling card.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+    expect(card).toHaveFocus();
+    expect(mockedNoShow).not.toHaveBeenCalled();
+  });
+
+  it('blocks Escape and backdrop clicks while the no-show mutation is in flight', async () => {
+    const user = userEvent.setup();
+    let resolveNoShow: ((ticket: CounterTicket) => void) | null = null;
+    mockedNoShow.mockImplementationOnce(
+      () =>
+        new Promise<CounterTicket>((resolve) => {
+          resolveNoShow = resolve;
+        })
+    );
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            counterLabel: 'Quầy 02',
+            version: 4,
+            recallCount: 3,
+          }),
+        ],
+      },
+    });
+    renderConsole();
+    const card = await screen.findByTestId('calling-card-t-call-1');
+
+    await user.click(within(card).getByRole('button', { name: 'Vắng mặt' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận vắng mặt' }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Đang xử lý…' })).toBeDisabled();
+    });
+    expect(within(dialog).getByRole('button', { name: 'Đang xử lý…' })).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+    expect(within(dialog).getByRole('button', { name: 'Hủy' })).toBeDisabled();
+
+    // Escape and backdrop clicks must not close the dialog while in flight.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(dialog.parentElement!);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveNoShow?.(makeTicketResponse({ status: 'NO_SHOW' }));
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('auto-closes the no-show confirmation dialog if a background refresh removes the ticket from callingTickets', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            counterLabel: 'Quầy 02',
+            version: 4,
+            recallCount: 3,
+          }),
+        ],
+      },
+    });
+    renderConsole();
+    const card = await screen.findByTestId('calling-card-t-call-1');
+
+    await user.click(within(card).getByRole('button', { name: 'Vắng mặt' }));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        callingTickets: [],
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+    expect(mockedNoShow).not.toHaveBeenCalled();
   });
 
   it('replaces the empty Kanban board with a Vietnamese session-expired recovery card on HTTP 401 and allows manual retry', async () => {

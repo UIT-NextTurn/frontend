@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -220,6 +221,17 @@ export function CreateShiftDrawer({
               </option>
             ))}
           </select>
+          {activeSpecialists.length === 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
+              <span>Chưa có Điểm phục vụ đang hoạt động để xếp ca.</span>
+              <Link
+                href={`/${encodeURIComponent(tenantSlug)}/tenant/staff`}
+                className="font-semibold underline hover:text-nt-ink"
+              >
+                Đi tới Nhân sự
+              </Link>
+            </div>
+          )}
           {createForm.formState.errors.staffId && (
             <p className="text-xs text-nt-crimson-ink">
               {createForm.formState.errors.staffId.message}
@@ -251,10 +263,18 @@ export function CreateShiftDrawer({
             )}
           </select>
           {selectedCreateStaff && assignedServicesForStaff.length === 0 && (
-            <p className="text-xs text-nt-amber-ink">
-              Điểm phục vụ này chưa có dịch vụ đang hoạt động. Vui lòng phân công dịch vụ trước khi
-              xếp ca.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
+              <span>
+                Điểm phục vụ này chưa có dịch vụ đang hoạt động. Vui lòng phân công dịch vụ trước
+                khi xếp ca.
+              </span>
+              <Link
+                href={`/${encodeURIComponent(tenantSlug)}/tenant/staff`}
+                className="font-semibold underline hover:text-nt-ink"
+              >
+                Phân công tại Nhân sự
+              </Link>
+            </div>
           )}
           {createForm.formState.errors.serviceId && (
             <p className="text-xs text-nt-crimson-ink">

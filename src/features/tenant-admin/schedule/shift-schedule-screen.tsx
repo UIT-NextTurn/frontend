@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Settings2, XCircle } from 'lucide-react';
+import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -129,6 +130,15 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
     [allSpecialists]
   );
   const allServices = useMemo(() => servicesQuery.data?.items ?? [], [servicesQuery.data]);
+  const activeServices = useMemo(
+    () => allServices.filter((service) => service.status === 'ACTIVE'),
+    [allServices]
+  );
+  const tenantBasePath = `/${encodeURIComponent(tenantSlug)}/tenant`;
+  const missingActiveServices = !servicesQuery.isLoading && activeServices.length === 0;
+  const missingActiveSpecialists = !specialistsQuery.isLoading && activeSpecialists.length === 0;
+  const isMatrixLoading =
+    shiftsQuery.isLoading || specialistsQuery.isLoading || servicesQuery.isLoading;
 
   // Build matrix rows: active records + inactive records that still have shifts in this week.
   const matrixRows = useMemo(() => {
@@ -331,7 +341,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                 </tr>
               </thead>
               <tbody className="divide-y divide-nt-rule">
-                {shiftsQuery.isLoading ? (
+                {isMatrixLoading ? (
                   <tr>
                     <td colSpan={8} className="p-0">
                       <TableSkeleton
@@ -345,8 +355,41 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                   </tr>
                 ) : matrixRows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-nt-ink-muted">
-                      Chưa có Điểm phục vụ hoặc dịch vụ hoạt động để hiển thị lịch.
+                    <td colSpan={8} className="px-4 py-10 text-center">
+                      <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
+                        <p className="text-sm font-medium text-nt-ink">
+                          {missingActiveServices && missingActiveSpecialists
+                            ? 'Chưa có dịch vụ và Điểm phục vụ đang hoạt động để hiển thị lịch.'
+                            : missingActiveServices
+                              ? 'Chưa có dịch vụ đang hoạt động để hiển thị lịch.'
+                              : missingActiveSpecialists
+                                ? 'Chưa có Điểm phục vụ đang hoạt động để hiển thị lịch.'
+                                : 'Chưa có Điểm phục vụ hoặc dịch vụ hoạt động để hiển thị lịch.'}
+                        </p>
+                        <p className="text-xs text-nt-ink-muted">
+                          Hãy thiết lập các tài nguyên tiền đề đang hoạt động trước khi xếp ca làm
+                          việc.
+                        </p>
+                        {(missingActiveServices || missingActiveSpecialists) && (
+                          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                            {missingActiveServices && (
+                              <Button asChild size="sm" variant="default" className="min-h-[38px]">
+                                <Link href={`${tenantBasePath}/services`}>Tạo dịch vụ</Link>
+                              </Button>
+                            )}
+                            {missingActiveSpecialists && (
+                              <Button
+                                asChild
+                                size="sm"
+                                variant={missingActiveServices ? 'secondary' : 'default'}
+                                className="min-h-[38px]"
+                              >
+                                <Link href={`${tenantBasePath}/staff`}>Tạo Điểm phục vụ</Link>
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (
