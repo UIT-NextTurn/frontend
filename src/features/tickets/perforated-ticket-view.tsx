@@ -1,10 +1,11 @@
 'use client';
 
-import { BellRing, Check, Copy, Star, Ticket } from 'lucide-react';
+import { BellRing, Check, Copy, Pause, Play, Star, Ticket } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { PublicTicketConnectionStatus } from '@/features/tickets/public-ticket-connection-status';
 import {
@@ -22,6 +23,8 @@ import {
   type PublicTicketStatus,
 } from '@/lib/sse/public-ticket';
 import { cn } from '@/lib/utils';
+
+export const CALLING_PULSE_DURATION_MS = 5_000;
 
 export interface PerforatedTicketViewProps {
   tenantSlug: string;
@@ -119,7 +122,12 @@ export function PerforatedTicketView({
     liveTicket?.approachingTurnAlert ?? initialTicket.approachingTurnAlert;
   const feedbackToken = liveTicket?.feedbackToken ?? initialTicket.feedbackToken;
 
+  const { announce } = useLiveAnnouncer();
   const [copied, setCopied] = useState(false);
+  const [pulseStoppedForCall, setPulseStoppedForCall] = useState(false);
+  const [isPulsePaused, setIsPulsePaused] = useState(false);
+  const previousStatusRef = useRef<PublicTicketStatus>(status);
+  const previousApproachingRef = useRef<boolean>(approachingTurnAlert);
   const [turnAlertNotifier] = useState(createTurnAlertNotifier);
   const turnAlertPermission = useSyncExternalStore(
     turnAlertNotifier.subscribe,
@@ -202,6 +210,41 @@ export function PerforatedTicketView({
     tenantSlug,
   ]);
 
+  // Auto-stop CALLING pulse after 5 seconds (WCAG 2.2 SC 2.2.2 Technique G11).
+  useEffect(() => {
+    if (status !== 'CALLING') {
+      return;
+    }
+
+    const stopHandle = window.setTimeout(() => {
+      setPulseStoppedForCall(true);
+    }, CALLING_PULSE_DURATION_MS);
+
+    return () => {
+      window.clearTimeout(stopHandle);
+      setPulseStoppedForCall(false);
+    };
+  }, [status]);
+
+  // Announce live ticket status transitions and approaching turn alerts via persistent LiveAnnouncer.
+  useEffect(() => {
+    if (previousStatusRef.current !== status) {
+      previousStatusRef.current = status;
+      announce(
+        getStatusBannerCopy(status, counterLabel),
+        status === 'CALLING' ? 'assertive' : 'polite'
+      );
+    }
+  }, [announce, counterLabel, status]);
+
+  useEffect(() => {
+    const wasApproaching = previousApproachingRef.current;
+    previousApproachingRef.current = approachingTurnAlert;
+    if (!wasApproaching && approachingTurnAlert && status === 'WAITING') {
+      announce('Sắp đến lượt của bạn. Vui lòng có mặt gần khu vực quầy phục vụ.', 'polite');
+    }
+  }, [announce, approachingTurnAlert, status]);
+
   const handleCopyLink = useCallback(async () => {
     if (typeof window === 'undefined') {
       return;
@@ -209,13 +252,27 @@ export function PerforatedTicketView({
     try {
       await navigator.clipboard?.writeText(window.location.href);
       setCopied(true);
+      announce('Đã sao chép liên kết phiếu thứ tự.', 'polite');
       window.setTimeout(() => setCopied(false), 2_000);
     } catch {
       setCopied(false);
     }
-  }, []);
+  }, [announce]);
+
+  const handleTogglePulse = useCallback(() => {
+    const nextPaused = !isPulsePaused;
+    setIsPulsePaused(nextPaused);
+    if (!nextPaused) {
+      setPulseStoppedForCall(false);
+    }
+    announce(
+      nextPaused ? 'Đã dừng hiệu ứng nhấp nháy.' : 'Đã bật lại hiệu ứng nhấp nháy.',
+      'polite'
+    );
+  }, [announce, isPulsePaused]);
 
   const isCalling = status === 'CALLING';
+  const isPulsing = isCalling && !pulseStoppedForCall && !isPulsePaused;
   const isCompleted = status === 'COMPLETED';
   const isActiveTicket = status === 'WAITING' || status === 'CALLING' || status === 'SERVING';
   const showTurnAlertControl = isActiveTicket && turnAlertPermission !== 'unsupported';
@@ -260,12 +317,13 @@ export function PerforatedTicketView({
             {/* Live Status Banner */}
             <div
               role="status"
-              aria-live="polite"
+              aria-live="off"
               data-ticket-status-banner={status}
+              data-pulse-active={isPulsing ? 'true' : 'false'}
               className={cn(
                 'rounded-nt-pane border p-4',
-                status === 'CALLING' &&
-                  'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink animate-pulse motion-reduce:animate-none',
+                status === 'CALLING' && 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink',
+                isPulsing && 'animate-pulse motion-reduce:animate-none',
                 status === 'SERVING' && 'border-nt-brand-border bg-nt-brand-wash text-nt-brand',
                 status === 'WAITING' && 'border-nt-rule bg-nt-well text-nt-ink',
                 status === 'COMPLETED' && 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink',
@@ -282,6 +340,25 @@ export function PerforatedTicketView({
               <p className="mt-2 text-sm leading-relaxed">
                 {getStatusBannerCopy(status, counterLabel)}
               </p>
+              {isCalling ? (
+                <div className="mt-2.5 flex justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-pressed={isPulsePaused}
+                    onClick={handleTogglePulse}
+                    className="h-8 gap-1.5 border-nt-amber-border bg-nt-customer-card px-2.5 text-xs text-nt-amber-ink hover:bg-nt-well"
+                  >
+                    {isPulsePaused ? (
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{isPulsePaused ? 'Bật nhấp nháy' : 'Dừng nhấp nháy'}</span>
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -297,7 +374,7 @@ export function PerforatedTicketView({
             {approachingTurnAlert && status === 'WAITING' ? (
               <div
                 role="status"
-                aria-live="polite"
+                aria-live="off"
                 data-approaching-alert="true"
                 className="flex items-start gap-2.5 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash p-3 text-sm font-medium text-nt-amber-ink"
               >

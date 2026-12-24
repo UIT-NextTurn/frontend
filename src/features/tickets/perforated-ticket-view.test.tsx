@@ -1,11 +1,12 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { TICKET_LEDGER_STORAGE_KEY } from '@/lib/ledger/ticket-ledger';
 import { createMockEventSourceHarness } from '@/lib/testing/mock-event-source';
 
-import { PerforatedTicketView } from './perforated-ticket-view';
+import { CALLING_PULSE_DURATION_MS, PerforatedTicketView } from './perforated-ticket-view';
 
 function makeTicket(overrides: Partial<ProjectedPublicTicket> = {}): ProjectedPublicTicket {
   return {
@@ -475,5 +476,62 @@ describe('PerforatedTicketView', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Thông báo đến lượt' })).not.toBeInTheDocument();
+  });
+
+  it('stops CALLING pulse after 5 seconds, supports manual pause toggle, and announces copy-link politely', async () => {
+    jest.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    try {
+      const harness = createMockEventSourceHarness();
+      render(
+        <LiveAnnouncerProvider>
+          <PerforatedTicketView
+            tenantSlug="clinic-sai-gon"
+            tenantName="Phòng khám Sài Gòn"
+            initialTicket={makeTicket({ status: 'CALLING', counterLabel: 'Phòng 201' })}
+            eventSourceFactory={harness.factory}
+          />
+        </LiveAnnouncerProvider>
+      );
+
+      const statusBanner = document.querySelector('[data-ticket-status-banner="CALLING"]');
+      expect(statusBanner).toHaveAttribute('data-pulse-active', 'true');
+      expect(statusBanner?.className).toContain('animate-pulse');
+      expect(statusBanner?.className).toContain('motion-reduce:animate-none');
+
+      // Manual pause control stops pulse immediately
+      const pausePulseBtn = screen.getByRole('button', { name: 'Dừng nhấp nháy' });
+      expect(pausePulseBtn).toHaveAttribute('aria-pressed', 'false');
+      await user.click(pausePulseBtn);
+      expect(statusBanner).toHaveAttribute('data-pulse-active', 'false');
+      expect(statusBanner?.className).not.toContain('animate-pulse');
+
+      // Re-enabling starts pulse, then 5-second timer stops it automatically
+      await user.click(screen.getByRole('button', { name: 'Bật nhấp nháy' }));
+      expect(statusBanner).toHaveAttribute('data-pulse-active', 'true');
+      act(() => {
+        jest.advanceTimersByTime(CALLING_PULSE_DURATION_MS);
+      });
+      expect(statusBanner).toHaveAttribute('data-pulse-active', 'false');
+
+      // Copy link announces politely via persistent LiveAnnouncer
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      await user.click(screen.getByRole('button', { name: 'Sao chép liên kết' }));
+      expect(writeText).toHaveBeenCalledTimes(1);
+      const politeRegion = document.querySelector('[data-live-announcer="polite"]');
+      await waitFor(() => {
+        expect(politeRegion).toHaveTextContent('Đã sao chép liên kết phiếu thứ tự.');
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

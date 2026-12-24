@@ -3,8 +3,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Activity, Building2, Gauge, LayoutDashboard, Shield } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import {
   PortalShell,
   type PortalNavGroup,
@@ -95,6 +96,7 @@ export function PlatformGovernanceShell({
   children,
 }: PlatformGovernanceShellProps) {
   const pathname = usePathname();
+  const { announce } = useLiveAnnouncer();
 
   const { data: healthStatus = 'healthy' } = useQuery({
     queryKey: ['platform', 'health'],
@@ -102,6 +104,20 @@ export function PlatformGovernanceShell({
     refetchInterval: 60_000,
     staleTime: 30_000,
   });
+
+  const previousHealthStatusRef = useRef<'healthy' | 'degraded'>(healthStatus);
+
+  useEffect(() => {
+    if (previousHealthStatusRef.current !== healthStatus) {
+      previousHealthStatusRef.current = healthStatus;
+      announce(
+        healthStatus === 'degraded'
+          ? 'Cảnh báo: Hạ tầng gián đoạn.'
+          : 'Hạ tầng đã ổn định trở lại.',
+        healthStatus === 'degraded' ? 'assertive' : 'polite'
+      );
+    }
+  }, [announce, healthStatus]);
 
   const { data: pendingCount = 0 } = useQuery({
     queryKey: ['platform', 'pending-badge'],

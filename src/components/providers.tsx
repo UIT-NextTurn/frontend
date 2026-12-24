@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { type ReactNode, useState } from 'react';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+
 interface AppProvidersProps {
   children: ReactNode;
 }
@@ -23,7 +25,9 @@ export function AppProviders({ children }: AppProvidersProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <NuqsAdapter>{children}</NuqsAdapter>
+      <NuqsAdapter>
+        <LiveAnnouncerProvider>{children}</LiveAnnouncerProvider>
+      </NuqsAdapter>
     </QueryClientProvider>
   );
 }
