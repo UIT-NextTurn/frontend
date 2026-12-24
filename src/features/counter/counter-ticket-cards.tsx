@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { Tooltip } from '@/components/ui/tooltip';
 import { getCallLabelDiffNote, isWaitingTicketLocked } from './counter-queue-view';
 import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import { ServingServiceTimer } from './counter-serving-timer';
@@ -168,10 +169,13 @@ export function CallingTicketCard({
             'Tiếp nhận phục vụ'
           )}
         </Button>
-        <span
-          data-testid={`no-show-wrapper-${ticket.id}`}
-          aria-disabled={noShowLocked ? 'true' : undefined}
-          className="group relative inline-flex"
+        <Tooltip
+          id={`no-show-tooltip-${ticket.id}`}
+          content={NO_SHOW_LOCKED_MESSAGE}
+          disabled={!noShowLocked}
+          testId={`no-show-tooltip-${ticket.id}`}
+          wrapperTestId={`no-show-wrapper-${ticket.id}`}
+          wrapperAriaDisabled={noShowLocked ? 'true' : undefined}
         >
           <Button
             variant="destructive"
@@ -197,17 +201,7 @@ export function CallingTicketCard({
               'Vắng mặt'
             )}
           </Button>
-          {noShowLocked && (
-            <span
-              id={`no-show-tooltip-${ticket.id}`}
-              role="tooltip"
-              data-testid={`no-show-tooltip-${ticket.id}`}
-              className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden whitespace-nowrap rounded-nt-control border border-nt-rule-strong bg-nt-ink px-2 py-1 text-xs font-medium text-nt-surface shadow-nt-popover group-hover:block group-focus-within:block"
-            >
-              {NO_SHOW_LOCKED_MESSAGE}
-            </span>
-          )}
-        </span>
+        </Tooltip>
       </div>
     </div>
   );

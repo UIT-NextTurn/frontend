@@ -73,7 +73,9 @@ describe('ReceptionPointsScreen', () => {
     expect(screen.queryByRole('button', { name: /chỉnh sửa/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /xóa/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Xem chi tiết Quầy phụ' }));
+    const viewInactiveQrButton = screen.getByRole('button', { name: 'Xem QR Quầy phụ' });
+    expect(viewInactiveQrButton).toHaveTextContent('Xem QR');
+    await user.click(viewInactiveQrButton);
     expect(screen.getByText('Điểm tiếp đón đang đóng')).toBeInTheDocument();
 
     const qrCalls = fetchSpy.mock.calls.filter(([url]) => String(url).includes('/qr'));
@@ -129,7 +131,7 @@ describe('ReceptionPointsScreen', () => {
     );
     await user.click(within(deactivateModal).getByRole('button', { name: 'Hủy' }));
 
-    await user.click(screen.getByRole('button', { name: 'Xem chi tiết Sảnh chính' }));
+    await user.click(screen.getByRole('button', { name: 'Xem QR Sảnh chính' }));
     expect(
       await screen.findByText('https://booking.nextturn.vn/pk-alpha/check-in?token=tok-1')
     ).toBeInTheDocument();
@@ -181,7 +183,7 @@ describe('ReceptionPointsScreen', () => {
       renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
       expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Xem chi tiết Sảnh chính' }));
+      await user.click(screen.getByRole('button', { name: 'Xem QR Sảnh chính' }));
 
       const qrSvg = await screen.findByRole('img', { name: 'Mã QR check-in Sảnh chính' });
       expect(qrSvg.tagName.toLowerCase()).toBe('svg');
@@ -253,7 +255,7 @@ describe('ReceptionPointsScreen', () => {
       renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
       expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Xem chi tiết Sảnh chính' }));
+      await user.click(screen.getByRole('button', { name: 'Xem QR Sảnh chính' }));
       expect(
         await screen.findByText('https://booking.nextturn.vn/pk-alpha/check-in?token=tok-same')
       ).toBeInTheDocument();
