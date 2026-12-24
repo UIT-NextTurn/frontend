@@ -8,7 +8,7 @@ import { WidgetShell } from '@/features/widget/widget-shell';
 import { getWidgetTenantPublicConfig } from '@/lib/widget/widget-config';
 
 export const metadata: Metadata = {
-  title: 'Đặt lịch hẹn — NextTurn',
+  title: 'Widget đặt lịch hẹn — NextTurn',
 };
 
 export interface TenantWidgetPageProps {

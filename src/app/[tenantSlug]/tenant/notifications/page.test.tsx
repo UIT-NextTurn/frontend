@@ -54,10 +54,10 @@ describe('/[tenantSlug]/tenant/notifications page', () => {
     const ui = await TenantNotificationsPage({
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
     });
-    render(ui);
+    const { container } = render(ui);
 
     expect(mockRedirect).not.toHaveBeenCalled();
-    expect(screen.getByRole('main')).toHaveAttribute('data-mode', 'operational');
+    expect(container.firstElementChild).toHaveAttribute('data-mode', 'operational');
     expect(screen.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeInTheDocument();
     expect(screen.getByText('pk-alpha')).toBeInTheDocument();
     expect(screen.getByTestId('tenant-notifications-screen')).toHaveTextContent(
@@ -78,9 +78,9 @@ describe('/[tenantSlug]/tenant/notifications page', () => {
     const ui = await TenantNotificationsPage({
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
     });
-    render(ui);
+    const { container } = render(ui);
 
-    expect(screen.getByRole('main')).toHaveAttribute('data-mode', 'operational');
+    expect(container.firstElementChild).toHaveAttribute('data-mode', 'operational');
     expect(screen.getByText('Quản trị viên cơ sở')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeInTheDocument();
     expect(screen.getByText('pk-alpha')).toBeInTheDocument();

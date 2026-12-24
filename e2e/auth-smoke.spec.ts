@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { type E2eServerHandle, startE2eServers } from './support/e2e-harness';
 import { installLoopbackNetworkGuard, type LoopbackNetworkGuard } from './support/network-guard';
@@ -10,6 +10,18 @@ async function expectTouchTarget(locator: Locator): Promise<void> {
   const box = await locator.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+}
+
+async function openPortalNavigationIfMobile(page: Page): Promise<Locator> {
+  const viewportWidth = page.viewportSize()?.width ?? 1280;
+  if (viewportWidth < 768) {
+    const menuTrigger = page.getByRole('button', { name: 'Mở menu điều hướng' });
+    await menuTrigger.click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+    return drawer;
+  }
+  return page.locator('aside');
 }
 
 test.beforeAll(async () => {
@@ -194,7 +206,8 @@ test.describe('Authentication & Entry Flows E2E', () => {
     await page.goto(`${servers.baseUrl}/login`);
     await page.waitForURL(`**/pk-alpha/tenant`);
 
-    const logoutButton = page.getByRole('button', { name: 'Đăng xuất' });
+    const tenantNav = await openPortalNavigationIfMobile(page);
+    const logoutButton = tenantNav.getByRole('button', { name: 'Đăng xuất' });
     await expectTouchTarget(logoutButton);
     await logoutButton.click();
     await page.waitForURL(`**/login`);
@@ -207,7 +220,8 @@ test.describe('Authentication & Entry Flows E2E', () => {
   }) => {
     await page.goto(`${servers.baseUrl}/auth/callback?code=code-counter-staff`);
     await page.waitForURL(`**/pk-alpha/counter`);
-    await expect(page.getByText('Nhân viên quầy', { exact: true })).toBeVisible();
+    const counterNav = await openPortalNavigationIfMobile(page);
+    await expect(counterNav.getByText('Nhân viên quầy', { exact: true })).toBeVisible();
 
     await page.goto(`${servers.baseUrl}/pk-alpha/tenant`);
     await expect(page.locator('main [role="alert"]')).toContainText('Truy cập bị từ chối');
@@ -217,10 +231,11 @@ test.describe('Authentication & Entry Flows E2E', () => {
 
     await page.goto(`${servers.baseUrl}/auth/callback?code=code-superadmin`);
     await page.waitForURL(`**/admin`);
-    await expect(page.getByText('Quản trị viên nền tảng', { exact: true })).toBeVisible();
+    const adminNav = await openPortalNavigationIfMobile(page);
+    await expect(adminNav.getByText('Quản trị viên nền tảng', { exact: true })).toBeVisible();
     await expect(page.getByText(/Đổi mã cơ sở/i)).toHaveCount(0);
 
-    const adminLogoutButton = page.getByRole('button', { name: 'Đăng xuất' });
+    const adminLogoutButton = adminNav.getByRole('button', { name: 'Đăng xuất' });
     await expectTouchTarget(adminLogoutButton);
     await adminLogoutButton.click();
     await page.waitForURL(`**/login`);

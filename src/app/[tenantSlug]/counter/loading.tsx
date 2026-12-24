@@ -6,7 +6,7 @@ import { BoardSkeleton, Skeleton } from '@/components/ui/skeleton';
  */
 export default function CounterLoading() {
   return (
-    <main data-mode="operational" className="flex-1 bg-nt-paper px-4 py-5 text-nt-ink sm:px-6">
+    <div data-mode="operational" className="flex-1 bg-nt-paper px-4 py-5 text-nt-ink sm:px-6">
       <div className="space-y-4">
         <div
           aria-hidden="true"
@@ -29,6 +29,6 @@ export default function CounterLoading() {
           label="Đang tải bảng điều phối quầy..."
         />
       </div>
-    </main>
+    </div>
   );
 }
