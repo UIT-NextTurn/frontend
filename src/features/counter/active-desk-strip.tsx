@@ -230,7 +230,7 @@ export function ActiveDeskStrip({
           className={cn(
             'h-10 min-h-[40px] gap-1.5 px-2.5 text-xs font-medium',
             shortcutsEnabled
-              ? 'border-nt-brand-border bg-nt-brand-wash text-nt-brand hover:bg-nt-brand-wash/80'
+              ? 'border-nt-brand bg-nt-brand-wash text-nt-brand hover:bg-nt-brand-wash/80'
               : 'border-nt-rule-strong bg-nt-well text-nt-ink-muted hover:bg-nt-well/80'
           )}
         >
