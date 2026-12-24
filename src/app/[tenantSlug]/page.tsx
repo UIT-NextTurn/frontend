@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { ServiceDiscoveryScreen } from '@/features/discovery/service-discovery-screen';
@@ -21,6 +22,9 @@ export default async function TenantDiscoveryPage({ params }: TenantDiscoveryPag
   const profileResult = await fetchTenantProfile(tenantSlug);
 
   if (!profileResult.ok) {
+    if (profileResult.status === 404) {
+      notFound();
+    }
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 

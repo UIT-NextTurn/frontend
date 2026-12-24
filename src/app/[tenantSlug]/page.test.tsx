@@ -1,8 +1,15 @@
 import { render, screen } from '@testing-library/react';
+import { notFound } from 'next/navigation';
 
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 
 import TenantDiscoveryPage from './page';
+
+jest.mock('next/navigation', () => ({
+  notFound: jest.fn(() => {
+    throw new Error('NEXT_NOT_FOUND');
+  }),
+}));
 
 jest.mock('@/features/discovery/tenant-profile', () => ({
   fetchTenantProfile: jest.fn(),
@@ -23,10 +30,12 @@ jest.mock('@/features/discovery/service-discovery-screen', () => ({
 }));
 
 const mockFetchTenantProfile = jest.mocked(fetchTenantProfile);
+const mockNotFound = jest.mocked(notFound);
 
 describe('/[tenantSlug] service discovery page', () => {
   afterEach(() => {
     mockFetchTenantProfile.mockReset();
+    mockNotFound.mockClear();
   });
 
   it('resolves the verified tenant name and mounts the discovery screen', async () => {
@@ -42,21 +51,34 @@ describe('/[tenantSlug] service discovery page', () => {
     expect(screen.getByTestId('discovery-screen')).toHaveTextContent('pk-alpha:Phòng khám Alpha');
   });
 
-  it('renders the unavailable state when the tenant cannot be resolved', async () => {
+  it('invokes notFound() when tenant profile resolution returns HTTP 404', async () => {
     mockFetchTenantProfile.mockResolvedValue({
       ok: false,
       status: 404,
       message: 'Không tìm thấy cơ sở bạn truy cập. Vui lòng kiểm tra lại đường dẫn.',
     });
 
-    const ui = await TenantDiscoveryPage({ params: Promise.resolve({ tenantSlug: 'pk-unknown' }) });
+    await expect(
+      TenantDiscoveryPage({ params: Promise.resolve({ tenantSlug: 'pk-unknown' }) })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(mockNotFound).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the unavailable state when tenant resolution fails with a non-404 status', async () => {
+    mockFetchTenantProfile.mockResolvedValue({
+      ok: false,
+      status: 503,
+      message: 'Không thể kết nối đến hệ thống đặt lịch. Vui lòng thử lại sau.',
+    });
+
+    const ui = await TenantDiscoveryPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) });
     render(ui);
 
     expect(
       screen.getByRole('heading', { level: 1, name: 'Không thể mở trang đặt lịch' })
     ).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Không tìm thấy cơ sở bạn truy cập. Vui lòng kiểm tra lại đường dẫn.'
+      'Không thể kết nối đến hệ thống đặt lịch. Vui lòng thử lại sau.'
     );
     expect(screen.queryByTestId('discovery-screen')).not.toBeInTheDocument();
   });
