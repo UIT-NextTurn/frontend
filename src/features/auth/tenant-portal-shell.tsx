@@ -8,7 +8,10 @@ import {
   computePortalDestination,
 } from '@/features/auth/auth-session.schema';
 import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
-import { getServerSession } from '@/lib/auth/session-cookies';
+import {
+  getServerSession,
+  resolveResumeRedirectIfRefreshable,
+} from '@/lib/auth/session-cookies';
 
 export interface TenantPortalOptions {
   tenantSlug: string;
@@ -28,7 +31,8 @@ export async function authorizeTenantPortal({
 }: TenantPortalOptions): Promise<TenantPortalAuthorizationResult> {
   const session = await getServerSession();
   if (!session) {
-    redirect('/login');
+    const resumeUrl = await resolveResumeRedirectIfRefreshable(`/${tenantSlug}/tenant`);
+    redirect(resumeUrl ?? '/login');
   }
 
   if (session.primaryRole !== requiredRole || session.tenantCode !== tenantSlug) {

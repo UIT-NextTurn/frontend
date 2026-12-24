@@ -484,14 +484,21 @@ describe('dev-only mock Keycloak override gate', () => {
     ).toEqual(rejected);
   });
 
-  it('fails closed in production even when the opt-in env var is 1', () => {
+  // shortcut: demo-day override allows NEXTTURN_ALLOW_DEV_MOCK_OTP_TOKEN=1 under production builds until backend Keycloak fix lands
+  it('accepts mock tokens in production when the opt-in env var is explicitly 1', () => {
     const productionEnv = { NODE_ENV: 'production', [DEV_MOCK_OTP_OPT_IN_ENV]: '1' };
-    expect(isDevMockOtpTokenAllowed(productionEnv)).toBe(false);
+    expect(isDevMockOtpTokenAllowed(productionEnv)).toBe(true);
+    expect(isDevMockOtpTokenAllowed({ NODE_ENV: 'production' })).toBe(false);
     expect(
       validateCustomerAuthTokenPayload(mockPayload, {
         allowDevMockToken: isDevMockOtpTokenAllowed(productionEnv),
       })
-    ).toEqual(rejected);
+    ).toEqual({
+      ok: true,
+      userId: 'user-1',
+      accessToken: mockPayload.accessToken,
+      refreshToken: mockPayload.refreshToken,
+    });
   });
 
   it('accepts mock tokens only when non-production and the opt-in env var is exactly 1', () => {

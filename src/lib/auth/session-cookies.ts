@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import type { NextResponse } from 'next/server';
 
 import {
@@ -156,4 +156,31 @@ export async function getServerSession(): Promise<AuthUserSummary | null> {
   }
 
   return session;
+}
+
+/**
+ * Returns a `/api/auth/resume?next=...` redirect target when `nt_refresh_token`
+ * is still present after `nt_access_token` expires, preserving the current
+ * portal path forwarded by `proxy.ts`.
+ */
+export async function resolveResumeRedirectIfRefreshable(
+  fallbackPath: string
+): Promise<string | null> {
+  const { refreshToken } = await getServerAuthCookies();
+  if (!refreshToken) {
+    return null;
+  }
+
+  let nextPath = fallbackPath;
+  try {
+    const headerList = await headers();
+    const forwardedPath = headerList?.get?.('x-nt-pathname')?.trim();
+    if (forwardedPath && forwardedPath.startsWith('/') && !forwardedPath.startsWith('//')) {
+      nextPath = forwardedPath;
+    }
+  } catch {
+    // Fall back to portal root when headers() is unavailable (e.g., isolated unit tests).
+  }
+
+  return `/api/auth/resume?next=${encodeURIComponent(nextPath)}`;
 }

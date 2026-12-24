@@ -5,7 +5,9 @@ import { redirect } from 'next/navigation';
 
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
 import { TenantSelectionForm } from '@/features/auth/tenant-selection-form';
-import { getServerSession } from '@/lib/auth/session-cookies';
+import { getServerAuthCookies, getServerSession } from '@/lib/auth/session-cookies';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Đăng nhập nhân sự — NextTurn',
@@ -20,6 +22,14 @@ export default async function LoginPage() {
     const destination = computePortalDestination(session.primaryRole, session.tenantCode);
     if (destination) {
       redirect(destination);
+    }
+  }
+
+  const { refreshToken, session: staleSession } = await getServerAuthCookies();
+  if (refreshToken && staleSession) {
+    const destination = computePortalDestination(staleSession.primaryRole, staleSession.tenantCode);
+    if (destination) {
+      redirect(`/api/auth/resume?next=${encodeURIComponent(destination)}`);
     }
   }
 

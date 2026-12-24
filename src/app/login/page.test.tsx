@@ -366,7 +366,7 @@ describe('/login Tenant Selection', () => {
     }
   );
 
-  it('renders login form instead of redirecting when access token is absent even if refresh token remains', async () => {
+  it('bounces refresh-only sessions through /api/auth/resume instead of looping directly to the portal', async () => {
     mockCookieGet.mockImplementation((name: string) => {
       if (name === 'nt_refresh_token') {
         return { name, value: 'active-refresh-jwt' };
@@ -387,16 +387,13 @@ describe('/login Tenant Selection', () => {
       return undefined;
     });
 
-    const ui = await LoginPage();
-    render(ui);
-
-    expect(mockRedirect).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Đăng nhập nhân sự' })
-    ).toBeInTheDocument();
+    await expect(LoginPage()).rejects.toThrow(
+      'NEXT_REDIRECT:/api/auth/resume?next=%2Fspa-a%2Fcounter'
+    );
+    expect(mockRedirect).toHaveBeenCalledWith('/api/auth/resume?next=%2Fspa-a%2Fcounter');
   });
 
-  it('renders login form instead of redirecting when access token JWT is expired', async () => {
+  it('renders login form when access token JWT is expired and no refresh token exists', async () => {
     const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
     const payload = Buffer.from(JSON.stringify({ exp: 1 })).toString('base64url');
     const expiredJwt = `${header}.${payload}.sig`;

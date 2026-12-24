@@ -209,7 +209,10 @@ describe('CounterShell', () => {
     await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST' });
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/auth/logout',
+        expect.objectContaining({ method: 'POST' })
+      );
       expect(mockReplace).toHaveBeenCalledWith('/login');
     });
   });
