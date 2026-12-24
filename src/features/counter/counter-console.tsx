@@ -17,6 +17,7 @@ import {
 } from './counter-api';
 import { CounterKanbanBoard } from './counter-kanban-board';
 import { CounterServicePointDock } from './counter-service-point-dock';
+import { CounterSessionExpiredCard } from './counter-session-expired-card';
 import {
   findAppointedCallingTicket,
   resolveActiveCallingTicket,
@@ -45,9 +46,11 @@ import {
 import {
   COUNTER_STORAGE_CHANGE_EVENT,
   MAX_CALL_LABEL_LENGTH,
+  buildCounterStorageScope,
   getCounterLocalClaimSnapshot,
   getRecentCallLabelsSnapshot,
   normalizeCounterCallLabel,
+  readRecentCallLabels,
   readRememberedCounterService,
   rememberRecentCallLabel,
   writeCounterLocalClaim,
@@ -117,9 +120,11 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     isRefreshing,
     isMutationInFlight,
     error: snapshotError,
+    sessionExpired,
     countdownSeconds,
     serverClockOffsetMs,
     refresh,
+    markSessionExpired,
     runMutation,
   } = useCounterSnapshot(trimmedUrlServiceId);
 
@@ -127,6 +132,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const [callLabelError, setCallLabelError] = useState<string | null>(null);
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const callLabelInputRef = useRef<HTMLInputElement>(null);
+  const restoredCallLabelScopeRef = useRef<string | null>(null);
   const recentCallLabels = useSyncExternalStore(
     subscribeCounterStorage,
     () => getRecentCallLabelsSnapshot(tenantCode, userId),
@@ -203,6 +209,20 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         : null,
     [activeServices, trimmedUrlServiceId]
   );
+
+  useEffect(() => {
+    const scope = buildCounterStorageScope(tenantCode, userId);
+    if (restoredCallLabelScopeRef.current === scope) {
+      return;
+    }
+    restoredCallLabelScopeRef.current = scope;
+    const latestLabel = readRecentCallLabels(tenantCode, userId)[0] ?? '';
+    const restoreCallLabel = () => {
+      setCallLabel(latestLabel);
+      setCallLabelError(null);
+    };
+    restoreCallLabel();
+  }, [tenantCode, userId]);
 
   useEffect(() => {
     if (trimmedUrlServiceId || services.length === 0) {
@@ -362,18 +382,41 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   }, []);
 
   const handleCallLabelBlur = useCallback(() => {
-    setCallLabel((previous) => normalizeCounterCallLabel(previous));
-  }, []);
+    const normalized = normalizeCounterCallLabel(callLabel);
+    setCallLabel(normalized);
+    if (normalized) {
+      saveCallLabel(normalized);
+    }
+  }, [callLabel, saveCallLabel]);
 
-  const handleSelectRecentCallLabel = useCallback((label: string) => {
-    setCallLabel(label);
-    setCallLabelError(null);
-    callLabelInputRef.current?.focus();
-  }, []);
+  const handleSelectRecentCallLabel = useCallback(
+    (label: string) => {
+      const normalized = normalizeCounterCallLabel(label);
+      setCallLabel(normalized);
+      setCallLabelError(null);
+      if (normalized) {
+        saveCallLabel(normalized);
+      }
+      callLabelInputRef.current?.focus();
+    },
+    [saveCallLabel]
+  );
+
+  const handleRetrySession = useCallback(() => {
+    setActionError(null);
+    setConflictBanner(null);
+    refresh();
+  }, [refresh]);
 
   const handleTransitionError = useCallback(
     (caught: unknown, ticket: CounterBoardTicket, expectedStatus: CounterTicketStatus) => {
       const info = readCounterErrorInfo(caught);
+      if (info?.status === 401) {
+        setActionError(null);
+        setConflictBanner(null);
+        markSessionExpired();
+        return;
+      }
       if (info?.errorCode === 'QUEUE_012') {
         setActionError(null);
         setConflictBanner(`Phiếu ${ticket.ticketCode}: ${QUEUE_CONFLICT_FALLBACK_MESSAGE}`);
@@ -389,7 +432,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       setConflictBanner(null);
       setActionError(resolveCounterErrorMessage(caught, TRANSITION_ERROR_FALLBACK));
     },
-    [refresh, snapshot]
+    [markSessionExpired, refresh, snapshot]
   );
 
   const handleCallNext = useCallback(async () => {
@@ -423,6 +466,12 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         pendingConflictRef.current = null;
       } catch (caught) {
         const info = readCounterErrorInfo(caught);
+        if (info?.status === 401) {
+          setActionError(null);
+          setConflictBanner(null);
+          markSessionExpired();
+          return;
+        }
         if (info?.errorCode === 'COUNTER_007') {
           const claimedTicket = callingTickets.find((ticket) =>
             isCallingTicketClaimed(ticket, localClaim)
@@ -457,6 +506,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     callingTickets,
     localClaim,
     focusCallingCard,
+    markSessionExpired,
     refresh,
   ]);
 
@@ -592,6 +642,9 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (sessionExpired) {
+        return;
+      }
       const shortcut = resolveCounterShortcut(event, document.activeElement);
       if (!shortcut) {
         return;
@@ -661,6 +714,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [
+    sessionExpired,
     selectedService,
     isMutationInFlight,
     serverClockOffsetMs,
@@ -705,73 +759,77 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="space-y-3 p-4">
-          {snapshotError && (
-            <Alert variant="destructive" data-testid="snapshot-error-banner">
-              <AlertDescription>{snapshotError}</AlertDescription>
-            </Alert>
-          )}
-          {servicesError && (
-            <Alert variant="warning" data-testid="services-error-banner">
-              <AlertDescription>{servicesError}</AlertDescription>
-            </Alert>
-          )}
-          {conflictBanner && (
-            <Alert variant="warning" data-testid="conflict-banner">
-              <AlertTitle>Phiếu thứ tự vừa thay đổi</AlertTitle>
-              <AlertDescription>{conflictBanner}</AlertDescription>
-            </Alert>
-          )}
-          {actionError && (
-            <Alert variant="destructive" data-testid="action-error-banner">
-              <AlertDescription>{actionError}</AlertDescription>
-            </Alert>
-          )}
-          {!snapshot && isRefreshing && (
-            <p
-              role="status"
-              className="rounded-nt-pane border border-nt-rule bg-nt-surface px-4 py-3 text-sm text-nt-ink-muted"
-            >
-              Đang tải bảng điều phối...
-            </p>
-          )}
+        {sessionExpired ? (
+          <CounterSessionExpiredCard onRetry={handleRetrySession} />
+        ) : (
+          <div className="space-y-3 p-4">
+            {snapshotError && (
+              <Alert variant="destructive" data-testid="snapshot-error-banner">
+                <AlertDescription>{snapshotError}</AlertDescription>
+              </Alert>
+            )}
+            {servicesError && (
+              <Alert variant="warning" data-testid="services-error-banner">
+                <AlertDescription>{servicesError}</AlertDescription>
+              </Alert>
+            )}
+            {conflictBanner && (
+              <Alert variant="warning" data-testid="conflict-banner">
+                <AlertTitle>Phiếu thứ tự vừa thay đổi</AlertTitle>
+                <AlertDescription>{conflictBanner}</AlertDescription>
+              </Alert>
+            )}
+            {actionError && (
+              <Alert variant="destructive" data-testid="action-error-banner">
+                <AlertDescription>{actionError}</AlertDescription>
+              </Alert>
+            )}
+            {!snapshot && isRefreshing && (
+              <p
+                role="status"
+                className="rounded-nt-pane border border-nt-rule bg-nt-surface px-4 py-3 text-sm text-nt-ink-muted"
+              >
+                Đang tải bảng điều phối...
+              </p>
+            )}
 
-          <div className="flex min-h-0 items-start gap-4">
-            <div className="min-w-0 flex-1">
-              <CounterKanbanBoard
-                callingTickets={board?.callingTickets ?? EMPTY_TICKETS}
-                servingTickets={board?.servingTickets ?? EMPTY_TICKETS}
-                waitingTickets={board?.waitingTickets ?? EMPTY_TICKETS}
-                localClaim={localClaim}
-                deskCallLabel={callLabel}
-                isBusy={isMutationInFlight}
-                serverNowMs={serverNowMs}
-                canCallNext={Boolean(selectedService)}
-                callNextHint={callNextHint}
-                onCallNext={() => {
-                  void handleCallNext();
-                }}
-                onRecall={handleRecall}
-                onServe={handleServe}
-                onComplete={handleComplete}
-                onNoShow={handleNoShow}
-                registerCallingCard={registerCallingCard}
-                services={services}
-                fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
-                autoCompletionEnabled={autoCompletionEnabled}
-              />
+            <div className="flex min-h-0 items-start gap-4">
+              <div className="min-w-0 flex-1">
+                <CounterKanbanBoard
+                  callingTickets={board?.callingTickets ?? EMPTY_TICKETS}
+                  servingTickets={board?.servingTickets ?? EMPTY_TICKETS}
+                  waitingTickets={board?.waitingTickets ?? EMPTY_TICKETS}
+                  localClaim={localClaim}
+                  deskCallLabel={callLabel}
+                  isBusy={isMutationInFlight}
+                  serverNowMs={serverNowMs}
+                  canCallNext={Boolean(selectedService)}
+                  callNextHint={callNextHint}
+                  onCallNext={() => {
+                    void handleCallNext();
+                  }}
+                  onRecall={handleRecall}
+                  onServe={handleServe}
+                  onComplete={handleComplete}
+                  onNoShow={handleNoShow}
+                  registerCallingCard={registerCallingCard}
+                  services={services}
+                  fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
+                  autoCompletionEnabled={autoCompletionEnabled}
+                />
+              </div>
+              {selectedService ? (
+                <CounterServicePointDock
+                  specialists={specialists}
+                  evaluation={reservationEvaluation}
+                  selectedProviderId={selectedProviderId}
+                  isOverrideLocked={isDockOverrideLocked}
+                  onSelectProvider={handleSelectProvider}
+                />
+              ) : null}
             </div>
-            {selectedService ? (
-              <CounterServicePointDock
-                specialists={specialists}
-                evaluation={reservationEvaluation}
-                selectedProviderId={selectedProviderId}
-                isOverrideLocked={isDockOverrideLocked}
-                onSelectProvider={handleSelectProvider}
-              />
-            ) : null}
           </div>
-        </div>
+        )}
       </div>
 
       {toasts.length > 0 && (
