@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 import { isNotificationTemplateCode, READ_ONLY_BADGE_TEXT } from './notifications-model';
@@ -46,9 +47,7 @@ export function TemplatePane({
           <AlertDescription>{errorMessage}</AlertDescription>
         </Alert>
       ) : isLoading && !templates ? (
-        <p role="status" className="text-sm text-nt-ink-muted">
-          Đang tải mẫu thông báo…
-        </p>
+        <FormPaneSkeleton fields={4} showActions label="Đang tải mẫu thông báo…" />
       ) : !templates || templates.length === 0 ? (
         <p className="rounded-nt-pane border border-nt-rule bg-nt-surface p-4 text-sm text-nt-ink-muted">
           Chưa có mẫu thông báo.

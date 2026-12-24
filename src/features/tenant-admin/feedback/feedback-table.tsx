@@ -3,6 +3,7 @@
 import { Star } from 'lucide-react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { RATING_STARS } from '@/features/tenant-admin/analytics/analytics-model';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
 import { clampPage, type PageSize, type PaginatedResult } from '@/lib/bff/pagination';
@@ -76,11 +77,7 @@ export function FeedbackTable({
   }
 
   if (isLoading && !data) {
-    return (
-      <p role="status" className="text-sm text-nt-ink-muted">
-        Đang tải danh sách đánh giá trải nghiệm…
-      </p>
-    );
+    return <TableSkeleton rows={5} columns={5} label="Đang tải danh sách đánh giá trải nghiệm…" />;
   }
 
   if (!data) {

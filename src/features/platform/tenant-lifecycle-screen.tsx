@@ -6,6 +6,7 @@ import { parseAsInteger, parseAsString, useQueryState, useQueryStates } from 'nu
 import { useCallback, useEffect, useState } from 'react';
 
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import {
   ConfirmStatusDialog,
@@ -415,8 +416,14 @@ export function TenantLifecycleScreen() {
           <tbody className="divide-y divide-nt-rule">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-nt-ink-muted">
-                  Đang tải danh sách cơ sở...
+                <td colSpan={6} className="p-0">
+                  <TableSkeleton
+                    rows={5}
+                    columns={6}
+                    showHeader={false}
+                    surface="bare"
+                    label="Đang tải danh sách cơ sở..."
+                  />
                 </td>
               </tr>
             ) : items.length === 0 ? (

@@ -10,6 +10,7 @@ import {
   ArchitecturalPaneHeader,
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
+import { KpiGridSkeleton } from '@/components/ui/skeleton';
 import { TenantDashboardConnectionStatus } from '@/features/dashboard/tenant-dashboard-connection-status';
 import { OvertimeAlertCard } from '@/features/tenant-admin/components/overtime-alert-card';
 import { BADGE_CLASSNAME } from '@/features/tenant-admin/shared/tenant-admin-helpers';
@@ -327,12 +328,6 @@ export function TenantAdminOverviewScreen({ tenantSlug }: TenantAdminOverviewScr
         />
       </section>
 
-      {isLoading && !overview ? (
-        <p role="status" className="text-sm text-nt-ink-muted">
-          Đang tải dữ liệu tổng quan vận hành…
-        </p>
-      ) : null}
-
       {overviewError ? (
         <div
           role="alert"
@@ -342,7 +337,11 @@ export function TenantAdminOverviewScreen({ tenantSlug }: TenantAdminOverviewScr
         </div>
       ) : null}
 
-      <OverviewKpiLedger overview={overview} />
+      {isLoading && !overview ? (
+        <KpiGridSkeleton count={4} columns={4} label="Đang tải dữ liệu tổng quan vận hành…" />
+      ) : (
+        <OverviewKpiLedger overview={overview} />
+      )}
       <OvertimeAlertsStrip tenantSlug={tenantSlug} alerts={overtimeAlerts} error={alertsError} />
       <OverviewQuickLinks tenantSlug={tenantSlug} />
     </div>

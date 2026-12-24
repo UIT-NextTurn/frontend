@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
 import { BookingPolicyDrawer } from '@/features/tenant-admin/schedule/booking-policy-drawer';
 import { CancelShiftDialog } from '@/features/tenant-admin/schedule/cancel-shift-dialog';
@@ -332,8 +333,14 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
               <tbody className="divide-y divide-nt-rule">
                 {shiftsQuery.isLoading ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-nt-ink-muted">
-                      Đang tải lịch ca làm việc…
+                    <td colSpan={8} className="p-0">
+                      <TableSkeleton
+                        rows={4}
+                        columns={8}
+                        showHeader={false}
+                        surface="bare"
+                        label="Đang tải lịch ca làm việc…"
+                      />
                     </td>
                   </tr>
                 ) : matrixRows.length === 0 ? (

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { ServiceCatalogScreen } from '@/features/tenant-admin/services/service-catalog-screen';
 
 export const metadata: Metadata = {
@@ -16,7 +17,11 @@ export default async function TenantServicesPage({ params }: TenantServicesPageP
 
   return (
     <Suspense
-      fallback={<div className="p-6 text-sm text-nt-ink-muted">Đang tải danh mục dịch vụ…</div>}
+      fallback={
+        <div className="p-6">
+          <TableSkeleton rows={6} columns={6} label="Đang tải danh mục dịch vụ…" />
+        </div>
+      }
     >
       <ServiceCatalogScreen tenantSlug={tenantSlug} />
     </Suspense>

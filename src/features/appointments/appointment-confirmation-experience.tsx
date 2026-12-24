@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import type { EmailOtpSheetProps } from '@/features/customer-auth/email-otp-sheet';
 
 import {
@@ -119,13 +120,13 @@ export function AppointmentConfirmationExperience({
   if (view.kind === 'loading') {
     return (
       <Shell presentation={presentation}>
-        <p
-          role="status"
-          aria-live="polite"
-          className="rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-4 text-sm text-nt-ink-muted"
-        >
-          Đang tải thông tin lịch hẹn...
-        </p>
+        <FormPaneSkeleton
+          fields={3}
+          showActions={false}
+          surface="customer"
+          label="Đang tải thông tin lịch hẹn..."
+          className="rounded-nt-ticket"
+        />
       </Shell>
     );
   }

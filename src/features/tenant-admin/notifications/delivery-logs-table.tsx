@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
 import { clampPage, type PageSize, type PaginatedResult } from '@/lib/bff/pagination';
@@ -56,11 +57,7 @@ export function DeliveryLogsTable({
   }
 
   if (isLoading && !data) {
-    return (
-      <p role="status" className="text-sm text-nt-ink-muted">
-        Đang tải nhật ký gửi thông báo…
-      </p>
-    );
+    return <TableSkeleton rows={5} columns={5} label="Đang tải nhật ký gửi thông báo…" />;
   }
 
   if (!data) {

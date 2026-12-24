@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { CommentField } from '@/features/feedback/comment-field';
 import { CriteriaTags } from '@/features/feedback/criteria-tags';
 import {
@@ -166,12 +167,13 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
     <main className="min-h-screen bg-nt-customer-canvas px-4 py-8 text-nt-ink">
       <div className="mx-auto w-full max-w-md space-y-4">
         {view.kind === 'loading' ? (
-          <Card aria-busy="true" className="rounded-nt-ticket">
-            <CardContent className="flex items-center gap-3 py-8 text-sm text-nt-ink-muted">
-              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-              Đang tải liên kết đánh giá...
-            </CardContent>
-          </Card>
+          <FormPaneSkeleton
+            fields={3}
+            showActions
+            surface="customer"
+            label="Đang tải liên kết đánh giá..."
+            className="rounded-nt-ticket"
+          />
         ) : null}
 
         {view.kind === 'error' ? (

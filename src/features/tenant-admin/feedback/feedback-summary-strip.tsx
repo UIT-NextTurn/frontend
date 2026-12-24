@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { KpiGridSkeleton } from '@/components/ui/skeleton';
 import {
   formatCount,
   formatCsat,
@@ -36,9 +37,7 @@ export function FeedbackSummaryStrip({
 
   if (isLoading && !summary) {
     return (
-      <p role="status" className="text-sm text-nt-ink-muted">
-        Đang tải tổng hợp đánh giá trải nghiệm…
-      </p>
+      <KpiGridSkeleton count={4} columns={4} label="Đang tải tổng hợp đánh giá trải nghiệm…" />
     );
   }
 

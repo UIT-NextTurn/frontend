@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CardListSkeleton } from '@/components/ui/skeleton';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import {
   formatShortTime,
@@ -89,7 +90,13 @@ export function SlotInspectorDrawer({
         </div>
 
         {inspectSlotsQuery.isLoading ? (
-          <p className="text-sm text-nt-ink-muted">Đang tải danh sách khung giờ…</p>
+          <CardListSkeleton
+            count={4}
+            itemHeightClassName="h-9"
+            surface="bare"
+            compact
+            label="Đang tải danh sách khung giờ…"
+          />
         ) : !inspectServiceId ? (
           <p className="text-sm text-nt-ink-muted">Chọn dịch vụ và ngày để xem khung giờ.</p>
         ) : (inspectSlotsQuery.data ?? []).length === 0 ? (

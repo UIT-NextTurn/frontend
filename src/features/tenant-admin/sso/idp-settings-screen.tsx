@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
 import {
@@ -204,9 +205,11 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
         </header>
 
         {idpQuery.isLoading && (
-          <div className="rounded-nt-pane border border-nt-rule bg-nt-surface p-6 text-sm text-nt-ink-muted">
-            Đang tải cấu hình nhà cung cấp danh tính…
-          </div>
+          <FormPaneSkeleton
+            fields={5}
+            showActions
+            label="Đang tải cấu hình nhà cung cấp danh tính…"
+          />
         )}
 
         {idpQuery.isError && (

@@ -20,6 +20,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CardListSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
@@ -525,8 +526,14 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               <tbody className="divide-y divide-nt-rule">
                 {staffQuery.isLoading ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-sm text-nt-ink-muted">
-                      Đang tải danh sách nhân sự…
+                    <td colSpan={6} className="p-0">
+                      <TableSkeleton
+                        rows={5}
+                        columns={6}
+                        showHeader={false}
+                        surface="bare"
+                        label="Đang tải danh sách nhân sự…"
+                      />
                     </td>
                   </tr>
                 ) : items.length === 0 ? (
@@ -846,7 +853,13 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
           )}
 
           {activeServicesQuery.isLoading ? (
-            <p className="text-sm text-nt-ink-muted">Đang tải danh sách dịch vụ đang hoạt động…</p>
+            <CardListSkeleton
+              count={3}
+              itemHeightClassName="h-10"
+              surface="bare"
+              compact
+              label="Đang tải danh sách dịch vụ đang hoạt động…"
+            />
           ) : activeServices.length === 0 ? (
             <p className="text-sm text-nt-ink-muted">
               Chưa có dịch vụ nào ở trạng thái hoạt động để phân công.
