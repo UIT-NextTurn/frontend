@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 
 import { issueDeskWalkIn } from './counter-intake-api';
 import {
@@ -205,13 +207,14 @@ export function CounterWalkInIntakePanel({
               </p>
             </div>
           ) : (
-            <select
+            <Select
               id="intake-walkin-service"
               aria-label="Dịch vụ"
               value={serviceId}
               onChange={(event) => onServiceChange(event.target.value)}
               disabled={!selectedPoint || isSubmitting}
-              className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none disabled:opacity-60"
+              aria-invalid={Boolean(serviceError)}
+              className="min-h-11 px-3 py-2"
             >
               <option value="">Chọn dịch vụ</option>
               {activeServices.map((service) => (
@@ -219,7 +222,7 @@ export function CounterWalkInIntakePanel({
                   {service.serviceName}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           {serviceError ? (
             <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -245,7 +248,7 @@ export function CounterWalkInIntakePanel({
               <span>Không có số điện thoại?</span>
             </Button>
           </div>
-          <input
+          <Input
             ref={phoneInputRef}
             id="intake-walkin-phone"
             name="customerPhone"
@@ -257,7 +260,8 @@ export function CounterWalkInIntakePanel({
             onChange={(event) => setWalkInPhone(event.target.value)}
             disabled={!selectedPoint || isSubmitting}
             placeholder="0901234567"
-            className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none disabled:opacity-60"
+            aria-invalid={Boolean(phoneError)}
+            className="min-h-11 px-3 py-2"
           />
           {phoneError ? (
             <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -297,7 +301,7 @@ export function CounterWalkInIntakePanel({
           <label htmlFor="intake-walkin-name" className="block text-sm font-medium text-nt-ink">
             Họ và tên (không bắt buộc)
           </label>
-          <input
+          <Input
             id="intake-walkin-name"
             name="customerName"
             type="text"
@@ -306,7 +310,7 @@ export function CounterWalkInIntakePanel({
             onChange={(event) => setWalkInName(event.target.value)}
             disabled={!selectedPoint || isSubmitting}
             placeholder="Nguyễn Văn A"
-            className="min-h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none disabled:opacity-60"
+            className="min-h-11 px-3 py-2"
           />
         </div>
 

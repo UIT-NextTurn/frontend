@@ -394,7 +394,8 @@ describe('CounterKanbanBoard', () => {
 
     const callNext = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
     expect(callNext).toHaveAttribute('aria-keyshortcuts', 'Space');
-    expect(callNext.className).toContain('focus-visible:ring');
+    expect(callNext.className).toContain('focus-visible:outline-2');
+    expect(callNext.className).toContain('focus-visible:outline-offset-2');
 
     const callingCard = screen.getByTestId('calling-card-t-call-1');
     const recall = within(callingCard).getByRole('button', { name: 'Gọi lại' });
@@ -403,14 +404,14 @@ describe('CounterKanbanBoard', () => {
     expect(recall).toHaveAttribute('aria-keyshortcuts', 'R');
     expect(serve).toHaveAttribute('aria-keyshortcuts', 'S');
     expect(noShow).toHaveAttribute('aria-keyshortcuts', 'N');
-    expect(recall.className).toContain('focus-visible:ring');
-    expect(serve.className).toContain('focus-visible:ring');
-    expect(noShow.className).toContain('focus-visible:ring');
+    expect(recall.className).toContain('focus-visible:outline-2');
+    expect(serve.className).toContain('focus-visible:outline-2');
+    expect(noShow.className).toContain('focus-visible:outline-2');
 
     const servingCard = screen.getByTestId('serving-card-t-serve-1');
     const complete = within(servingCard).getByRole('button', { name: 'Hoàn thành' });
     expect(complete).toHaveAttribute('aria-keyshortcuts', 'C');
-    expect(complete.className).toContain('focus-visible:ring');
+    expect(complete.className).toContain('focus-visible:outline-2');
     expect(servingCard).toHaveAttribute('data-card-status', 'SERVING');
     expect(servingCard).toHaveAttribute('tabindex', '-1');
     expect(servingCard.className).toContain('focus-visible:ring');

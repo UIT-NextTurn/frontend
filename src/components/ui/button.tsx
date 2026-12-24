@@ -5,21 +5,26 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-nt-control text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 disabled:pointer-events-none disabled:cursor-not-allowed motion-reduce:transition-none',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-nt-control text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed motion-reduce:transition-none',
   {
     variants: {
       variant: {
         default:
-          'bg-nt-brand text-nt-on-brand hover:bg-nt-brand-strong focus-visible:ring-nt-brand/25 disabled:bg-nt-well disabled:text-nt-ink-subtle',
+          'bg-nt-brand text-nt-on-brand hover:bg-nt-brand-strong focus-visible:outline-nt-focus-ring disabled:bg-nt-well disabled:text-nt-ink-subtle',
         platform:
-          'bg-nt-platform-accent text-nt-on-brand hover:bg-nt-platform-accent-strong focus-visible:ring-nt-platform-accent/35 disabled:bg-nt-platform-rail disabled:text-nt-ink-subtle',
+          'bg-nt-platform-accent text-nt-on-brand hover:bg-nt-platform-accent-strong focus-visible:outline-nt-focus-ring-platform disabled:bg-nt-platform-rail disabled:text-nt-ink-subtle',
         secondary:
-          'border border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-paper focus-visible:ring-nt-brand/20 disabled:bg-nt-well disabled:text-nt-ink-subtle',
+          'border border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-paper focus-visible:outline-nt-focus-ring disabled:bg-nt-well disabled:text-nt-ink-subtle',
         outline:
-          'border border-nt-rule-strong bg-transparent text-nt-ink hover:bg-nt-well focus-visible:ring-nt-brand/20 disabled:opacity-60',
+          'border border-nt-rule-strong bg-transparent text-nt-ink hover:bg-nt-well focus-visible:outline-nt-focus-ring disabled:opacity-60',
         destructive:
-          'bg-nt-crimson-ink text-nt-on-brand hover:bg-nt-crimson-ink/90 focus-visible:ring-nt-crimson-ink/25 disabled:opacity-60',
-        ghost: 'text-nt-ink hover:bg-nt-well focus-visible:ring-nt-brand/20 disabled:opacity-60',
+          'bg-nt-crimson-ink text-nt-on-brand hover:bg-nt-crimson-ink/90 focus-visible:outline-nt-focus-ring-danger disabled:opacity-60',
+        ghost:
+          'text-nt-ink hover:bg-nt-well focus-visible:outline-nt-focus-ring disabled:opacity-60',
+      },
+      focusTone: {
+        default: '',
+        inverse: 'focus-visible:outline-nt-focus-ring-inverse',
       },
       size: {
         default: 'min-h-[44px] px-4 py-2',
@@ -30,6 +35,7 @@ export const buttonVariants = cva(
     },
     defaultVariants: {
       variant: 'default',
+      focusTone: 'default',
       size: 'default',
     },
   }
@@ -42,6 +48,7 @@ export interface ButtonProps extends ComponentProps<'button'>, VariantProps<type
 export function Button({
   className,
   variant,
+  focusTone,
   size,
   asChild = false,
   type = 'button',
@@ -51,7 +58,7 @@ export function Button({
 
   return (
     <Comp
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, focusTone, size, className }))}
       type={asChild ? undefined : type}
       {...props}
     />

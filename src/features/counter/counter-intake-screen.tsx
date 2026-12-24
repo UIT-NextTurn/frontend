@@ -12,6 +12,7 @@ import {
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -444,13 +445,13 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
               >
                 Điểm tiếp đón
               </label>
-              <select
+              <Select
                 id="intake-reception-point"
                 aria-label="Điểm tiếp đón"
                 value={selectedPointId ?? ''}
                 onChange={(event) => handleSelectReceptionPoint(event.target.value)}
                 disabled={isLoadingPoints || activeReceptionPoints.length === 0}
-                className="min-h-10 min-w-[220px] rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none disabled:opacity-60"
+                className="min-h-10 w-auto min-w-[220px] px-3 py-2"
               >
                 <option value="">Chọn Điểm tiếp đón</option>
                 {activeReceptionPoints.map((point) => (
@@ -459,7 +460,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                     {point.locationLabel ? ` — ${point.locationLabel}` : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <Button
               type="button"

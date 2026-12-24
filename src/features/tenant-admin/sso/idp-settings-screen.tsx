@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
@@ -342,17 +343,17 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="providerType">Nhà cung cấp danh tính</Label>
-                    <select
+                    <Select
                       id="providerType"
                       {...form.register('providerType')}
-                      className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+                      className="h-11 min-h-0 px-3 py-0"
                     >
                       {IDP_PROVIDER_TYPES.map((type) => (
                         <option key={type} value={type}>
                           {IDP_PROVIDER_LABELS[type]}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
 
                   <div className="space-y-1.5">

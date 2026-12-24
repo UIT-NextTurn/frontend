@@ -21,6 +21,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { CardListSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
@@ -429,14 +430,14 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
           <label className="flex items-center gap-2 text-xs font-medium text-nt-ink-muted">
             <span>Vai trò</span>
-            <select
+            <Select
               aria-label="Lọc theo vai trò"
               value={urlState.role ?? ''}
               onChange={(event) => {
                 const value = event.target.value as StaffRole | '';
                 void setUrlState({ role: value === '' ? null : value, page: null });
               }}
-              className="h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 min-h-0 w-auto px-3 py-0"
             >
               <option value="">Tất cả vai trò</option>
               {STAFF_ROLES.map((role) => (
@@ -444,24 +445,24 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                   {STAFF_ROLE_LABELS[role]}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <label className="flex items-center gap-2 text-xs font-medium text-nt-ink-muted">
             <span>Trạng thái</span>
-            <select
+            <Select
               aria-label="Lọc theo trạng thái nhân sự"
               value={urlState.status ?? ''}
               onChange={(event) => {
                 const value = event.target.value as StaffStatus | '';
                 void setUrlState({ status: value === '' ? null : value, page: null });
               }}
-              className="h-11 rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 min-h-0 w-auto px-3 py-0"
             >
               <option value="">Tất cả trạng thái</option>
               <option value="ACTIVE">Hoạt động</option>
               <option value="INACTIVE">Ngừng hoạt động</option>
-            </select>
+            </Select>
           </label>
         </section>
 
@@ -768,17 +769,13 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
           <div className="space-y-1.5">
             <Label htmlFor="staff-role">Vai trò</Label>
-            <select
-              id="staff-role"
-              {...form.register('role')}
-              className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
-            >
+            <Select id="staff-role" {...form.register('role')} className="h-11 min-h-0 px-3 py-0">
               {STAFF_ROLES.map((role) => (
                 <option key={role} value={role}>
                   {STAFF_ROLE_LABELS[role]}
                 </option>
               ))}
-            </select>
+            </Select>
             {watchedRole === 'SPECIALIST' && (
               <p className="text-xs text-nt-ink-muted">{SPECIALIST_NO_LOGIN_CAPTION}</p>
             )}
@@ -796,14 +793,14 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
           {editingStaff && (
             <div className="space-y-1.5">
               <Label htmlFor="staff-status">Trạng thái</Label>
-              <select
+              <Select
                 id="staff-status"
                 {...form.register('status')}
-                className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+                className="h-11 min-h-0 px-3 py-0"
               >
                 <option value="ACTIVE">Hoạt động</option>
                 <option value="INACTIVE">Ngừng hoạt động</option>
-              </select>
+              </Select>
             </div>
           )}
         </form>

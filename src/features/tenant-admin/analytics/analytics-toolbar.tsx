@@ -4,6 +4,7 @@ import { Download } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import {
   ANALYTICS_PRESET_LABELS,
   ANALYTICS_TAB_LABELS,
@@ -107,7 +108,7 @@ export function AnalyticsToolbar({
       <div className="flex flex-wrap items-end gap-3 rounded-nt-pane border border-nt-rule bg-nt-surface p-3.5">
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
           <span>Khoảng thời gian</span>
-          <select
+          <Select
             aria-label="Khoảng thời gian"
             value={filters.preset}
             onChange={(event) => {
@@ -124,7 +125,7 @@ export function AnalyticsToolbar({
                 {ANALYTICS_PRESET_LABELS[preset]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         {filters.preset === 'CUSTOM' && (
@@ -154,7 +155,7 @@ export function AnalyticsToolbar({
 
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
           <span>Dịch vụ</span>
-          <select
+          <Select
             aria-label="Dịch vụ"
             value={filters.serviceId ?? ''}
             onChange={(event) => onServiceChange(event.target.value)}
@@ -169,13 +170,13 @@ export function AnalyticsToolbar({
                 {service.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         <div className="flex flex-col gap-1">
           <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
             <span>{staffFilterLabel}</span>
-            <select
+            <Select
               aria-label={staffFilterLabel}
               aria-describedby="analytics-staff-filter-helper"
               value={filters.staffId ?? ''}
@@ -193,7 +194,7 @@ export function AnalyticsToolbar({
                   {staff.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <p
             id="analytics-staff-filter-helper"

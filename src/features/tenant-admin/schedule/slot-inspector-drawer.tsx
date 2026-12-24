@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import {
@@ -64,11 +65,11 @@ export function SlotInspectorDrawer({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="inspect-service">Dịch vụ</Label>
-            <select
+            <Select
               id="inspect-service"
               value={inspectServiceId}
               onChange={(event) => setSelectedServiceId(event.target.value)}
-              className="h-11 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink focus:border-nt-brand focus:outline-none"
+              className="h-11 min-h-0 px-3 py-0"
             >
               <option value="">Chọn dịch vụ</option>
               {allServices.map((service) => (
@@ -76,7 +77,7 @@ export function SlotInspectorDrawer({
                   {service.serviceName}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="inspect-date">Ngày</Label>

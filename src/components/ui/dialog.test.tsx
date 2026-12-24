@@ -71,7 +71,8 @@ describe('Dialog primitive', () => {
     const closeButton = screen.getByRole('button', { name: 'Đóng' });
     expect(closeButton.className).toContain('h-11');
     expect(closeButton.className).toContain('w-11');
-    expect(closeButton.className).toContain('focus-visible:ring-4');
+    expect(closeButton.className).toContain('focus-visible:outline-2');
+    expect(closeButton.className).toContain('focus-visible:outline-offset-2');
 
     // Tab cycles inside dialog and never escapes to outside button.
     for (let i = 0; i < 5; i += 1) {

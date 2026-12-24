@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { readTicketLedger, type TicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
@@ -175,7 +176,7 @@ export function TicketRecoveryScreen({
               <label htmlFor="recover-phone" className="block text-sm font-medium text-nt-ink">
                 Số điện thoại (10 chữ số)
               </label>
-              <input
+              <Input
                 id="recover-phone"
                 name="customerPhone"
                 type="tel"
@@ -185,7 +186,8 @@ export function TicketRecoveryScreen({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="0901234567"
-                className="min-h-12 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3.5 text-base text-nt-ink placeholder:text-nt-ink-subtle focus:border-nt-brand focus:outline-none"
+                aria-invalid={Boolean(fieldError)}
+                className="min-h-12 text-base"
               />
               {fieldError ? (
                 <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -198,7 +200,7 @@ export function TicketRecoveryScreen({
               type="submit"
               size="lg"
               disabled={isSearching}
-              className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+              className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
             >
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{isSearching ? 'Đang tìm phiếu...' : 'Tìm phiếu đang hoạt động'}</span>
