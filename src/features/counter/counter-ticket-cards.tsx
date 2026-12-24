@@ -1,5 +1,7 @@
 'use client';
 
+import { Loader2 } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { getCallLabelDiffNote, isWaitingTicketLocked } from './counter-queue-view';
@@ -16,11 +18,17 @@ function CustomerTypeBadge({ ticket }: { ticket: CounterBoardTicket }) {
   return <SemanticStatusBadge status={ticket.customerType} />;
 }
 
+export interface PendingCounterAction {
+  type: 'call-next' | 'recall' | 'serve' | 'complete' | 'no-show';
+  ticketId?: string;
+}
+
 export interface CallingTicketCardProps {
   ticket: CounterBoardTicket;
   isClaimed: boolean;
   deskCallLabel: string;
   isBusy: boolean;
+  pendingAction?: PendingCounterAction | null;
   serverNowMs?: number;
   onRecall: (ticket: CounterBoardTicket) => void;
   onServe: (ticket: CounterBoardTicket) => void;
@@ -38,6 +46,7 @@ export function CallingTicketCard({
   isClaimed,
   deskCallLabel,
   isBusy,
+  pendingAction = null,
   serverNowMs = Number.NaN,
   onRecall,
   onServe,
@@ -51,6 +60,9 @@ export function CallingTicketCard({
     ? ticket.providerName?.trim() || 'Chưa phân công'
     : null;
   const noShowLocked = !isNoShowUnlocked(ticket, serverNowMs);
+  const isRecallPending = pendingAction?.type === 'recall' && pendingAction.ticketId === ticket.id;
+  const isServePending = pendingAction?.type === 'serve' && pendingAction.ticketId === ticket.id;
+  const isNoShowPending = pendingAction?.type === 'no-show' && pendingAction.ticketId === ticket.id;
 
   return (
     <div
@@ -120,17 +132,41 @@ export function CallingTicketCard({
           size="sm"
           onClick={() => onRecall(ticket)}
           disabled={isBusy}
+          aria-busy={isRecallPending ? 'true' : undefined}
           aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.recall}
         >
-          Gọi lại
+          {isRecallPending ? (
+            <>
+              <Loader2
+                className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span>Đang gọi lại…</span>
+            </>
+          ) : (
+            'Gọi lại'
+          )}
         </Button>
         <Button
           size="sm"
           onClick={() => onServe(ticket)}
           disabled={isBusy}
+          aria-busy={isServePending ? 'true' : undefined}
           aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.serve}
         >
-          Tiếp nhận phục vụ
+          {isServePending ? (
+            <>
+              <Loader2
+                className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span>Đang tiếp nhận…</span>
+            </>
+          ) : (
+            'Tiếp nhận phục vụ'
+          )}
         </Button>
         <span
           data-testid={`no-show-wrapper-${ticket.id}`}
@@ -138,16 +174,28 @@ export function CallingTicketCard({
           className="group relative inline-flex"
         >
           <Button
-            variant="outline"
+            variant="destructive"
             size="sm"
             onClick={() => onNoShow(ticket)}
             disabled={isBusy}
+            aria-busy={isNoShowPending ? 'true' : undefined}
             aria-disabled={noShowLocked ? 'true' : undefined}
             aria-describedby={noShowLocked ? `no-show-tooltip-${ticket.id}` : undefined}
             aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.noShow}
             className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
           >
-            Vắng mặt
+            {isNoShowPending ? (
+              <>
+                <Loader2
+                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span>Đang đánh dấu…</span>
+              </>
+            ) : (
+              'Vắng mặt'
+            )}
           </Button>
           {noShowLocked && (
             <span
@@ -168,6 +216,7 @@ export function CallingTicketCard({
 export interface ServingTicketCardProps {
   ticket: CounterBoardTicket;
   isBusy: boolean;
+  pendingAction?: PendingCounterAction | null;
   onComplete: (ticket: CounterBoardTicket) => void;
   serviceStandardDuration?: number | null;
   serverNowMs?: number;
@@ -181,6 +230,7 @@ export interface ServingTicketCardProps {
 export function ServingTicketCard({
   ticket,
   isBusy,
+  pendingAction = null,
   onComplete,
   serviceStandardDuration = null,
   serverNowMs = Number.NaN,
@@ -188,6 +238,8 @@ export function ServingTicketCard({
 }: ServingTicketCardProps) {
   const staffName = ticket.counterStaffName?.trim() || 'Chưa ghi nhận';
   const providerName = ticket.providerName?.trim() || 'Chưa phân công';
+  const isCompletePending =
+    pendingAction?.type === 'complete' && pendingAction.ticketId === ticket.id;
 
   return (
     <div
@@ -235,9 +287,21 @@ export function ServingTicketCard({
           size="sm"
           onClick={() => onComplete(ticket)}
           disabled={isBusy}
+          aria-busy={isCompletePending ? 'true' : undefined}
           aria-keyshortcuts={COUNTER_SHORTCUT_KEYS.complete}
         >
-          Hoàn thành
+          {isCompletePending ? (
+            <>
+              <Loader2
+                className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span>Đang hoàn thành…</span>
+            </>
+          ) : (
+            'Hoàn thành'
+          )}
         </Button>
       </div>
     </div>
