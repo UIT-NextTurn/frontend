@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { BoardSkeleton } from '@/components/ui/skeleton';
 import { resolveServerAdjustedNowMs } from '@/lib/bff/server-clock';
 import { ActiveDeskStrip, resolveActiveDeskSpotlight } from './active-desk-strip';
@@ -110,6 +111,7 @@ export interface CounterConsoleProps {
  * optimistic-conflict recovery.
  */
 export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
+  const { announce } = useLiveAnnouncer();
   const [urlServiceId, setUrlServiceId] = useQueryState(
     'serviceId',
     parseAsString.withOptions({ history: 'replace', shallow: true })
@@ -180,17 +182,21 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     };
   }, []);
 
-  const pushToast = useCallback((message: string) => {
-    toastIdRef.current += 1;
-    const id = toastIdRef.current;
-    setToasts((previous) => [...previous, { id, message }]);
-    let timerId = 0;
-    timerId = window.setTimeout(() => {
-      toastTimersRef.current.delete(timerId);
-      setToasts((previous) => previous.filter((toast) => toast.id !== id));
-    }, TOAST_DURATION_MS);
-    toastTimersRef.current.add(timerId);
-  }, []);
+  const pushToast = useCallback(
+    (message: string) => {
+      toastIdRef.current += 1;
+      const id = toastIdRef.current;
+      setToasts((previous) => [...previous, { id, message }]);
+      announce(message, 'polite');
+      let timerId = 0;
+      timerId = window.setTimeout(() => {
+        toastTimersRef.current.delete(timerId);
+        setToasts((previous) => previous.filter((toast) => toast.id !== id));
+      }, TOAST_DURATION_MS);
+      toastTimersRef.current.add(timerId);
+    },
+    [announce]
+  );
 
   const dismissToast = useCallback((id: number) => {
     setToasts((previous) => previous.filter((toast) => toast.id !== id));
@@ -891,14 +897,12 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       </div>
 
       {toasts.length > 0 && (
-        <div
-          aria-live="polite"
-          className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2"
-        >
+        <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2">
           {toasts.map((toast) => (
             <div
               key={toast.id}
               role="status"
+              aria-live="off"
               className="pointer-events-auto flex items-start justify-between gap-3 rounded-nt-pane border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm text-nt-ink shadow-nt-popover"
             >
               <span>{toast.message}</span>

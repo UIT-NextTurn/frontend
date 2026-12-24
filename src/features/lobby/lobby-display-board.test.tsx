@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import type { LobbyDisplay } from '@/lib/sse/lobby';
 import { createMockEventSourceHarness } from '@/lib/testing/mock-event-source';
 
@@ -74,25 +75,85 @@ describe('LobbyDisplayBoard', () => {
     expect(callingGrid?.getAttribute('data-visible-rows')).toBe('2');
   });
 
-  it('auto-dismisses the audio setup gate after 12 seconds and allows toggling audio chip', async () => {
+  it('keeps the audio setup gate open past 12 seconds until explicitly dismissed and exposes aria-pressed on audio toggle', async () => {
     const mockSse = createMockEventSourceHarness();
     render(
-      <LobbyDisplayBoard
-        tenantCode="clinic-sai-gon"
-        tenantName="Phòng khám Sài Gòn"
-        initialDisplay={makeDisplay(1, 1)}
-        eventSourceFactory={mockSse.factory}
-      />
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={makeDisplay(1, 1)}
+          eventSourceFactory={mockSse.factory}
+        />
+      </LiveAnnouncerProvider>
     );
 
     expect(screen.getByText('Bật âm thanh thông báo')).toBeInTheDocument();
-    expect(screen.getByText('Âm thanh: Tắt')).toBeInTheDocument();
 
     act(() => {
-      jest.advanceTimersByTime(LOBBY_AUDIO_GATE_DISMISS_MS);
+      jest.advanceTimersByTime(LOBBY_AUDIO_GATE_DISMISS_MS + 5_000);
     });
 
+    // Dialog must remain open until explicitly dismissed by the user (WCAG 2.2 SC 2.2.1).
+    expect(screen.getByText('Bật âm thanh thông báo')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
     expect(screen.queryByText('Bật âm thanh thông báo')).not.toBeInTheDocument();
+
+    const audioToggle = screen.getByRole('button', { name: 'Âm thanh: Tắt' });
+    expect(audioToggle).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('pauses and resumes 8-second auto-rotation via keyboard-accessible control and announces called tickets politely', async () => {
+    const mockSse = createMockEventSourceHarness();
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={makeDisplay(5, 1)}
+          eventSourceFactory={mockSse.factory}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+
+    const pauseButton = screen.getByRole('button', { name: 'Tạm dừng chuyển trang' });
+    expect(pauseButton).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+
+    // Pause rotation -> advancing 8s must NOT flip pages
+    fireEvent.click(pauseButton);
+    expect(screen.getByRole('button', { name: 'Tiếp tục chuyển trang' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    act(() => {
+      jest.advanceTimersByTime(LOBBY_PAGE_ROTATION_MS * 2);
+    });
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+
+    // Resume rotation -> advancing 8s flips to page 2/2
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục chuyển trang' }));
+    act(() => {
+      jest.advanceTimersByTime(LOBBY_PAGE_ROTATION_MS);
+    });
+    expect(screen.getByText('2/2')).toBeInTheDocument();
+
+    // Incoming TICKET_CALLED announces politely via persistent LiveAnnouncer
+    const source = mockSse.sources[mockSse.sources.length - 1];
+    await act(async () => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_CALLED',
+        JSON.stringify({ display: makeDisplay(6, 1) }),
+        'boot-1:99'
+      );
+    });
+
+    const politeRegion = document.querySelector('[data-live-announcer="polite"]');
+    expect(politeRegion).toHaveTextContent(/Mời số A-006 tới Phòng 206/i);
   });
 
   it('pages >4 cards every 8s and jumps to page 1 with 3s highlight on TICKET_CALLED', async () => {

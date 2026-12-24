@@ -1,5 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+
 import { ServingServiceTimer } from './counter-serving-timer';
 
 function renderTimer(overrides: Partial<Parameters<typeof ServingServiceTimer>[0]> = {}) {
@@ -111,5 +113,42 @@ describe('ServingServiceTimer', () => {
       'data-tone',
       'normal'
     );
+  });
+
+  it('uses role="timer" without aria-live and announces overtime and imminent auto-complete milestones via LiveAnnouncer', () => {
+    const baseProps: Parameters<typeof ServingServiceTimer>[0] = {
+      ticket: { id: 't-serve-2', ticketCode: 'C-009', servedAt: '2026-12-20 10:00:00' },
+      serviceStandardDuration: 15,
+      serverNowMs: Date.UTC(2026, 11, 20, 10, 14, 0),
+      autoCompletionEnabled: true,
+    };
+
+    const { rerender } = render(
+      <LiveAnnouncerProvider>
+        <ServingServiceTimer {...baseProps} />
+      </LiveAnnouncerProvider>
+    );
+
+    const timer = screen.getByRole('timer');
+    expect(timer).toHaveTextContent('14:00');
+    expect(timer).not.toHaveAttribute('aria-live');
+    expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(screen.getByRole('alert')).toHaveTextContent('');
+
+    // Cross 100% -> polite overtime milestone
+    rerender(
+      <LiveAnnouncerProvider>
+        <ServingServiceTimer {...baseProps} serverNowMs={Date.UTC(2026, 11, 20, 10, 15, 0)} />
+      </LiveAnnouncerProvider>
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(/C-009.*Quá thời lượng chuẩn/i);
+
+    // Cross 150% -> assertive auto-complete imminent milestone
+    rerender(
+      <LiveAnnouncerProvider>
+        <ServingServiceTimer {...baseProps} serverNowMs={Date.UTC(2026, 11, 20, 10, 22, 30)} />
+      </LiveAnnouncerProvider>
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/C-009.*Sắp tự động hoàn thành/i);
   });
 });

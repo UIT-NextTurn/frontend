@@ -8,6 +8,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import {
   type EmailOtpSendPayload,
@@ -205,6 +206,7 @@ export function AppointmentBookingScreen({
 }: AppointmentBookingScreenProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { announce } = useLiveAnnouncer();
   const isWidget = presentation === 'widget';
 
   const [explicitServiceId, setExplicitServiceId] = useState<string | null>(
@@ -231,6 +233,7 @@ export function AppointmentBookingScreen({
   >(null);
   const [isHoldingSlot, setIsHoldingSlot] = useState<boolean>(false);
   const [isReleasingHold, setIsReleasingHold] = useState<boolean>(false);
+  const [isExtendingHold, setIsExtendingHold] = useState<boolean>(false);
   const [activeHold, setActiveHold] = useState<ActiveHoldState | null>(null);
 
   const [conflictState, setConflictState] = useState<ConflictRecoveryState | null>(null);
@@ -540,15 +543,67 @@ export function AppointmentBookingScreen({
     }
   }
 
+  const handleExtendActiveHold = useCallback(async () => {
+    if (!activeHold || isExtendingHold || isReleasingHold || isSubmitting) {
+      return;
+    }
+
+    const { slot, holding } = activeHold;
+    setIsExtendingHold(true);
+    setSubmitErrorMessage(null);
+    try {
+      try {
+        await releaseBookingSlot(tenantSlug, slot.id, holding.holdingToken);
+      } catch {
+        // Proceed with re-hold even if the previous token already expired.
+      }
+      const nextHolding = isDelegatedEnabled
+        ? await holdBookingSlot(tenantSlug, slot.id, { bookingMode: 'delegated' })
+        : await holdBookingSlot(tenantSlug, slot.id);
+      setActiveHold({ slot, holding: nextHolding });
+      announce('Đã gia hạn thời gian giữ chỗ thành công.', 'polite');
+    } catch (error) {
+      if (
+        error instanceof BookingApiError &&
+        (error.status === 409 || error.errorCode === 'APPT_002' || error.errorCode === 'CAL_014')
+      ) {
+        setActiveHold(null);
+        setCurrentStep(2);
+        await refreshSlotsForConflict(slot, error.message);
+        announce(error.message, 'assertive');
+      } else {
+        const message =
+          error instanceof BookingApiError
+            ? error.message
+            : 'Không thể gia hạn giữ chỗ lúc này. Vui lòng thử lại.';
+        setSubmitErrorMessage(message);
+        announce(message, 'assertive');
+      }
+    } finally {
+      setIsExtendingHold(false);
+    }
+  }, [
+    activeHold,
+    announce,
+    isDelegatedEnabled,
+    isExtendingHold,
+    isReleasingHold,
+    isSubmitting,
+    refreshSlotsForConflict,
+    tenantSlug,
+  ]);
+
   const handleHoldExpired = useCallback(() => {
     setActiveHold(null);
     setAppt017Message(null);
     setSubmitErrorMessage(null);
     setSubmitFieldErrors(undefined);
-    setStep2AlertMessage('Thời gian giữ chỗ đã hết hạn. Vui lòng chọn lại khung giờ để tiếp tục.');
+    const expiredMessage = 'Thời gian giữ chỗ đã hết hạn. Vui lòng chọn lại khung giờ để tiếp tục.';
+    setStep2AlertMessage(expiredMessage);
+    announce(expiredMessage, 'assertive');
     setCurrentStep(2);
     void slotsQuery.refetch();
-  }, [slotsQuery]);
+  }, [announce, slotsQuery]);
 
   async function handleStep3Submit(values: ContactDetailsFormValues): Promise<void> {
     if (!activeHold || isSubmitting) {
@@ -745,7 +800,9 @@ export function AppointmentBookingScreen({
             holdingExpiresAt={activeHold.holding.holdingExpiresAt}
             slotLabel={formatSlotTimeRange(activeHold.slot.slotStart, activeHold.slot.slotEnd)}
             isReleasing={isReleasingHold}
+            isExtending={isExtendingHold}
             onRelease={handleReleaseActiveHold}
+            onExtend={handleExtendActiveHold}
             onExpired={handleHoldExpired}
           />
         ) : null}

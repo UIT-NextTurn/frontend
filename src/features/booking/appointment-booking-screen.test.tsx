@@ -436,7 +436,8 @@ describe('AppointmentBookingScreen', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Cần chọn lại điểm phục vụ');
     // Slot Holding remains active during APPT_017 recovery
-    expect(screen.getByRole('status')).toHaveTextContent(/Giữ chỗ còn/i);
+    expect(screen.getByRole('timer')).toBeInTheDocument();
+    expect(screen.getByText(/Giữ chỗ còn/i)).toBeInTheDocument();
     expect(screen.getByLabelText('Họ và tên')).toHaveValue('Nguyễn Văn An');
 
     // Explicit switch to Để cơ sở sắp xếp clears recovery alert so user can retry explicitly
