@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppointmentCheckInTab } from '@/features/check-in/appointment-check-in-tab';
 import {
   clearCheckInDraft,
@@ -21,7 +21,6 @@ import type {
 import { WalkInCheckInTab } from '@/features/check-in/walk-in-check-in-tab';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatLocalWorkDate, recordTicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
-import { cn } from '@/lib/utils';
 
 export interface CheckInLandingShellProps {
   tenantSlug: string;
@@ -262,77 +261,72 @@ export function CheckInLandingShell({
           <section className="space-y-5 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-5 sm:p-6">
             {/* Gated Tabs (>= 44x44px touch targets) */}
             {resolved.supportsAppointmentCheckIn || resolved.supportsWalkIn ? (
-              <>
-                <div
-                  role="tablist"
+              <Tabs
+                value={activeTab}
+                onValueChange={(nextValue) => {
+                  if (nextValue === 'appointment' || nextValue === 'walkin') {
+                    setActiveTab(nextValue);
+                  }
+                }}
+                className="space-y-5"
+              >
+                <TabsList
                   aria-label="Hình thức tiếp đón"
-                  className="grid grid-cols-2 gap-2 rounded-nt-control bg-nt-well p-1"
+                  className="grid w-full grid-cols-2 gap-2 rounded-nt-control bg-nt-well p-1"
                 >
                   {resolved.supportsAppointmentCheckIn ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      role="tab"
-                      aria-selected={activeTab === 'appointment'}
-                      onClick={() => setActiveTab('appointment')}
-                      className={cn(
-                        'px-3 text-sm font-semibold',
-                        activeTab === 'appointment'
-                          ? 'bg-nt-surface text-nt-ink shadow-xs hover:bg-nt-surface'
-                          : 'text-nt-ink-muted hover:text-nt-ink'
-                      )}
+                    <TabsTrigger
+                      value="appointment"
+                      className="px-3 text-sm font-semibold text-nt-ink-muted hover:text-nt-ink data-[state=active]:bg-nt-surface data-[state=active]:text-nt-ink data-[state=active]:shadow-xs"
                     >
                       Tôi đã đặt lịch hẹn
-                    </Button>
+                    </TabsTrigger>
                   ) : null}
 
                   {resolved.supportsWalkIn ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      role="tab"
-                      aria-selected={activeTab === 'walkin'}
-                      onClick={() => setActiveTab('walkin')}
-                      className={cn(
-                        'px-3 text-sm font-semibold',
-                        activeTab === 'walkin'
-                          ? 'bg-nt-surface text-nt-ink shadow-xs hover:bg-nt-surface'
-                          : 'text-nt-ink-muted hover:text-nt-ink'
-                      )}
+                    <TabsTrigger
+                      value="walkin"
+                      className="px-3 text-sm font-semibold text-nt-ink-muted hover:text-nt-ink data-[state=active]:bg-nt-surface data-[state=active]:text-nt-ink data-[state=active]:shadow-xs"
                     >
                       Lấy số vãng lai
-                    </Button>
+                    </TabsTrigger>
                   ) : null}
-                </div>
+                </TabsList>
 
-                {activeTab === 'appointment' && resolved.supportsAppointmentCheckIn ? (
-                  <AppointmentCheckInTab
-                    tenantSlug={tenantSlug}
-                    receptionQrToken={trimmedToken}
-                    supportsWalkIn={resolved.supportsWalkIn}
-                    appointmentInput={appointmentInput}
-                    onAppointmentInputChange={setAppointmentInput}
-                    onIssuedTicket={handleIssuedTicket}
-                    onDynamicQrExpired={handleDynamicQrExpired}
-                    onSwitchToWalkIn={handleSwitchToWalkIn}
-                  />
-                ) : resolved.supportsWalkIn ? (
-                  <WalkInCheckInTab
-                    tenantSlug={tenantSlug}
-                    receptionQrToken={trimmedToken}
-                    scopedService={resolved.scopedService}
-                    availableServices={resolved.availableServices}
-                    selectedServiceId={serviceId}
-                    customerPhone={customerPhone}
-                    customerName={customerName}
-                    onSelectServiceId={setServiceId}
-                    onCustomerPhoneChange={setCustomerPhone}
-                    onCustomerNameChange={setCustomerName}
-                    onIssuedTicket={handleIssuedTicket}
-                    onDynamicQrExpired={handleDynamicQrExpired}
-                  />
+                {resolved.supportsAppointmentCheckIn ? (
+                  <TabsContent value="appointment">
+                    <AppointmentCheckInTab
+                      tenantSlug={tenantSlug}
+                      receptionQrToken={trimmedToken}
+                      supportsWalkIn={resolved.supportsWalkIn}
+                      appointmentInput={appointmentInput}
+                      onAppointmentInputChange={setAppointmentInput}
+                      onIssuedTicket={handleIssuedTicket}
+                      onDynamicQrExpired={handleDynamicQrExpired}
+                      onSwitchToWalkIn={handleSwitchToWalkIn}
+                    />
+                  </TabsContent>
                 ) : null}
-              </>
+
+                {resolved.supportsWalkIn ? (
+                  <TabsContent value="walkin">
+                    <WalkInCheckInTab
+                      tenantSlug={tenantSlug}
+                      receptionQrToken={trimmedToken}
+                      scopedService={resolved.scopedService}
+                      availableServices={resolved.availableServices}
+                      selectedServiceId={serviceId}
+                      customerPhone={customerPhone}
+                      customerName={customerName}
+                      onSelectServiceId={setServiceId}
+                      onCustomerPhoneChange={setCustomerPhone}
+                      onCustomerNameChange={setCustomerName}
+                      onIssuedTicket={handleIssuedTicket}
+                      onDynamicQrExpired={handleDynamicQrExpired}
+                    />
+                  </TabsContent>
+                ) : null}
+              </Tabs>
             ) : (
               <p className="text-sm text-nt-ink-muted">
                 Điểm tiếp đón hiện chưa mở tính năng tiếp đón lịch hẹn hoặc lấy số vãng lai. Vui

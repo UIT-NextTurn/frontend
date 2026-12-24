@@ -5,6 +5,7 @@ import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   ANALYTICS_PRESET_LABELS,
   ANALYTICS_TAB_LABELS,
@@ -24,7 +25,6 @@ import {
   SELECT_CLASSNAME,
   type TenantFilterOption,
 } from '@/features/tenant-admin/shared/tenant-admin-helpers';
-import { cn } from '@/lib/utils';
 
 export interface AnalyticsToolbarProps {
   filters: {
@@ -39,7 +39,7 @@ export interface AnalyticsToolbarProps {
   isExporting: boolean;
   services: TenantFilterOption[];
   staffOptions: TenantFilterOption[];
-  onTabChange: (tab: AnalyticsTab) => void;
+  onTabChange?: (tab: AnalyticsTab) => void;
   onPresetChange: (preset: DashboardPreset) => void;
   onFromDateChange: (value: string) => void;
   onToDateChange: (value: string) => void;
@@ -58,7 +58,6 @@ export function AnalyticsToolbar({
   isExporting,
   services,
   staffOptions,
-  onTabChange,
   onPresetChange,
   onFromDateChange,
   onToDateChange,
@@ -75,35 +74,20 @@ export function AnalyticsToolbar({
 
   return (
     <section aria-label="Bộ lọc và công cụ phân tích" className="space-y-4">
-      <div
-        role="tablist"
+      <TabsList
         aria-label="Phân loại báo cáo"
-        className="flex flex-wrap gap-1 border-b border-nt-rule"
+        className="flex w-full flex-wrap gap-1 border-b border-nt-rule"
       >
-        {ANALYTICS_TABS.map((tab) => {
-          const active = filters.tab === tab;
-          return (
-            <Button
-              key={tab}
-              id={`analytics-tab-${tab}`}
-              type="button"
-              variant="ghost"
-              role="tab"
-              aria-selected={active}
-              aria-controls={`analytics-panel-${tab}`}
-              onClick={() => onTabChange(tab)}
-              className={cn(
-                'rounded-none rounded-t-nt-control px-3.5 py-2 text-sm font-semibold',
-                active
-                  ? 'border-b-2 border-nt-brand text-nt-brand hover:bg-transparent'
-                  : 'text-nt-ink-muted hover:text-nt-ink'
-              )}
-            >
-              {ANALYTICS_TAB_LABELS[tab]}
-            </Button>
-          );
-        })}
-      </div>
+        {ANALYTICS_TABS.map((tab) => (
+          <TabsTrigger
+            key={tab}
+            value={tab}
+            className="rounded-none rounded-t-nt-control px-3.5 py-2 text-sm font-semibold text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink data-[state=active]:border-b-2 data-[state=active]:border-nt-brand data-[state=active]:text-nt-brand data-[state=active]:hover:bg-transparent"
+          >
+            {ANALYTICS_TAB_LABELS[tab]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
 
       <div className="flex flex-wrap items-end gap-3 rounded-nt-pane border border-nt-rule bg-nt-surface p-3.5">
         <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">

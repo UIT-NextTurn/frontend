@@ -40,6 +40,7 @@ describe('UI primitives', () => {
     const linkButton = screen.getByRole('link', { name: 'Quay lại' });
     expect(linkButton).toHaveAttribute('href', '/login');
     expect(linkButton.className).toContain('min-h-[44px]');
+    expect(linkButton.className).toContain('min-w-6');
     expect(linkButton.className).toContain('border-nt-rule-strong');
     expect(linkButton.className).toContain('bg-nt-surface');
     expect(linkButton.className).toContain('focus-visible:outline-nt-focus-ring');
@@ -55,6 +56,18 @@ describe('UI primitives', () => {
     expect(inverseRailButton.className).toContain('focus-visible:outline-offset-2');
     expect(inverseRailButton.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
     expect(inverseRailButton.className).not.toContain('focus-visible:outline-nt-focus-ring ');
+  });
+
+  it('supports compact xs Button size with WCAG 2.2 minimum 24x24px target classes', () => {
+    render(
+      <Button size="xs" variant="ghost">
+        Đóng
+      </Button>
+    );
+
+    const compactButton = screen.getByRole('button', { name: 'Đóng' });
+    expect(compactButton.className).toContain('min-h-6');
+    expect(compactButton.className).toContain('min-w-6');
   });
 
   it('associates Label with Input and forwards ref + invalid state + solid focus-visible outline', () => {

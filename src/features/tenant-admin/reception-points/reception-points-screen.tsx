@@ -360,7 +360,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                                 variant="secondary"
                                 size="sm"
                                 className="min-h-[34px] px-2.5 text-xs"
-                                aria-label={`Xem chi tiết ${point.pointName}`}
+                                aria-label={`Xem QR ${point.pointName}`}
                                 onClick={() => setSelectedPointId(point.id)}
                               >
                                 <Eye className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />

@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-nt-control text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed motion-reduce:transition-none',
+  'inline-flex min-w-6 items-center justify-center gap-2 whitespace-nowrap rounded-nt-control text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed motion-reduce:transition-none',
   {
     variants: {
       variant: {
@@ -30,6 +30,7 @@ export const buttonVariants = cva(
         default: 'min-h-[44px] px-4 py-2',
         lg: 'min-h-[48px] px-5 py-3 text-base',
         sm: 'min-h-[44px] px-3 py-2 text-sm',
+        xs: 'min-h-6 min-w-6 px-2 py-0.5 text-xs',
         icon: 'h-11 w-11',
       },
     },

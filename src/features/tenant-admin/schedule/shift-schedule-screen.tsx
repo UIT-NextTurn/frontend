@@ -465,7 +465,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                     )}
 
                                     {!isReadOnly && (
-                                      <div className="mt-1.5 flex items-center gap-1">
+                                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
                                         <Button
                                           type="button"
                                           variant="outline"
