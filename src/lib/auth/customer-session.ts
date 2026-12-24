@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -11,6 +11,8 @@ import {
   type CustomerSessionPublic,
 } from '@/features/customer-auth/customer-otp.schema';
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
+
+import { signHmacToken, verifyHmacToken } from './signed-token';
 
 export const CUSTOMER_COOKIE_NAMES = {
   accessToken: 'nt_customer_access_token',
@@ -117,12 +119,7 @@ export function signCustomerSessionStore(
   secretConfig?: CustomerSessionSecretConfig
 ): string {
   const config = resolveSecretConfig(secretConfig);
-  const payloadB64 = Buffer.from(JSON.stringify(store), 'utf8').toString('base64url');
-  const signingInput = `${config.activeKeyId}.${payloadB64}`;
-  const signatureB64 = createHmac('sha256', config.activeSecret)
-    .update(signingInput)
-    .digest('base64url');
-  return `${signingInput}.${signatureB64}`;
+  return signHmacToken(store, { secretConfig: config });
 }
 
 /**
@@ -133,54 +130,20 @@ export function verifyCustomerSessionStore(
   rawCookie: string | undefined,
   secretConfig?: CustomerSessionSecretConfig
 ): CustomerSessionStore | null {
-  const trimmed = rawCookie?.trim();
-  if (!trimmed) {
+  const verified = verifyHmacToken(rawCookie, { secretConfig });
+  if (!verified.ok) {
     return null;
   }
 
-  const parts = trimmed.split('.');
-  if (parts.length !== 3) {
+  const parsedStore = customerSessionStoreSchema.safeParse(verified.payload);
+  if (!parsedStore.success) {
     return null;
   }
 
-  const [keyId, payloadB64, signatureB64] = parts;
-  if (!keyId || !payloadB64 || !signatureB64) {
-    return null;
-  }
-
-  const config = resolveSecretConfig(secretConfig);
-  if (!Object.prototype.hasOwnProperty.call(config.keys, keyId)) {
-    return null;
-  }
-
-  const keySecret = config.keys[keyId];
-  const expectedSignature = createHmac('sha256', keySecret)
-    .update(`${keyId}.${payloadB64}`)
-    .digest('base64url');
-
-  const actualBuffer = Buffer.from(signatureB64, 'utf8');
-  const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
-  if (
-    actualBuffer.length !== expectedBuffer.length ||
-    !timingSafeEqual(actualBuffer, expectedBuffer)
-  ) {
-    return null;
-  }
-
-  try {
-    const parsedJson: unknown = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    const parsedStore = customerSessionStoreSchema.safeParse(parsedJson);
-    if (!parsedStore.success) {
-      return null;
-    }
-
-    return {
-      v: CUSTOMER_SESSION_VERSION,
-      sessionsByTenant: cloneSessionsMap(parsedStore.data.sessionsByTenant),
-    };
-  } catch {
-    return null;
-  }
+  return {
+    v: CUSTOMER_SESSION_VERSION,
+    sessionsByTenant: cloneSessionsMap(parsedStore.data.sessionsByTenant),
+  };
 }
 
 /**

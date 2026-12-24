@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import {
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
 
 import { computeLedgerScope } from './customer-session';
+import { signHmacToken, verifyHmacToken } from './signed-token';
 
 export const BOOKING_CONTACT_COOKIE_NAME = 'nt_booking_contact';
 export const BOOKING_CONTACT_TTL_SECONDS = 15 * 60;
@@ -136,13 +137,7 @@ export function signBookingContactAssertion(
 ): string {
   const config = resolveSecretConfig(secretConfig);
   const assertion = buildBookingContactAssertion(input, config);
-  const payloadB64 = Buffer.from(JSON.stringify(assertion), 'utf8').toString('base64url');
-  const signingInput = `${config.activeKeyId}.${payloadB64}`;
-  const signatureB64 = createHmac('sha256', config.activeSecret)
-    .update(signingInput)
-    .digest('base64url');
-
-  return `${signingInput}.${signatureB64}`;
+  return signHmacToken(assertion, { secretConfig: config });
 }
 
 /**
@@ -155,12 +150,7 @@ export function issueBookingContactAssertion(
 ): BookingContactAssertion {
   const config = resolveSecretConfig(input.secretConfig);
   const assertion = buildBookingContactAssertion(input, config);
-  const payloadB64 = Buffer.from(JSON.stringify(assertion), 'utf8').toString('base64url');
-  const signingInput = `${config.activeKeyId}.${payloadB64}`;
-  const signatureB64 = createHmac('sha256', config.activeSecret)
-    .update(signingInput)
-    .digest('base64url');
-  const signedValue = `${signingInput}.${signatureB64}`;
+  const signedValue = signHmacToken(assertion, { secretConfig: config });
 
   response.cookies.set(BOOKING_CONTACT_COOKIE_NAME, signedValue, {
     ...getBookingContactCookieOptions(),
@@ -179,48 +169,12 @@ export function verifyBookingContactAssertion(
   rawCookie: string | undefined,
   options: VerifyBookingContactAssertionOptions
 ): BookingContactVerifyResult {
-  const trimmed = rawCookie?.trim();
-  if (!trimmed) {
-    return { ok: false, reason: 'missing' };
+  const verified = verifyHmacToken(rawCookie, { secretConfig: options.secretConfig });
+  if (!verified.ok) {
+    return { ok: false, reason: verified.reason };
   }
 
-  const parts = trimmed.split('.');
-  if (parts.length !== 3) {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  const [keyId, payloadB64, signatureB64] = parts;
-  if (!keyId || !payloadB64 || !signatureB64) {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  const config = resolveSecretConfig(options.secretConfig);
-  if (!Object.prototype.hasOwnProperty.call(config.keys, keyId)) {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  const keySecret = config.keys[keyId];
-  const expectedSignature = createHmac('sha256', keySecret)
-    .update(`${keyId}.${payloadB64}`)
-    .digest('base64url');
-
-  const actualBuffer = Buffer.from(signatureB64, 'utf8');
-  const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
-  if (
-    actualBuffer.length !== expectedBuffer.length ||
-    !timingSafeEqual(actualBuffer, expectedBuffer)
-  ) {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-  } catch {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  const parsedAssertion = bookingContactAssertionSchema.safeParse(parsedJson);
+  const parsedAssertion = bookingContactAssertionSchema.safeParse(verified.payload);
   if (!parsedAssertion.success) {
     return { ok: false, reason: 'invalid' };
   }
