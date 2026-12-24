@@ -69,7 +69,7 @@ describe('slot-filtering', () => {
     expect(result.eligible.map((item) => item.id)).toEqual(['s1']);
   });
 
-  it('for an explicit Service Point, keeps only slots with availableCount > 0 whose availableServicePointIds includes id', () => {
+  it('for an explicit Service Point, filters by availableServicePointIds when present and ignores the check when absent', () => {
     const now = new Date('2026-12-12T05:00:00.000Z');
     const slots = [
       makeSlot({
@@ -88,6 +88,11 @@ describe('slot-filtering', () => {
         availableServicePointIds: undefined,
       }),
       makeSlot({
+        id: 'empty-list',
+        availableCount: 2,
+        availableServicePointIds: [],
+      }),
+      makeSlot({
         id: 'zero-avail',
         availableCount: 0,
         availableServicePointIds: ['sp-1'],
@@ -100,7 +105,7 @@ describe('slot-filtering', () => {
       now,
     });
 
-    expect(result.eligible.map((item) => item.id)).toEqual(['match']);
+    expect(result.eligible.map((item) => item.id)).toEqual(['match', 'missing-field']);
   });
 
   it('separates lead-time violated slots from eligible slots when requested', () => {

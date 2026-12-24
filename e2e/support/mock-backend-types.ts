@@ -137,6 +137,8 @@ export interface MockBackendState {
   specialists: MockSpecialistRecord[];
   /** Optional map from `slotStart` (e.g. `09:00:00`) to `availableServicePointIds[]`. */
   slotServicePointMap: Record<string, string[]>;
+  /** Optional `YYYY-MM-DD` dates forced to have no available Time Slots. */
+  noSlotDates: Set<string>;
   otpSendCalls: Array<{ email: string; tenantCode: string }>;
   otpVerifyCalls: Array<{ email: string; otp: string; tenantCode: string }>;
   holdCalls: Array<{ slotId: string; tenantCode: string }>;

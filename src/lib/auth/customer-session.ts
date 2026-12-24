@@ -153,6 +153,19 @@ export function isMockKeycloakToken(token: string): boolean {
   return token.trim().toLowerCase().startsWith('mock-keycloak-');
 }
 
+/** Explicit opt-in env flag that accepts backend `mock-keycloak-*` tokens in non-production only. */
+export const DEV_MOCK_OTP_OPT_IN_ENV = 'NEXTTURN_ALLOW_DEV_MOCK_OTP_TOKEN';
+
+/**
+ * Reports whether the non-production dev-only `mock-keycloak-*` override is enabled.
+ * Always false in production and whenever the opt-in env var is not exactly `1`.
+ */
+export function isDevMockOtpTokenAllowed(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return env.NODE_ENV !== 'production' && env[DEV_MOCK_OTP_OPT_IN_ENV] === '1';
+}
+
 /**
  * Extracts a safe non-PII prefix for server-side fail-closed diagnostics.
  */
@@ -169,13 +182,22 @@ export function extractSafeTokenPrefix(token: string | null | undefined): string
   return `${trimmed.slice(0, Math.min(8, trimmed.length))}...`;
 }
 
+export interface ValidateCustomerAuthTokenOptions {
+  /** Non-production dev-only override that accepts `mock-keycloak-*` tokens. */
+  allowDevMockToken?: boolean;
+}
+
 /**
  * Fails closed when backend `/otp/verify` emits a `mock-keycloak-*` token,
- * omits `accessToken`, or omits `userId`.
+ * omits `accessToken`, or omits `userId`. The `allowDevMockToken` override is
+ * only ever set by `isDevMockOtpTokenAllowed()` and defaults to off.
  */
 export function validateCustomerAuthTokenPayload(
-  payload: unknown
+  payload: unknown,
+  options: ValidateCustomerAuthTokenOptions = {}
 ): CustomerAuthTokenValidationResult {
+  const allowMockToken = options.allowDevMockToken === true;
+
   if (typeof payload !== 'object' || payload === null) {
     return { ok: false, reason: 'missing_access_token', tokenPrefix: 'none' };
   }
@@ -188,7 +210,7 @@ export function validateCustomerAuthTokenPayload(
     return { ok: false, reason: 'missing_access_token', tokenPrefix: 'none' };
   }
 
-  if (isMockKeycloakToken(accessToken)) {
+  if (!allowMockToken && isMockKeycloakToken(accessToken)) {
     return {
       ok: false,
       reason: 'mock_token',
@@ -201,7 +223,7 @@ export function validateCustomerAuthTokenPayload(
       ? payload.refreshToken.trim()
       : '';
   const refreshToken = refreshTokenRaw || null;
-  if (refreshToken && isMockKeycloakToken(refreshToken)) {
+  if (!allowMockToken && refreshToken && isMockKeycloakToken(refreshToken)) {
     return {
       ok: false,
       reason: 'mock_token',

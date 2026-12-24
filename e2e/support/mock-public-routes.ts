@@ -108,7 +108,7 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
           requestUrl.searchParams.get('appointmentDate') ??
           new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
         const todayIso = new Date().toISOString().slice(0, 10);
-        if (appointmentDate <= todayIso) {
+        if (appointmentDate <= todayIso || state.noSlotDates.has(appointmentDate)) {
           writeJson(response, 200, { success: true, data: [] });
           return true;
         }

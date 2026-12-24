@@ -317,7 +317,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                         className={cn(
                           'border-r border-nt-rule px-2.5 py-2.5 text-center font-semibold last:border-r-0',
                           isToday && 'bg-nt-brand-wash/60 text-nt-brand',
-                          isPast && 'opacity-70'
+                          isPast && 'bg-nt-well/60'
                         )}
                       >
                         <div>{WEEKDAY_SHORT_LABELS[index]}</div>

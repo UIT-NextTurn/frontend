@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
 import { TenantSelectionForm } from '@/features/auth/tenant-selection-form';
-import { getServerSession } from '@/lib/auth/session-cookies';
+import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
 export const metadata: Metadata = {
   title: 'Đăng nhập nhân sự — NextTurn',
@@ -15,8 +15,8 @@ const railLinkClassName =
   'inline-flex min-h-[44px] w-full items-center rounded-nt-control border border-nt-paper/50 px-4 text-sm font-semibold text-nt-paper transition-colors duration-150 hover:bg-nt-paper/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-paper/30 motion-reduce:transition-none';
 
 export default async function LoginPage() {
-  const session = await getServerSession();
-  if (session) {
+  const { accessToken, refreshToken, session } = await getServerAuthCookies();
+  if (session && (accessToken || refreshToken)) {
     const destination = computePortalDestination(session.primaryRole, session.tenantCode);
     if (destination) {
       redirect(destination);

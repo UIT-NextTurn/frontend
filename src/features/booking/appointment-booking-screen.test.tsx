@@ -916,6 +916,60 @@ describe('AppointmentBookingScreen', () => {
     });
   });
 
+  it('prefetches next-month availability, skips disabled dates, and selects an available next-month date', async () => {
+    const user = userEvent.setup();
+    mockFetchDirectory.mockResolvedValueOnce({
+      ...optionalDirectory,
+      maxAdvanceBookingDays: 3,
+      windowDates: ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'],
+    });
+    mockFetchMonthAvailability
+      .mockResolvedValueOnce({
+        month: '2026-12',
+        checkedDates: ['2026-12-30', '2026-12-31'],
+        availableDates: ['2026-12-31'],
+      })
+      .mockResolvedValueOnce({
+        month: '2027-01',
+        checkedDates: ['2027-01-01', '2027-01-02'],
+        availableDates: ['2027-01-02'],
+      });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await waitFor(() => {
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2026-12');
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: /2026-12-31/ })).toBeEnabled();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
+
+    await waitFor(() => {
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2027-01');
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: /2027-01-01/ })).toBeDisabled();
+      expect(screen.getByRole('radio', { name: /2027-01-02/ })).toBeEnabled();
+    });
+
+    await user.click(screen.getByRole('radio', { name: /2027-01-01/ }));
+    expect(screen.queryByRole('button', { name: /Thay đổi/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /2027-01-02/ }));
+    await waitFor(() => {
+      expect(mockFetchSlots).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2027-01-02');
+    });
+    expect(await screen.findByRole('button', { name: /Thay đổi/i })).toBeInTheDocument();
+  });
+
   it('supports phone-only Widget SSO in presentation="widget" and degrades safely when localStorage/sessionStorage throw SecurityError', async () => {
     const user = userEvent.setup();
     const onBookingCompleted = jest.fn();
