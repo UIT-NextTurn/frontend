@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Eye, Plus, Power, Printer, QrCode, RefreshCw } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -47,11 +48,22 @@ export interface ReceptionPointsScreenProps {
  */
 export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps) {
   const queryClient = useQueryClient();
+  const { announce } = useLiveAnnouncer();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const [rotatingPoint, setRotatingPoint] = useState<ReceptionPointItem | null>(null);
   const [rotateError, setRotateError] = useState<string | null>(null);
@@ -229,7 +241,14 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
     try {
       await navigator.clipboard.writeText(url);
       setCopiedUrl(true);
-      window.setTimeout(() => setCopiedUrl(false), 2000);
+      announce('Đã sao chép đường dẫn check-in vào bảng nhớ tạm.', 'polite');
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedUrl(false);
+      }, 2000);
     } catch {
       setCopiedUrl(false);
     }

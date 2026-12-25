@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import { ReceptionPointsScreen } from './reception-points-screen';
 
 function renderWithQuery(ui: ReactNode) {
@@ -353,5 +354,65 @@ describe('ReceptionPointsScreen', () => {
     expect(
       await screen.findByRole('dialog', { name: 'Tạo điểm tiếp đón mới' })
     ).toBeInTheDocument();
+  });
+
+  it('announces clipboard copy confirmation politely while keeping focus on the copy button', async () => {
+    const user = userEvent.setup();
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/reception-points/rp-active/qr') {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              receptionPointId: 'rp-active',
+              pointCode: 'LOBBY-01',
+              pointName: 'Sảnh chính',
+              qrMode: 'DYNAMIC',
+              qrToken: 'tok-copy',
+              checkInUrl: 'https://booking.nextturn.vn/pk-alpha/check-in?token=tok-copy',
+              rotationSeconds: 60,
+              remainingSeconds: 40,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithQuery(
+      <LiveAnnouncerProvider politeQueueDelayMs={0}>
+        <ReceptionPointsScreen tenantSlug="pk-alpha" />
+      </LiveAnnouncerProvider>
+    );
+    expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xem QR Sảnh chính' }));
+    const copyButton = await screen.findByRole('button', { name: 'Sao chép đường dẫn' });
+    await user.click(copyButton);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        'https://booking.nextturn.vn/pk-alpha/check-in?token=tok-copy'
+      );
+    });
+    expect(copyButton).toHaveFocus();
+    expect(copyButton).toHaveTextContent('Đã sao chép');
+    expect(document.querySelector('[data-live-announcer="polite"]')).toHaveTextContent(
+      'Đã sao chép đường dẫn check-in vào bảng nhớ tạm.'
+    );
   });
 });

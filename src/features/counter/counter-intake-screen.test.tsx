@@ -874,7 +874,8 @@ describe('CounterIntakeScreen', () => {
       screen.getByLabelText('Tìm theo mã lịch hẹn, tên, số điện thoại hoặc dịch vụ'),
       'zzz'
     );
-    expect(await screen.findByTestId('appointments-filtered-empty')).toBeInTheDocument();
+    const filteredEmpty = await screen.findByTestId('appointments-filtered-empty');
+    expect(filteredEmpty).toHaveAttribute('role', 'status');
     await user.clear(
       screen.getByLabelText('Tìm theo mã lịch hẹn, tên, số điện thoại hoặc dịch vụ')
     );
@@ -885,6 +886,13 @@ describe('CounterIntakeScreen', () => {
     });
     expect(screen.queryByTestId('appointment-row-APT-20261220-0001')).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Trạng thái lịch hẹn'), 'ALL');
+  });
+
+  it('exposes role="status" on the empty today appointments state', async () => {
+    mockedFetchAppointments.mockResolvedValue([]);
+    renderScreen();
+    const emptyState = await screen.findByTestId('appointments-empty');
+    expect(emptyState).toHaveAttribute('role', 'status');
   });
 
   it('checks in an Appointment row with one click under the selected Reception Point', async () => {

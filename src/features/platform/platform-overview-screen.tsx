@@ -1,13 +1,14 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight, Pause, Play, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { AccessibleChartFrame } from '@/components/ui/accessible-chart-frame';
 import { Button } from '@/components/ui/button';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import {
   OVERVIEW_RANGE_OPTIONS,
   OVERVIEW_REFRESH_INTERVAL_SECONDS,
@@ -139,6 +140,8 @@ export function PlatformOverviewScreen() {
 
   const days = normalizeDays(rawDays);
 
+  const { announce } = useLiveAnnouncer();
+  const [isAutoRefreshPaused, setIsAutoRefreshPaused] = useState(false);
   const [secondsRemaining, setSecondsRemaining] = useState(OVERVIEW_REFRESH_INTERVAL_SECONDS);
   const secondsRef = useRef(OVERVIEW_REFRESH_INTERVAL_SECONDS);
 
@@ -155,8 +158,12 @@ export function PlatformOverviewScreen() {
 
   const errorMessage = error ? error.message : null;
 
-  // 60-second visible-tab countdown and auto-refresh (pauses when tab is hidden).
+  // 60-second visible-tab countdown and auto-refresh (pauses when tab is hidden or user pauses).
   useEffect(() => {
+    if (isAutoRefreshPaused) {
+      return;
+    }
+
     const tick = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         return;
@@ -173,7 +180,18 @@ export function PlatformOverviewScreen() {
     }, 1_000);
 
     return () => window.clearInterval(tick);
-  }, [refetch]);
+  }, [isAutoRefreshPaused, refetch]);
+
+  const handleToggleAutoRefresh = () => {
+    const nextPaused = !isAutoRefreshPaused;
+    setIsAutoRefreshPaused(nextPaused);
+    announce(
+      nextPaused
+        ? 'Đã tạm dừng tự động làm mới dữ liệu tổng quan.'
+        : `Đã tiếp tục tự động làm mới dữ liệu tổng quan sau ${secondsRef.current} giây.`,
+      'polite'
+    );
+  };
 
   const handleManualRefresh = () => {
     secondsRef.current = OVERVIEW_REFRESH_INTERVAL_SECONDS;
@@ -317,6 +335,25 @@ export function PlatformOverviewScreen() {
           >
             Làm mới sau {secondsRemaining}s
           </span>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={isAutoRefreshPaused}
+            aria-label={
+              isAutoRefreshPaused ? 'Tiếp tục tự động làm mới' : 'Tạm dừng tự động làm mới'
+            }
+            onClick={handleToggleAutoRefresh}
+            className="gap-1.5 bg-nt-platform-surface text-xs"
+          >
+            {isAutoRefreshPaused ? (
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{isAutoRefreshPaused ? 'Tiếp tục' : 'Tạm dừng'}</span>
+          </Button>
 
           <Button
             type="button"
