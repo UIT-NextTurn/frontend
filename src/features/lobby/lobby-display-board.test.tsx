@@ -455,7 +455,7 @@ describe('LobbyDisplayBoard', () => {
       </LiveAnnouncerProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn thông báo' }));
     const source = mockSse.sources[mockSse.sources.length - 1];
 
     await act(async () => {
@@ -507,7 +507,7 @@ describe('LobbyDisplayBoard', () => {
       </LiveAnnouncerProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn thông báo' }));
     expect(screen.getByText('1/2')).toBeInTheDocument();
 
     // Advance 6s into the 8s rotation interval before the recall arrives.
@@ -595,9 +595,12 @@ describe('LobbyDisplayBoard', () => {
       </LiveAnnouncerProvider>
     );
 
-    // Enable audio so chimes play.
+    // Enable audio so chimes play, then clear LiveAnnouncer's 250ms polite queue cooldown.
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Bật âm thanh' }));
+    });
+    act(() => {
+      jest.advanceTimersByTime(300);
     });
 
     const source = mockSse.sources[mockSse.sources.length - 1];
@@ -665,7 +668,7 @@ describe('LobbyDisplayBoard', () => {
       </LiveAnnouncerProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn thông báo' }));
     const source = mockSse.sources[mockSse.sources.length - 1];
 
     await act(async () => {
