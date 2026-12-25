@@ -78,7 +78,7 @@ import {
 } from './counter-snapshot.schema';
 import {
   MULTI_SERVING_COMPLETE_MESSAGE,
-  NO_SHOW_LOCKED_MESSAGE,
+  evaluateNoShowGate,
   isNoShowUnlocked,
 } from './counter-workstation-timing';
 import { useCounterSnapshot } from './use-counter-snapshot';
@@ -88,6 +88,7 @@ const EMPTY_APPOINTMENTS: CounterSnapshot['appointments'] = [];
 const EMPTY_FULL_TICKETS: CounterSnapshot['tickets'] = [];
 const EMPTY_CALL_LABELS: string[] = [];
 const TOAST_DURATION_MS = 6_000;
+const CALLING_HIGHLIGHT_DURATION_MS = 2_500;
 
 function subscribeCounterStorage(onStoreChange: () => void): () => void {
   window.addEventListener('storage', onStoreChange);
@@ -174,9 +175,12 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const [clientNowMs, setClientNowMs] = useState(0);
   const [pendingAction, setPendingAction] = useState<PendingCounterAction | null>(null);
   const [noShowConfirmTicket, setNoShowConfirmTicket] = useState<CounterBoardTicket | null>(null);
+  const [selectedServingTicketId, setSelectedServingTicketId] = useState<string | null>(null);
+  const [highlightedCallingTicketId, setHighlightedCallingTicketId] = useState<string | null>(null);
 
   const toastIdRef = useRef(0);
   const toastTimersRef = useRef<Map<number, ToastTimerEntry>>(new Map());
+  const callingHighlightTimerRef = useRef<number | null>(null);
   const callingCardRefs = useRef(new Map<string, HTMLDivElement>());
   const pendingFocusTicketIdRef = useRef<string | null>(null);
   const pendingConflictRef = useRef<PendingConflict | null>(null);
@@ -192,6 +196,10 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         }
       });
       timers.clear();
+      if (callingHighlightTimerRef.current !== null) {
+        window.clearTimeout(callingHighlightTimerRef.current);
+        callingHighlightTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -461,6 +469,15 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     });
   }, [snapshot, servingTickets, announceAutoComplete]);
 
+  const activeSelectedServingTicketId = useMemo(() => {
+    if (!selectedServingTicketId) {
+      return null;
+    }
+    return servingTickets.some((ticket) => ticket.id === selectedServingTicketId)
+      ? selectedServingTicketId
+      : null;
+  }, [selectedServingTicketId, servingTickets]);
+
   const activeNoShowConfirmTicket = useMemo(() => {
     if (!noShowConfirmTicket) {
       return null;
@@ -493,6 +510,17 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     return true;
   }, []);
 
+  const highlightCallingCard = useCallback((ticketId: string) => {
+    if (callingHighlightTimerRef.current !== null) {
+      window.clearTimeout(callingHighlightTimerRef.current);
+    }
+    setHighlightedCallingTicketId(ticketId);
+    callingHighlightTimerRef.current = window.setTimeout(() => {
+      callingHighlightTimerRef.current = null;
+      setHighlightedCallingTicketId((current) => (current === ticketId ? null : current));
+    }, CALLING_HIGHLIGHT_DURATION_MS);
+  }, []);
+
   const saveCallLabel = useCallback(
     (label: string) => {
       rememberRecentCallLabel(tenantCode, userId, label);
@@ -505,6 +533,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       setActionError(null);
       setConflictBanner(null);
       setSelectedProviderId(null);
+      setSelectedServingTicketId(null);
       setNoShowConfirmTicket(null);
       pendingConflictRef.current = null;
       void setUrlServiceId(nextServiceId);
@@ -636,6 +665,10 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
               isCallingTicketClaimed(ticket, localClaim)
             );
             if (claimedTicket && focusCallingCard(claimedTicket.id)) {
+              highlightCallingCard(claimedTicket.id);
+              pushToast(
+                `Bạn đang giữ phiếu ${claimedTicket.ticketCode}. Vui lòng xử lý phiếu này trước khi gọi số mới.`
+              );
               return;
             }
             setActionError(resolveCounterErrorMessage(caught, COUNTER_BUSY_MESSAGE));
@@ -668,6 +701,8 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     callingTickets,
     localClaim,
     focusCallingCard,
+    highlightCallingCard,
+    pushToast,
     markSessionExpired,
     refresh,
     announce,
@@ -704,6 +739,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                 ticket.id,
                 expectedVersion !== undefined ? { expectedVersion } : {}
               );
+              setSelectedServingTicketId((current) => (current === ticket.id ? null : current));
               announce(`Đã hoàn thành phiếu ${ticket.ticketCode}.`, 'polite');
             } else {
               await markTicketNoShow(
@@ -809,8 +845,9 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const handleNoShow = useCallback(
     (ticket: CounterBoardTicket) => {
       const actionNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now());
-      if (!isNoShowUnlocked(ticket, actionNowMs)) {
-        pushToast(NO_SHOW_LOCKED_MESSAGE);
+      const noShowGate = evaluateNoShowGate(ticket, actionNowMs);
+      if (!noShowGate.unlocked) {
+        pushToast(noShowGate.lockedMessage);
         return;
       }
       if (isMutationInFlight) {
@@ -866,7 +903,8 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       if (shortcut === 'complete') {
         const resolution = resolveServingShortcutTarget(
           servingTickets,
-          getFocusedServingTicketId(document.activeElement)
+          getFocusedServingTicketId(document.activeElement),
+          activeSelectedServingTicketId
         );
         if (resolution.kind === 'none') {
           return;
@@ -926,6 +964,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     serverClockOffsetMs,
     handleCallNext,
     servingTickets,
+    activeSelectedServingTicketId,
     handleComplete,
     pushToast,
     callingTickets,
@@ -1021,6 +1060,9 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                     onComplete={handleComplete}
                     onNoShow={handleNoShow}
                     registerCallingCard={registerCallingCard}
+                    highlightedCallingTicketId={highlightedCallingTicketId}
+                    selectedServingTicketId={activeSelectedServingTicketId}
+                    onSelectServingTicket={setSelectedServingTicketId}
                     services={services}
                     fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
                     autoCompletionEnabled={autoCompletionEnabled}

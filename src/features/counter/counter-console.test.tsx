@@ -684,6 +684,12 @@ describe('CounterConsole', () => {
     await waitFor(() => {
       expect(screen.getByTestId('calling-card-t-call-2')).toHaveFocus();
     });
+    expect(screen.getByTestId('calling-card-t-call-2')).toHaveAttribute('data-highlighted', 'true');
+    const toast = await screen.findByRole('status');
+    expect(toast).toHaveTextContent(
+      'Bạn đang giữ phiếu B-002. Vui lòng xử lý phiếu này trước khi gọi số mới.'
+    );
+    expect(toast).not.toHaveTextContent('COUNTER_007');
     expect(screen.queryByTestId('action-error-banner')).not.toBeInTheDocument();
   });
 
@@ -1935,6 +1941,127 @@ describe('CounterConsole', () => {
     await waitFor(() => {
       expect(mockedComplete).toHaveBeenCalledWith('t-serve-2', { expectedVersion: 3 });
     });
+  });
+
+  it('completes an explicitly selected SERVING card with Alt+C even after focus moves away and clears selection when the ticket leaves SERVING', async () => {
+    const user = userEvent.setup();
+    const servingOne = makeTicket({
+      id: 't-serve-1',
+      ticketCode: 'C-001',
+      status: 'SERVING',
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      providerName: 'Bác sĩ Lan',
+      version: 7,
+    });
+    const servingTwo = makeTicket({
+      id: 't-serve-2',
+      ticketCode: 'C-002',
+      status: 'SERVING',
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      providerName: 'Phòng 201',
+      version: 3,
+    });
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servingTickets: [servingOne, servingTwo],
+      },
+    });
+    renderConsole();
+    const firstCard = await screen.findByTestId('serving-card-t-serve-1');
+    const secondCard = await screen.findByTestId('serving-card-t-serve-2');
+
+    // Select second card by keyboard (focus + Enter)
+    act(() => {
+      secondCard.focus();
+    });
+    await user.keyboard('{Enter}');
+    expect(secondCard).toHaveAttribute('data-selected', 'true');
+    expect(within(secondCard).getByTestId('serving-selected-badge-t-serve-2')).toHaveTextContent(
+      'Đang chọn · Alt+C'
+    );
+
+    // Move focus away from the card onto document body; Alt+C still completes the selected card
+    act(() => {
+      secondCard.blur();
+    });
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
+
+    await waitFor(() => {
+      expect(mockedComplete).toHaveBeenCalledWith('t-serve-2', { expectedVersion: 3 });
+    });
+
+    // Click first card to select it, then remove it on snapshot refresh (leaving two other serving cards)
+    const servingThree = makeTicket({
+      id: 't-serve-3',
+      ticketCode: 'C-003',
+      status: 'SERVING',
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      providerName: 'Phòng 202',
+      version: 2,
+    });
+    await user.click(firstCard);
+    expect(firstCard).toHaveAttribute('data-selected', 'true');
+
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servingTickets: [servingTwo, servingThree],
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+    await screen.findByTestId('serving-card-t-serve-3');
+    act(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+    });
+
+    // Stale selection cleared cleanly -> Alt+C prompts to select a card rather than targeting stale ID
+    mockedComplete.mockClear();
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Chọn một thẻ đang phục vụ để hoàn thành'
+    );
+    expect(mockedComplete).not.toHaveBeenCalled();
+  });
+
+  it('shows the dynamic no-show lock requirement when Alt+N is pressed while locked', async () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date('2026-12-20T10:00:00.000Z'));
+      currentSnapshot = makeSnapshot({
+        serverTimeUtc: '2026-12-20T10:00:00.000Z',
+        board: {
+          ...makeSnapshot().board,
+          waitingTickets: [],
+          callingTickets: [
+            makeTicket({
+              id: 't-call-1',
+              ticketCode: 'A014',
+              status: 'CALLING',
+              counterStaffId: 'cs-1',
+              counterLabel: 'Quầy 02',
+              recallCount: 1,
+              calledAt: '2026-12-20T09:58:45.000Z',
+            }),
+          ],
+          servingTickets: [],
+        },
+      });
+      renderConsole();
+      await screen.findByTestId('calling-card-t-call-1');
+
+      fireEvent.keyDown(window, { key: 'n', altKey: true });
+      const toast = await screen.findByRole('status');
+      expect(toast).toHaveTextContent(
+        'Chưa đủ điều kiện vắng mặt. Gọi lại thêm 2 lần hoặc chờ 01:45 để mở khóa.'
+      );
+      expect(mockedNoShow).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('does nothing for Alt+C when no SERVING cards exist', async () => {
