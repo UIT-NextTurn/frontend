@@ -266,7 +266,7 @@ describe('UI primitives', () => {
     const brandRadioCard = screen.getByRole('radio', { name: 'Xét nghiệm' });
     const prevMonthBtn = screen.getByRole('button', { name: 'Tháng trước' });
     const nextMonthBtn = screen.getByRole('button', { name: 'Tháng sau' });
-    const dayButton = screen.getByRole('radio', { name: /15/ });
+    const dayButton = screen.getByRole('button', { name: /15/ });
 
     for (const control of [
       tabTrigger,

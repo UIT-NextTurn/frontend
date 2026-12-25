@@ -1125,7 +1125,7 @@ describe('AppointmentBookingScreen', () => {
     expect(step1Heading).not.toHaveFocus();
 
     // Step 1 -> Step 2
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     const step2Heading = await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' });
     expect(step2Heading).toHaveFocus();
 
@@ -1135,7 +1135,7 @@ describe('AppointmentBookingScreen', () => {
     expect(returnedStep1Heading).toHaveFocus();
 
     // Step 1 -> Step 2 -> Step 3
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
     const step3Heading = await screen.findByRole('heading', {
       level: 2,
