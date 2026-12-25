@@ -19,6 +19,9 @@ export async function copyTextWithFallback(value: string): Promise<boolean> {
     return false;
   }
 
+  const previousFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
   const textarea = document.createElement('textarea');
   textarea.value = value;
   textarea.setAttribute('readonly', '');
@@ -26,13 +29,16 @@ export async function copyTextWithFallback(value: string): Promise<boolean> {
   textarea.style.top = '-9999px';
   textarea.style.left = '-9999px';
   document.body.appendChild(textarea);
-  textarea.select();
 
   try {
+    textarea.select();
     return document.execCommand('copy');
   } catch {
     return false;
   } finally {
     document.body.removeChild(textarea);
+    if (previousFocus?.isConnected) {
+      previousFocus.focus({ preventScroll: true });
+    }
   }
 }

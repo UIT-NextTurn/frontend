@@ -80,6 +80,11 @@ describe('PortalShell', () => {
 
     const skipLink = screen.getByRole('link', { name: 'Chuyển đến nội dung chính' });
     expect(skipLink).toHaveAttribute('href', '#main-content');
+    expect(skipLink.className).toContain('focus:outline-2');
+    expect(skipLink.className).toContain('focus:outline-offset-2');
+    expect(skipLink.className).toContain('focus:outline-nt-focus-ring-inverse');
+    expect(skipLink.className).not.toContain('focus:outline-none');
+    expect(skipLink.className).not.toContain('focus:ring-');
 
     const main = screen.getByRole('main');
     expect(main).toHaveAttribute('id', 'main-content');

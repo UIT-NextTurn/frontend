@@ -104,7 +104,7 @@ export function DialogContent({
           onInteractOutside?.(event);
         }}
         className={cn(
-          'fixed z-50 w-[calc(100%-2rem)] max-w-md rounded-nt-pane border border-nt-rule bg-nt-surface p-6 text-nt-ink shadow-nt-modal focus:outline-none',
+          'fixed z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto overscroll-contain rounded-nt-pane border border-nt-rule bg-nt-surface p-6 text-nt-ink shadow-nt-modal focus:outline-none',
           align === 'bottom-sm-center'
             ? 'inset-x-4 bottom-4 mx-auto sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2'
             : 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2',
