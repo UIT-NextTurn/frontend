@@ -59,6 +59,7 @@ import {
 } from './contact-details-form';
 import { HoldCountdownBanner } from './hold-countdown-banner';
 import { POOLED_SERVICE_POINT_LABEL, ServicePointDirectoryPicker } from './service-point-picker';
+import { ServiceSwitcherSheet } from './service-switcher-sheet';
 import { SlotConflictRecovery } from './slot-conflict-recovery';
 import { findNearestAlternativeSlots, formatSlotTimeRange } from './slot-filtering';
 import { TimeSlotGrid } from './time-slot-grid';
@@ -214,6 +215,7 @@ export function AppointmentBookingScreen({
   const [explicitServiceId, setExplicitServiceId] = useState<string | null>(
     initialServiceId?.trim() || null
   );
+  const [isServiceSheetOpen, setIsServiceSheetOpen] = useState<boolean>(false);
   const [selectedServicePointId, setSelectedServicePointId] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [visibleMonthOverride, setVisibleMonthOverride] = useState<string | null>(null);
@@ -283,7 +285,10 @@ export function AppointmentBookingScreen({
   const activeServices = useMemo(() => servicesQuery.data ?? [], [servicesQuery.data]);
   const selectedService: PublicService | null = useMemo(() => {
     if (explicitServiceId) {
-      return activeServices.find((item) => item.id === explicitServiceId) ?? null;
+      const matched = activeServices.find((item) => item.id === explicitServiceId) ?? null;
+      if (matched) {
+        return matched;
+      }
     }
     return activeServices.length === 1 ? activeServices[0] : null;
   }, [activeServices, explicitServiceId]);
@@ -866,6 +871,28 @@ export function AppointmentBookingScreen({
                 <p className="rounded-nt-pane border border-nt-rule bg-nt-well px-3.5 py-3 text-sm text-nt-ink-muted">
                   Cơ sở hiện chưa có dịch vụ nào mở đặt lịch.
                 </p>
+              ) : selectedService ? (
+                <div className="flex items-center justify-between gap-3 rounded-nt-pane border border-nt-rule bg-nt-well/60 px-3.5 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-nt-ink">
+                      {selectedService.serviceName}
+                    </p>
+                    <p className="mt-0.5 font-tabular text-xs text-nt-ink-muted">
+                      {selectedService.standardDuration} phút · {formatVnd(selectedService.price)}
+                    </p>
+                  </div>
+                  {activeServices.length > 1 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsServiceSheetOpen(true)}
+                      className="min-h-[44px] shrink-0 border-nt-rule-strong bg-nt-customer-card text-nt-tenant-brand hover:bg-nt-tenant-brand-wash"
+                    >
+                      Đổi dịch vụ
+                    </Button>
+                  ) : null}
+                </div>
               ) : (
                 <RadioCardGroup
                   aria-label="Dịch vụ"
@@ -1082,6 +1109,15 @@ export function AppointmentBookingScreen({
             />
           </div>
         ) : null}
+
+        <ServiceSwitcherSheet
+          open={isServiceSheetOpen && activeServices.length > 1}
+          onOpenChange={setIsServiceSheetOpen}
+          services={activeServices}
+          selectedServiceId={selectedServiceId}
+          presentation={presentation}
+          onSelectService={handleSelectService}
+        />
 
         {(() => {
           const isDelegatedOtpOpen =
