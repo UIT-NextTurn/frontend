@@ -72,6 +72,16 @@ describe('PlatformOverviewScreen', () => {
     expect(screen.getByText('Tài khoản khách hàng')).toBeInTheDocument();
     expect(document.querySelector('[data-legend-status="REJECTED"]')).toBeNull();
 
+    const pendingSlice = document.querySelector('[data-donut-slice="PENDING_APPROVAL"]');
+    expect(pendingSlice).toHaveClass('stroke-nt-amber-ink');
+    expect(pendingSlice).not.toHaveClass('stroke-nt-amber-border');
+
+    const pendingLegendDot = document.querySelector(
+      '[data-legend-status="PENDING_APPROVAL"] .rounded-full'
+    );
+    expect(pendingLegendDot).toHaveClass('bg-nt-amber-ink');
+    expect(pendingLegendDot).not.toHaveClass('bg-nt-amber-border');
+
     // Switch range to 30 days -> derived REJECTED = 10 - 5 - 1 - 2 = 2 appears
     fireEvent.click(screen.getByRole('button', { name: '30 ngày' }));
     await waitFor(() => {

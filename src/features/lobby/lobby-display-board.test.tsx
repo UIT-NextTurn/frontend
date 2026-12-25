@@ -67,6 +67,16 @@ describe('LobbyDisplayBoard', () => {
     expect(screen.getByText('Phòng khám Sài Gòn')).toBeInTheDocument();
     expect(screen.getByText('Đang gọi số')).toBeInTheDocument();
     expect(screen.getByText('Đang phục vụ')).toBeInTheDocument();
+    const board = document.querySelector('[data-lobby-board="true"]');
+    const main = document.querySelector('main');
+    const footer = document.querySelector('footer');
+    expect(board?.tagName).toBe('DIV');
+    expect(main).not.toBeNull();
+    expect(footer).not.toBeNull();
+    expect(footer?.closest('main')).toBeNull();
+    expect(main?.parentElement).toBe(board);
+    expect(footer?.parentElement).toBe(board);
+
     const headings = Array.from(document.querySelectorAll('main h1, main h2')).map(
       (node) => node.tagName
     );
@@ -126,7 +136,13 @@ describe('LobbyDisplayBoard', () => {
 
     const pauseButton = screen.getByRole('button', { name: 'Tạm dừng chuyển trang' });
     expect(pauseButton).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText('1/2')).toBeInTheDocument();
+    const pager = document.querySelector('[data-column-pager="calling"]');
+    expect(pager).not.toBeNull();
+    expect(pager).not.toHaveAttribute('aria-label');
+    expect(pager?.querySelector('.sr-only')).toHaveTextContent('Trang 1 trên 2');
+    const visualFraction = screen.getByText('1/2');
+    expect(visualFraction).toBeInTheDocument();
+    expect(visualFraction).toHaveAttribute('aria-hidden', 'true');
 
     // Pause rotation -> advancing 8s must NOT flip pages
     fireEvent.click(pauseButton);
