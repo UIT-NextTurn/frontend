@@ -120,7 +120,10 @@ export function TimeSlotGrid({
               )}
             >
               <span className="inline-flex items-center gap-1.5 font-tabular text-sm font-semibold">
-                <Clock className="h-3.5 w-3.5 shrink-0 text-nt-tenant-brand" aria-hidden="true" />
+                <Clock
+                  className="h-3.5 w-3.5 shrink-0 text-nt-tenant-brand-ink"
+                  aria-hidden="true"
+                />
                 <span>{timeRange}</span>
               </span>
               <span className="text-xs text-nt-ink-muted">

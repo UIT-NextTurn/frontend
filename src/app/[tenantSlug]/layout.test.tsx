@@ -47,7 +47,26 @@ describe('/[tenantSlug] layout', () => {
     expect(wrapper).toHaveAttribute('data-tenant-slug', 'pk-alpha');
     expect(wrapper.style.getPropertyValue('--nt-tenant-brand')).toBe('#123456');
     expect(wrapper.style.getPropertyValue('--nt-tenant-brand-contrast')).toBe('#FEDCBA');
+    expect(wrapper.style.getPropertyValue('--nt-tenant-brand-ink')).toBe('#123456');
+    expect(wrapper.style.getPropertyValue('--nt-tenant-focus-ring')).toBe('#123456');
     expect(wrapper).toContainElement(screen.getByText('Nội dung cơ sở'));
+  });
+
+  it('injects surface-safe ink and focus tokens for a light tenant brand pair', async () => {
+    process.env.TENANT_BRANDING = JSON.stringify({
+      'pk-sun': {
+        brand: '#FACC15',
+        contrast: '#13221D',
+      },
+    });
+
+    const { container } = await renderTenantLayout('pk-sun');
+    const wrapper = getWrapper(container);
+
+    expect(wrapper.style.getPropertyValue('--nt-tenant-brand')).toBe('#FACC15');
+    expect(wrapper.style.getPropertyValue('--nt-tenant-brand-contrast')).toBe('#13221D');
+    expect(wrapper.style.getPropertyValue('--nt-tenant-brand-ink')).toBe('#0E5A4F');
+    expect(wrapper.style.getPropertyValue('--nt-tenant-focus-ring')).toBe('#13221D');
   });
 
   it('leaves Operational, Lobby Display, and Platform Governance tokens untouched', async () => {
@@ -75,6 +94,8 @@ describe('/[tenantSlug] layout', () => {
 
     expect(wrapper.style.getPropertyValue('--nt-tenant-brand')).toBe('#0E5A4F');
     expect(wrapper.style.getPropertyValue('--nt-tenant-brand-contrast')).toBe('#FFFFFF');
+    expect(wrapper.style.getPropertyValue('--nt-tenant-brand-ink')).toBe('#0E5A4F');
+    expect(wrapper.style.getPropertyValue('--nt-tenant-focus-ring')).toBe('#0E5A4F');
     expect(screen.getByText('Nội dung cơ sở')).toBeInTheDocument();
   });
 

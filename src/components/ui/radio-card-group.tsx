@@ -87,7 +87,7 @@ export function RadioCardItem({
           'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 motion-reduce:transition-none',
           isTenantTone
             ? 'border-nt-rule-strong bg-nt-customer-card group-data-[state=checked]:border-nt-tenant-brand group-data-[state=checked]:bg-nt-tenant-brand group-data-[state=checked]:text-nt-tenant-brand-contrast'
-            : 'border-nt-rule-strong bg-nt-surface group-data-[state=checked]:border-nt-brand group-data-[state=checked]:bg-nt-brand group-data-[state=checked]:text-nt-on-brand'
+            : 'border-nt-rule-strong bg-nt-surface group-data-[state=checked]:border-nt-brand group-data-[state=checked]:bg-nt-brand group-data-[state=checked]:text-nt-brand-foreground'
         )}
       >
         <RadioGroupPrimitive.Indicator asChild>

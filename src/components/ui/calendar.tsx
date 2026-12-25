@@ -111,7 +111,7 @@ function CalendarDayButton({
       {modifiers.selected ? (
         <Check
           data-selected-indicator="true"
-          className="pointer-events-none absolute top-0.5 right-0.5 h-3 w-3 text-nt-tenant-brand"
+          className="pointer-events-none absolute top-0.5 right-0.5 h-3 w-3 text-nt-tenant-brand-ink"
           strokeWidth={2.5}
           aria-hidden="true"
         />

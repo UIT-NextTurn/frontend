@@ -10,7 +10,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-nt-brand text-nt-on-brand hover:bg-nt-brand-strong focus-visible:outline-nt-focus-ring disabled:bg-nt-well disabled:text-nt-ink-subtle aria-disabled:bg-nt-well aria-disabled:text-nt-ink-subtle aria-disabled:hover:bg-nt-well',
+          'bg-nt-brand text-nt-brand-foreground hover:bg-nt-brand-strong focus-visible:outline-nt-focus-ring disabled:bg-nt-well disabled:text-nt-ink-subtle aria-disabled:bg-nt-well aria-disabled:text-nt-ink-subtle aria-disabled:hover:bg-nt-well',
         platform:
           'bg-nt-platform-accent text-nt-on-brand hover:bg-nt-platform-accent-strong focus-visible:outline-nt-focus-ring-platform disabled:bg-nt-platform-rail disabled:text-nt-ink-subtle aria-disabled:bg-nt-platform-rail aria-disabled:text-nt-ink-subtle aria-disabled:hover:bg-nt-platform-rail',
         secondary:

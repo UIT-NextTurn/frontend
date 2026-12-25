@@ -5,16 +5,23 @@ import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 export interface TenantBranding {
   brand: string;
   contrast: string;
+  brandInk: string;
+  focusRing: string;
   logo: string | null;
 }
 
 export const DEFAULT_TENANT_BRANDING: TenantBranding = {
   brand: '#0E5A4F',
   contrast: '#FFFFFF',
+  brandInk: '#0E5A4F',
+  focusRing: '#0E5A4F',
   logo: null,
 };
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+const CUSTOMER_CANVAS_HEX = '#F6F8F7';
+const WCAG_TEXT_CONTRAST_MIN = 4.5;
+const WCAG_NON_TEXT_CONTRAST_MIN = 3.0;
 
 function isHexColor(value: unknown): value is string {
   return typeof value === 'string' && HEX_COLOR_PATTERN.test(value);
@@ -24,10 +31,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function linearizeSrgbChannel(channelByte: number): number {
+  const srgb = channelByte / 255;
+  return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+}
+
+export function getRelativeLuminance(hex: string): number {
+  const red = linearizeSrgbChannel(Number.parseInt(hex.slice(1, 3), 16));
+  const green = linearizeSrgbChannel(Number.parseInt(hex.slice(3, 5), 16));
+  const blue = linearizeSrgbChannel(Number.parseInt(hex.slice(5, 7), 16));
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+export function getContrastRatio(hexA: string, hexB: string): number {
+  const lumA = getRelativeLuminance(hexA);
+  const lumB = getRelativeLuminance(hexB);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function resolveBrandInk(brand: string): string {
+  return getContrastRatio(brand, CUSTOMER_CANVAS_HEX) >= WCAG_TEXT_CONTRAST_MIN
+    ? brand
+    : DEFAULT_TENANT_BRANDING.brandInk;
+}
+
+function resolveFocusRing(brand: string, contrast: string): string {
+  if (getContrastRatio(brand, CUSTOMER_CANVAS_HEX) >= WCAG_NON_TEXT_CONTRAST_MIN) {
+    return brand;
+  }
+  if (getContrastRatio(contrast, CUSTOMER_CANVAS_HEX) >= WCAG_NON_TEXT_CONTRAST_MIN) {
+    return contrast;
+  }
+  return DEFAULT_TENANT_BRANDING.focusRing;
+}
+
 /**
- * Resolves the white-label brand pair and logo for a Tenant slug from the
- * TENANT_BRANDING environment map. Branding never fails a request: malformed
- * input and unknown slugs fall back to the default pair.
+ * Resolves the white-label brand pair, surface-safe ink/focus tokens, and logo
+ * for a Tenant slug from the TENANT_BRANDING environment map. Branding never
+ * fails a request: malformed input, low-contrast pairs, and unknown slugs fall
+ * back to the default pair.
  */
 export function resolveTenantBranding(
   tenantSlug: string,
@@ -68,8 +112,15 @@ export function resolveTenantBranding(
   let contrast = DEFAULT_TENANT_BRANDING.contrast;
 
   if (isHexColor(entry.brand) && isHexColor(entry.contrast)) {
-    brand = entry.brand;
-    contrast = entry.contrast;
+    const pairContrast = getContrastRatio(entry.brand, entry.contrast);
+    if (pairContrast >= WCAG_TEXT_CONTRAST_MIN) {
+      brand = entry.brand;
+      contrast = entry.contrast;
+    } else {
+      console.warn(
+        `TENANT_BRANDING entry "${tenantSlug}" has insufficient brand/contrast ratio (${pairContrast.toFixed(2)}:1 < 4.5:1); using the default tenant brand.`
+      );
+    }
   } else if (entry.brand !== undefined || entry.contrast !== undefined) {
     console.warn(
       `TENANT_BRANDING entry "${tenantSlug}" has a missing or malformed brand/contrast pair; using the default tenant brand.`
@@ -85,5 +136,11 @@ export function resolveTenantBranding(
     );
   }
 
-  return { brand, contrast, logo };
+  return {
+    brand,
+    contrast,
+    brandInk: resolveBrandInk(brand),
+    focusRing: resolveFocusRing(brand, contrast),
+    logo,
+  };
 }

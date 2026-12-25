@@ -90,7 +90,7 @@ export function AppointmentVerificationPanel({
               setMode('phone');
               setNotice(null);
             }}
-            className="w-full min-h-[44px] text-nt-tenant-brand"
+            className="w-full min-h-[44px] text-nt-tenant-brand-ink"
           >
             Xác minh bằng mã lịch hẹn và số điện thoại
           </Button>
@@ -99,7 +99,7 @@ export function AppointmentVerificationPanel({
         <>
           <div className="flex items-center gap-2">
             <ShieldCheck
-              className="h-4 w-4 text-nt-tenant-brand"
+              className="h-4 w-4 text-nt-tenant-brand-ink"
               strokeWidth={1.5}
               aria-hidden="true"
             />
@@ -126,7 +126,7 @@ export function AppointmentVerificationPanel({
               setMode('email');
               setNotice(null);
             }}
-            className="w-full min-h-[44px] text-nt-tenant-brand"
+            className="w-full min-h-[44px] text-nt-tenant-brand-ink"
           >
             <Mail className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             Xác minh bằng email

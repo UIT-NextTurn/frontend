@@ -730,7 +730,7 @@ export function WidgetShell({
         aria-live="polite"
         className="mx-auto w-full max-w-[640px] rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-5"
       >
-        <h1 className="text-sm font-semibold text-nt-tenant-brand">{tenantName}</h1>
+        <h1 className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</h1>
         <p className="mt-1 text-sm text-nt-ink-muted">Đang kết nối phiên đặt lịch...</p>
       </div>
     </main>

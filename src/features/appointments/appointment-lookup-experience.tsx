@@ -62,7 +62,7 @@ export function AppointmentLookupExperience({
         {isWidget ? null : (
           <Link
             href={`/${encodeURIComponent(tenantSlug)}`}
-            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-nt-tenant-brand underline-offset-4 hover:underline"
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-nt-tenant-brand-ink underline-offset-4 hover:underline"
           >
             Quay lại đặt lịch hẹn
           </Link>

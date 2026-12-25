@@ -43,7 +43,7 @@ export function SlotConflictRecovery({
                   onClick={() => onSelectAlternative(slot)}
                   className="min-h-[48px] border-nt-amber-ink bg-nt-customer-card font-tabular text-nt-ink hover:bg-nt-well"
                 >
-                  <Clock className="h-4 w-4 text-nt-tenant-brand" aria-hidden="true" />
+                  <Clock className="h-4 w-4 text-nt-tenant-brand-ink" aria-hidden="true" />
                   <span>{formatSlotTimeRange(slot.slotStart, slot.slotEnd)}</span>
                 </Button>
               ))}

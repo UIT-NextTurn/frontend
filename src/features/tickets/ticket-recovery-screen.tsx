@@ -105,7 +105,7 @@ export function TicketRecoveryScreen({
         <header className="space-y-1">
           <Link
             href={`/${encodeURIComponent(tenantSlug)}`}
-            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand underline-offset-4 hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand-ink underline-offset-4 hover:underline"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Quay lại trang cơ sở

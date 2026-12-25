@@ -17,8 +17,10 @@ export function BookingPolicyBanner({ settings }: BookingPolicyBannerProps) {
       aria-label="Chính sách đặt hẹn"
       className="flex items-start gap-3 rounded-nt-pane border border-nt-brand-border bg-nt-brand-wash px-4 py-3"
     >
-      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-nt-brand" aria-hidden="true" />
-      <p className="text-sm leading-[1.58] text-nt-brand-strong">{formatBookingPolicy(settings)}</p>
+      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-nt-tenant-brand-ink" aria-hidden="true" />
+      <p className="text-sm leading-[1.58] text-nt-tenant-brand-ink">
+        {formatBookingPolicy(settings)}
+      </p>
     </section>
   );
 }

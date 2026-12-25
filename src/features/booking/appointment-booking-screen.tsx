@@ -125,7 +125,7 @@ function DelegatedBookingSwitchCard({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <UserPlus
-            className="h-4 w-4 shrink-0 text-nt-tenant-brand"
+            className="h-4 w-4 shrink-0 text-nt-tenant-brand-ink"
             strokeWidth={1.5}
             aria-hidden="true"
           />
@@ -805,13 +805,13 @@ export function AppointmentBookingScreen({
           {isWidget ? null : (
             <Link
               href={`/${encodeURIComponent(tenantSlug)}`}
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand underline-offset-4 hover:underline"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand-ink underline-offset-4 hover:underline"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Quay lại danh mục dịch vụ
             </Link>
           )}
-          <p className="text-sm font-semibold text-nt-tenant-brand">{tenantName}</p>
+          <p className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</p>
           <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">Đặt lịch hẹn</h1>
           <p className="text-sm text-nt-ink-muted">
             Chọn dịch vụ, điểm phục vụ, khung giờ và hoàn tất thông tin đặt hẹn.
@@ -887,7 +887,7 @@ export function AppointmentBookingScreen({
                       variant="outline"
                       size="sm"
                       onClick={() => setIsServiceSheetOpen(true)}
-                      className="min-h-[44px] shrink-0 border-nt-rule-strong bg-nt-customer-card text-nt-tenant-brand hover:bg-nt-tenant-brand-wash"
+                      className="min-h-[44px] shrink-0 border-nt-rule-strong bg-nt-customer-card text-nt-tenant-brand-ink hover:bg-nt-tenant-brand-wash"
                     >
                       Đổi dịch vụ
                     </Button>

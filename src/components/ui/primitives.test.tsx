@@ -39,7 +39,8 @@ describe('UI primitives', () => {
     expect(primaryButton.className).not.toContain('focus-visible:outline-none');
     expect(primaryButton.className).not.toContain('focus-visible:ring-');
     expect(primaryButton.className).toContain('bg-nt-brand');
-    expect(primaryButton.className).toContain('text-nt-on-brand');
+    expect(primaryButton.className).toContain('text-nt-brand-foreground');
+    expect(primaryButton.className).not.toContain('text-nt-on-brand');
     expect(primaryButton.className).toContain('rounded-nt-control');
 
     const linkButton = screen.getByRole('link', { name: 'Quay lại' });
@@ -51,9 +52,11 @@ describe('UI primitives', () => {
     expect(linkButton.className).toContain('focus-visible:outline-nt-focus-ring');
 
     const platformButton = screen.getByRole('button', { name: 'Quản trị nền tảng' });
+    expect(platformButton.className).toContain('text-nt-on-brand');
     expect(platformButton.className).toContain('focus-visible:outline-nt-focus-ring-platform');
 
     const destructiveButton = screen.getByRole('button', { name: 'Xóa' });
+    expect(destructiveButton.className).toContain('text-nt-on-brand');
     expect(destructiveButton.className).toContain('focus-visible:outline-nt-focus-ring-danger');
 
     const inverseRailButton = screen.getByRole('button', { name: 'Đăng xuất' });
@@ -299,10 +302,16 @@ describe('UI primitives', () => {
     expect(css).toContain('--nt-tenant-brand-strong:');
     expect(css).toContain('--nt-tenant-brand-wash:');
     expect(css).toContain('--nt-tenant-brand-border:');
+    expect(css).toContain('--nt-tenant-brand-ink:');
+    expect(css).toContain('--nt-tenant-focus-ring:');
+    expect(css).toContain('--nt-brand-foreground:');
     expect(css).toContain('color-mix(in srgb, var(--nt-tenant-brand)');
     expect(css).toContain('--color-nt-tenant-brand-strong: var(--nt-tenant-brand-strong);');
     expect(css).toContain('--color-nt-tenant-brand-wash: var(--nt-tenant-brand-wash);');
     expect(css).toContain('--color-nt-tenant-brand-border: var(--nt-tenant-brand-border);');
+    expect(css).toContain('--color-nt-tenant-brand-ink: var(--nt-tenant-brand-ink);');
+    expect(css).toContain('--color-nt-tenant-focus-ring: var(--nt-tenant-focus-ring);');
+    expect(css).toContain('--color-nt-brand-foreground: var(--nt-brand-foreground);');
 
     const scopedMatch = css.match(/\[data-tenant-theme='customer'\]\s*\{[^}]*--nt-brand:[^}]*\}/);
     expect(scopedMatch).not.toBeNull();
@@ -311,7 +320,8 @@ describe('UI primitives', () => {
     expect(scopedRule).toContain('--nt-brand-strong: var(--nt-tenant-brand-strong);');
     expect(scopedRule).toContain('--nt-brand-wash: var(--nt-tenant-brand-wash);');
     expect(scopedRule).toContain('--nt-brand-border: var(--nt-tenant-brand-border);');
-    expect(scopedRule).toContain('--nt-on-brand: var(--nt-tenant-brand-contrast);');
-    expect(scopedRule).toContain('--nt-focus-ring: var(--nt-tenant-brand);');
+    expect(scopedRule).toContain('--nt-brand-foreground: var(--nt-tenant-brand-contrast);');
+    expect(scopedRule).toContain('--nt-focus-ring: var(--nt-tenant-focus-ring);');
+    expect(scopedRule).not.toContain('--nt-on-brand:');
   });
 });
