@@ -102,13 +102,14 @@ export type ServingShortcutTarget =
   { kind: 'target'; ticket: CounterBoardTicket } | { kind: 'ambiguous' } | { kind: 'none' };
 
 /**
- * Resolves the `C` complete shortcut target: the sole SERVING card, or an
- * explicitly focused SERVING card when multiple cards are present. Never
- * guesses between multiple SERVING cards.
+ * Resolves the `Alt+C` complete shortcut target: the sole SERVING card, an
+ * explicitly selected SERVING card, or a focused SERVING card when multiple
+ * cards are present. Never guesses between multiple SERVING cards.
  */
 export function resolveServingShortcutTarget(
   servingTickets: CounterBoardTicket[],
-  focusedTicketId: string | null
+  focusedTicketId: string | null,
+  selectedTicketId: string | null = null
 ): ServingShortcutTarget {
   const serving = servingTickets.filter((ticket) => ticket.status === 'SERVING');
   if (serving.length === 0) {
@@ -116,6 +117,12 @@ export function resolveServingShortcutTarget(
   }
   if (serving.length === 1) {
     return { kind: 'target', ticket: serving[0] };
+  }
+  const selected = selectedTicketId
+    ? serving.find((ticket) => ticket.id === selectedTicketId)
+    : undefined;
+  if (selected) {
+    return { kind: 'target', ticket: selected };
   }
   const focused = focusedTicketId
     ? serving.find((ticket) => ticket.id === focusedTicketId)

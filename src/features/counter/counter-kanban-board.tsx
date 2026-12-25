@@ -39,6 +39,9 @@ export interface CounterKanbanBoardProps {
   onComplete: (ticket: CounterBoardTicket) => void;
   onNoShow: (ticket: CounterBoardTicket) => void;
   registerCallingCard?: (ticketId: string, element: HTMLDivElement | null) => void;
+  highlightedCallingTicketId?: string | null;
+  selectedServingTicketId?: string | null;
+  onSelectServingTicket?: (ticketId: string) => void;
   services?: CounterService[];
   fullTickets?: CounterTicket[];
   autoCompletionEnabled?: boolean;
@@ -98,6 +101,9 @@ export function CounterKanbanBoard({
   onComplete,
   onNoShow,
   registerCallingCard,
+  highlightedCallingTicketId = null,
+  selectedServingTicketId = null,
+  onSelectServingTicket,
   services = [],
   fullTickets = [],
   autoCompletionEnabled = true,
@@ -121,6 +127,7 @@ export function CounterKanbanBoard({
             key={ticket.id}
             ticket={ticket}
             isClaimed={isCallingTicketClaimed(ticket, localClaim)}
+            isHighlighted={highlightedCallingTicketId === ticket.id}
             deskCallLabel={deskCallLabel}
             isBusy={isBusy}
             pendingAction={pendingAction}
@@ -145,6 +152,8 @@ export function CounterKanbanBoard({
             key={ticket.id}
             ticket={ticket}
             isBusy={isBusy}
+            isSelected={selectedServingTicketId === ticket.id}
+            onSelect={onSelectServingTicket}
             pendingAction={pendingAction}
             onComplete={onComplete}
             serviceStandardDuration={resolveTicketStandardDuration(ticket, fullTickets, services)}

@@ -434,7 +434,7 @@ describe('CounterKanbanBoard', () => {
     expect(complete).toHaveAttribute('aria-keyshortcuts', 'Alt+C');
     expect(complete.className).toContain('focus-visible:outline-2');
     expect(servingCard).toHaveAttribute('data-card-status', 'SERVING');
-    expect(servingCard).toHaveAttribute('tabindex', '-1');
+    expect(servingCard).toHaveAttribute('tabindex', '0');
     expect(servingCard.className).toContain('focus-visible:outline-2');
     expect(servingCard.className).toContain('focus-visible:outline-offset-2');
     expect(servingCard.className).toContain('focus-visible:outline-nt-focus-ring');
@@ -574,5 +574,139 @@ describe('CounterKanbanBoard', () => {
     const callNextIdle = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
     expect(callNextIdle).toBeDisabled();
     expect(callNextIdle).not.toHaveAttribute('aria-busy');
+  });
+
+  it('renders a guided CALLING action footer that emphasizes Gọi lại while locked and Vắng mặt once unlocked', () => {
+    const callingProgress = makeTicket({
+      id: 't-call-progress',
+      ticketCode: 'A014',
+      status: 'CALLING',
+      recallCount: 1,
+      calledAt: '2026-12-20 09:58:45',
+    });
+    const { rerender } = render(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          callingTickets: [callingProgress],
+          highlightedCallingTicketId: 't-call-progress',
+          serverNowMs: Date.UTC(2026, 11, 20, 10, 0, 0),
+        })}
+      />
+    );
+
+    const card = screen.getByTestId('calling-card-t-call-progress');
+    expect(card).toHaveAttribute('data-highlighted', 'true');
+    const footer = within(card).getByTestId('calling-action-footer-t-call-progress');
+    expect(footer).toHaveAttribute('data-recommended-action', 'recall');
+    expect(within(card).getByTestId('calling-no-show-badge-t-call-progress')).toHaveTextContent(
+      'Chờ mở vắng mặt · 1/3 · 01:15'
+    );
+    expect(within(card).getByTestId('calling-guidance-t-call-progress')).toHaveTextContent(
+      'Gọi lại thêm 2 lần hoặc chờ 01:45 để mở khóa Vắng mặt'
+    );
+    expect(within(card).getByRole('button', { name: 'Gọi lại' })).toHaveAttribute(
+      'data-recommended',
+      'true'
+    );
+    expect(within(card).getByRole('button', { name: 'Vắng mặt' })).toHaveAttribute(
+      'data-recommended',
+      'false'
+    );
+    expect(within(card).getByRole('tooltip')).toHaveTextContent(
+      'Chưa đủ điều kiện vắng mặt. Gọi lại thêm 2 lần hoặc chờ 01:45 để mở khóa.'
+    );
+
+    rerender(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          callingTickets: [callingProgress],
+          serverNowMs: Date.UTC(2026, 11, 20, 10, 1, 45),
+        })}
+      />
+    );
+
+    const unlockedCard = screen.getByTestId('calling-card-t-call-progress');
+    expect(
+      within(unlockedCard).getByTestId('calling-action-footer-t-call-progress')
+    ).toHaveAttribute('data-recommended-action', 'no-show');
+    expect(
+      within(unlockedCard).getByTestId('calling-no-show-badge-t-call-progress')
+    ).toHaveTextContent('Mở khóa vắng mặt · 1/3 · 03:00');
+    expect(within(unlockedCard).getByRole('button', { name: 'Gọi lại' })).toHaveAttribute(
+      'data-recommended',
+      'false'
+    );
+    expect(within(unlockedCard).getByRole('button', { name: 'Vắng mặt' })).toHaveAttribute(
+      'data-recommended',
+      'true'
+    );
+  });
+
+  it('selects SERVING cards via click or keyboard Enter/Space and displays the selection indicator', async () => {
+    const user = userEvent.setup();
+    const onSelectServingTicket = jest.fn();
+    const onComplete = jest.fn();
+    const secondServing = makeTicket({
+      id: 't-serve-2',
+      ticketCode: 'C-002',
+      status: 'SERVING',
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      providerName: 'Phòng 201',
+    });
+
+    const { rerender } = render(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          servingTickets: [servingTicket, secondServing],
+          selectedServingTicketId: 't-serve-1',
+          onSelectServingTicket,
+          onComplete,
+        })}
+      />
+    );
+
+    const firstCard = screen.getByTestId('serving-card-t-serve-1');
+    const secondCard = screen.getByTestId('serving-card-t-serve-2');
+    expect(firstCard).toHaveAttribute('data-selected', 'true');
+    expect(within(firstCard).getByTestId('serving-selected-badge-t-serve-1')).toHaveTextContent(
+      'Đang chọn · Alt+C'
+    );
+    expect(secondCard).toHaveAttribute('data-selected', 'false');
+    expect(
+      within(secondCard).queryByTestId('serving-selected-badge-t-serve-2')
+    ).not.toBeInTheDocument();
+
+    // Clicking card selects it
+    await user.click(secondCard);
+    expect(onSelectServingTicket).toHaveBeenCalledWith('t-serve-2');
+
+    // Keyboard Enter and Space on focused card select it
+    secondCard.focus();
+    await user.keyboard('{Enter}');
+    await user.keyboard(' ');
+    expect(onSelectServingTicket).toHaveBeenCalledTimes(3);
+
+    // Clicking Hoàn thành does not trigger card selection
+    onSelectServingTicket.mockClear();
+    await user.click(within(secondCard).getByRole('button', { name: 'Hoàn thành' }));
+    expect(onComplete).toHaveBeenCalledWith(secondServing);
+    expect(onSelectServingTicket).not.toHaveBeenCalled();
+
+    // When shortcuts are disabled, badge omits Alt+C
+    rerender(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          servingTickets: [servingTicket, secondServing],
+          selectedServingTicketId: 't-serve-1',
+          shortcutsEnabled: false,
+        })}
+      />
+    );
+    expect(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByTestId(
+        'serving-selected-badge-t-serve-1'
+      )
+    ).toHaveTextContent('Đang chọn');
   });
 });

@@ -9,6 +9,7 @@ import {
   NO_SHOW_GATE_RECALL_COUNT,
   NO_SHOW_LOCKED_MESSAGE,
   OVERTIME_STATUS_LABEL,
+  evaluateNoShowGate,
   evaluateServingTimer,
   formatElapsedMmSs,
   isNoShowUnlocked,
@@ -148,6 +149,94 @@ describe('counter workstation timing', () => {
     expect(isNoShowUnlocked(makeBoardTicket({ recallCount: null, calledAt: null }), 0)).toBe(false);
     expect(isNoShowUnlocked(makeBoardTicket({ calledAt: null }), 0)).toBe(false);
     expect(isNoShowUnlocked(makeBoardTicket({ calledAt: 'not-a-timestamp' }), 0)).toBe(false);
+  });
+
+  it('evaluates no-show gate progress, dynamic lock copy, and recommended next action', () => {
+    const calledAtMs = Date.UTC(2026, 11, 20, 9, 57, 0);
+
+    // Locked with 1 recall and 01:15 elapsed (01:45 remaining)
+    const locked = evaluateNoShowGate(
+      makeBoardTicket({ calledAt: '2026-12-20 09:57:00', recallCount: 1 }),
+      calledAtMs + 75_000
+    );
+    expect(locked).toEqual({
+      unlocked: false,
+      recallCount: 1,
+      requiredRecallCount: 3,
+      remainingRecalls: 2,
+      elapsedMs: 75_000,
+      elapsedLabel: '01:15',
+      remainingWaitMs: 105_000,
+      remainingWaitLabel: '01:45',
+      statusBadgeLabel: 'Chờ mở vắng mặt · 1/3 · 01:15',
+      guidanceText: 'Gọi lại thêm 2 lần hoặc chờ 01:45 để mở khóa Vắng mặt',
+      lockedMessage: 'Chưa đủ điều kiện vắng mặt. Gọi lại thêm 2 lần hoặc chờ 01:45 để mở khóa.',
+      recommendedAction: 'recall',
+    });
+
+    // Still locked 1ms before 3 minutes: rounds remaining wait up to 00:01
+    const almostUnlocked = evaluateNoShowGate(
+      makeBoardTicket({ calledAt: '2026-12-20 09:57:00', recallCount: 2 }),
+      calledAtMs + 179_999
+    );
+    expect(almostUnlocked.unlocked).toBe(false);
+    expect(almostUnlocked.remainingRecalls).toBe(1);
+    expect(almostUnlocked.remainingWaitLabel).toBe('00:01');
+    expect(almostUnlocked.recommendedAction).toBe('recall');
+    expect(almostUnlocked.lockedMessage).toContain('Gọi lại thêm 1 lần hoặc chờ 00:01');
+
+    // Unlocked by 3 minutes elapsed
+    const unlockedByTime = evaluateNoShowGate(
+      makeBoardTicket({ calledAt: '2026-12-20 09:57:00', recallCount: 1 }),
+      calledAtMs + 180_000
+    );
+    expect(unlockedByTime).toMatchObject({
+      unlocked: true,
+      remainingRecalls: 2,
+      elapsedMs: 180_000,
+      elapsedLabel: '03:00',
+      remainingWaitMs: 0,
+      remainingWaitLabel: '00:00',
+      statusBadgeLabel: 'Mở khóa vắng mặt · 1/3 · 03:00',
+      lockedMessage: '',
+      recommendedAction: 'no-show',
+    });
+
+    // Unlocked by 3 recalls without calledAt
+    const unlockedByRecalls = evaluateNoShowGate(
+      makeBoardTicket({ calledAt: null, recallCount: 3 }),
+      calledAtMs
+    );
+    expect(unlockedByRecalls).toMatchObject({
+      unlocked: true,
+      recallCount: 3,
+      remainingRecalls: 0,
+      elapsedMs: null,
+      elapsedLabel: '--:--',
+      remainingWaitMs: 0,
+      remainingWaitLabel: '00:00',
+      statusBadgeLabel: 'Mở khóa vắng mặt · 3/3 · --:--',
+      lockedMessage: '',
+      recommendedAction: 'no-show',
+    });
+
+    // Locked without calledAt or finite serverNowMs falls back to 03:00 copy
+    const missingClock = evaluateNoShowGate(
+      makeBoardTicket({ calledAt: null, recallCount: 0 }),
+      Number.NaN
+    );
+    expect(missingClock).toMatchObject({
+      unlocked: false,
+      remainingRecalls: 3,
+      elapsedMs: null,
+      elapsedLabel: '--:--',
+      remainingWaitMs: null,
+      remainingWaitLabel: null,
+      statusBadgeLabel: 'Chờ mở vắng mặt · 0/3 · --:--',
+      guidanceText: 'Gọi lại thêm 3 lần hoặc chờ đủ 03:00 để mở khóa Vắng mặt',
+      lockedMessage: 'Chưa đủ điều kiện vắng mặt. Gọi lại thêm 3 lần hoặc chờ đủ 03:00 để mở khóa.',
+      recommendedAction: 'recall',
+    });
   });
 
   it('uses the server-adjusted clock instead of a skewed client clock', () => {
