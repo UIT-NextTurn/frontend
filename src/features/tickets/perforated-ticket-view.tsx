@@ -325,7 +325,8 @@ export function PerforatedTicketView({
                 'rounded-nt-pane border p-4',
                 status === 'CALLING' && 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink',
                 isPulsing && 'animate-pulse motion-reduce:animate-none',
-                status === 'SERVING' && 'border-nt-brand-border bg-nt-brand-wash text-nt-brand',
+                status === 'SERVING' &&
+                  'border-nt-status-positive-border bg-nt-status-positive-wash text-nt-status-positive-ink',
                 status === 'WAITING' && 'border-nt-rule bg-nt-well text-nt-ink',
                 status === 'COMPLETED' && 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink',
                 status === 'NO_SHOW' &&

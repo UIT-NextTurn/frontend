@@ -228,7 +228,7 @@ export function WalkInCheckInTab({
                 <RadioCardItem
                   key={service.id}
                   value={service.id}
-                  tone="brand"
+                  tone="tenant"
                   className="min-h-12"
                 >
                   <span className="min-w-0">

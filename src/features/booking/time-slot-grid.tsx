@@ -115,7 +115,7 @@ export function TimeSlotGrid({
               className={cn(
                 'h-auto min-h-[48px] flex-col items-start justify-center gap-0.5 px-3 py-2 text-left font-normal disabled:border-nt-rule disabled:bg-nt-well disabled:text-nt-ink-subtle disabled:opacity-65',
                 isSelected
-                  ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink hover:bg-nt-brand-wash'
+                  ? 'border-nt-tenant-brand bg-nt-tenant-brand-wash text-nt-ink hover:bg-nt-tenant-brand-wash'
                   : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-tenant-brand'
               )}
             >
