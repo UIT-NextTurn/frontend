@@ -144,6 +144,27 @@ export function readLobbyDisplayFromPayload(payload: unknown): LobbyDisplay | nu
 }
 
 /**
+ * Reads the affected ticket carried by a Lobby stream payload through the
+ * public `LobbyTicket` allowlist, dropping unknown fields and customer PII.
+ */
+export function readLobbyTicketFromPayload(payload: unknown): LobbyTicket | null {
+  if (!isRecord(payload)) {
+    return null;
+  }
+
+  return readTicket(payload.ticket);
+}
+
+/** Reads the optional announcement message carried by a Lobby stream payload. */
+export function readLobbyAnnouncementFromPayload(payload: unknown): string | null {
+  if (!isRecord(payload)) {
+    return null;
+  }
+
+  return readString(payload, 'announcementMessage');
+}
+
+/**
  * Applies one stream frame to the board. A frame that carries a display
  * replaces the board wholesale; a reset without a display clears it.
  */

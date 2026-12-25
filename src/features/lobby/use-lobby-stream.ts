@@ -15,7 +15,10 @@ import {
   applyLobbyStreamUpdate,
   buildLobbyStreamUrl,
   createLobbyRecoveryPolicy,
+  readLobbyAnnouncementFromPayload,
+  readLobbyTicketFromPayload,
   type LobbyDisplay,
+  type LobbyTicket,
 } from '@/lib/sse/lobby';
 import type { SseResetEventType } from '@/lib/sse/reset-events';
 
@@ -24,6 +27,8 @@ export interface LobbyStreamEvent {
   isReset: boolean;
   resetReason: SseResetEventType | null;
   lastEventId: string;
+  ticket: LobbyTicket | null;
+  announcementMessage: string | null;
 }
 
 export interface UseLobbyStreamOptions {
@@ -104,6 +109,8 @@ export function useLobbyStream({
               isReset: event.isReset,
               resetReason: event.resetReason,
               lastEventId: event.lastEventId,
+              ticket: readLobbyTicketFromPayload(event.payload),
+              announcementMessage: readLobbyAnnouncementFromPayload(event.payload),
             },
           };
         });

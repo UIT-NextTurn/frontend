@@ -5,8 +5,10 @@ import {
   applyLobbyStreamUpdate,
   buildLobbyStreamUrl,
   createLobbyRecoveryPolicy,
+  readLobbyAnnouncementFromPayload,
   readLobbyDisplay,
   readLobbyDisplayFromPayload,
+  readLobbyTicketFromPayload,
 } from './lobby';
 
 function recoveryContext(closedCount: number) {
@@ -203,6 +205,66 @@ describe('readLobbyDisplayFromPayload', () => {
   it('returns null when the payload has no display', () => {
     expect(readLobbyDisplayFromPayload(null)).toBeNull();
     expect(readLobbyDisplayFromPayload({ eventType: 'TICKET_CALLED' })).toBeNull();
+  });
+});
+
+describe('readLobbyTicketFromPayload', () => {
+  it('projects payload.ticket through the LobbyTicket allowlist and strips PII and unknown fields', () => {
+    const ticket = readLobbyTicketFromPayload({
+      eventType: 'TICKET_RECALLED',
+      ticket: {
+        id: 'db-uuid-123',
+        ticketCode: 'A-001',
+        serviceName: 'Khám tổng quát',
+        counterLabel: 'Quầy 01',
+        status: 'CALLING',
+        recallCount: 2,
+        calledAt: '2026-12-11T07:59:00',
+        servedAt: null,
+        customerName: 'Nguyễn Văn A',
+        customerPhone: '0901234567',
+        staffName: 'Nhân viên B',
+        version: 4,
+      },
+    });
+
+    expect(ticket).toEqual({
+      ticketCode: 'A-001',
+      serviceName: 'Khám tổng quát',
+      counterLabel: 'Quầy 01',
+      status: 'CALLING',
+      recallCount: 2,
+      calledAt: '2026-12-11T07:59:00',
+      servedAt: null,
+    });
+    expect(JSON.stringify(ticket)).not.toContain('Nguyễn');
+    expect(JSON.stringify(ticket)).not.toContain('0901234567');
+    expect(JSON.stringify(ticket)).not.toContain('Nhân viên B');
+    expect(JSON.stringify(ticket)).not.toContain('db-uuid-123');
+  });
+
+  it('returns null when payload or payload.ticket is missing or invalid', () => {
+    expect(readLobbyTicketFromPayload(null)).toBeNull();
+    expect(readLobbyTicketFromPayload({ eventType: 'INITIAL_DISPLAY' })).toBeNull();
+    expect(readLobbyTicketFromPayload({ ticket: { ticketCode: 'A-001' } })).toBeNull();
+    expect(readLobbyTicketFromPayload({ ticket: 'not-a-ticket' })).toBeNull();
+  });
+});
+
+describe('readLobbyAnnouncementFromPayload', () => {
+  it('reads announcementMessage when present as a string', () => {
+    expect(
+      readLobbyAnnouncementFromPayload({
+        eventType: 'TICKET_RECALLED',
+        announcementMessage: 'Gọi lại số A-001, mời tới Quầy 01.',
+      })
+    ).toBe('Gọi lại số A-001, mời tới Quầy 01.');
+  });
+
+  it('returns null when announcementMessage is missing or not a string', () => {
+    expect(readLobbyAnnouncementFromPayload(null)).toBeNull();
+    expect(readLobbyAnnouncementFromPayload({ eventType: 'INITIAL_DISPLAY' })).toBeNull();
+    expect(readLobbyAnnouncementFromPayload({ announcementMessage: 42 })).toBeNull();
   });
 });
 

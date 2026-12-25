@@ -329,4 +329,283 @@ describe('LobbyDisplayBoard', () => {
       ).not.toBeInTheDocument();
     });
   });
+
+  it('highlights and announces only the recalled ticket on page 1 in a multi-counter queue', async () => {
+    const mockSse = createMockEventSourceHarness();
+    const display = makeDisplay(2, 0);
+    // Counter 1 called A-001 earlier, Counter 2 called A-002 later (so callingTickets[0] is A-002).
+    const recalledTicket = {
+      ...display.callingTickets[0],
+      counterLabel: 'Quầy 1',
+      recallCount: 1,
+    };
+    const updatedDisplay: LobbyDisplay = {
+      ...display,
+      callingTickets: [
+        recalledTicket,
+        {
+          ...display.callingTickets[1],
+          counterLabel: 'Quầy 2',
+        },
+      ],
+    };
+
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={updatedDisplay}
+          eventSourceFactory={mockSse.factory}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    const source = mockSse.sources[mockSse.sources.length - 1];
+
+    await act(async () => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_RECALLED',
+        JSON.stringify({
+          eventType: 'TICKET_RECALLED',
+          ticket: recalledTicket,
+          display: updatedDisplay,
+        }),
+        'boot-1:30'
+      );
+    });
+
+    expect(
+      document.querySelector('[data-ticket-code="A-001"]')?.getAttribute('data-highlight')
+    ).toBe('recalled');
+    expect(
+      document.querySelector('[data-ticket-code="A-002"]')?.getAttribute('data-highlight')
+    ).toBeNull();
+    expect(screen.getByText('Gọi lại')).toBeInTheDocument();
+
+    const politeRegion = document.querySelector('[data-live-announcer="polite"]');
+    expect(politeRegion).toHaveTextContent(/Gọi lại số A-001, mời tới Quầy 1\./i);
+  });
+
+  it('jumps to page 2, resets the rotation timer, and highlights a recalled ticket on page 2', async () => {
+    const mockSse = createMockEventSourceHarness();
+    // 5 calling tickets: sorted descending by calledAt -> page 1 has A-005..A-002, page 2 has A-001.
+    const display = makeDisplay(5, 1);
+    const recalledTicket = {
+      ...display.callingTickets[0], // A-001 (oldest calledAt -> index 4 -> page 2)
+      recallCount: 1,
+    };
+    const updatedDisplay: LobbyDisplay = {
+      ...display,
+      callingTickets: [recalledTicket, ...display.callingTickets.slice(1)],
+    };
+
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={display}
+          eventSourceFactory={mockSse.factory}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+
+    // Advance 6s into the 8s rotation interval before the recall arrives.
+    act(() => {
+      jest.advanceTimersByTime(6_000);
+    });
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+
+    const source = mockSse.sources[mockSse.sources.length - 1];
+    await act(async () => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_RECALLED',
+        JSON.stringify({
+          eventType: 'TICKET_RECALLED',
+          ticket: recalledTicket,
+          display: updatedDisplay,
+        }),
+        'boot-1:40'
+      );
+    });
+
+    // Immediately switches to page 2/2 and highlights A-001.
+    expect(screen.getByText('2/2')).toBeInTheDocument();
+    expect(
+      document.querySelector('[data-ticket-code="A-001"]')?.getAttribute('data-highlight')
+    ).toBe('recalled');
+    const politeRegion = document.querySelector('[data-live-announcer="polite"]');
+    expect(politeRegion).toHaveTextContent(/Gọi lại số A-001, mời tới Phòng 201\./i);
+
+    // Rotation timer was reset: advancing 4s (past the original 8s mark) must keep page 2/2 visible.
+    act(() => {
+      jest.advanceTimersByTime(4_000);
+    });
+    expect(screen.getByText('2/2')).toBeInTheDocument();
+
+    // Advancing another 4s (8s total since recall) rotates back to page 1/2.
+    act(() => {
+      jest.advanceTimersByTime(4_000);
+    });
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+  });
+
+  it('triggers separate highlights, chimes, and announcements for consecutive recalls even when callingTickets[0] is unchanged', async () => {
+    const mockSse = createMockEventSourceHarness();
+    const oscillatorStarts: number[] = [];
+    const mockAudioContext = () => ({
+      state: 'running',
+      currentTime: 0,
+      destination: {},
+      resume: jest.fn().mockResolvedValue(undefined),
+      createOscillator: () => ({
+        type: 'sine' as OscillatorType,
+        frequency: { setValueAtTime: jest.fn() },
+        connect: jest.fn(),
+        start: (when = 0) => {
+          oscillatorStarts.push(when);
+        },
+        stop: jest.fn(),
+      }),
+      createGain: () => ({
+        gain: {
+          setValueAtTime: jest.fn(),
+          exponentialRampToValueAtTime: jest.fn(),
+        },
+        connect: jest.fn(),
+      }),
+      close: jest.fn().mockResolvedValue(undefined),
+    });
+
+    // 3 calling tickets: callingTickets[0] after sorting is A-003 (unchanged across both recalls).
+    const display = makeDisplay(3, 0);
+    const ticketA001 = { ...display.callingTickets[0], recallCount: 1 };
+    const ticketA002 = { ...display.callingTickets[1], recallCount: 1 };
+
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={display}
+          eventSourceFactory={mockSse.factory}
+          createAudioContext={mockAudioContext}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    // Enable audio so chimes play.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Bật âm thanh' }));
+    });
+
+    const source = mockSse.sources[mockSse.sources.length - 1];
+
+    // Recall 1: A-001
+    await act(async () => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_RECALLED',
+        JSON.stringify({
+          eventType: 'TICKET_RECALLED',
+          ticket: ticketA001,
+          display,
+        }),
+        'boot-1:50'
+      );
+    });
+
+    expect(
+      document.querySelector('[data-ticket-code="A-001"]')?.getAttribute('data-highlight')
+    ).toBe('recalled');
+    expect(
+      document.querySelector('[data-ticket-code="A-003"]')?.getAttribute('data-highlight')
+    ).toBeNull();
+    const firstChimeNotes = oscillatorStarts.length;
+    expect(firstChimeNotes).toBeGreaterThan(0);
+
+    const politeRegion = document.querySelector('[data-live-announcer="polite"]');
+    expect(politeRegion).toHaveTextContent(/Gọi lại số A-001, mời tới Phòng 201\./i);
+
+    // Advance past 1.5s chime coalesce window, then Recall 2: A-002 (callingTickets[0] is still A-003).
+    await act(async () => {
+      jest.advanceTimersByTime(1_600);
+      source?.emitEvent(
+        'TICKET_RECALLED',
+        JSON.stringify({
+          eventType: 'TICKET_RECALLED',
+          ticket: ticketA002,
+          display,
+        }),
+        'boot-1:51'
+      );
+    });
+
+    expect(
+      document.querySelector('[data-ticket-code="A-002"]')?.getAttribute('data-highlight')
+    ).toBe('recalled');
+    expect(oscillatorStarts.length).toBeGreaterThan(firstChimeNotes);
+    expect(politeRegion).toHaveTextContent(/Gọi lại số A-002, mời tới Phòng 202\./i);
+  });
+
+  it('clears stale highlights safely on reset frames without a ticket payload', async () => {
+    const mockSse = createMockEventSourceHarness();
+    const display = makeDisplay(2, 0);
+    const ticketA001 = display.callingTickets[0];
+
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={display}
+          eventSourceFactory={mockSse.factory}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    const source = mockSse.sources[mockSse.sources.length - 1];
+
+    await act(async () => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_RECALLED',
+        JSON.stringify({
+          eventType: 'TICKET_RECALLED',
+          ticket: ticketA001,
+          display,
+        }),
+        'boot-1:60'
+      );
+    });
+    expect(
+      document.querySelector('[data-ticket-code="A-001"]')?.getAttribute('data-highlight')
+    ).toBe('recalled');
+
+    // Reconnect reset frame without payload.ticket clears stale highlights.
+    await act(async () => {
+      source?.emitEvent(
+        'INITIAL_DISPLAY',
+        JSON.stringify({
+          eventType: 'INITIAL_DISPLAY',
+          reason: 'REPLAY_GAP',
+          display,
+        }),
+        'boot-2:1'
+      );
+    });
+
+    expect(
+      document.querySelector('[data-ticket-code="A-001"]')?.getAttribute('data-highlight')
+    ).toBeNull();
+    expect(screen.queryByText('Gọi lại')).not.toBeInTheDocument();
+  });
 });
