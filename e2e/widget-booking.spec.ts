@@ -56,14 +56,14 @@ function getTomorrowIsoUtc(): string {
 }
 
 async function selectBookingDate(widgetFrame: FrameLocator, targetIso: string): Promise<void> {
-  const dateGroup = widgetFrame.getByRole('radiogroup', { name: 'Chọn ngày hẹn' });
-  await expect(dateGroup).toBeVisible({ timeout: 15_000 });
+  const dateSection = widgetFrame.getByRole('region', { name: 'Chọn ngày hẹn' });
+  await expect(dateSection).toBeVisible({ timeout: 15_000 });
   await expect(widgetFrame.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
     timeout: 15_000,
   });
 
-  const dateRadio = dateGroup.getByRole('radio', { name: new RegExp(targetIso) });
-  if ((await dateRadio.count()) === 0) {
+  const dateButton = dateSection.getByRole('button', { name: new RegExp(targetIso) });
+  if ((await dateButton.count()) === 0) {
     const nextMonthBtn = widgetFrame.getByRole('button', { name: /Tháng sau/i });
     if ((await nextMonthBtn.count()) > 0 && (await nextMonthBtn.isEnabled())) {
       await nextMonthBtn.click();
@@ -73,8 +73,8 @@ async function selectBookingDate(widgetFrame: FrameLocator, targetIso: string): 
       );
     }
   }
-  await expect(dateRadio).toBeEnabled({ timeout: 15_000 });
-  await dateRadio.click();
+  await expect(dateButton).toBeEnabled({ timeout: 15_000 });
+  await dateButton.click();
 }
 
 async function setupWidgetBookingHost(

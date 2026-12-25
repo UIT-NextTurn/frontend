@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { BookingDatePicker } from './booking-date-picker';
@@ -17,8 +17,8 @@ describe('BookingDatePicker', () => {
       />
     );
 
-    const day1 = screen.getByRole('radio', { name: /2026-12-11/ });
-    const day2 = screen.getByRole('radio', { name: /2026-12-12/ });
+    const day1 = screen.getByRole('button', { name: /2026-12-11/ });
+    const day2 = screen.getByRole('button', { name: /2026-12-12/ });
     expect(day1).toBeEnabled();
     expect(day2).toBeEnabled();
 
@@ -34,9 +34,9 @@ describe('BookingDatePicker', () => {
       />
     );
 
-    expect(screen.getByRole('radio', { name: /2026-12-11/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2026-12-11/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2026-12-12/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2026-12-13/ })).toBeEnabled();
   });
 
   it('shows an empty message when the selected Service Point has no dates in window', () => {
@@ -68,9 +68,9 @@ describe('BookingDatePicker', () => {
 
     expect(screen.getByText('Tháng 12/2026')).toBeInTheDocument();
     expect(screen.getAllByText(/Tháng \d+\/\d{4}/)).toHaveLength(1);
-    expect(screen.getByRole('radio', { name: /2026-12-30/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /2026-12-31/ })).toBeEnabled();
-    expect(screen.queryByRole('radio', { name: /2027-01-01/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /2026-12-30/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2026-12-31/ })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /2027-01-01/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tháng trước' })).toHaveAttribute(
       'aria-disabled',
       'true'
@@ -81,9 +81,9 @@ describe('BookingDatePicker', () => {
 
     expect(screen.getByText('Tháng 1/2027')).toBeInTheDocument();
     expect(screen.getAllByText(/Tháng \d+\/\d{4}/)).toHaveLength(1);
-    expect(screen.getByRole('radio', { name: /2027-01-01/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /2027-01-02/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /2027-01-03/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2027-01-01/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2027-01-02/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2027-01-03/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Tháng sau' })).toHaveAttribute(
       'aria-disabled',
       'true'
@@ -104,12 +104,12 @@ describe('BookingDatePicker', () => {
       />
     );
 
-    expect(screen.getByRole('radio', { name: /2026-12-22/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /2026-12-23/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /2026-12-25/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /2026-12-26/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2026-12-22/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2026-12-23/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2026-12-25/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2026-12-26/ })).toBeDisabled();
 
-    await user.click(screen.getByRole('radio', { name: /2026-12-26/ }));
+    await user.click(screen.getByRole('button', { name: /2026-12-26/ }));
     expect(onSelectDate).not.toHaveBeenCalled();
   });
 
@@ -126,12 +126,12 @@ describe('BookingDatePicker', () => {
       />
     );
 
-    const noSlotDay = screen.getByRole('radio', { name: /2026-12-12/ });
+    const noSlotDay = screen.getByRole('button', { name: /2026-12-12/ });
     expect(noSlotDay).toBeDisabled();
     await user.click(noSlotDay);
     expect(onSelectDate).not.toHaveBeenCalled();
 
-    const availableDay = screen.getByRole('radio', { name: /2026-12-13/ });
+    const availableDay = screen.getByRole('button', { name: /2026-12-13/ });
     await user.click(availableDay);
     expect(onSelectDate).toHaveBeenCalledWith('2026-12-13');
   });
@@ -183,8 +183,8 @@ describe('BookingDatePicker', () => {
 
     expect(screen.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toBeInTheDocument();
     expect(screen.getByText('Tháng 12/2026')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2026-12-12/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /2026-12-12/ })).toBeDisabled();
     expect(screen.queryByText(/Điểm phục vụ đã chọn chưa có lịch trực/)).not.toBeInTheDocument();
 
     rerender(
@@ -198,11 +198,11 @@ describe('BookingDatePicker', () => {
     );
 
     expect(screen.queryByText('Đang kiểm tra ngày còn khung giờ trống...')).not.toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2026-12-12/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2026-12-13/ })).toBeDisabled();
   });
 
-  it('renders Vietnamese labels and >= 44x44px touch targets with selected state', () => {
+  it('renders Vietnamese labels and responsive touch targets with selected state', () => {
     render(
       <BookingDatePicker
         windowDates={['2026-12-11', '2026-12-12']}
@@ -215,10 +215,12 @@ describe('BookingDatePicker', () => {
     expect(screen.getByText('Tháng 12/2026')).toBeInTheDocument();
     expect(screen.getByText('T2')).toBeInTheDocument();
 
-    const selectedDay = screen.getByRole('radio', { name: /Thứ 7 12\/12 \(2026-12-12\)/ });
-    expect(selectedDay).toBeChecked();
+    const selectedDay = screen.getByRole('button', { name: /Thứ 7 12\/12 \(2026-12-12\)/ });
+    expect(selectedDay).toHaveAttribute('aria-pressed', 'true');
+    expect(selectedDay.closest('[role="gridcell"]')).toHaveAttribute('aria-selected', 'true');
     expect(selectedDay.className).toContain('min-h-[44px]');
-    expect(selectedDay.className).toContain('min-w-[44px]');
+    expect(selectedDay.className).toContain('min-w-[36px]');
+    expect(selectedDay.className).toContain('sm:min-w-[44px]');
   });
 
   it('supports keyboard arrow navigation and Enter selection', async () => {
@@ -234,14 +236,14 @@ describe('BookingDatePicker', () => {
       />
     );
 
-    const day12 = screen.getByRole('radio', { name: /2026-12-12/ });
+    const day12 = screen.getByRole('button', { name: /2026-12-12/ });
     act(() => {
       day12.focus();
     });
     expect(day12).toHaveFocus();
 
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('radio', { name: /2026-12-13/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /2026-12-13/ })).toHaveFocus();
 
     await user.keyboard('{Enter}');
     expect(onSelectDate).toHaveBeenCalledWith('2026-12-13');
@@ -259,13 +261,13 @@ describe('BookingDatePicker', () => {
       />
     );
 
-    const allDayRadios = screen.getAllByRole('radio');
-    expect(allDayRadios.length).toBeGreaterThanOrEqual(28);
-    const tabbableDays = allDayRadios.filter((radio) => radio.getAttribute('tabindex') === '0');
+    const allDayButtons = within(screen.getByRole('grid')).getAllByRole('button');
+    expect(allDayButtons.length).toBeGreaterThanOrEqual(28);
+    const tabbableDays = allDayButtons.filter((button) => button.getAttribute('tabindex') === '0');
     expect(tabbableDays).toHaveLength(1);
 
-    const day11 = screen.getByRole('radio', { name: /2026-12-11/ });
-    const day13 = screen.getByRole('radio', { name: /2026-12-13/ });
+    const day11 = screen.getByRole('button', { name: /2026-12-11/ });
+    const day13 = screen.getByRole('button', { name: /2026-12-13/ });
     expect(tabbableDays[0]).toBe(day11);
 
     const indicator = day11.querySelector('[data-selected-indicator="true"]');
