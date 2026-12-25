@@ -99,7 +99,8 @@ function CalendarDayButton({
         focusRing(),
         !modifiers.disabled && 'hover:border-nt-rule-strong hover:bg-nt-well',
         modifiers.today && !modifiers.selected && 'border-nt-rule-strong',
-        modifiers.selected && 'border-nt-tenant-brand bg-nt-brand-wash font-semibold text-nt-ink',
+        modifiers.selected &&
+          'border-nt-tenant-brand bg-nt-tenant-brand-wash font-semibold text-nt-ink',
         modifiers.disabled &&
           'cursor-not-allowed border-nt-rule bg-nt-well text-nt-ink-subtle opacity-60',
         'aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:border-nt-rule aria-disabled:bg-nt-well aria-disabled:text-nt-ink-subtle aria-disabled:opacity-60',

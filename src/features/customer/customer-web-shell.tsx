@@ -72,6 +72,7 @@ export function CustomerWebShell({
     <CustomerWebShellContext.Provider value={{ isInsideShell: true }}>
       <div
         data-customer-web-shell="true"
+        data-tenant-theme="customer"
         className="flex min-h-screen flex-col bg-nt-customer-canvas text-nt-ink"
       >
         <SkipLink href="#main-content" />

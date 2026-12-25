@@ -41,11 +41,14 @@ Used by `/tenantSlug/...` and embedded `/tenantSlug/widget` flows. The tenant br
 | --- | --- | --- |
 | `--nt-customer-canvas` | `#f6f8f7` | Mobile-first page backdrop |
 | `--nt-customer-card` | `#ffffff` | Booking sheet and perforated queue ticket body |
-| `--nt-tenant-brand` | `var(--nt-brand)` | White-label brand override injected per tenant configuration |
+| `--nt-tenant-brand` | `#0e5a4f` | White-label brand override injected per tenant configuration |
+| `--nt-tenant-brand-strong` | `var(--nt-tenant-brand)` | Derived darker tenant brand hover/pressed state (`color-mix(in srgb, var(--nt-tenant-brand) 82%, black)` when supported) |
+| `--nt-tenant-brand-wash` | `var(--nt-well)` | Derived tinted tenant selection wash (`color-mix(in srgb, var(--nt-tenant-brand) 10%, white)` when supported) |
+| `--nt-tenant-brand-border` | `var(--nt-tenant-brand)` | Derived tinted tenant border (`color-mix(in srgb, var(--nt-tenant-brand) 38%, white)` when supported) |
 | `--nt-tenant-brand-contrast` | `#ffffff` | Foreground label color paired with the tenant brand |
 | `--nt-ticket-perforation` | `#cbd5d0` | Dashed tear line and semicircular side notches on digital tickets |
 
-The `[tenantSlug]` layout reads the server-only `TENANT_BRANDING` map and injects `--nt-tenant-brand` and `--nt-tenant-brand-contrast` as inline custom properties on its wrapper element. `brand` and `contrast` are validated as one `#RRGGBB` pair: if either is missing or malformed, both fall back to `#0E5A4F` on `#FFFFFF`, and a valid `logo` URL survives independently. Unknown slugs and malformed JSON also use the default pair without failing the request. No `<style>` tag or `:root` mutation is involved, so Operational, Lobby TV, and Platform Governance palettes never change per Tenant. `--nt-tenant-brand-contrast` stays reserved for Customer-mode surfaces painted on the tenant brand background; fixed Operational and Platform surfaces use `--nt-on-brand`.
+The `[tenantSlug]` layout reads the server-only `TENANT_BRANDING` map and injects `--nt-tenant-brand` and `--nt-tenant-brand-contrast` as inline custom properties on its wrapper element. Customer layout boundaries (`CustomerWebShell`, standalone `CustomerMainSurface`, `CheckInLandingShell`, `WidgetShell`, and customer/widget `RouteRecoveryView`) apply `data-tenant-theme="customer"`, which remaps `--nt-brand`, `--nt-brand-strong`, `--nt-brand-wash`, `--nt-brand-border`, `--nt-on-brand`, and `--nt-focus-ring` to the tenant palette so shared UI primitives inherit tenant branding automatically. `brand` and `contrast` are validated as one `#RRGGBB` pair: if either is missing or malformed, both fall back to `#0E5A4F` on `#FFFFFF`, and a valid `logo` URL survives independently. Unknown slugs and malformed JSON also use the default pair without failing the request. No `<style>` tag or `:root` mutation is involved, so Operational, Lobby TV, and Platform Governance palettes never change per Tenant. `--nt-tenant-brand-contrast` stays reserved for Customer-mode surfaces painted on the tenant brand background; fixed Operational and Platform surfaces use `--nt-on-brand`.
 
 ## Lobby TV mode
 
@@ -90,6 +93,11 @@ Semantic colors never drift per tenant. `SemanticStatusBadge` pairs each state w
 | `--nt-crimson-ink` | `#b42318` | Negative foreground for no-show, cancellation, suspension, rejection, critical, and failure |
 | `--nt-crimson-wash` | `#fee4e2` | Negative background wash |
 | `--nt-crimson-border` | `#fca5a5` | Negative border |
+| `--nt-status-positive-ink` | `#0e5a4f` | Fixed operational foreground for serving, active, available, and success status badges/banners |
+| `--nt-status-positive-wash` | `#e3f1ee` | Fixed operational background wash for serving, active, available, and success status badges/banners |
+| `--nt-status-positive-border` | `#86b8b0` | Fixed operational border for serving, active, available, and success status badges/banners |
+| `--nt-status-appointment-bg` | `#0e5a4f` | Fixed operational fill for `APPOINTMENT` status badges |
+| `--nt-status-appointment-ink` | `#ffffff` | Fixed operational foreground for `APPOINTMENT` status badges |
 
 ## Focus ring tokens
 
@@ -109,10 +117,10 @@ High-contrast solid `:focus-visible` outline colors (WCAG 2.2 SC 1.4.11 and SC 2
 | `HOLDING` | Đang giữ chỗ | `border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink` | Pause |
 | `PENDING_APPROVAL` | Chờ phê duyệt | `border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink` | Hourglass |
 | `WARNING` | Cảnh báo | `border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink` | TriangleAlert |
-| `SERVING` | Đang phục vụ | `border-nt-brand-border bg-nt-brand-wash text-nt-brand` | Play |
-| `ACTIVE` | Hoạt động | `border-nt-brand-border bg-nt-brand-wash text-nt-brand` | Activity |
-| `AVAILABLE` | Còn trống | `border-nt-brand-border bg-nt-brand-wash text-nt-brand` | CircleCheck |
-| `SUCCESS` | Thành công | `border-nt-brand-border bg-nt-brand-wash text-nt-brand` | Check |
+| `SERVING` | Đang phục vụ | `border-nt-status-positive-border bg-nt-status-positive-wash text-nt-status-positive-ink` | Play |
+| `ACTIVE` | Hoạt động | `border-nt-status-positive-border bg-nt-status-positive-wash text-nt-status-positive-ink` | Activity |
+| `AVAILABLE` | Còn trống | `border-nt-status-positive-border bg-nt-status-positive-wash text-nt-status-positive-ink` | CircleCheck |
+| `SUCCESS` | Thành công | `border-nt-status-positive-border bg-nt-status-positive-wash text-nt-status-positive-ink` | Check |
 | `COMPLETED` | Hoàn thành | `border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink` | CheckCheck |
 | `NO_SHOW` | Vắng mặt | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | UserX |
 | `CANCELLED` | Đã hủy | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | CircleX |
@@ -120,7 +128,7 @@ High-contrast solid `:focus-visible` outline colors (WCAG 2.2 SC 1.4.11 and SC 2
 | `REJECTED` | Từ chối | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | CircleSlash |
 | `CRITICAL` | Vượt ngưỡng | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | OctagonAlert |
 | `FAILED` | Thất bại | `border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink` | OctagonX |
-| `APPOINTMENT` | Đặt hẹn | `bg-nt-brand text-nt-on-brand` | CalendarCheck |
+| `APPOINTMENT` | Đặt hẹn | `border-nt-status-appointment-bg bg-nt-status-appointment-bg text-nt-status-appointment-ink` | CalendarCheck |
 | `WALK_IN` | Vãng lai | `border-nt-rule-strong bg-nt-surface text-nt-ink-muted` | Footprints |
 
 ## Radii and floating shadows

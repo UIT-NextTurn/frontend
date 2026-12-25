@@ -99,10 +99,12 @@ export const semanticStatusBadgeVariants = cva(
       tone: {
         waiting: 'border-nt-rule bg-nt-well text-nt-ink-muted',
         attention: 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink',
-        positive: 'border-nt-brand-border bg-nt-brand-wash text-nt-brand',
+        positive:
+          'border-nt-status-positive-border bg-nt-status-positive-wash text-nt-status-positive-ink',
         completed: 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink',
         negative: 'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink',
-        appointment: 'border-nt-brand bg-nt-brand text-nt-on-brand',
+        appointment:
+          'border-nt-status-appointment-bg bg-nt-status-appointment-bg text-nt-status-appointment-ink',
         walkIn: 'border-nt-rule-strong bg-nt-surface text-nt-ink-muted',
       },
     },

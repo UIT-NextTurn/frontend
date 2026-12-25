@@ -2,6 +2,8 @@ import { render, screen } from '@testing-library/react';
 import Link from 'next/link';
 import { createRef } from 'react';
 
+import { readProjectSource } from '@/lib/testing/read-project-source';
+
 import { Alert, AlertDescription, AlertTitle } from './alert';
 import { Button } from './button';
 import { Calendar } from './calendar';
@@ -284,5 +286,32 @@ describe('UI primitives', () => {
       expect(control.className).not.toContain('focus-visible:outline-none');
       expect(control.className).not.toContain('focus-visible:ring-');
     }
+
+    expect(tenantRadioCard.className).toContain('data-[state=checked]:bg-nt-tenant-brand-wash');
+    expect(tenantRadioCard.className).not.toContain('data-[state=checked]:bg-nt-brand-wash');
+    expect(dayButton.className).toContain('bg-nt-tenant-brand-wash');
+    expect(dayButton.className).not.toContain('bg-nt-brand-wash');
+  });
+
+  it('defines derived tenant tokens and scoped [data-tenant-theme="customer"] inheritance in globals.css', () => {
+    const css = readProjectSource('src/app/globals.css');
+
+    expect(css).toContain('--nt-tenant-brand-strong:');
+    expect(css).toContain('--nt-tenant-brand-wash:');
+    expect(css).toContain('--nt-tenant-brand-border:');
+    expect(css).toContain('color-mix(in srgb, var(--nt-tenant-brand)');
+    expect(css).toContain('--color-nt-tenant-brand-strong: var(--nt-tenant-brand-strong);');
+    expect(css).toContain('--color-nt-tenant-brand-wash: var(--nt-tenant-brand-wash);');
+    expect(css).toContain('--color-nt-tenant-brand-border: var(--nt-tenant-brand-border);');
+
+    const scopedMatch = css.match(/\[data-tenant-theme='customer'\]\s*\{[^}]*--nt-brand:[^}]*\}/);
+    expect(scopedMatch).not.toBeNull();
+    const scopedRule = scopedMatch?.[0] ?? '';
+    expect(scopedRule).toContain('--nt-brand: var(--nt-tenant-brand);');
+    expect(scopedRule).toContain('--nt-brand-strong: var(--nt-tenant-brand-strong);');
+    expect(scopedRule).toContain('--nt-brand-wash: var(--nt-tenant-brand-wash);');
+    expect(scopedRule).toContain('--nt-brand-border: var(--nt-tenant-brand-border);');
+    expect(scopedRule).toContain('--nt-on-brand: var(--nt-tenant-brand-contrast);');
+    expect(scopedRule).toContain('--nt-focus-ring: var(--nt-tenant-brand);');
   });
 });
