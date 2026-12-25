@@ -187,4 +187,36 @@ describe('GET /api/public/tickets/[ticketCode]', () => {
       errorCode: 'SYS_001',
     });
   });
+
+  it('forwards optional X-Ticket-Access-Token header to backend when presented', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            ticketCode: 'A-001',
+            status: 'COMPLETED',
+            feedbackToken: 'fb-authorized-123',
+            appointmentCode: 'NT-2026-0001',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const request = new Request(`${LOCAL_ORIGIN}/api/public/tickets/A-001?tenantCode=shop-b`, {
+      headers: { 'X-Ticket-Access-Token': 'NTTK.valid.signature' },
+    });
+
+    const response = await GET(request, routeContext('A-001'));
+
+    expect(response.status).toBe(200);
+    const [, init] = fetchSpy.mock.calls[0] ?? [];
+    const headers = readHeaders(init);
+    expect(headers.get('x-ticket-access-token')).toBe('NTTK.valid.signature');
+    expect(headers.get('authorization')).toBeNull();
+    const json = (await response.json()) as { success: boolean; data: Record<string, unknown> };
+    expect(json.data.feedbackToken).toBe('fb-authorized-123');
+    expect(json.data.appointmentCode).toBe('NT-2026-0001');
+  });
 });

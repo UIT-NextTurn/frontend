@@ -10,12 +10,36 @@ import {
 } from '@/lib/bff/envelope';
 import { projectPublicTicketListResponse } from '@/lib/bff/public-projections';
 import { CUSTOMER_RATE_LIMIT_POLICIES, enforceCustomerRateLimits } from '@/lib/bff/rate-limit';
+import { CUSTOMER_COOKIE_NAMES } from '@/lib/auth/customer-session';
 import { getServerEnv } from '@/lib/env';
 
 const phoneSchema = z
   .string()
   .trim()
   .regex(/^[0-9]{10}$/, 'Số điện thoại phải gồm đúng 10 chữ số.');
+
+function readCookieFromHeader(cookieHeader: string | null, cookieName: string): string | null {
+  if (!cookieHeader) {
+    return null;
+  }
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (!trimmed.startsWith(`${cookieName}=`)) {
+      continue;
+    }
+    const rawValue = trimmed.slice(cookieName.length + 1).trim();
+    if (rawValue.length === 0) {
+      return null;
+    }
+    try {
+      return decodeURIComponent(rawValue);
+    } catch {
+      return rawValue;
+    }
+  }
+  return null;
+}
 
 /**
  * Public Queue Ticket phone-lookup recovery BFF route. Derives `X-Tenant-Code`
@@ -33,7 +57,8 @@ export async function GET(
     return buildBffErrorResponse(400, 'SYS_002', 'Mã cơ sở không hợp lệ.');
   }
 
-  const rawPhone = new URL(request.url).searchParams.get('customerPhone') ?? '';
+  const requestUrl = new URL(request.url);
+  const rawPhone = requestUrl.searchParams.get('customerPhone') ?? '';
   const parsedPhone = phoneSchema.safeParse(rawPhone);
   if (!parsedPhone.success) {
     return buildBffErrorResponse(
@@ -64,6 +89,29 @@ export async function GET(
     );
   }
 
+  const rawVerificationToken =
+    request.headers.get('x-phone-verification-token') ??
+    requestUrl.searchParams.get('verificationToken');
+  const verificationToken =
+    rawVerificationToken && rawVerificationToken.trim().length > 0
+      ? rawVerificationToken.trim()
+      : null;
+  const customerAccessToken = readCookieFromHeader(
+    request.headers.get('cookie'),
+    CUSTOMER_COOKIE_NAMES.accessToken
+  );
+
+  const upstreamHeaders: Record<string, string> = {
+    Accept: 'application/json',
+    'X-Tenant-Code': parsedTenantCode.data,
+  };
+  if (verificationToken) {
+    upstreamHeaders['X-Phone-Verification-Token'] = verificationToken;
+  }
+  if (customerAccessToken) {
+    upstreamHeaders.Authorization = `Bearer ${customerAccessToken}`;
+  }
+
   const search = new URLSearchParams({ customerPhone: parsedPhone.data });
   let upstream: Response;
   try {
@@ -71,10 +119,7 @@ export async function GET(
       method: 'GET',
       cache: 'no-store',
       credentials: 'omit',
-      headers: {
-        Accept: 'application/json',
-        'X-Tenant-Code': parsedTenantCode.data,
-      },
+      headers: upstreamHeaders,
     });
   } catch {
     return buildBffErrorResponse(

@@ -28,11 +28,18 @@ export async function GET(
     return buildBffErrorResponse(400, 'SYS_002', 'Mã phiếu không hợp lệ.');
   }
 
-  const rawTenantCode = new URL(request.url).searchParams.get('tenantCode');
+  const requestUrl = new URL(request.url);
+  const rawTenantCode = requestUrl.searchParams.get('tenantCode');
   const parsedTenantCode = tenantCodeSchema.safeParse(rawTenantCode);
   if (!parsedTenantCode.success) {
     return buildBffErrorResponse(400, 'SYS_002', 'Mã cơ sở không hợp lệ.');
   }
+
+  const rawAccessToken =
+    request.headers.get('x-ticket-access-token') ??
+    requestUrl.searchParams.get('ticketAccessToken');
+  const ticketAccessToken =
+    rawAccessToken && rawAccessToken.trim().length > 0 ? rawAccessToken.trim() : null;
 
   let backendUrl: string;
   try {
@@ -46,6 +53,13 @@ export async function GET(
   }
 
   const search = new URLSearchParams({ tenantCode: parsedTenantCode.data });
+  const upstreamHeaders: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (ticketAccessToken) {
+    upstreamHeaders['X-Ticket-Access-Token'] = ticketAccessToken;
+  }
+
   let upstream: Response;
   try {
     upstream = await fetch(
@@ -53,9 +67,7 @@ export async function GET(
       {
         method: 'GET',
         cache: 'no-store',
-        headers: {
-          Accept: 'application/json',
-        },
+        headers: upstreamHeaders,
         credentials: 'omit',
       }
     );

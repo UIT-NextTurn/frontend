@@ -21,6 +21,7 @@ import type {
 import { WalkInCheckInTab } from '@/features/check-in/walk-in-check-in-tab';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatLocalWorkDate, recordTicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
+import { saveTicketAccessToken } from '@/lib/tickets/ticket-access-token';
 
 export interface CheckInLandingShellProps {
   tenantSlug: string;
@@ -180,6 +181,10 @@ export function CheckInLandingShell({
     (ticket: ProjectedPublicTicket) => {
       if (resolved) {
         clearCheckInDraft(resolved.receptionPointId);
+      }
+
+      if (ticket.ticketAccessToken) {
+        saveTicketAccessToken(tenantSlug, ticket.ticketCode, ticket.ticketAccessToken);
       }
 
       recordTicketLedgerEntry({

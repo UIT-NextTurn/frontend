@@ -38,6 +38,7 @@ export interface ProjectedPublicTicket {
   approachingTurnAlert: boolean | null;
   feedbackToken: string | null;
   feedbackExpiresAt: string | null;
+  ticketAccessToken?: string | null;
   issuedAt: string | null;
   calledAt: string | null;
   servedAt: string | null;
@@ -77,6 +78,8 @@ export function projectPublicTicketResponse(raw: unknown): ProjectedPublicTicket
     return null;
   }
 
+  const ticketAccessToken = readString(raw, 'ticketAccessToken');
+
   return {
     ticketCode,
     sequenceNumber: readNumber(raw, 'sequenceNumber'),
@@ -102,6 +105,7 @@ export function projectPublicTicketResponse(raw: unknown): ProjectedPublicTicket
     approachingTurnAlert: readBoolean(raw, 'approachingTurnAlert'),
     feedbackToken: readString(raw, 'feedbackToken'),
     feedbackExpiresAt: readString(raw, 'feedbackExpiresAt'),
+    ...(ticketAccessToken ? { ticketAccessToken } : {}),
     issuedAt: readString(raw, 'issuedAt'),
     calledAt: readString(raw, 'calledAt'),
     servedAt: readString(raw, 'servedAt'),

@@ -33,6 +33,7 @@ export interface PublicTicketStreamEvent {
 export interface UsePublicTicketStreamOptions {
   tenantCode: string;
   ticketCode: string;
+  ticketAccessToken?: string | null;
   enabled?: boolean;
   eventSourceFactory?: SseEventSourceFactory;
   timers?: SseTimerApi;
@@ -86,6 +87,7 @@ function toStreamEvent(event: SseLifecycleEvent): PublicTicketStreamEvent {
 export function usePublicTicketStream({
   tenantCode,
   ticketCode,
+  ticketAccessToken = null,
   enabled = true,
   eventSourceFactory,
   timers,
@@ -105,7 +107,9 @@ export function usePublicTicketStream({
       return;
     }
 
-    const effectContext: PublicTicketContext = { tenantCode, ticketCode };
+    const effectContext: PublicTicketContext = ticketAccessToken
+      ? { tenantCode, ticketCode, ticketAccessToken }
+      : { tenantCode, ticketCode };
     const effectKey = createStreamKey(effectContext);
     let lifecycle: SseLifecycle | null = null;
     let cancelled = false;
@@ -113,6 +117,7 @@ export function usePublicTicketStream({
     const policy = createPublicTicketRecoveryPolicy({
       tenantCode,
       ticketCode,
+      ticketAccessToken,
       fetchSnapshot,
       onSnapshot: (snapshot) => {
         if (cancelled) {
@@ -178,7 +183,16 @@ export function usePublicTicketStream({
       refreshRef.current = null;
       lifecycle?.destroy();
     };
-  }, [tenantCode, ticketCode, enabled, eventSourceFactory, timers, gracePeriodMs, fetchSnapshot]);
+  }, [
+    tenantCode,
+    ticketCode,
+    ticketAccessToken,
+    enabled,
+    eventSourceFactory,
+    timers,
+    gracePeriodMs,
+    fetchSnapshot,
+  ]);
 
   const current = state.streamKey === streamKey ? state : createInitialState(streamKey);
 

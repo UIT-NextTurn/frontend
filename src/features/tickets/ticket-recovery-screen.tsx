@@ -11,6 +11,7 @@ import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { readTicketLedger, type TicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
+import { saveTicketAccessToken } from '@/lib/tickets/ticket-access-token';
 
 export interface TicketRecoveryScreenProps {
   tenantSlug: string;
@@ -89,6 +90,11 @@ export function TicketRecoveryScreen({
       }
 
       const list = (payload as RecoverSuccessPayload).data ?? [];
+      for (const item of list) {
+        if (item.ticketAccessToken) {
+          saveTicketAccessToken(tenantSlug, item.ticketCode, item.ticketAccessToken);
+        }
+      }
       setRecoveredTickets(list);
       setIsEmptyResult(list.length === 0);
     } catch {

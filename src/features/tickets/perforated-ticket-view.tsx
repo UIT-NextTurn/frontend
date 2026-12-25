@@ -17,6 +17,7 @@ import {
 import { usePublicTicketStream } from '@/features/tickets/use-public-ticket-stream';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatLocalWorkDate, recordTicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
+import { readTicketAccessToken } from '@/lib/tickets/ticket-access-token';
 import type { SseEventSourceFactory, SseTimerApi } from '@/lib/sse/lifecycle';
 import {
   isTerminalTicketStatus,
@@ -96,6 +97,10 @@ export function PerforatedTicketView({
   fetchSnapshot,
 }: PerforatedTicketViewProps) {
   const initialTerminal = isTerminalTicketStatus(initialTicket.status);
+  const [ticketAccessToken] = useState<string | null>(
+    () =>
+      initialTicket.ticketAccessToken ?? readTicketAccessToken(tenantSlug, initialTicket.ticketCode)
+  );
 
   const {
     ticket: liveTicket,
@@ -105,6 +110,7 @@ export function PerforatedTicketView({
   } = usePublicTicketStream({
     tenantCode: tenantSlug,
     ticketCode: initialTicket.ticketCode,
+    ticketAccessToken,
     enabled: !initialTerminal,
     eventSourceFactory,
     timers,
