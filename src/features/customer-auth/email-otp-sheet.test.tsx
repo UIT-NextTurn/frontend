@@ -570,4 +570,77 @@ describe('EmailOtpSheet', () => {
     const region = screen.getByRole('region');
     expect(region.getAttribute('aria-labelledby')).toBeTruthy();
   });
+
+  it('hides decorative ShieldCheck, inline X, and RefreshCw icons from assistive technology', async () => {
+    const user = userEvent.setup();
+    const onSendOtp = jest.fn().mockResolvedValue({
+      email: 'guest@example.vn',
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+    });
+
+    const { rerender } = render(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        presentation="inline"
+        initialEmail="guest@example.vn"
+        onClose={jest.fn()}
+        onSendOtp={onSendOtp}
+        onVerifyOtp={jest.fn()}
+        onVerified={jest.fn()}
+      />
+    );
+
+    const region = screen.getByRole('region');
+    const heading = screen.getByRole('heading', { level: 2 });
+    const shieldIcon = heading.parentElement?.querySelector('svg');
+    expect(shieldIcon).not.toBeNull();
+    expect(shieldIcon).toHaveAttribute('aria-hidden', 'true');
+
+    const closeButton = screen.getByRole('button', { name: 'Đóng' });
+    const inlineCloseIcon = closeButton.querySelector('svg');
+    expect(inlineCloseIcon).not.toBeNull();
+    expect(inlineCloseIcon).toHaveAttribute('aria-hidden', 'true');
+
+    const emailStepSvgs = Array.from(region.querySelectorAll('svg'));
+    expect(emailStepSvgs.length).toBeGreaterThanOrEqual(3);
+    for (const svg of emailStepSvgs) {
+      expect(svg).toHaveAttribute('aria-hidden', 'true');
+    }
+
+    await user.click(screen.getByRole('button', { name: /Gửi mã xác minh/i }));
+    await screen.findByLabelText(/Mã xác minh/i);
+
+    const resendButton = screen.getByRole('button', { name: /Gửi lại mã sau 60 giây/i });
+    const refreshIcon = resendButton.querySelector('svg');
+    expect(refreshIcon).not.toBeNull();
+    expect(refreshIcon).toHaveAttribute('aria-hidden', 'true');
+
+    const verifyStepSvgs = Array.from(region.querySelectorAll('svg'));
+    expect(verifyStepSvgs.length).toBeGreaterThanOrEqual(4);
+    for (const svg of verifyStepSvgs) {
+      expect(svg).toHaveAttribute('aria-hidden', 'true');
+    }
+
+    // Verify modal mode preserves aria-hidden="true" on ShieldCheck and DialogCloseButton X.
+    rerender(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        presentation="modal"
+        initialEmail="guest@example.vn"
+        onClose={jest.fn()}
+        onSendOtp={onSendOtp}
+        onVerifyOtp={jest.fn()}
+        onVerified={jest.fn()}
+      />
+    );
+    const dialog = screen.getByRole('dialog');
+    const modalSvgs = Array.from(dialog.querySelectorAll('svg'));
+    expect(modalSvgs.length).toBeGreaterThanOrEqual(2);
+    for (const svg of modalSvgs) {
+      expect(svg).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
 });
