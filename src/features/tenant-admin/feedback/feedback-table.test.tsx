@@ -135,6 +135,12 @@ describe('FeedbackTable', () => {
     expect(screen.getByText(expectedTime ?? '')).toBeInTheDocument();
 
     expect(screen.getByText(/Hiển thị/)).toBeInTheDocument();
+
+    const feedbackRegion = screen.getByRole('region', {
+      name: 'Bảng danh sách đánh giá trải nghiệm',
+    });
+    expect(feedbackRegion).toHaveAttribute('tabindex', '0');
+    expect(feedbackRegion).toHaveClass('focus-visible:outline-nt-focus-ring');
   });
 
   it('highlights negative rows and handles missing optional fields and timestamps', () => {

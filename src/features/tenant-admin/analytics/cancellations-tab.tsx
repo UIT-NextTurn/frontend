@@ -4,6 +4,7 @@ import { useId } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { CardListSkeleton, KpiGridSkeleton } from '@/components/ui/skeleton';
 import { zeroFillHourlyBreakdown } from '@/features/tenant-admin/analytics/analytics-model';
 import type { CancellationNoShowAnalytics } from '@/features/tenant-admin/analytics/analytics.schema';
@@ -118,7 +119,7 @@ function ServiceBreakdownTable({ analytics }: { analytics: CancellationNoShowAna
   return (
     <section
       aria-label="Phân tách theo dịch vụ"
-      className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface"
+      className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible"
     >
       <div className="border-b border-nt-rule px-5 py-4">
         <h2 className="text-base font-semibold text-nt-ink">Phân tách theo dịch vụ</h2>
@@ -132,7 +133,10 @@ function ServiceBreakdownTable({ analytics }: { analytics: CancellationNoShowAna
           Không có dữ liệu phân tách theo dịch vụ.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollableRegion
+          aria-label="Bảng phân tách hủy lịch và vắng mặt theo dịch vụ"
+          className="rounded-b-nt-pane"
+        >
           <DataTable>
             <DataTableCaption>Phân tách hủy lịch và vắng mặt theo dịch vụ</DataTableCaption>
             <thead>
@@ -184,7 +188,7 @@ function ServiceBreakdownTable({ analytics }: { analytics: CancellationNoShowAna
               ))}
             </tbody>
           </DataTable>
-        </div>
+        </ScrollableRegion>
       )}
     </section>
   );

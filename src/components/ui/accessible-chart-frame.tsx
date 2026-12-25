@@ -103,9 +103,12 @@ export function AccessibleChartFrame({
 
       <div
         id={tableContainerId}
+        tabIndex={isTableExpanded ? 0 : undefined}
+        role={isTableExpanded ? 'region' : undefined}
+        aria-label={isTableExpanded ? (tableCaption ?? `Bảng dữ liệu: ${title}`) : undefined}
         className={cn(
           isTableExpanded
-            ? 'mt-3 max-h-64 overflow-auto rounded-nt-control border border-nt-rule bg-nt-surface'
+            ? 'mt-3 max-h-64 overflow-auto rounded-nt-control border border-nt-rule bg-nt-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nt-focus-ring'
             : 'sr-only'
         )}
       >
