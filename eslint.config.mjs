@@ -5,6 +5,7 @@ import prettierConfig from 'eslint-config-prettier/flat';
 import { noGlossaryViolations } from './eslint-rules/no-glossary-violations.mjs';
 import { noLiteralHex } from './eslint-rules/no-literal-hex.mjs';
 import { noRawButton } from './eslint-rules/no-raw-button.mjs';
+import { noRawOverflowXAuto } from './eslint-rules/no-raw-overflow-x-auto.mjs';
 import { cssThemeHexProcessor } from './eslint-processors/css-theme-hex.mjs';
 
 const localPlugin = {
@@ -13,6 +14,7 @@ const localPlugin = {
       'no-glossary-violations': noGlossaryViolations,
       'no-literal-hex': noLiteralHex,
       'no-raw-button': noRawButton,
+      'no-raw-overflow-x-auto': noRawOverflowXAuto,
     },
   },
 };
@@ -105,6 +107,19 @@ const eslintConfig = [
     plugins: localPlugin,
     rules: {
       'local/no-raw-button': 'error',
+    },
+  },
+  {
+    files: ['src/features/**/*.{ts,tsx}'],
+    ignores: [
+      'src/features/**/*.test.{ts,tsx}',
+      'src/features/**/*.spec.{ts,tsx}',
+      'src/features/tenant-admin/tenant-admin-shell.tsx',
+      'src/features/platform/platform-governance-shell.tsx',
+    ],
+    plugins: localPlugin,
+    rules: {
+      'local/no-raw-overflow-x-auto': 'error',
     },
   },
   {

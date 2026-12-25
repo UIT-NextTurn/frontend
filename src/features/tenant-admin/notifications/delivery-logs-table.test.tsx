@@ -233,4 +233,35 @@ describe('DeliveryLogsTable', () => {
     await user.selectOptions(screen.getByLabelText('Số bản ghi mỗi trang'), '50');
     expect(onSizeChange).toHaveBeenCalledWith(50);
   });
+
+  it('wraps both the delivery logs table and detail drawer payload pre in keyboard-focusable ScrollableRegions', async () => {
+    const user = userEvent.setup();
+    renderTable();
+
+    const tableRegion = screen.getByRole('region', { name: 'Bảng nhật ký gửi thông báo' });
+    expect(tableRegion).toHaveAttribute('tabindex', '0');
+    expect(tableRegion).toHaveClass(
+      'overflow-x-auto',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
+    expect(
+      within(tableRegion).getByRole('table', { name: 'Nhật ký gửi thông báo' })
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Chi tiết' }));
+    const drawer = screen.getByRole('dialog', { name: 'Chi tiết nhật ký gửi thông báo' });
+    const payloadRegion = within(drawer).getByRole('region', { name: 'Nội dung thông báo đã gửi' });
+    expect(payloadRegion).toHaveAttribute('tabindex', '0');
+    expect(payloadRegion).toHaveClass(
+      'overflow-x-auto',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
+    expect(within(payloadRegion).getByTestId('log-message-payload')).toHaveTextContent(
+      'Nội dung đã gửi'
+    );
+  });
 });

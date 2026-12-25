@@ -191,5 +191,31 @@ describe('QuotaWatchboardScreen', () => {
     expect(staffBar).toHaveAttribute('aria-valuenow', '90');
 
     expect(screen.getAllByText('Cảnh báo')).toHaveLength(2);
+
+    const summaryStrip = screen.getByRole('region', { name: 'Tổng hợp cảnh báo toàn nền tảng' });
+    expect(summaryStrip).toHaveClass(
+      'grid-cols-1',
+      'divide-y',
+      'sm:grid-cols-3',
+      'sm:divide-x',
+      'sm:divide-y-0'
+    );
+
+    const filterCount = screen.getByRole('status');
+    expect(filterCount).toHaveTextContent('Đang hiển thị 1 cơ sở');
+    expect(filterCount).toHaveAttribute('aria-live', 'polite');
+    expect(filterCount).toHaveAttribute('aria-atomic', 'true');
+
+    const tableRegion = screen.getByRole('region', {
+      name: 'Bảng giám sát hạn ngạch cơ sở toàn nền tảng',
+    });
+    expect(tableRegion).toHaveAttribute('tabindex', '0');
+    expect(tableRegion).toHaveClass(
+      'overflow-x-auto',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
+    expect(tableRegion.contains(table)).toBe(true);
   });
 });

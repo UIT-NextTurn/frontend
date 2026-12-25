@@ -20,6 +20,7 @@ import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -323,8 +324,8 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         )}
 
         <div className="grid gap-5 lg:grid-cols-12 print:block">
-          <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface lg:col-span-7 print:hidden">
-            <div className="overflow-x-auto">
+          <section className="min-w-0 overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible lg:col-span-7 print:hidden">
+            <ScrollableRegion aria-label="Bảng danh sách điểm tiếp đón" className="rounded-nt-pane">
               <DataTable>
                 <DataTableCaption>Danh sách điểm tiếp đón</DataTableCaption>
                 <thead>
@@ -459,7 +460,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                   )}
                 </tbody>
               </DataTable>
-            </div>
+            </ScrollableRegion>
           </section>
 
           <section className="lg:col-span-5 print:w-full">

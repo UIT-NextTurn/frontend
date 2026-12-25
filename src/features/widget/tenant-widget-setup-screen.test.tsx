@@ -173,4 +173,30 @@ describe('TenantWidgetSetupScreen', () => {
       }
     }
   });
+
+  it('wraps both the allowed-origins table and iframe snippet pre in keyboard-focusable ScrollableRegions', () => {
+    render(<TenantWidgetSetupScreen setup={CONFIGURED_SETUP} />);
+
+    const originsRegion = screen.getByRole('region', { name: 'Bảng tên miền được phép nhúng' });
+    expect(originsRegion).toHaveAttribute('tabindex', '0');
+    expect(originsRegion).toHaveClass(
+      'overflow-x-auto',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
+    expect(
+      within(originsRegion).getByRole('table', { name: 'Tên miền được phép nhúng' })
+    ).toBeInTheDocument();
+
+    const snippetRegion = screen.getByRole('region', { name: 'Đoạn mã nhúng trang web' });
+    expect(snippetRegion).toHaveAttribute('tabindex', '0');
+    expect(snippetRegion).toHaveClass(
+      'overflow-x-auto',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
+    expect(within(snippetRegion).getByTestId('widget-iframe-snippet')).toBeInTheDocument();
+  });
 });

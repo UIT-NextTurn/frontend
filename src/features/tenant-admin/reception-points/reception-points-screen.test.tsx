@@ -726,4 +726,32 @@ describe('ReceptionPointsScreen', () => {
     }
     expect(copyButton).toHaveTextContent('Sao chép đường dẫn');
   });
+
+  it('wraps the reception points DataTable in a keyboard-focusable ScrollableRegion with Vietnamese aria-label', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: null }), { status: 200 });
+    });
+
+    renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+
+    const region = screen.getByRole('region', { name: 'Bảng danh sách điểm tiếp đón' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveClass(
+      'overflow-x-auto',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
+    expect(
+      within(region).getByRole('table', { name: 'Danh sách điểm tiếp đón' })
+    ).toBeInTheDocument();
+  });
 });

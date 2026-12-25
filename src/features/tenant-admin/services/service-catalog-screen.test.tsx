@@ -246,4 +246,26 @@ describe('ServiceCatalogScreen', () => {
       expect(onUrlUpdate).toHaveBeenCalled();
     });
   });
+
+  it('wraps the service catalog DataTable in a keyboard-focusable ScrollableRegion with Vietnamese aria-label', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(sampleListResponse), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+
+    renderWithProviders(<ServiceCatalogScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('SVC-001')).toBeInTheDocument();
+
+    const region = screen.getByRole('region', { name: 'Bảng danh mục dịch vụ' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveClass(
+      'overflow-x-auto',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
+    expect(region.querySelector('table')).not.toBeNull();
+  });
 });

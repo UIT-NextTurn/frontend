@@ -304,4 +304,26 @@ describe('StaffDirectoryScreen', () => {
       '/pk-alpha/tenant/services'
     );
   });
+
+  it('wraps the staff DataTable in a keyboard-focusable ScrollableRegion with Vietnamese aria-label', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(sampleStaffResponse), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+
+    renderWithProviders(<StaffDirectoryScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    const region = screen.getByRole('region', { name: 'Bảng danh sách nhân sự' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveClass(
+      'overflow-x-auto',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
+    expect(within(region).getByRole('table', { name: 'Danh sách nhân sự' })).toBeInTheDocument();
+  });
 });

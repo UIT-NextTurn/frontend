@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/data-table';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { Select } from '@/components/ui/select';
 import { CardListSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -460,8 +461,8 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
           </Alert>
         )}
 
-        <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
-          <div className="overflow-x-auto">
+        <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible">
+          <ScrollableRegion aria-label="Bảng danh sách nhân sự" className="rounded-t-nt-pane">
             <DataTable>
               <DataTableCaption>Danh sách nhân sự</DataTableCaption>
               <thead>
@@ -606,7 +607,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                 )}
               </tbody>
             </DataTable>
-          </div>
+          </ScrollableRegion>
 
           {staffQuery.data && (
             <TablePagination

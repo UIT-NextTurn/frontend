@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
@@ -86,8 +87,8 @@ export function DeliveryLogsTable({
     : '';
 
   return (
-    <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
-      <div className="overflow-x-auto">
+    <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible">
+      <ScrollableRegion aria-label="Bảng nhật ký gửi thông báo" className="rounded-t-nt-pane">
         <table className="min-w-full divide-y divide-nt-rule text-sm">
           <caption className="sr-only">Nhật ký gửi thông báo</caption>
           <thead>
@@ -216,7 +217,7 @@ export function DeliveryLogsTable({
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollableRegion>
 
       <TablePagination
         page={clampPage(page, data.totalPages)}
@@ -278,12 +279,17 @@ export function DeliveryLogsTable({
               <h3 className="text-xs font-semibold uppercase tracking-wide text-nt-ink-muted">
                 Nội dung đã gửi
               </h3>
-              <pre
-                data-testid="log-message-payload"
-                className="overflow-x-auto whitespace-pre-wrap rounded-nt-pane border border-nt-rule bg-nt-well p-3 font-mono text-xs leading-relaxed text-nt-ink"
+              <ScrollableRegion
+                aria-label="Nội dung thông báo đã gửi"
+                className="rounded-nt-pane border border-nt-rule bg-nt-well"
               >
-                {selectedLog.messagePayload || '—'}
-              </pre>
+                <pre
+                  data-testid="log-message-payload"
+                  className="whitespace-pre-wrap p-3 font-mono text-xs leading-relaxed text-nt-ink"
+                >
+                  {selectedLog.messagePayload || '—'}
+                </pre>
+              </ScrollableRegion>
             </div>
           </div>
         )}

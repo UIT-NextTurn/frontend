@@ -13,6 +13,7 @@ import {
   type DataTableSortDirection,
 } from '@/components/ui/data-table';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -247,7 +248,7 @@ export function TenantLifecycleScreen() {
   const totalPages = Math.max(1, listResult?.totalPages ?? 1);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="mx-auto w-full max-w-6xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-nt-ink">Quản lý cơ sở</h1>
@@ -431,7 +432,10 @@ export function TenantLifecycleScreen() {
           </div>
 
           {/* Table */}
-          <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
+          <ScrollableRegion
+            aria-label="Bảng danh sách cơ sở trên nền tảng"
+            className="rounded-nt-pane border border-nt-rule bg-nt-platform-surface"
+          >
             <DataTable>
               <DataTableCaption>Danh sách cơ sở trên nền tảng</DataTableCaption>
               <thead>
@@ -618,7 +622,7 @@ export function TenantLifecycleScreen() {
                 )}
               </tbody>
             </DataTable>
-          </div>
+          </ScrollableRegion>
 
           {/* Pagination Footer */}
           <div className="flex items-center justify-between text-xs text-nt-ink-muted">

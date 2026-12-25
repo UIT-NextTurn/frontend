@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -184,7 +185,7 @@ export function QuotaWatchboardScreen() {
       {/* Platform-wide pre-filter alert summary */}
       <section
         aria-label="Tổng hợp cảnh báo toàn nền tảng"
-        className="grid grid-cols-3 divide-x divide-nt-rule rounded-nt-pane border border-nt-rule bg-nt-platform-surface"
+        className="grid grid-cols-1 divide-y divide-nt-rule rounded-nt-pane border border-nt-rule bg-nt-platform-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0"
       >
         <div className="p-4">
           <p className="text-xs font-semibold text-nt-ink-muted">Tổng cơ sở theo dõi</p>
@@ -266,7 +267,12 @@ export function QuotaWatchboardScreen() {
         </div>
 
         <TabsContent value={filter} className="space-y-5">
-          <p className="font-tabular text-xs text-nt-ink-muted">
+          <p
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="font-tabular text-xs text-nt-ink-muted"
+          >
             Đang hiển thị {filteredAndSortedRows.length} cơ sở
           </p>
 
@@ -280,7 +286,10 @@ export function QuotaWatchboardScreen() {
           ) : null}
 
           {/* Unpaged Table */}
-          <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
+          <ScrollableRegion
+            aria-label="Bảng giám sát hạn ngạch cơ sở toàn nền tảng"
+            className="rounded-nt-pane border border-nt-rule bg-nt-platform-surface"
+          >
             <DataTable>
               <DataTableCaption>Bảng giám sát hạn ngạch cơ sở toàn nền tảng</DataTableCaption>
               <thead>
@@ -470,7 +479,7 @@ export function QuotaWatchboardScreen() {
                 )}
               </tbody>
             </DataTable>
-          </div>
+          </ScrollableRegion>
         </TabsContent>
       </Tabs>
     </div>

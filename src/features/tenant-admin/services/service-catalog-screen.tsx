@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/data-table';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { Select } from '@/components/ui/select';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -384,8 +385,8 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
           </Alert>
         )}
 
-        <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
-          <div className="overflow-x-auto">
+        <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible">
+          <ScrollableRegion aria-label="Bảng danh mục dịch vụ" className="rounded-t-nt-pane">
             <DataTable>
               <DataTableCaption>Danh mục dịch vụ</DataTableCaption>
               <thead>
@@ -529,7 +530,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                 )}
               </tbody>
             </DataTable>
-          </div>
+          </ScrollableRegion>
 
           {servicesQuery.data && (
             <TablePagination

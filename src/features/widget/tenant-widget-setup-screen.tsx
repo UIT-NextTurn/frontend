@@ -22,6 +22,7 @@ import {
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
 import { Button } from '@/components/ui/button';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { type CopyFeedbackStatus, copyTextWithFallback } from '@/lib/clipboard';
 import type { TenantWidgetSetupData } from '@/lib/widget/widget-setup';
 
@@ -201,7 +202,10 @@ export function TenantWidgetSetupScreen({ setup }: TenantWidgetSetupScreenProps)
         </ArchitecturalPaneHeader>
         <ArchitecturalPaneContent className="p-0">
           {setup.allowedOrigins.length > 0 ? (
-            <div className="overflow-x-auto">
+            <ScrollableRegion
+              aria-label="Bảng tên miền được phép nhúng"
+              className="rounded-b-nt-pane"
+            >
               <table
                 aria-label="Tên miền được phép nhúng"
                 className="w-full border-collapse text-left text-sm"
@@ -236,7 +240,7 @@ export function TenantWidgetSetupScreen({ setup }: TenantWidgetSetupScreenProps)
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollableRegion>
           ) : (
             <p className="px-5 py-4 text-sm text-nt-ink-muted">
               Chưa có tên miền nào được cấp phép nhúng.
@@ -275,12 +279,17 @@ export function TenantWidgetSetupScreen({ setup }: TenantWidgetSetupScreenProps)
           </div>
         </ArchitecturalPaneHeader>
         <ArchitecturalPaneContent className="space-y-3">
-          <pre
-            data-testid="widget-iframe-snippet"
-            className="overflow-x-auto rounded-nt-instrument border border-nt-rule bg-nt-well p-4 font-mono text-xs leading-relaxed text-nt-ink"
+          <ScrollableRegion
+            aria-label="Đoạn mã nhúng trang web"
+            className="rounded-nt-instrument border border-nt-rule bg-nt-well"
           >
-            <code>{setup.iframeSnippet}</code>
-          </pre>
+            <pre
+              data-testid="widget-iframe-snippet"
+              className="p-4 font-mono text-xs leading-relaxed text-nt-ink"
+            >
+              <code>{setup.iframeSnippet}</code>
+            </pre>
+          </ScrollableRegion>
           <p className="text-xs leading-[1.45] text-nt-ink-muted">
             Giữ nguyên tiêu đề khung nhúng và không thêm quyền điều hướng trang chính hoặc thông tin
             xác thực vào đường dẫn.

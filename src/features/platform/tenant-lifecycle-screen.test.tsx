@@ -244,4 +244,27 @@ describe('TenantLifecycleScreen', () => {
     expect(pendingTab).toHaveAttribute('aria-controls', pendingPanel.id);
     expect(allTab).not.toHaveAttribute('aria-controls');
   });
+
+  it('wraps the platform tenants DataTable in a keyboard-focusable ScrollableRegion with Vietnamese aria-label', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify(makeTenantsListPayload()), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+    );
+
+    renderScreen();
+    expect(await screen.findByText('Phòng khám Hoạt Động')).toBeInTheDocument();
+
+    const region = screen.getByRole('region', { name: 'Bảng danh sách cơ sở trên nền tảng' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveClass(
+      'overflow-x-auto',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
+    expect(region.querySelector('table')).not.toBeNull();
+  });
 });
