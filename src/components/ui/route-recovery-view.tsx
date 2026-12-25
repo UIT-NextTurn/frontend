@@ -102,10 +102,10 @@ function getPrimaryButtonVariant(mode: RecoveryMode): ButtonProps['variant'] {
 
 function getPrimaryButtonClassName(mode: RecoveryMode): string | undefined {
   if (mode === 'customer' || mode === 'widget') {
-    return 'bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand hover:opacity-90 focus-visible:ring-nt-tenant-brand/30';
+    return 'bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand hover:opacity-90';
   }
   if (mode === 'lobby') {
-    return 'bg-nt-lobby-call-beacon text-nt-ink hover:bg-nt-lobby-call-beacon hover:opacity-90 focus-visible:ring-nt-lobby-call-beacon/40';
+    return 'bg-nt-lobby-call-beacon text-nt-ink hover:bg-nt-lobby-call-beacon hover:opacity-90';
   }
   return undefined;
 }
@@ -113,7 +113,8 @@ function getPrimaryButtonClassName(mode: RecoveryMode): string | undefined {
 function renderActionLink(
   action: RecoveryLinkAction,
   variant: ButtonProps['variant'],
-  extraClassName?: string
+  extraClassName?: string,
+  focusTone?: ButtonProps['focusTone']
 ) {
   const content = (
     <>
@@ -124,14 +125,24 @@ function renderActionLink(
 
   if (action.useNativeAnchor) {
     return (
-      <Button asChild variant={variant} className={cn('w-full sm:w-auto', extraClassName)}>
+      <Button
+        asChild
+        variant={variant}
+        focusTone={focusTone}
+        className={cn('w-full sm:w-auto', extraClassName)}
+      >
         <a href={action.href}>{content}</a>
       </Button>
     );
   }
 
   return (
-    <Button asChild variant={variant} className={cn('w-full sm:w-auto', extraClassName)}>
+    <Button
+      asChild
+      variant={variant}
+      focusTone={focusTone}
+      className={cn('w-full sm:w-auto', extraClassName)}
+    >
       <Link href={action.href}>{content}</Link>
     </Button>
   );
@@ -225,6 +236,7 @@ export function RouteRecoveryView({
               <Button
                 type="button"
                 variant={primaryVariant}
+                focusTone={isLobby ? 'inverse' : undefined}
                 className={cn('w-full sm:w-auto', primaryClassName)}
                 onClick={onRetry}
               >
@@ -237,12 +249,18 @@ export function RouteRecoveryView({
               ? renderActionLink(
                   effectivePrimaryAction,
                   onRetry ? 'secondary' : primaryVariant,
-                  onRetry ? undefined : primaryClassName
+                  onRetry ? undefined : primaryClassName,
+                  isLobby ? 'inverse' : undefined
                 )
               : null}
 
             {effectiveSecondaryAction
-              ? renderActionLink(effectiveSecondaryAction, 'secondary')
+              ? renderActionLink(
+                  effectiveSecondaryAction,
+                  'secondary',
+                  undefined,
+                  isLobby ? 'inverse' : undefined
+                )
               : null}
           </div>
 

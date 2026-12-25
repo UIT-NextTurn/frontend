@@ -178,6 +178,7 @@ export function CounterShell({
           )}
           <LogoutButton
             variant="ghost"
+            focusTone="inverse"
             className={cn(
               'min-h-[36px] text-nt-on-brand/90 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
               isCollapsed

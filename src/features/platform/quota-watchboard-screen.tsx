@@ -219,7 +219,7 @@ export function QuotaWatchboardScreen() {
               <TabsTrigger
                 key={tab.value}
                 value={tab.value}
-                className="border border-nt-rule-strong bg-nt-platform-surface px-3 py-2 text-xs text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink focus-visible:ring-nt-platform-accent/35 data-[state=active]:border-nt-platform-accent data-[state=active]:bg-nt-platform-accent data-[state=active]:text-nt-on-brand data-[state=active]:hover:bg-nt-platform-accent-strong"
+                className="border border-nt-rule-strong bg-nt-platform-surface px-3 py-2 text-xs text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink focus-visible:outline-nt-focus-ring-platform data-[state=active]:border-nt-platform-accent data-[state=active]:bg-nt-platform-accent data-[state=active]:text-nt-on-brand data-[state=active]:hover:bg-nt-platform-accent-strong"
               >
                 {tab.label}
               </TabsTrigger>

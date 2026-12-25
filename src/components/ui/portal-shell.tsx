@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from '@/components/ui/drawer';
 import { SkipLink } from '@/components/ui/skip-link';
+import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 export interface PortalNavItem {
@@ -162,7 +163,8 @@ function PortalNavContent({
                       title={collapsed ? item.label : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        'group relative flex items-center rounded-nt-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border',
+                        'group relative flex items-center rounded-nt-control font-medium transition-colors',
+                        focusRing('inverse'),
                         theme.navItemBaseClassName ?? 'text-xs',
                         collapsed
                           ? 'justify-center px-0 py-2.5'
@@ -292,6 +294,7 @@ export function PortalShell({
             <Button
               type="button"
               variant="ghost"
+              focusTone="inverse"
               size="icon"
               onClick={onToggleCollapse}
               aria-expanded={!isDesktopCollapsed}
@@ -357,6 +360,7 @@ export function PortalShell({
               <Button
                 type="button"
                 variant="ghost"
+                focusTone="inverse"
                 size="icon"
                 aria-label="Đóng menu điều hướng"
                 className={cn('h-11 w-11 shrink-0', theme.mobileBarButtonClassName)}
@@ -394,6 +398,7 @@ export function PortalShell({
           <Button
             type="button"
             variant="ghost"
+            focusTone="inverse"
             size="icon"
             aria-label="Mở menu điều hướng"
             aria-expanded={mobileDrawerOpen}

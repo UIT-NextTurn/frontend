@@ -112,11 +112,27 @@ describe('LobbyDisplayBoard', () => {
     // Dialog must remain open until explicitly dismissed by the user (WCAG 2.2 SC 2.2.1).
     expect(screen.getByText('Bật âm thanh thông báo')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    const skipAudioButton = screen.getByRole('button', { name: 'Tiếp tục không âm thanh' });
+    const enableAudioButton = screen.getByRole('button', { name: 'Bật âm thanh' });
+    for (const gateButton of [skipAudioButton, enableAudioButton]) {
+      expect(gateButton.className).toContain('focus-visible:outline-2');
+      expect(gateButton.className).toContain('focus-visible:outline-offset-2');
+      expect(gateButton.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
+      expect(gateButton.className).not.toContain('focus-visible:ring-');
+    }
+
+    fireEvent.click(skipAudioButton);
     expect(screen.queryByText('Bật âm thanh thông báo')).not.toBeInTheDocument();
 
     const audioToggle = screen.getByRole('button', { name: 'Âm thanh: Tắt' });
+    const rotationToggle = screen.getByRole('button', { name: 'Tạm dừng chuyển trang' });
     expect(audioToggle).toHaveAttribute('aria-pressed', 'false');
+    for (const footerButton of [audioToggle, rotationToggle]) {
+      expect(footerButton.className).toContain('focus-visible:outline-2');
+      expect(footerButton.className).toContain('focus-visible:outline-offset-2');
+      expect(footerButton.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
+      expect(footerButton.className).not.toContain('focus-visible:ring-');
+    }
   });
 
   it('pauses and resumes 8-second auto-rotation via keyboard-accessible control and announces called tickets politely', async () => {

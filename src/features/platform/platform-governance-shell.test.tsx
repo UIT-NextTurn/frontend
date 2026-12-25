@@ -75,6 +75,11 @@ describe('PlatformGovernanceShell', () => {
     expect(screen.getByText('superadmin@nextturn.vn')).toBeInTheDocument();
     expect(screen.getByTestId('platform-child')).toHaveTextContent('Platform overview');
 
+    const logoutButton = screen.getByRole('button', { name: 'Đăng xuất' });
+    expect(logoutButton.className).toContain('focus-visible:outline-2');
+    expect(logoutButton.className).toContain('focus-visible:outline-offset-2');
+    expect(logoutButton.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
+
     await waitFor(() => {
       const badge = document.querySelector('[data-pending-badge="true"]');
       expect(badge).toHaveTextContent('4');

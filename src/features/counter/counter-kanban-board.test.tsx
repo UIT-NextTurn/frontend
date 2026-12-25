@@ -435,7 +435,11 @@ describe('CounterKanbanBoard', () => {
     expect(complete.className).toContain('focus-visible:outline-2');
     expect(servingCard).toHaveAttribute('data-card-status', 'SERVING');
     expect(servingCard).toHaveAttribute('tabindex', '-1');
-    expect(servingCard.className).toContain('focus-visible:ring');
+    expect(servingCard.className).toContain('focus-visible:outline-2');
+    expect(servingCard.className).toContain('focus-visible:outline-offset-2');
+    expect(servingCard.className).toContain('focus-visible:outline-nt-focus-ring');
+    expect(servingCard.className).not.toContain('focus-visible:outline-none');
+    expect(servingCard.className).not.toContain('focus-visible:ring-');
 
     rerender(<CounterKanbanBoard {...buildBoardProps({ shortcutsEnabled: false })} />);
     expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).not.toHaveAttribute(

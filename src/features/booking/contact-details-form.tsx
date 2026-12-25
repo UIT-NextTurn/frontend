@@ -10,6 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { customerEmailSchema } from '@/features/customer-auth/customer-otp.schema';
 import { cn } from '@/lib/utils';
 
@@ -352,14 +353,12 @@ export function ContactDetailsForm({
         }
         error={errors.notes?.message}
       >
-        <textarea
+        <Textarea
           rows={3}
           maxLength={255}
           disabled={isSubmitting}
           placeholder="Nhu cầu hoặc lưu ý thêm cho cơ sở..."
-          className={cn(
-            'w-full rounded-nt-control border border-nt-rule-strong bg-nt-customer-card px-3 py-2 text-sm text-nt-ink placeholder:text-nt-ink-subtle aria-[invalid=true]:border-nt-crimson-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/20 disabled:cursor-not-allowed disabled:opacity-60'
-          )}
+          className="min-h-0 bg-nt-customer-card px-3 py-2"
           {...register('notes')}
         />
       </FormField>
@@ -381,7 +380,7 @@ export function ContactDetailsForm({
           type="submit"
           size="lg"
           disabled={isSubmitting || Boolean(appt017Recovery)}
-          className="min-h-[48px] flex-1 bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+          className="min-h-[48px] flex-1 bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
         >
           {isSubmitting ? 'Đang xác nhận...' : 'Xác nhận đặt hẹn'}
         </Button>

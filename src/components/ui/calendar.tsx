@@ -14,6 +14,7 @@ import {
 } from 'react-day-picker';
 import { vi } from 'react-day-picker/locale/vi';
 
+import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 export type CalendarProps = DayPickerProps;
@@ -25,10 +26,14 @@ const calendarClassNames: Partial<ClassNames> = {
   [UI.Months]: 'relative flex flex-col gap-2',
   [UI.Month]: 'w-full space-y-2',
   [UI.Nav]: 'absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-1',
-  [UI.PreviousMonthButton]:
-    'inline-flex h-11 w-11 items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-customer-card text-nt-ink transition-colors duration-150 hover:bg-nt-well focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none',
-  [UI.NextMonthButton]:
-    'inline-flex h-11 w-11 items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-customer-card text-nt-ink transition-colors duration-150 hover:bg-nt-well focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none',
+  [UI.PreviousMonthButton]: cn(
+    'inline-flex h-11 w-11 items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-customer-card text-nt-ink transition-colors duration-150 hover:bg-nt-well aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none',
+    focusRing()
+  ),
+  [UI.NextMonthButton]: cn(
+    'inline-flex h-11 w-11 items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-customer-card text-nt-ink transition-colors duration-150 hover:bg-nt-well aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none',
+    focusRing()
+  ),
   [UI.Chevron]: 'h-4 w-4',
   [UI.MonthCaption]: 'flex h-11 items-center justify-center px-12',
   [UI.CaptionLabel]: 'font-tabular text-sm font-semibold text-nt-ink',
@@ -90,7 +95,8 @@ function CalendarDayButton({
       data-day={day.isoDate}
       data-today={modifiers.today ? 'true' : undefined}
       className={cn(
-        'relative inline-flex h-11 min-h-[44px] w-full min-w-[36px] sm:min-w-[44px] items-center justify-center rounded-nt-control border border-transparent text-sm font-medium text-nt-ink transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25 motion-reduce:transition-none',
+        'relative inline-flex h-11 min-h-[44px] w-full min-w-[36px] sm:min-w-[44px] items-center justify-center rounded-nt-control border border-transparent text-sm font-medium text-nt-ink transition-colors duration-150 motion-reduce:transition-none',
+        focusRing(),
         !modifiers.disabled && 'hover:border-nt-rule-strong hover:bg-nt-well',
         modifiers.today && !modifiers.selected && 'border-nt-rule-strong',
         modifiers.selected && 'border-nt-tenant-brand bg-nt-brand-wash font-semibold text-nt-ink',
