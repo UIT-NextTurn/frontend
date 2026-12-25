@@ -1175,4 +1175,139 @@ describe('AppointmentBookingScreen', () => {
       expect(screen.getByRole('heading', { level: 2, name: 'Chọn khung giờ' })).toHaveFocus();
     });
   });
+
+  it('renders a compact service summary row with Đổi dịch vụ modal sheet when initialServiceId is valid, resets specialist/date on switch, and restores focus', async () => {
+    const user = userEvent.setup();
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    const changeServiceButton = await screen.findByRole('button', { name: 'Đổi dịch vụ' });
+    expect(changeServiceButton).toHaveClass('min-h-[44px]');
+    expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
+    expect(screen.getByText(/30 phút · 200\.000/)).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Dịch vụ' })).not.toBeInTheDocument();
+
+    // Select an explicit specialist and date, then return to Step 1
+    await user.click(await screen.findByRole('radio', { name: /Bác sĩ Lan/i }));
+    expect(screen.getByRole('radio', { name: /Bác sĩ Lan/i })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /Thay đổi/i }));
+
+    // Open service switcher sheet and dismiss via Escape -> preserves service & specialist and restores focus
+    const triggerAfterReturn = screen.getByRole('button', { name: 'Đổi dịch vụ' });
+    await user.click(triggerAfterReturn);
+
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByRole('heading', { name: 'Chọn dịch vụ' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Đóng' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('radio', { name: /Khám tổng quát/i })).toBeChecked();
+    expect(within(sheet).getByRole('radio', { name: /Xét nghiệm máu/i })).not.toBeChecked();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(triggerAfterReturn).toHaveFocus();
+    expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Bác sĩ Lan/i })).toBeChecked();
+
+    // Open sheet and dismiss via Đóng button -> preserves state and restores focus
+    await user.click(triggerAfterReturn);
+    const sheetBeforeClose = await screen.findByRole('dialog');
+    await user.click(within(sheetBeforeClose).getByRole('button', { name: 'Đóng' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(triggerAfterReturn).toHaveFocus();
+    expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Bác sĩ Lan/i })).toBeChecked();
+
+    // Open sheet and pick another service -> closes sheet, updates summary, resets specialist/date, restores focus
+    await user.click(triggerAfterReturn);
+    const sheetForSwitch = await screen.findByRole('dialog');
+    await user.click(within(sheetForSwitch).getByRole('radio', { name: /Xét nghiệm máu/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Đổi dịch vụ' })).toHaveFocus();
+    expect(screen.getByText('Xét nghiệm máu')).toBeInTheDocument();
+    expect(screen.getByText(/15 phút · 120\.000/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockFetchDirectory).toHaveBeenCalledWith('pk-alpha', 'svc-2');
+    });
+    expect(await screen.findByRole('radio', { name: /Để cơ sở sắp xếp/i })).toBeChecked();
+    expect(screen.getByRole('button', { name: /2026-12-12/ })).not.toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  it('renders compact summary without Đổi dịch vụ when only one active service exists', async () => {
+    mockFetchServices.mockResolvedValue([sampleServices[0]]);
+
+    renderWithQuery(
+      <AppointmentBookingScreen tenantSlug="pk-alpha" tenantName="Phòng khám Alpha" />
+    );
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    expect(screen.getByText(/30 phút · 200\.000/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đổi dịch vụ' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Dịch vụ' })).not.toBeInTheDocument();
+  });
+
+  it('keeps inline RadioCardGroup when initialServiceId is missing or invalid with multiple services, then collapses to summary row after selection', async () => {
+    const user = userEvent.setup();
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-does-not-exist"
+      />
+    );
+
+    const inlineGroup = await screen.findByRole('radiogroup', { name: 'Dịch vụ' });
+    expect(within(inlineGroup).getByRole('radio', { name: /Khám tổng quát/i })).toBeInTheDocument();
+    expect(within(inlineGroup).getByRole('radio', { name: /Xét nghiệm máu/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đổi dịch vụ' })).not.toBeInTheDocument();
+
+    await user.click(within(inlineGroup).getByRole('radio', { name: /Xét nghiệm máu/i }));
+
+    expect(screen.queryByRole('radiogroup', { name: 'Dịch vụ' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đổi dịch vụ' })).toBeInTheDocument();
+    expect(screen.getByText('Xét nghiệm máu')).toBeInTheDocument();
+  });
+
+  it('supports switching services via the modal sheet in widget presentation without breaking focus restoration', async () => {
+    const user = userEvent.setup();
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+        presentation="widget"
+      />
+    );
+
+    const changeServiceButton = await screen.findByRole('button', { name: 'Đổi dịch vụ' });
+    expect(screen.queryByRole('radiogroup', { name: 'Dịch vụ' })).not.toBeInTheDocument();
+
+    await user.click(changeServiceButton);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAttribute('data-presentation', 'widget');
+
+    await user.click(within(dialog).getByRole('radio', { name: /Xét nghiệm máu/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Đổi dịch vụ' })).toHaveFocus();
+    expect(screen.getByText('Xét nghiệm máu')).toBeInTheDocument();
+  });
 });
