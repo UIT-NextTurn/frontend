@@ -190,7 +190,7 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     expect(await badSigRes.json()).toMatchObject({ errorCode: 'WIDGET_SIGNATURE_INVALID' });
   });
 
-  it('verifies 8-field HMAC, re-signs 6-field bridge payload, sets Partitioned cookie, and rejects nonce replay with 409', async () => {
+  it('verifies 8-field HMAC, re-signs 7-field bridge payload, sets Partitioned cookie, and rejects nonce replay with 409', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -239,6 +239,7 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
           phoneNumber: '0901234567',
           fullName: 'Nguyen Van Khach',
           timestamp: reqBody.payload.timestamp,
+          originDomain: HOST_ORIGIN,
         }),
         'utf8'
       )

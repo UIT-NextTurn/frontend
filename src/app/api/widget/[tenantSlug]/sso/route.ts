@@ -47,7 +47,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Verifies the 8-field Business HMAC SSO payload, enforces origin and single-use
- * `(tenantCode, nonce)` replay rules, bridges the re-signed 6-field request to the
+ * `(tenantCode, nonce)` replay rules, bridges the re-signed 7-field request to the
  * Java backend, fails closed on `mock-keycloak-*` or missing `userId`, and mints
  * `nt_widget_session` + `ephemeralToken`.
  */

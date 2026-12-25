@@ -45,7 +45,7 @@ describe('widget-signature', () => {
     return { ...base, signature };
   }
 
-  it('verifies a valid 8-field hex or Base64 HMAC and re-signs the 6-field backend bridge payload', () => {
+  it('verifies a valid 8-field hex or Base64 HMAC and re-signs the 7-field backend bridge payload', () => {
     const payload = buildSignedPayload({ email: '  Khach.Nguyen@Example.COM  ' });
     // Re-sign canonical with normalized lowercase email like Business server does
     const canonical = buildWidgetBusinessCanonicalString({
@@ -89,7 +89,7 @@ describe('widget-signature', () => {
     const expectedBridge = signWidgetBridgePayload(hexResult.normalized, widgetSecretKey);
     expect(hexResult.bridgeSignature).toBe(expectedBridge);
     expect(buildWidgetBridgeCanonicalString(hexResult.normalized)).toBe(
-      `${widgetApiKey}|MEM-998877|khach.nguyen@example.com|0901234567|Nguyen Van Khach|${nowSec}`
+      `${widgetApiKey}|MEM-998877|khach.nguyen@example.com|0901234567|Nguyen Van Khach|${nowSec}|https://portal.business.vn`
     );
 
     const b64Result = verifyWidgetSsoRequestPayload({

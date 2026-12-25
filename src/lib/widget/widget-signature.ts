@@ -21,10 +21,10 @@ export interface WidgetBridgeFields {
   phoneNumber: string;
   fullName: string;
   timestamp: number;
+  originDomain: string;
 }
 
 export interface VerifiedWidgetSsoPayload extends WidgetBridgeFields {
-  originDomain: string;
   nonce: string;
 }
 
@@ -102,8 +102,8 @@ export function buildWidgetBusinessCanonicalString(payload: VerifiedWidgetSsoPay
 }
 
 /**
- * Builds the 6-field backend bridge canonical HMAC string:
- * `widgetApiKey|externalMemberId|email|phoneNumber|fullName|timestamp`
+ * Builds the 7-field backend bridge canonical HMAC string:
+ * `widgetApiKey|externalMemberId|email|phoneNumber|fullName|timestamp|originDomain`
  */
 export function buildWidgetBridgeCanonicalString(fields: WidgetBridgeFields): string {
   return [
@@ -113,11 +113,12 @@ export function buildWidgetBridgeCanonicalString(fields: WidgetBridgeFields): st
     fields.phoneNumber,
     fields.fullName,
     String(fields.timestamp),
+    fields.originDomain,
   ].join('|');
 }
 
 /**
- * Signs the 6-field backend bridge payload using HMAC-SHA256 hex digest.
+ * Signs the 7-field backend bridge payload using HMAC-SHA256 hex digest.
  */
 export function signWidgetBridgePayload(
   fields: WidgetBridgeFields,
@@ -170,7 +171,7 @@ export function verifyWidgetHmacSignature(
 /**
  * Validates and normalizes a Widget SSO payload, checks host/origin trust and
  * `+-300s` timestamp skew, verifies the 8-field Business HMAC in constant time,
- * and produces the re-signed 6-field backend bridge signature.
+ * and produces the re-signed 7-field backend bridge signature.
  */
 export function verifyWidgetSsoRequestPayload(input: VerifyWidgetSsoInput): VerifyWidgetSsoResult {
   if (
