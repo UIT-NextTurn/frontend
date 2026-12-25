@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
+import { AlertCircle, CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -20,6 +20,12 @@ export type AppointmentPanelState =
       earliestCheckInAt: string | null;
     }
   | { kind: 'late'; message: string; serviceId: string | null }
+  | {
+      kind: 'rule_error';
+      message: string;
+      slotStart?: string | null;
+      earliestCheckInAt?: string | null;
+    }
   | { kind: 'general'; message: string };
 
 export interface CounterAppointmentIntakePanelProps {
@@ -170,6 +176,31 @@ export function CounterAppointmentIntakePanel({
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Tải lại Điểm tiếp đón</span>
           </Button>
+        </div>
+      ) : null}
+
+      {panel?.kind === 'rule_error' ? (
+        <div
+          role="alert"
+          data-appointment-recovery="rule_error"
+          data-testid="appointment-rule-error"
+          className="space-y-2 rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-semibold">Không thể check-in lịch hẹn</p>
+              <p>{panel.message}</p>
+              {panel.slotStart ? (
+                <p className="font-tabular font-medium">Giờ hẹn: {panel.slotStart}</p>
+              ) : null}
+              {panel.earliestCheckInAt ? (
+                <p className="font-tabular font-medium">
+                  Thời điểm check-in sớm nhất: {panel.earliestCheckInAt}
+                </p>
+              ) : null}
+            </div>
+          </div>
         </div>
       ) : null}
 

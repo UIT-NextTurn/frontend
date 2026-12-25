@@ -14,6 +14,10 @@ import {
  * `errorCode` only; UI-facing messages and field errors never expose them.
  */
 export const COUNTER_INTAKE_ERROR_MESSAGES: Record<string, string> = {
+  APPT_001:
+    'Không tìm thấy lịch hẹn phù hợp. Vui lòng kiểm tra lại mã lịch hẹn hoặc mã QR lịch hẹn.',
+  APPT_013:
+    'Lịch hẹn hiện tại không ở trạng thái cho phép check-in. Vui lòng kiểm tra lại trạng thái lịch hẹn.',
   CHECKIN_001: 'Mã QR điểm tiếp đón không hợp lệ. Vui lòng chọn lại Điểm tiếp đón.',
   CHECKIN_003:
     'Điểm tiếp đón hiện đang tạm ngưng. Vui lòng chọn Điểm tiếp đón khác đang hoạt động hoặc thử lại sau.',

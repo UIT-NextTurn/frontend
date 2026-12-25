@@ -688,6 +688,139 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       expect(body.meta).toEqual({ serviceId: null });
     });
 
+    it('maps catalogued APPT_001, APPT_013, and SERVICE_MISMATCH_WITH_RECEPTION appointment rule errors to plain Vietnamese copy', async () => {
+      for (const testCase of [
+        { code: 'APPT_001', status: 404, fragment: 'Không tìm thấy lịch hẹn' },
+        { code: 'APPT_013', status: 400, fragment: 'không ở trạng thái cho phép check-in' },
+        {
+          code: 'SERVICE_MISMATCH_WITH_RECEPTION',
+          status: 400,
+          fragment: 'không khớp với Điểm tiếp đón',
+        },
+      ]) {
+        jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValueOnce(backendOk(makeQr()))
+          .mockResolvedValueOnce(
+            backendError(testCase.code, `Raw backend message ${testCase.code}`, testCase.status)
+          );
+
+        const response = await postIntakeAppointment(
+          mutationRequest('/api/counter/intake/appointment', 'POST', {
+            receptionPointId: 'rp-1',
+            appointmentId: 'APT-1',
+          })
+        );
+
+        expect(response.status).toBe(testCase.status);
+        const body = (await response.json()) as { errorCode: string; message: string };
+        expect(body.errorCode).toBe(testCase.code);
+        expect(body.message).toContain(testCase.fragment);
+        expect(body.message).not.toContain(testCase.code);
+      }
+    });
+
+    it('preserves sanitized check-in rule messages and slot metadata for uncatalogued HTTP 400 and 409 responses', async () => {
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr()))
+        .mockResolvedValueOnce(
+          backendError(
+            'CHECKIN_009',
+            'Lịch hẹn chỉ được check-in tại quầy chuyên viên trong khung giờ hẹn CHECKIN_009.',
+            400,
+            {
+              slotStart: '09:30:00',
+              earliestCheckInAt: '09:15:00',
+              serviceId: 'svc-3',
+            }
+          )
+        );
+
+      let response = await postIntakeAppointment(
+        mutationRequest('/api/counter/intake/appointment', 'POST', {
+          receptionPointId: 'rp-1',
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(400);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      let body = (await response.json()) as {
+        errorCode: string;
+        message: string;
+        meta?: Record<string, unknown>;
+      };
+      expect(body.errorCode).toBe('CHECKIN_009');
+      expect(body.message).toBe(
+        'Lịch hẹn chỉ được check-in tại quầy Điểm phục vụ trong khung giờ hẹn.'
+      );
+      expect(body.message).not.toContain('CHECKIN_009');
+      expect(body.message).not.toMatch(/chuyên viên/i);
+      expect(body.meta).toEqual({
+        slotStart: '09:30:00',
+        earliestCheckInAt: '09:15:00',
+        serviceId: 'svc-3',
+      });
+
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr()))
+        .mockResolvedValueOnce(
+          backendError('APPT_020', 'Lịch hẹn này đã được check-in trước đó APPT_020.', 409)
+        );
+
+      response = await postIntakeAppointment(
+        mutationRequest('/api/counter/intake/appointment', 'POST', {
+          receptionPointId: 'rp-1',
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(409);
+      body = (await response.json()) as typeof body;
+      expect(body.errorCode).toBe('APPT_020');
+      expect(body.message).toBe('Lịch hẹn này đã được check-in trước đó.');
+      expect(body.message).not.toContain('APPT_020');
+      expect(body.meta).toBeUndefined();
+    });
+
+    it('falls back to safe status copy when uncatalogued HTTP 400 or 409 appointment messages are blank or raw codes only', async () => {
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr()))
+        .mockResolvedValueOnce(backendError('CHECKIN_099', '   CHECKIN_099   ', 400));
+
+      let response = await postIntakeAppointment(
+        mutationRequest('/api/counter/intake/appointment', 'POST', {
+          receptionPointId: 'rp-1',
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(400);
+      let body = (await response.json()) as { errorCode: string; message: string };
+      expect(body.errorCode).toBe('CHECKIN_099');
+      expect(body.message).toBe(
+        'Yêu cầu không hợp lệ. Vui lòng kiểm tra lại thông tin và thử lại.'
+      );
+
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr()))
+        .mockResolvedValueOnce(backendError('APPT_099', '   ', 409));
+
+      response = await postIntakeAppointment(
+        mutationRequest('/api/counter/intake/appointment', 'POST', {
+          receptionPointId: 'rp-1',
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(409);
+      body = (await response.json()) as typeof body;
+      expect(body.errorCode).toBe('APPT_099');
+      expect(body.message).toBe(
+        'Dữ liệu đã thay đổi hoặc thao tác không thể thực hiện lúc này. Vui lòng làm mới và thử lại.'
+      );
+    });
+
     it('maps a bare upstream failure without an error envelope', async () => {
       jest
         .spyOn(global, 'fetch')

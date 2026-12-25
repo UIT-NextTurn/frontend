@@ -51,6 +51,12 @@ import type { CounterAppointment, CounterService, CounterTicket } from './counte
 
 type IntakeTab = 'appointment' | 'walkin';
 
+const APPOINTMENT_CHECKIN_RULE_ERROR_CODES = new Set([
+  'SERVICE_MISMATCH_WITH_RECEPTION',
+  'APPT_001',
+  'APPT_013',
+]);
+
 interface IssuedNotice {
   kind: IntakeTab;
   ticket: CounterTicket;
@@ -342,6 +348,22 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
     const fieldMessage = info?.fieldErrors?.appointmentId ?? info?.fieldErrors?.qrToken;
     if (fieldMessage) {
       setAppointmentFieldError(fieldMessage);
+      return;
+    }
+    const isRuleError =
+      (code !== undefined && APPOINTMENT_CHECKIN_RULE_ERROR_CODES.has(code)) ||
+      info?.status === 400 ||
+      info?.status === 409;
+    if (isRuleError) {
+      setAppointmentPanel({
+        kind: 'rule_error',
+        message: resolveCounterErrorMessage(
+          caught,
+          'Không thể check-in lịch hẹn. Vui lòng thử lại.'
+        ),
+        slotStart: readIntakeErrorMetaString(info?.meta, 'slotStart'),
+        earliestCheckInAt: readIntakeErrorMetaString(info?.meta, 'earliestCheckInAt'),
+      });
       return;
     }
     setAppointmentPanel({

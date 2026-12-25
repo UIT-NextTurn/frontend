@@ -25,6 +25,7 @@ import {
   type CounterSessionAuthResult,
   type ProxyCounterBackendResult,
 } from '@/lib/bff/counter-auth';
+import { sanitizeCounterErrorText } from '@/lib/bff/counter-error-copy';
 import {
   COUNTER_INTAKE_ERROR_MESSAGES,
   buildCounterIntakeErrorResponse,
@@ -97,6 +98,40 @@ function readBackendErrorCode(payload: unknown): string | null {
   return envelope.data.errorCode;
 }
 
+function readSanitizedUpstreamMessage(payload: unknown): string | null {
+  const envelope = backendErrorEnvelopeSchema.safeParse(payload);
+  if (!envelope.success || typeof envelope.data.message !== 'string') {
+    return null;
+  }
+  const sanitized = sanitizeCounterErrorText(envelope.data.message);
+  if (!sanitized || !/[\p{L}\p{N}]/u.test(sanitized)) {
+    return null;
+  }
+  return sanitized;
+}
+
+function extractAppointmentRuleMeta(
+  rawData: Record<string, unknown> | null
+): Record<string, string> | undefined {
+  if (!rawData) {
+    return undefined;
+  }
+  const meta: Record<string, string> = {};
+  const slotStart = readString(rawData, 'slotStart');
+  const earliestCheckInAt = readString(rawData, 'earliestCheckInAt');
+  const serviceId = readString(rawData, 'serviceId');
+  if (slotStart) {
+    meta.slotStart = slotStart;
+  }
+  if (earliestCheckInAt) {
+    meta.earliestCheckInAt = earliestCheckInAt;
+  }
+  if (serviceId) {
+    meta.serviceId = serviceId;
+  }
+  return Object.keys(meta).length > 0 ? meta : undefined;
+}
+
 function buildDeskIssuanceFailureResponse(
   failure: ProxyCounterFailure,
   kind: DeskIssuanceKind
@@ -144,6 +179,31 @@ function buildDeskIssuanceFailureResponse(
 
   if (kind === 'walkin' && mapped.errorCode === 'TICKET_015') {
     return buildCounterIntakeErrorResponse(input, { status: 409 });
+  }
+
+  const hasIntakeCatalogMessage = Object.prototype.hasOwnProperty.call(
+    COUNTER_INTAKE_ERROR_MESSAGES,
+    mapped.errorCode
+  );
+  const isUncataloguedAppointmentRule =
+    kind === 'appointment' &&
+    !hasIntakeCatalogMessage &&
+    ((mapped.status === 400 && !mapped.recognized) || mapped.status === 409);
+
+  if (isUncataloguedAppointmentRule) {
+    const sanitizedMessage = readSanitizedUpstreamMessage(failure.payload);
+    if (sanitizedMessage) {
+      const meta = extractAppointmentRuleMeta(rawData);
+      const response = buildBffErrorResponse(mapped.status, mapped.errorCode, sanitizedMessage, {
+        ...(mapped.data ? { data: mapped.data } : {}),
+        ...(meta ? { meta } : {}),
+      });
+      if (mapped.retryAfterSeconds !== undefined) {
+        response.headers.set('Retry-After', String(mapped.retryAfterSeconds));
+      }
+      response.headers.set('Cache-Control', 'no-store');
+      return response;
+    }
   }
 
   return buildCounterIntakeErrorResponse(input);

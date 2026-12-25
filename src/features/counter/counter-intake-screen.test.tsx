@@ -734,6 +734,74 @@ describe('CounterIntakeScreen', () => {
     expect(general).not.toHaveTextContent('chuyên viên');
   });
 
+  it('renders a domain-specific alert card for Appointment check-in rule rejections', async () => {
+    const user = userEvent.setup();
+    mockedCheckIn
+      .mockRejectedValueOnce(
+        makeApiError(
+          400,
+          'SERVICE_MISMATCH_WITH_RECEPTION',
+          'Dịch vụ đã chọn không khớp với Điểm tiếp đón. Vui lòng chọn dịch vụ gắn với Điểm tiếp đón.'
+        )
+      )
+      .mockRejectedValueOnce(
+        makeApiError(
+          404,
+          'APPT_001',
+          'Không tìm thấy lịch hẹn phù hợp. Vui lòng kiểm tra lại mã lịch hẹn hoặc mã QR lịch hẹn.'
+        )
+      )
+      .mockRejectedValueOnce(
+        makeApiError(
+          400,
+          'APPT_013',
+          'Lịch hẹn hiện tại không ở trạng thái cho phép check-in. Vui lòng kiểm tra lại trạng thái lịch hẹn.'
+        )
+      )
+      .mockRejectedValueOnce(
+        makeApiError(
+          409,
+          'CHECKIN_009',
+          'Lịch hẹn chỉ có thể check-in trong khung giờ mở tiếp nhận.',
+          {
+            meta: {
+              slotStart: '10:00:00',
+              earliestCheckInAt: '09:45:00',
+            },
+          }
+        )
+      );
+    renderScreen();
+    await waitForRows();
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+    const appointmentInput = screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn');
+    await user.type(appointmentInput, 'APT-20261220-0001');
+
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    let ruleAlert = await screen.findByTestId('appointment-rule-error');
+    expect(ruleAlert).toHaveAttribute('role', 'alert');
+    expect(ruleAlert).toHaveAttribute('data-appointment-recovery', 'rule_error');
+    expect(ruleAlert).toHaveTextContent('Không thể check-in lịch hẹn');
+    expect(ruleAlert).toHaveTextContent('Dịch vụ đã chọn không khớp với Điểm tiếp đón.');
+    expect(screen.queryByTestId('appointment-general-error')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    ruleAlert = await screen.findByTestId('appointment-rule-error');
+    expect(ruleAlert).toHaveTextContent('Không tìm thấy lịch hẹn phù hợp.');
+
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    ruleAlert = await screen.findByTestId('appointment-rule-error');
+    expect(ruleAlert).toHaveTextContent('Lịch hẹn hiện tại không ở trạng thái cho phép check-in.');
+
+    await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
+    ruleAlert = await screen.findByTestId('appointment-rule-error');
+    expect(ruleAlert).toHaveTextContent(
+      'Lịch hẹn chỉ có thể check-in trong khung giờ mở tiếp nhận.'
+    );
+    expect(ruleAlert).toHaveTextContent('Giờ hẹn: 10:00:00');
+    expect(ruleAlert).toHaveTextContent('Thời điểm check-in sớm nhất: 09:45:00');
+  });
+
   it('validates Walk-in Service, strict 10-digit phone, placeholder, and companion-phone guidance before issuing', async () => {
     const user = userEvent.setup();
     renderScreen();
