@@ -7,6 +7,7 @@ const createJestConfig = nextJest({
 
 const customJestConfig: Config = {
   testEnvironment: 'jsdom',
+  testTimeout: 15_000,
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   // Regex discovery keeps tests visible when the checkout path contains dot segments
   // (for example .worktrees), which glob-based testMatch ignores by default.

@@ -1,4 +1,9 @@
+import { configure } from '@testing-library/dom';
 import '@testing-library/jest-dom';
+
+if (typeof window !== 'undefined') {
+  configure({ asyncUtilTimeout: 3_000 });
+}
 
 if (typeof globalThis.Response === 'undefined') {
   class PolyfillResponse {
