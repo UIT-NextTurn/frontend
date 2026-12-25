@@ -736,4 +736,48 @@ describe('ShiftScheduleScreen', () => {
     expect(timeLabel).toHaveClass('line-through');
     expect(within(cancelledCard as HTMLElement).getByText('Đã hủy')).toBeInTheDocument();
   });
+
+  it('exposes role="status" on shift batch count and role="alert" on the 90-shift cap warning in CreateShiftDrawer', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/shifts?')) {
+        return new Response(JSON.stringify({ success: true, data: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+    await user.click(await screen.findByRole('button', { name: /Tạo ca làm việc/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    const batchStatus = within(dialog).getByRole('status');
+    expect(batchStatus).toHaveTextContent('Sẽ tạo 1 ca');
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+
+    const repeatUntilInput = within(dialog).getByLabelText(
+      'Lặp lại đến ngày (không bắt buộc, tối đa 90 ngày)'
+    );
+    await user.type(repeatUntilInput, addIsoDays(today, 95));
+
+    const capAlert = await within(dialog).findByRole('alert');
+    expect(capAlert).toHaveTextContent(
+      'Mỗi lần tạo tối đa 90 ca làm việc. Vui lòng rút ngắn khoảng lặp.'
+    );
+  });
 });

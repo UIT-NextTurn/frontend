@@ -37,7 +37,7 @@ const calendarClassNames: Partial<ClassNames> = {
   [UI.Chevron]: 'h-4 w-4',
   [UI.MonthCaption]: 'flex h-11 items-center justify-center px-12',
   [UI.CaptionLabel]: 'font-tabular text-sm font-semibold text-nt-ink',
-  [UI.MonthGrid]: 'w-full border-collapse',
+  [UI.MonthGrid]: 'w-full table-fixed border-collapse',
   [UI.Weekdays]: '',
   [UI.Weekday]: 'pb-1.5 text-center text-[11px] font-semibold text-nt-ink-muted',
   [UI.Weeks]: '',
@@ -90,13 +90,12 @@ function CalendarDayButton({
       {...buttonProps}
       ref={ref}
       type="button"
-      role="radio"
       disabled={Boolean(modifiers.disabled) || Boolean(buttonProps.disabled)}
-      aria-checked={modifiers.selected ? 'true' : 'false'}
+      aria-pressed={modifiers.selected ? 'true' : undefined}
       data-day={day.isoDate}
       data-today={modifiers.today ? 'true' : undefined}
       className={cn(
-        'relative inline-flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-nt-control border border-transparent text-sm font-medium text-nt-ink transition-colors duration-150 motion-reduce:transition-none',
+        'relative inline-flex h-11 min-h-[44px] w-full min-w-[36px] sm:min-w-[44px] items-center justify-center rounded-nt-control border border-transparent text-sm font-medium text-nt-ink transition-colors duration-150 motion-reduce:transition-none',
         focusRing(),
         !modifiers.disabled && 'hover:border-nt-rule-strong hover:bg-nt-well',
         modifiers.today && !modifiers.selected && 'border-nt-rule-strong',
@@ -122,8 +121,9 @@ function CalendarDayButton({
 
 /**
  * Standard themed Calendar primitive built on `react-day-picker` with Civic
- * Porcelain `--nt-*` tokens, Vietnamese captions and weekday headings, and
- * >= 44x44px day touch targets.
+ * Porcelain `--nt-*` tokens, Vietnamese captions and weekday headings, native
+ * grid semantics, and responsive day touch targets (>= 36x44px at 320px,
+ * >= 44x44px at `sm` and wider).
  */
 export function Calendar(inputProps: CalendarProps) {
   const {
@@ -139,27 +139,22 @@ export function Calendar(inputProps: CalendarProps) {
   } = inputProps;
 
   return (
-    <div
-      role="radiogroup"
+    <DayPicker
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
-      className="w-full overflow-x-auto"
-    >
-      <DayPicker
-        locale={locale}
-        weekStartsOn={1}
-        showOutsideDays={false}
-        classNames={{ ...calendarClassNames, ...classNames }}
-        formatters={{ ...defaultFormatters, ...formatters }}
-        labels={{ ...defaultLabels, ...labels }}
-        components={{
-          Chevron: CalendarChevron,
-          DayButton: CalendarDayButton,
-          ...components,
-        }}
-        className={cn('w-full font-sans text-nt-ink', className)}
-        {...dayPickerProps}
-      />
-    </div>
+      locale={locale}
+      weekStartsOn={1}
+      showOutsideDays={false}
+      classNames={{ ...calendarClassNames, ...classNames }}
+      formatters={{ ...defaultFormatters, ...formatters }}
+      labels={{ ...defaultLabels, ...labels }}
+      components={{
+        Chevron: CalendarChevron,
+        DayButton: CalendarDayButton,
+        ...components,
+      }}
+      className={cn('w-full font-sans text-nt-ink', className)}
+      {...dayPickerProps}
+    />
   );
 }

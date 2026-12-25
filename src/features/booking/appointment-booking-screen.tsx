@@ -827,7 +827,7 @@ export function AppointmentBookingScreen({
         ) : null}
 
         {currentStep === 1 ? (
-          <div className="space-y-5 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-4 sm:p-5">
+          <div className="space-y-5 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-3 min-[360px]:p-4 sm:p-5">
             <section className="space-y-2.5" aria-label="Chọn dịch vụ">
               <h2
                 ref={step1HeadingRef}

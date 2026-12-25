@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import { PlatformOverviewScreen } from './platform-overview-screen';
 
 function renderOverview() {
@@ -187,5 +188,74 @@ describe('PlatformOverviewScreen', () => {
     expect(table).toHaveTextContent('340');
     expect(table).toHaveTextContent('290');
     expect(table).toHaveTextContent('12');
+  });
+
+  it('pauses and resumes the 60s countdown and auto-refresh via aria-pressed toggle with polite announcements', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(makeOverviewResponse())
+      .mockResolvedValueOnce(makeOverviewResponse({ totalActiveUsers: 1300 }));
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <LiveAnnouncerProvider>
+        <NuqsTestingAdapter hasMemory>
+          <QueryClientProvider client={queryClient}>
+            <PlatformOverviewScreen />
+          </QueryClientProvider>
+        </NuqsTestingAdapter>
+      </LiveAnnouncerProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('1250')).toBeInTheDocument();
+    });
+
+    const countdown = document.querySelector('[data-refresh-countdown="true"]');
+    const politeRegion = document.querySelector('[data-live-announcer="polite"]');
+    const pauseButton = screen.getByRole('button', { name: 'Tạm dừng tự động làm mới' });
+    expect(pauseButton).toHaveAttribute('aria-pressed', 'false');
+    expect(countdown).toHaveTextContent('Làm mới sau 60s');
+
+    // Advance 5 seconds before pausing
+    act(() => {
+      jest.advanceTimersByTime(5_000);
+    });
+    expect(countdown).toHaveTextContent('Làm mới sau 55s');
+
+    // Pause auto-refresh
+    fireEvent.click(pauseButton);
+    expect(pauseButton).toHaveAttribute('aria-pressed', 'true');
+    expect(pauseButton).toHaveAccessibleName('Tiếp tục tự động làm mới');
+    expect(politeRegion).toHaveTextContent('Đã tạm dừng tự động làm mới dữ liệu tổng quan.');
+
+    // Advancing 120s while paused keeps countdown frozen and prevents automatic refetch
+    const callsWhilePaused = fetchSpy.mock.calls.length;
+    act(() => {
+      jest.advanceTimersByTime(120_000);
+    });
+    expect(countdown).toHaveTextContent('Làm mới sau 55s');
+    expect(fetchSpy).toHaveBeenCalledTimes(callsWhilePaused);
+
+    // Resume auto-refresh
+    fireEvent.click(pauseButton);
+    expect(pauseButton).toHaveAttribute('aria-pressed', 'false');
+    expect(pauseButton).toHaveAccessibleName('Tạm dừng tự động làm mới');
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+    expect(politeRegion).toHaveTextContent(
+      'Đã tiếp tục tự động làm mới dữ liệu tổng quan sau 55 giây.'
+    );
+
+    // Remaining 55s elapses and triggers refetch
+    act(() => {
+      jest.advanceTimersByTime(55_000);
+    });
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(callsWhilePaused + 1);
+    });
   });
 });

@@ -93,10 +93,9 @@ describe('ServiceDiscoveryList', () => {
 
     renderList({ searchParams: '?q=chụp+x-quang' });
 
-    expect(screen.getByText('Không tìm thấy dịch vụ phù hợp')).toBeInTheDocument();
-    expect(
-      screen.getByText('Không có dịch vụ nào khớp với từ khóa "chụp x-quang".')
-    ).toBeInTheDocument();
+    const emptyStatus = screen.getByRole('status');
+    expect(emptyStatus).toHaveTextContent('Không tìm thấy dịch vụ phù hợp');
+    expect(emptyStatus).toHaveTextContent('Không có dịch vụ nào khớp với từ khóa "chụp x-quang".');
 
     await user.click(screen.getByRole('button', { name: 'Xóa từ khóa' }));
 

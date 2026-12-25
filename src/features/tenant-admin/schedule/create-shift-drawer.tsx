@@ -19,6 +19,7 @@ import {
   DAY_OF_WEEK_LABELS,
   DAYS_OF_WEEK,
   type DayOfWeek,
+  diffIsoDays,
   parseTimeToMinutes,
   resolveRecurrenceDates,
 } from '@/features/tenant-admin/schedule/schedule.schema';
@@ -114,7 +115,13 @@ export function CreateShiftDrawer({
     [watchedWorkDate, watchedRepeatUntil, watchedRepeatDays]
   );
 
-  const batchExceedsCap = resolvedBatchDates.length > 90;
+  const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+  const spanExceedsCap =
+    ISO_DATE_PATTERN.test(watchedWorkDate) &&
+    Boolean(watchedRepeatUntil) &&
+    ISO_DATE_PATTERN.test(watchedRepeatUntil) &&
+    diffIsoDays(watchedWorkDate, watchedRepeatUntil) > 89;
+  const batchExceedsCap = resolvedBatchDates.length > 90 || spanExceedsCap;
 
   const createShiftMutation = useMutation({
     mutationFn: async (values: CreateShiftPayload) => {
@@ -361,9 +368,11 @@ export function CreateShiftDrawer({
           </div>
 
           <div className="rounded-nt-control border border-nt-rule bg-nt-paper px-3 py-2 text-xs">
-            <p className="font-semibold text-nt-ink">Sẽ tạo {resolvedBatchDates.length} ca</p>
+            <p role="status" className="font-semibold text-nt-ink">
+              Sẽ tạo {resolvedBatchDates.length} ca
+            </p>
             {batchExceedsCap ? (
-              <p className="mt-0.5 text-nt-crimson-ink">
+              <p role="alert" className="mt-0.5 text-nt-crimson-ink">
                 Mỗi lần tạo tối đa 90 ca làm việc. Vui lòng rút ngắn khoảng lặp.
               </p>
             ) : (

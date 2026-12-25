@@ -183,9 +183,9 @@ describe('RescheduleSlotPicker', () => {
     ).toBeInTheDocument();
 
     // Only 2099-01-13 is enabled for BS. Nguyễn Thị Lan; 2099-01-12 & 2099-01-14 are disabled
-    const day12Btn = await screen.findByRole('radio', { name: /12\/01/ });
-    const day13Btn = screen.getByRole('radio', { name: /13\/01/ });
-    const day14Btn = screen.getByRole('radio', { name: /14\/01/ });
+    const day12Btn = await screen.findByRole('button', { name: /12\/01/ });
+    const day13Btn = screen.getByRole('button', { name: /13\/01/ });
+    const day14Btn = screen.getByRole('button', { name: /14\/01/ });
     await waitFor(() => {
       expect(day13Btn).toBeEnabled();
     });
@@ -573,8 +573,8 @@ describe('RescheduleSlotPicker', () => {
       expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-01');
     });
 
-    const jan30 = await screen.findByRole('radio', { name: /30\/01/ });
-    const jan31 = screen.getByRole('radio', { name: /31\/01/ });
+    const jan30 = await screen.findByRole('button', { name: /30\/01/ });
+    const jan31 = screen.getByRole('button', { name: /31\/01/ });
     await waitFor(() => {
       expect(jan31).toBeEnabled();
     });
@@ -593,8 +593,8 @@ describe('RescheduleSlotPicker', () => {
       expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-02');
     });
 
-    const feb1 = screen.getByRole('radio', { name: /01\/02/ });
-    const feb2 = screen.getByRole('radio', { name: /02\/02/ });
+    const feb1 = screen.getByRole('button', { name: /01\/02/ });
+    const feb2 = screen.getByRole('button', { name: /02\/02/ });
     await waitFor(() => {
       expect(feb2).toBeEnabled();
     });
@@ -643,8 +643,8 @@ describe('RescheduleSlotPicker', () => {
     expect(screen.getByText('Tháng 1/2099')).toBeInTheDocument();
     expect(screen.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toBeInTheDocument();
     expect(screen.queryByText('Đang tải lịch phục vụ...')).not.toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /12\/01/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /13\/01/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /12\/01/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /13\/01/ })).toBeDisabled();
     expect(
       screen.queryByText(/chưa có lịch trực phù hợp trong khoảng thời gian mở đặt/i)
     ).not.toBeInTheDocument();
@@ -656,10 +656,10 @@ describe('RescheduleSlotPicker', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('radio', { name: /13\/01/ })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /13\/01/ })).toBeEnabled();
     });
     expect(screen.queryByText('Đang kiểm tra ngày còn khung giờ trống...')).not.toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /12\/01/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /14\/01/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /12\/01/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /14\/01/ })).toBeDisabled();
   });
 });

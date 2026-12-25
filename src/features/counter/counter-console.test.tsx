@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+
 import {
   callNextTicket,
   completeTicket,
@@ -2494,5 +2496,181 @@ describe('CounterConsole', () => {
       'href',
       '/login'
     );
+  });
+
+  it('pauses toast expiry on hover and keyboard focus until both leave, and dismisses immediately on close', async () => {
+    jest.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    try {
+      // Locked no-show ticket triggers a toast when clicking Vắng mặt
+      currentSnapshot = makeSnapshot({
+        board: {
+          ...makeSnapshot().board,
+          callingTickets: [
+            makeTicket({
+              id: 't-call-locked',
+              ticketCode: 'B-099',
+              status: 'CALLING',
+              counterStaffId: 'cs-1',
+              counterLabel: 'Quầy 02',
+              calledAt: '2026-12-20T09:59:50.000Z',
+              recallCount: 0,
+            }),
+          ],
+        },
+        serverTimeUtc: '2026-12-20T10:00:00.000Z',
+      });
+
+      render(
+        <LiveAnnouncerProvider politeQueueDelayMs={0}>
+          <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+            <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+          </NuqsTestingAdapter>
+        </LiveAnnouncerProvider>
+      );
+
+      const card = await screen.findByTestId('calling-card-t-call-locked');
+      await user.click(within(card).getByRole('button', { name: 'Vắng mặt' }));
+
+      const toastContainer = await waitFor(() => {
+        const el = document.querySelector('div[role="status"][aria-live="off"]');
+        expect(el).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+        return el as HTMLElement;
+      });
+      expect(toastContainer).toHaveAttribute('aria-live', 'off');
+
+      // Advance 2s (4s remaining), then hover -> timer pauses
+      act(() => {
+        jest.advanceTimersByTime(2_000);
+      });
+      fireEvent.mouseEnter(toastContainer);
+
+      // Even after 10s hovered, toast remains visible
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+      expect(document.querySelector('div[role="status"][aria-live="off"]')).toBeInTheDocument();
+
+      // Also focus the close button, then mouse leaves -> still paused because focus is inside
+      const closeButton = within(toastContainer).getByRole('button', { name: 'Đóng' });
+      fireEvent.focus(closeButton);
+      fireEvent.mouseLeave(toastContainer);
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+      expect(document.querySelector('div[role="status"][aria-live="off"]')).toBeInTheDocument();
+
+      // Blur focus outside toast -> remaining 4s resumes
+      fireEvent.blur(closeButton, { relatedTarget: document.body });
+      act(() => {
+        jest.advanceTimersByTime(3_500);
+      });
+      expect(document.querySelector('div[role="status"][aria-live="off"]')).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(document.querySelector('div[role="status"][aria-live="off"]')).not.toBeInTheDocument();
+
+      // Trigger another toast and dismiss immediately via close button
+      await user.click(within(card).getByRole('button', { name: 'Vắng mặt' }));
+      const secondContainer = await waitFor(() => {
+        const el = document.querySelector('div[role="status"][aria-live="off"]');
+        expect(el).toBeInTheDocument();
+        return el as HTMLElement;
+      });
+      await user.click(within(secondContainer).getByRole('button', { name: 'Đóng' }));
+      expect(document.querySelector('div[role="status"][aria-live="off"]')).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('announces successful callNext, recall, serve, complete, and no-show transitions politely', async () => {
+    const user = userEvent.setup();
+    mockedCallNext.mockResolvedValueOnce(makeTicketResponse({ id: 't-new', ticketCode: 'D-002' }));
+    mockedRecall.mockResolvedValueOnce(makeTicketResponse({ id: 't-call-2', ticketCode: 'B-002' }));
+    mockedServe.mockResolvedValueOnce(
+      makeTicketResponse({ id: 't-call-2', ticketCode: 'B-002', status: 'SERVING' })
+    );
+    mockedComplete.mockResolvedValueOnce(
+      makeTicketResponse({ id: 't-serve-1', ticketCode: 'C-001', status: 'COMPLETED' })
+    );
+    mockedNoShow.mockResolvedValueOnce(
+      makeTicketResponse({ id: 't-call-1', ticketCode: 'B-001', status: 'NO_SHOW' })
+    );
+
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterLabel: 'Quầy 02',
+            calledAt: '2026-12-20T09:50:00.000Z',
+            recallCount: 3,
+            version: 4,
+          }),
+          makeTicket({
+            id: 't-call-2',
+            ticketCode: 'B-002',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            counterLabel: 'Quầy 02',
+            version: 5,
+          }),
+        ],
+      },
+    });
+
+    render(
+      <LiveAnnouncerProvider politeQueueDelayMs={0}>
+        <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+          <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+        </NuqsTestingAdapter>
+      </LiveAnnouncerProvider>
+    );
+
+    await screen.findByTestId('calling-column');
+    const politeRegion = document.querySelector('[data-live-announcer="polite"]');
+
+    // 1. callNextTicket
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Quầy 02');
+    await user.click(screen.getByRole('button', { name: /Gọi số tiếp theo/i }));
+    await waitFor(() => {
+      expect(politeRegion).toHaveTextContent('Đã gọi phiếu D-002 đến Quầy 02.');
+    });
+
+    // 2. recallTicket
+    const callCard2 = screen.getByTestId('calling-card-t-call-2');
+    await user.click(within(callCard2).getByRole('button', { name: 'Gọi lại' }));
+    await waitFor(() => {
+      expect(politeRegion).toHaveTextContent('Đã gọi lại phiếu B-002.');
+    });
+
+    // 3. serveTicket
+    await user.click(within(callCard2).getByRole('button', { name: 'Tiếp nhận phục vụ' }));
+    await waitFor(() => {
+      expect(politeRegion).toHaveTextContent('Đang phục vụ phiếu B-002.');
+    });
+
+    // 4. completeTicket
+    const serveCard = screen.getByTestId('serving-card-t-serve-1');
+    await user.click(within(serveCard).getByRole('button', { name: 'Hoàn thành' }));
+    await waitFor(() => {
+      expect(politeRegion).toHaveTextContent('Đã hoàn thành phiếu C-001.');
+    });
+
+    // 5. markTicketNoShow
+    const callCard1 = screen.getByTestId('calling-card-t-call-1');
+    await user.click(within(callCard1).getByRole('button', { name: 'Vắng mặt' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận vắng mặt' }));
+    await waitFor(() => {
+      expect(politeRegion).toHaveTextContent('Đã đánh dấu vắng mặt phiếu B-001.');
+    });
   });
 });
