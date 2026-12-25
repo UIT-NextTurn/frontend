@@ -13,7 +13,11 @@ export const DrawerTrigger = DialogPrimitive.Trigger;
 export const DrawerPortal = DialogPrimitive.Portal;
 export const DrawerClose = DialogPrimitive.Close;
 
-export type DrawerOverlayProps = ComponentProps<typeof DialogPrimitive.Overlay>;
+export type DrawerSide = 'left' | 'right';
+
+export type DrawerOverlayProps = ComponentProps<typeof DialogPrimitive.Overlay> & {
+  'data-testid'?: string;
+};
 
 export function DrawerOverlay({ className, ...props }: DrawerOverlayProps) {
   return (
@@ -52,7 +56,9 @@ export function DrawerCloseButton({
 }
 
 export interface DrawerContentProps extends ComponentProps<typeof DialogPrimitive.Content> {
+  side?: DrawerSide;
   overlayClassName?: string;
+  overlayProps?: DrawerOverlayProps;
   preventClose?: boolean;
   showCloseButton?: boolean;
   closeLabel?: string;
@@ -60,7 +66,9 @@ export interface DrawerContentProps extends ComponentProps<typeof DialogPrimitiv
 
 export function DrawerContent({
   className,
+  side = 'right',
   overlayClassName,
+  overlayProps,
   preventClose = false,
   showCloseButton = true,
   closeLabel = 'Đóng',
@@ -76,10 +84,14 @@ export function DrawerContent({
     onOpenAutoFocus,
     onCloseAutoFocus,
   });
+  const { className: overlayPropsClassName, ...restOverlayProps } = overlayProps ?? {};
 
   return (
     <DrawerPortal>
-      <DrawerOverlay className={overlayClassName} />
+      <DrawerOverlay
+        className={cn(overlayClassName, overlayPropsClassName)}
+        {...restOverlayProps}
+      />
       <DialogPrimitive.Content
         onOpenAutoFocus={handleOpenAutoFocus}
         onCloseAutoFocus={handleCloseAutoFocus}
@@ -102,7 +114,8 @@ export function DrawerContent({
           onInteractOutside?.(event);
         }}
         className={cn(
-          'fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-md flex-col border-l border-nt-rule bg-nt-surface text-nt-ink shadow-nt-modal focus:outline-none',
+          'fixed inset-y-0 z-50 flex h-full w-full max-w-md flex-col border-nt-rule bg-nt-surface text-nt-ink shadow-nt-modal focus:outline-none',
+          side === 'left' ? 'left-0 border-r' : 'right-0 border-l',
           className
         )}
         {...props}

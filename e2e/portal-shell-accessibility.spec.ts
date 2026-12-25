@@ -101,6 +101,24 @@ test.describe('PortalShell WCAG 2.2 accessibility and 320px reflow', () => {
       await page.screenshot({ path: '/tmp/counter-320.png' });
     }
 
+    // Open shortcut legend at 320px: zero horizontal clipping and closes on Tab focusout
+    const shortcutTrigger = page.getByRole('button', { name: 'Phím tắt', exact: true });
+    await shortcutTrigger.click();
+    const legend = page.getByTestId('shortcut-legend');
+    await expect(legend).toBeVisible();
+    const legendBox = await legend.boundingBox();
+    expect(legendBox).not.toBeNull();
+    expect(legendBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((legendBox?.x ?? 0) + (legendBox?.width ?? 0)).toBeLessThanOrEqual(320);
+
+    if (CAPTURE_SCREENSHOTS) {
+      await page.screenshot({ path: '/tmp/counter-320-shortcuts.png' });
+    }
+
+    await page.keyboard.press('Tab');
+    await expect(legend).toHaveCount(0);
+
+    await page.goto(`${servers.baseUrl}/pk-alpha/counter`);
     await page.keyboard.press('Tab');
     const skipLink = page.getByRole('link', { name: 'Chuyển đến nội dung chính' });
     await expect(skipLink).toBeFocused();
