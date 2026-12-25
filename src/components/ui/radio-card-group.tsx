@@ -4,6 +4,7 @@ import * as RadioGroupPrimitive from '@radix-ui/react-radio-group';
 import { Check } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 
+import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 export type RadioGroupProps = ComponentProps<typeof RadioGroupPrimitive.Root>;
@@ -22,7 +23,8 @@ export function RadioGroupItem({ className, ...props }: RadioGroupItemProps) {
   return (
     <RadioGroupPrimitive.Item
       className={cn(
-        'cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/25 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none forced-colors:outline-1',
+        'cursor-pointer transition-colors duration-150 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
+        focusRing(),
         className
       )}
       {...props}
@@ -69,10 +71,11 @@ export function RadioCardItem({
   return (
     <RadioGroupPrimitive.Item
       className={cn(
-        'group relative flex h-auto min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-nt-control border px-3.5 py-2.5 text-left font-normal text-nt-ink transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none forced-colors:outline-1',
+        'group relative flex h-auto min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-nt-control border px-3.5 py-2.5 text-left font-normal text-nt-ink transition-colors duration-150 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
+        focusRing(),
         isTenantTone
-          ? 'border-nt-rule-strong bg-nt-customer-card hover:bg-nt-well focus-visible:ring-nt-tenant-brand/25 data-[state=checked]:border-nt-tenant-brand data-[state=checked]:bg-nt-brand-wash data-[state=checked]:hover:bg-nt-brand-wash'
-          : 'border-nt-rule-strong bg-nt-surface hover:bg-nt-well focus-visible:ring-nt-brand/25 data-[state=checked]:border-nt-brand data-[state=checked]:bg-nt-brand-wash data-[state=checked]:hover:bg-nt-brand-wash',
+          ? 'border-nt-rule-strong bg-nt-customer-card hover:bg-nt-well data-[state=checked]:border-nt-tenant-brand data-[state=checked]:bg-nt-brand-wash data-[state=checked]:hover:bg-nt-brand-wash'
+          : 'border-nt-rule-strong bg-nt-surface hover:bg-nt-well data-[state=checked]:border-nt-brand data-[state=checked]:bg-nt-brand-wash data-[state=checked]:hover:bg-nt-brand-wash',
         className
       )}
       {...props}

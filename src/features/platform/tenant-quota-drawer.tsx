@@ -364,7 +364,7 @@ export function TenantQuotaDrawer({
                 variant="outline"
                 size="sm"
                 onClick={handleApplyStandardQuota}
-                className="w-full border-nt-platform-accent bg-nt-platform-accent-wash text-xs text-nt-platform-accent hover:bg-nt-platform-accent-wash/80 focus-visible:ring-nt-platform-accent/30"
+                className="w-full border-nt-platform-accent bg-nt-platform-accent-wash text-xs text-nt-platform-accent hover:bg-nt-platform-accent-wash/80 focus-visible:outline-nt-focus-ring-platform"
               >
                 Áp dụng hạn ngạch chuẩn
               </Button>

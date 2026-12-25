@@ -13,6 +13,7 @@ import {
 } from '@/features/customer/customer-web-nav';
 import { CustomerWebShellContext } from '@/features/customer/customer-web-shell-context';
 import { useStickyHeightToken } from '@/lib/a11y/use-sticky-height-token';
+import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 const NAV_ICON_MAP: Record<CustomerWebNavKey, LucideIcon> = {
@@ -82,7 +83,10 @@ export function CustomerWebShell({
           <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
             <Link
               href={encodedTenantHref}
-              className="inline-flex min-h-[44px] min-w-0 items-center gap-2.5 rounded-nt-control px-1.5 py-1 text-left transition-colors hover:bg-nt-well focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+              className={cn(
+                'inline-flex min-h-[44px] min-w-0 items-center gap-2.5 rounded-nt-control px-1.5 py-1 text-left transition-colors hover:bg-nt-well',
+                focusRing()
+              )}
             >
               {tenantLogo ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -115,7 +119,8 @@ export function CustomerWebShell({
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'inline-flex min-h-[44px] items-center gap-2 rounded-nt-control px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25',
+                      'inline-flex min-h-[44px] items-center gap-2 rounded-nt-control px-3 py-2 text-sm font-semibold transition-colors',
+                      focusRing(),
                       active
                         ? 'bg-nt-tenant-brand text-nt-tenant-brand-contrast'
                         : 'text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink'
@@ -149,7 +154,8 @@ export function CustomerWebShell({
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-nt-control px-1 py-1.5 text-center text-[11px] font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25',
+                    'flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-nt-control px-1 py-1.5 text-center text-[11px] font-semibold leading-tight transition-colors',
+                    focusRing(),
                     active
                       ? 'bg-nt-tenant-brand text-nt-tenant-brand-contrast'
                       : 'text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink'

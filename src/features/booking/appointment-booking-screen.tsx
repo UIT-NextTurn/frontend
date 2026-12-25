@@ -143,7 +143,7 @@ function DelegatedBookingSwitchCard({
           aria-labelledby={labelId}
           disabled={disabled}
           onClick={() => onToggle(!enabled)}
-          className="relative h-11 w-14 shrink-0 p-0 hover:bg-transparent focus-visible:ring-nt-tenant-brand/25"
+          className="relative h-11 w-14 shrink-0 p-0 hover:bg-transparent"
         >
           <span
             className={cn(

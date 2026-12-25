@@ -262,7 +262,8 @@ export function LobbyAutoRecoveryView({
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="button"
-              className="bg-nt-lobby-call-beacon text-nt-ink hover:bg-nt-lobby-call-beacon hover:opacity-90 focus-visible:ring-nt-lobby-call-beacon/40"
+              focusTone="inverse"
+              className="bg-nt-lobby-call-beacon text-nt-ink hover:bg-nt-lobby-call-beacon hover:opacity-90"
               onClick={handleManualRetry}
             >
               <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />

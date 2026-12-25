@@ -14,11 +14,13 @@ import {
 } from '@/features/customer-auth/customer-otp-client';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
 import { EmailOtpSheet } from '@/features/customer-auth/email-otp-sheet';
+import { focusRing } from '@/lib/focus-ring';
 import {
   clearAllCustomerLedger,
   type CustomerLedgerEntry,
   readLedgerEntries,
 } from '@/lib/ledger/customer-ledger';
+import { cn } from '@/lib/utils';
 
 import { AccountDeviceClear } from './account-device-clear';
 import { AccountLedgerCard } from './account-ledger-card';
@@ -260,13 +262,19 @@ export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
                 <div className="flex flex-wrap items-center gap-3">
                   <Link
                     href={`/${encodeURIComponent(tenantSlug)}/book`}
-                    className="inline-flex min-h-[48px] items-center justify-center rounded-nt-control bg-nt-tenant-brand px-4 py-2 text-sm font-semibold text-nt-tenant-brand-contrast transition-colors hover:bg-nt-tenant-brand/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+                    className={cn(
+                      'inline-flex min-h-[48px] items-center justify-center rounded-nt-control bg-nt-tenant-brand px-4 py-2 text-sm font-semibold text-nt-tenant-brand-contrast transition-colors hover:bg-nt-tenant-brand/90',
+                      focusRing()
+                    )}
                   >
                     Đặt lịch hẹn
                   </Link>
                   <Link
                     href={`/${encodeURIComponent(tenantSlug)}`}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-4 py-2 text-sm font-semibold text-nt-ink transition-colors hover:bg-nt-paper focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/25"
+                    className={cn(
+                      'inline-flex min-h-[44px] items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-4 py-2 text-sm font-semibold text-nt-ink transition-colors hover:bg-nt-paper',
+                      focusRing()
+                    )}
                   >
                     Xem danh mục dịch vụ
                   </Link>

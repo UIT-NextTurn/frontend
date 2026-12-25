@@ -8,6 +8,7 @@ import { Button, type ButtonProps } from '@/components/ui/button';
 
 export interface LogoutButtonProps {
   variant?: ButtonProps['variant'];
+  focusTone?: ButtonProps['focusTone'];
   className?: string;
   redirectTo?: string;
 }
@@ -17,6 +18,7 @@ export interface LogoutButtonProps {
  */
 export function LogoutButton({
   variant = 'secondary',
+  focusTone,
   className,
   redirectTo = '/login',
 }: LogoutButtonProps) {
@@ -58,6 +60,7 @@ export function LogoutButton({
     <Button
       type="button"
       variant={variant}
+      focusTone={focusTone}
       className={className}
       disabled={isLoggingOut}
       onClick={handleLogout}

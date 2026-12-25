@@ -184,6 +184,7 @@ export function PlatformGovernanceShell({
           </div>
           <LogoutButton
             variant="outline"
+            focusTone="inverse"
             className="w-full border-nt-lobby-muted bg-nt-platform-banner text-nt-on-brand hover:bg-nt-platform-accent"
             redirectTo="/admin/login"
           />

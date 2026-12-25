@@ -18,6 +18,7 @@ import {
   TENANT_ADMIN_ROUTE_REGISTRY,
   buildTenantAdminRouteHref,
 } from '@/features/tenant-admin/tenant-admin-route-registry';
+import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 import {
@@ -223,7 +224,10 @@ function OverviewQuickLinks({ tenantSlug }: { tenantSlug: string }) {
           <Link
             key={item.id}
             href={buildTenantAdminRouteHref(tenantSlug, item.segment)}
-            className="group flex flex-col justify-between rounded-nt-control border border-nt-rule-strong bg-nt-surface p-4 transition-colors hover:border-nt-brand-border hover:bg-nt-brand-wash/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand/30"
+            className={cn(
+              'group flex flex-col justify-between rounded-nt-control border border-nt-rule-strong bg-nt-surface p-4 transition-colors hover:border-nt-brand-border hover:bg-nt-brand-wash/40',
+              focusRing()
+            )}
           >
             <div className="space-y-1">
               <p className="text-sm font-semibold text-nt-ink group-hover:text-nt-brand">

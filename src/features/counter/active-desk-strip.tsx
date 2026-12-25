@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import { MAX_CALL_LABEL_LENGTH, type CounterLocalClaim } from './counter-queue-storage';
 import { resolveActiveCallingTicket } from './counter-service-point-dispatch';
@@ -193,14 +194,14 @@ export function ActiveDeskStrip({
         <Label htmlFor="counter-service-scope" className="whitespace-nowrap">
           Dịch vụ đang phụ trách
         </Label>
-        <select
+        <Select
           id="counter-service-scope"
           value={selectedServiceId ?? ''}
           onChange={(event) => {
             const value = event.target.value;
             onServiceChange(value === '' ? null : value);
           }}
-          className="h-10 max-w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-2.5 text-sm text-nt-ink transition-colors duration-150 focus-visible:border-nt-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/15 motion-reduce:transition-none"
+          className="h-10 min-h-10 w-auto max-w-full px-2.5 py-0"
         >
           <option value="">Chọn dịch vụ</option>
           {services.map((service) => (
@@ -208,7 +209,7 @@ export function ActiveDeskStrip({
               {service.serviceName}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div className="flex min-w-0 max-w-full flex-col justify-center gap-1">

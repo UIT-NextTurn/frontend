@@ -384,7 +384,7 @@ function EmailOtpSheetContent({
             type="submit"
             size="lg"
             disabled={isSending || isCurrentEmailLocked24h || activeCooldownSeconds > 0}
-            className="w-full min-h-[48px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+            className="w-full min-h-[48px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
           >
             {isSending
               ? 'Đang gửi mã...'
@@ -454,7 +454,7 @@ function EmailOtpSheetContent({
               type="submit"
               size="lg"
               disabled={isVerifying || codeExpired || attemptsRemaining <= 0}
-              className="w-full min-h-[48px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+              className="w-full min-h-[48px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
             >
               {isVerifying ? 'Đang xác nhận...' : 'Xác nhận mã'}
             </Button>
