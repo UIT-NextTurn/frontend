@@ -1,10 +1,14 @@
 'use client';
 
+import { useState, type FormEvent } from 'react';
+
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogCloseButton,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
@@ -32,8 +36,24 @@ export function ServiceSwitcherSheet({
   presentation = 'web',
   onSelectService,
 }: ServiceSwitcherSheetProps) {
-  function handleValueChange(nextServiceId: string): void {
-    onSelectService(nextServiceId);
+  const [draftServiceId, setDraftServiceId] = useState<string | null>(selectedServiceId);
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setDraftServiceId(selectedServiceId);
+    }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (!draftServiceId) {
+      return;
+    }
+    if (draftServiceId !== selectedServiceId) {
+      onSelectService(draftServiceId);
+    }
     onOpenChange(false);
   }
 
@@ -65,35 +85,50 @@ export function ServiceSwitcherSheet({
           </DialogDescription>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-          <RadioCardGroup
-            aria-label="Chọn dịch vụ"
-            value={selectedServiceId ?? ''}
-            onValueChange={handleValueChange}
-            className="flex flex-col gap-2.5"
-          >
-            {services.map((service) => (
-              <RadioCardItem
-                key={service.id}
-                value={service.id}
-                tone="tenant"
-                className="min-h-[56px]"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-nt-ink">
-                    {service.serviceName}
-                  </p>
-                  <p className="font-tabular text-xs text-nt-ink-muted">
-                    {service.standardDuration} phút
-                  </p>
-                </div>
-                <span className="shrink-0 font-tabular text-sm font-bold text-nt-ink">
-                  {formatVnd(service.price)}
-                </span>
-              </RadioCardItem>
-            ))}
-          </RadioCardGroup>
-        </div>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+            <RadioCardGroup
+              aria-label="Chọn dịch vụ"
+              value={draftServiceId ?? ''}
+              onValueChange={setDraftServiceId}
+              className="flex flex-col gap-2.5"
+            >
+              {services.map((service) => (
+                <RadioCardItem
+                  key={service.id}
+                  value={service.id}
+                  tone="tenant"
+                  className="min-h-[56px]"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-nt-ink">
+                      {service.serviceName}
+                    </p>
+                    <p className="font-tabular text-xs text-nt-ink-muted">
+                      {service.standardDuration} phút
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-tabular text-sm font-bold text-nt-ink">
+                    {formatVnd(service.price)}
+                  </span>
+                </RadioCardItem>
+              ))}
+            </RadioCardGroup>
+          </div>
+
+          <DialogFooter className="shrink-0 border-t border-nt-rule px-5 py-3 pt-3">
+            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+              Hủy
+            </Button>
+            <Button
+              type="submit"
+              disabled={!draftServiceId}
+              className="bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
+            >
+              Xác nhận
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
