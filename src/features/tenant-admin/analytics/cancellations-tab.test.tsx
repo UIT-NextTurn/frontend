@@ -93,5 +93,11 @@ describe('CancellationsTab', () => {
       />
     );
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+
+    const breakdownRegion = screen.getByRole('region', {
+      name: 'Bảng phân tách hủy lịch và vắng mặt theo dịch vụ',
+    });
+    expect(breakdownRegion).toHaveAttribute('tabindex', '0');
+    expect(breakdownRegion).toHaveClass('focus-visible:outline-nt-focus-ring');
   });
 });

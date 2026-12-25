@@ -97,4 +97,34 @@ describe('Drawer primitive', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
+
+  it('supports side="left" positioning and forwards overlayProps to DrawerOverlay', async () => {
+    const user = userEvent.setup();
+    render(
+      <Drawer>
+        <DrawerTrigger asChild>
+          <Button type="button">Mở bên trái</Button>
+        </DrawerTrigger>
+        <DrawerContent
+          side="left"
+          overlayClassName="bg-nt-ink/50"
+          overlayProps={{ 'data-testid': 'left-drawer-backdrop', className: 'md:hidden' }}
+        >
+          <DrawerTitle>Menu bên trái</DrawerTitle>
+          <DrawerDescription>Mô tả</DrawerDescription>
+        </DrawerContent>
+      </Drawer>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Mở bên trái' }));
+
+    const drawer = screen.getByRole('dialog', { name: 'Menu bên trái' });
+    expect(drawer.className).toContain('left-0');
+    expect(drawer.className).toContain('border-r');
+    expect(drawer.className).not.toContain('right-0');
+
+    const backdrop = screen.getByTestId('left-drawer-backdrop');
+    expect(backdrop.className).toContain('bg-nt-ink/50');
+    expect(backdrop.className).toContain('md:hidden');
+  });
 });

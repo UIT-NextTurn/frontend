@@ -199,8 +199,40 @@ describe('CounterServicePointDock', () => {
     const user = userEvent.setup();
     render(<CounterServicePointDock {...buildProps({ initialCollapsed: true })} />);
 
+    expect(
+      screen.getByRole('complementary', { name: 'Điểm phục vụ khả dụng' })
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mở Điểm phục vụ khả dụng' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Mở Điểm phục vụ khả dụng' }));
     expect(screen.getByRole('heading', { name: 'Điểm phục vụ khả dụng' })).toBeInTheDocument();
+  });
+
+  it('retains keyboard focus on the exact same toggle button and preserves the <aside> landmark across collapse and expand cycles', async () => {
+    const user = userEvent.setup();
+    render(<CounterServicePointDock {...buildProps()} />);
+
+    const dock = screen.getByTestId('service-point-dock');
+    expect(dock.tagName).toBe('ASIDE');
+
+    const toggleButton = screen.getByRole('button', { name: 'Thu gọn Điểm phục vụ khả dụng' });
+    toggleButton.focus();
+    expect(toggleButton).toHaveFocus();
+
+    // Collapse via Enter
+    await user.keyboard('{Enter}');
+    expect(screen.getByTestId('service-point-dock')).toBe(dock);
+    expect(
+      screen.getByRole('complementary', { name: 'Điểm phục vụ khả dụng' })
+    ).toBeInTheDocument();
+    expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleButton).toHaveAccessibleName('Mở Điểm phục vụ khả dụng');
+    expect(document.activeElement).toBe(toggleButton);
+
+    // Expand via Space
+    await user.keyboard(' ');
+    expect(screen.getByTestId('service-point-dock')).toBe(dock);
+    expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
+    expect(toggleButton).toHaveAccessibleName('Thu gọn Điểm phục vụ khả dụng');
+    expect(document.activeElement).toBe(toggleButton);
   });
 });

@@ -144,8 +144,10 @@ function LobbyColumnHeader({ title, totalCount, pageIndex, pageCount, accent }: 
         <div
           data-column-pager={accent}
           className="flex items-center gap-2 text-[clamp(0.8rem,1vw,1rem)] font-semibold text-nt-lobby-muted"
-          aria-label={`Trang ${pageIndex + 1} trên ${pageCount}`}
         >
+          <span className="sr-only">
+            Trang {pageIndex + 1} trên {pageCount}
+          </span>
           <span className="flex items-center gap-1.5" aria-hidden="true">
             {[...Array(pageCount).keys()].map((index) => (
               <span
@@ -161,7 +163,7 @@ function LobbyColumnHeader({ title, totalCount, pageIndex, pageCount, accent }: 
               />
             ))}
           </span>
-          <span className="font-tabular">
+          <span className="font-tabular" aria-hidden="true">
             {pageIndex + 1}/{pageCount}
           </span>
         </div>
@@ -413,83 +415,85 @@ export function LobbyDisplayBoard({
   );
 
   return (
-    <main
+    <div
       data-lobby-board="true"
       className="relative flex h-screen w-screen flex-col overflow-hidden bg-nt-lobby-bg text-nt-lobby-ink select-none"
     >
-      <h1 className="sr-only">{tenantName} — Màn hình sảnh</h1>
-      <div className="grid min-h-0 flex-1 grid-cols-2 gap-[clamp(1rem,2vw,2.25rem)] p-[clamp(1rem,2vw,2.25rem)]">
-        {/* Left Column: Đang gọi số */}
-        <section
-          aria-label="Đang gọi số"
-          className="flex min-h-0 flex-col gap-[clamp(0.75rem,1.2vw,1.25rem)] border-r border-nt-lobby-divider pr-[clamp(1rem,2vw,2.25rem)]"
-        >
-          <LobbyColumnHeader
-            title="Đang gọi số"
-            totalCount={callingSlice.totalCount}
-            pageIndex={callingSlice.pageIndex}
-            pageCount={callingSlice.pageCount}
-            accent="calling"
-          />
+      <main className="flex min-h-0 flex-1 flex-col">
+        <h1 className="sr-only">{tenantName} — Màn hình sảnh</h1>
+        <div className="grid min-h-0 flex-1 grid-cols-2 gap-[clamp(1rem,2vw,2.25rem)] p-[clamp(1rem,2vw,2.25rem)]">
+          {/* Left Column: Đang gọi số */}
+          <section
+            aria-label="Đang gọi số"
+            className="flex min-h-0 flex-col gap-[clamp(0.75rem,1.2vw,1.25rem)] border-r border-nt-lobby-divider pr-[clamp(1rem,2vw,2.25rem)]"
+          >
+            <LobbyColumnHeader
+              title="Đang gọi số"
+              totalCount={callingSlice.totalCount}
+              pageIndex={callingSlice.pageIndex}
+              pageCount={callingSlice.pageCount}
+              accent="calling"
+            />
 
-          {callingSlice.items.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center rounded-nt-pane border border-dashed border-nt-lobby-divider bg-nt-lobby-panel/40 p-6 text-center">
-              <p className="text-[clamp(1rem,1.4vw,1.4rem)] font-medium text-nt-lobby-muted">
-                Chưa có số đang gọi
-              </p>
-            </div>
-          ) : (
-            <div
-              data-column-grid="calling"
-              data-visible-rows={visibleRowCount}
-              className="grid min-h-0 flex-1 gap-[clamp(0.75rem,1.2vw,1.25rem)]"
-              style={{ gridTemplateRows: `repeat(${visibleRowCount}, minmax(0, 1fr))` }}
-            >
-              {callingSlice.items.map((ticket) => (
-                <LobbyTicketCard
-                  key={ticket.ticketCode}
-                  ticket={ticket}
-                  column="calling"
-                  highlightKind={highlights[ticket.ticketCode]?.kind}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+            {callingSlice.items.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center rounded-nt-pane border border-dashed border-nt-lobby-divider bg-nt-lobby-panel/40 p-6 text-center">
+                <p className="text-[clamp(1rem,1.4vw,1.4rem)] font-medium text-nt-lobby-muted">
+                  Chưa có số đang gọi
+                </p>
+              </div>
+            ) : (
+              <div
+                data-column-grid="calling"
+                data-visible-rows={visibleRowCount}
+                className="grid min-h-0 flex-1 gap-[clamp(0.75rem,1.2vw,1.25rem)]"
+                style={{ gridTemplateRows: `repeat(${visibleRowCount}, minmax(0, 1fr))` }}
+              >
+                {callingSlice.items.map((ticket) => (
+                  <LobbyTicketCard
+                    key={ticket.ticketCode}
+                    ticket={ticket}
+                    column="calling"
+                    highlightKind={highlights[ticket.ticketCode]?.kind}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
 
-        {/* Right Column: Đang phục vụ */}
-        <section
-          aria-label="Đang phục vụ"
-          className="flex min-h-0 flex-col gap-[clamp(0.75rem,1.2vw,1.25rem)]"
-        >
-          <LobbyColumnHeader
-            title="Đang phục vụ"
-            totalCount={servingSlice.totalCount}
-            pageIndex={servingSlice.pageIndex}
-            pageCount={servingSlice.pageCount}
-            accent="serving"
-          />
+          {/* Right Column: Đang phục vụ */}
+          <section
+            aria-label="Đang phục vụ"
+            className="flex min-h-0 flex-col gap-[clamp(0.75rem,1.2vw,1.25rem)]"
+          >
+            <LobbyColumnHeader
+              title="Đang phục vụ"
+              totalCount={servingSlice.totalCount}
+              pageIndex={servingSlice.pageIndex}
+              pageCount={servingSlice.pageCount}
+              accent="serving"
+            />
 
-          {servingSlice.items.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center rounded-nt-pane border border-dashed border-nt-lobby-divider bg-nt-lobby-panel/40 p-6 text-center">
-              <p className="text-[clamp(1rem,1.4vw,1.4rem)] font-medium text-nt-lobby-muted">
-                Chưa có số đang phục vụ
-              </p>
-            </div>
-          ) : (
-            <div
-              data-column-grid="serving"
-              data-visible-rows={visibleRowCount}
-              className="grid min-h-0 flex-1 gap-[clamp(0.75rem,1.2vw,1.25rem)]"
-              style={{ gridTemplateRows: `repeat(${visibleRowCount}, minmax(0, 1fr))` }}
-            >
-              {servingSlice.items.map((ticket) => (
-                <LobbyTicketCard key={ticket.ticketCode} ticket={ticket} column="serving" />
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+            {servingSlice.items.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center rounded-nt-pane border border-dashed border-nt-lobby-divider bg-nt-lobby-panel/40 p-6 text-center">
+                <p className="text-[clamp(1rem,1.4vw,1.4rem)] font-medium text-nt-lobby-muted">
+                  Chưa có số đang phục vụ
+                </p>
+              </div>
+            ) : (
+              <div
+                data-column-grid="serving"
+                data-visible-rows={visibleRowCount}
+                className="grid min-h-0 flex-1 gap-[clamp(0.75rem,1.2vw,1.25rem)]"
+                style={{ gridTemplateRows: `repeat(${visibleRowCount}, minmax(0, 1fr))` }}
+              >
+                {servingSlice.items.map((ticket) => (
+                  <LobbyTicketCard key={ticket.ticketCode} ticket={ticket} column="serving" />
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
 
       {/* Footer Strip */}
       <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-nt-lobby-divider bg-nt-lobby-panel px-[clamp(1rem,2vw,2.25rem)] py-[clamp(0.6rem,1vw,1rem)]">
@@ -594,6 +598,6 @@ export function LobbyDisplayBoard({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </main>
+    </div>
   );
 }

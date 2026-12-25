@@ -1097,4 +1097,79 @@ describe('AppointmentBookingScreen', () => {
     const backLink = await screen.findByRole('link', { name: /Quay lại danh mục dịch vụ/ });
     expect(backLink).toHaveAttribute('href', '/pk-alpha');
   });
+
+  it('skips focus on initial mount and moves focus to the active step heading across Step 1, 2, 3, release, expiry, and conflict transitions', async () => {
+    const user = userEvent.setup();
+    mockHoldSlot.mockResolvedValue({
+      slotId: 'slot-1',
+      holdingToken: 'hold-focus-1',
+      holdingExpiresAt: '2026-12-12T07:05:00.000Z',
+      status: 'HOLDING',
+    });
+    mockReleaseSlot.mockResolvedValue(undefined);
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    const step1Heading = await screen.findByRole('heading', { level: 2, name: 'Dịch vụ' });
+    expect(step1Heading).toHaveAttribute('tabindex', '-1');
+    // Initial mount must not steal focus to Step 1 heading
+    expect(step1Heading).not.toHaveFocus();
+
+    // Step 1 -> Step 2
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    const step2Heading = await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' });
+    expect(step2Heading).toHaveFocus();
+
+    // Step 2 -> Step 1 via "Thay đổi"
+    await user.click(screen.getByRole('button', { name: /Thay đổi/i }));
+    const returnedStep1Heading = await screen.findByRole('heading', { level: 2, name: 'Dịch vụ' });
+    expect(returnedStep1Heading).toHaveFocus();
+
+    // Step 1 -> Step 2 -> Step 3
+    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+    const step3Heading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Thông tin liên hệ',
+    });
+    expect(step3Heading).toHaveFocus();
+
+    // Step 3 -> Step 2 via hold release ("Hủy giữ chỗ")
+    await user.click(screen.getByRole('button', { name: /Hủy giữ chỗ/i }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' })).toHaveFocus();
+
+    // Step 2 -> Step 3 -> Step 2 via slot conflict recovery (409 on submit)
+    mockCreateAppointment.mockRejectedValueOnce(
+      new BookingApiError({
+        status: 409,
+        errorCode: 'APPT_002',
+        message: 'Khung giờ này vừa được giữ chỗ bởi khách khác. Chọn khung giờ liền kề bên dưới.',
+      })
+    );
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Thông tin liên hệ' })
+    ).toHaveFocus();
+    await user.type(screen.getByLabelText('Họ và tên'), 'Nguyễn Văn An');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' })).toHaveFocus();
+
+    // Step 2 -> Step 3 -> Step 2 via hold expiry
+    mockHoldSlot.mockResolvedValueOnce({
+      slotId: 'slot-1',
+      holdingToken: 'hold-focus-expiring',
+      holdingExpiresAt: '2026-12-12T06:59:59.000Z',
+      status: 'HOLDING',
+    });
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Chọn khung giờ' })).toHaveFocus();
+    });
+  });
 });

@@ -155,6 +155,78 @@ describe('ActiveDeskStrip', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('exposes non-modal disclosure semantics without role="dialog", closes on Tab focusout, and clamps to 320px viewport', async () => {
+    const user = userEvent.setup();
+    render(
+      <div>
+        <ActiveDeskStrip {...buildProps()} />
+        <button type="button">Thẻ Kanban tiếp theo</button>
+      </div>
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Phím tắt' });
+    expect(trigger).not.toHaveAttribute('aria-haspopup');
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const legend = screen.getByTestId('shortcut-legend');
+    expect(legend).not.toHaveAttribute('role', 'dialog');
+    expect(legend.className).toContain('max-w-[calc(100vw-2rem)]');
+    expect(legend.className).toContain('inset-x-4');
+
+    // Tabbing away from the disclosure container dismisses the panel so focused controls stay visible
+    await user.tab();
+    expect(screen.queryByTestId('shortcut-legend')).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shifts the shortcut legend back inside viewport bounds when bounding rect overflows left or right', async () => {
+    const user = userEvent.setup();
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 320 });
+
+    const rectSpy = jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.testid === 'shortcut-legend') {
+          return {
+            x: -20,
+            y: 48,
+            left: -20,
+            top: 48,
+            right: 236,
+            bottom: 200,
+            width: 256,
+            height: 152,
+            toJSON: () => ({}),
+          };
+        }
+        return {
+          x: 0,
+          y: 0,
+          left: 0,
+          top: 0,
+          right: 0,
+          bottom: 0,
+          width: 0,
+          height: 0,
+          toJSON: () => ({}),
+        };
+      });
+
+    try {
+      render(<ActiveDeskStrip {...buildProps()} />);
+      await user.click(screen.getByRole('button', { name: 'Phím tắt' }));
+      expect(screen.getByTestId('shortcut-legend')).toHaveStyle({ transform: 'translateX(36px)' });
+    } finally {
+      rectSpy.mockRestore();
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: originalInnerWidth,
+      });
+    }
+  });
+
   it('renders an accessible aria-pressed toggle for workstation shortcuts', async () => {
     const user = userEvent.setup();
     const onToggleShortcuts = jest.fn();

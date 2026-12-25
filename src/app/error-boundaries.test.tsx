@@ -93,14 +93,15 @@ describe('App Router segmented error and 404 boundaries', () => {
     expect(screen.getByRole('link', { name: 'Về trang chủ' })).toHaveAttribute('href', '/');
   });
 
-  it('renders CounterError inside CounterShell with operational retry and counter link', async () => {
+  it('renders CounterError as standalone operational main landmark with h1 heading, retry, and counter link', async () => {
     const user = userEvent.setup();
     const reset = jest.fn();
 
     const { container } = render(<CounterError error={new Error('counter-boom')} reset={reset} />);
 
+    expect(container.querySelector('main[data-recovery-mode="operational"]')).toBeInTheDocument();
     expect(
-      container.querySelector('section[data-recovery-mode="operational"]')
+      screen.getByRole('heading', { level: 1, name: 'Màn hình quầy tạm gián đoạn' })
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Về bảng điều phối quầy' })).toHaveAttribute(
       'href',

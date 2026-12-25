@@ -2,6 +2,7 @@
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { KpiGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import {
   zeroFillHourlyServeTrend,
@@ -66,7 +67,7 @@ function ServiceVariancesTable({ analytics }: { analytics: ServicePerformanceAna
   return (
     <section
       aria-label="Chênh lệch thời lượng dịch vụ"
-      className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface"
+      className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible"
     >
       <div className="border-b border-nt-rule px-5 py-4">
         <h2 className="text-base font-semibold text-nt-ink">Chênh lệch thời lượng dịch vụ</h2>
@@ -80,7 +81,10 @@ function ServiceVariancesTable({ analytics }: { analytics: ServicePerformanceAna
           Không có dữ liệu chênh lệch theo dịch vụ.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollableRegion
+          aria-label="Bảng chênh lệch thời lượng dịch vụ"
+          className="rounded-b-nt-pane"
+        >
           <DataTable>
             <DataTableCaption>Chênh lệch thời lượng dịch vụ</DataTableCaption>
             <thead>
@@ -131,7 +135,7 @@ function ServiceVariancesTable({ analytics }: { analytics: ServicePerformanceAna
               ))}
             </tbody>
           </DataTable>
-        </div>
+        </ScrollableRegion>
       )}
     </section>
   );
@@ -143,7 +147,7 @@ function StaffLeaderboardTable({ rows }: { rows: ReadonlyArray<StaffLeaderboardR
   return (
     <section
       aria-label="Bảng xếp hạng nhân sự"
-      className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface"
+      className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible"
     >
       <div className="border-b border-nt-rule px-5 py-4">
         <h2 className="text-base font-semibold text-nt-ink">Bảng xếp hạng nhân sự</h2>
@@ -156,7 +160,7 @@ function StaffLeaderboardTable({ rows }: { rows: ReadonlyArray<StaffLeaderboardR
       {sortedRows.length === 0 ? (
         <p className="px-5 py-6 text-sm text-nt-ink-muted">Không có dữ liệu nhân sự.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollableRegion aria-label="Bảng dữ liệu xếp hạng nhân sự" className="rounded-b-nt-pane">
           <DataTable>
             <DataTableCaption>Bảng xếp hạng nhân sự</DataTableCaption>
             <thead>
@@ -216,7 +220,7 @@ function StaffLeaderboardTable({ rows }: { rows: ReadonlyArray<StaffLeaderboardR
               ))}
             </tbody>
           </DataTable>
-        </div>
+        </ScrollableRegion>
       )}
     </section>
   );

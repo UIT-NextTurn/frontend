@@ -1,13 +1,11 @@
 'use client';
 
 import { ArrowLeft } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-
-export const GUARDED_EXIT_HOLD_DURATION_MS = 3_000;
-const HOLD_PROGRESS_INTERVAL_MS = 50;
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 
 function exitFullscreenSafely(): void {
   if (typeof document === 'undefined' || !document.fullscreenElement) {
@@ -25,133 +23,73 @@ function exitFullscreenSafely(): void {
 
 export interface CounterQrGuardedExitProps {
   onExit: () => void;
-  holdDurationMs?: number;
 }
 
 /**
- * Subtle corner control on `/<tenantSlug>/counter/qr/stand` that requires a
- * continuous 3-second press-and-hold before returning staff to the Reception
- * Point setup screen. Single taps and Escape key presses are ignored.
+ * Corner control on `/<tenantSlug>/counter/qr/stand` that opens a confirmation
+ * dialog before exiting fullscreen and returning staff to the Reception Point
+ * setup screen. Provides two-step protection against accidental customer taps
+ * without requiring timed keystrokes or pointer holds.
  */
-export function CounterQrGuardedExit({
-  onExit,
-  holdDurationMs = GUARDED_EXIT_HOLD_DURATION_MS,
-}: CounterQrGuardedExitProps) {
-  const [isHolding, setIsHolding] = useState(false);
-  const [progress, setProgress] = useState(0);
+export function CounterQrGuardedExit({ onExit }: CounterQrGuardedExitProps) {
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const triggerButtonRef = useRef<HTMLButtonElement>(null);
+  const didConfirmRef = useRef(false);
+  const { announce } = useLiveAnnouncer();
 
-  const holdTimeoutRef = useRef<number | null>(null);
-  const progressIntervalRef = useRef<number | null>(null);
-  const holdStartMsRef = useRef<number | null>(null);
-  const onExitRef = useRef(onExit);
-
-  useEffect(() => {
-    onExitRef.current = onExit;
-  }, [onExit]);
-
-  const clearTimers = useCallback(() => {
-    if (holdTimeoutRef.current !== null) {
-      window.clearTimeout(holdTimeoutRef.current);
-      holdTimeoutRef.current = null;
-    }
-    if (progressIntervalRef.current !== null) {
-      window.clearInterval(progressIntervalRef.current);
-      progressIntervalRef.current = null;
-    }
-    holdStartMsRef.current = null;
+  const handleOpenConfirm = useCallback(() => {
+    didConfirmRef.current = false;
+    setIsConfirmOpen(true);
   }, []);
 
-  const cancelHold = useCallback(() => {
-    clearTimers();
-    setIsHolding(false);
-    setProgress(0);
-  }, [clearTimers]);
+  const handleCancelExit = useCallback(() => {
+    setIsConfirmOpen(false);
+    announce('Đã hủy thoát. Tiếp tục ở màn hình hiển thị QR.', 'polite');
+  }, [announce]);
 
-  const startHold = useCallback(() => {
-    if (holdTimeoutRef.current !== null) {
-      return;
-    }
-    const startedAt = Date.now();
-    holdStartMsRef.current = startedAt;
-    setIsHolding(true);
-    setProgress(0);
-
-    progressIntervalRef.current = window.setInterval(() => {
-      if (holdStartMsRef.current === null) {
-        return;
-      }
-      const elapsed = Date.now() - holdStartMsRef.current;
-      setProgress(Math.min(1, elapsed / holdDurationMs));
-    }, HOLD_PROGRESS_INTERVAL_MS);
-
-    holdTimeoutRef.current = window.setTimeout(() => {
-      clearTimers();
-      setIsHolding(false);
-      setProgress(1);
-      exitFullscreenSafely();
-      onExitRef.current();
-    }, holdDurationMs);
-  }, [clearTimers, holdDurationMs]);
-
-  useEffect(() => {
-    return () => {
-      clearTimers();
-    };
-  }, [clearTimers]);
-
-  const remainingSeconds = Math.max(1, Math.ceil(((1 - progress) * holdDurationMs) / 1_000));
+  const handleConfirmExit = useCallback(() => {
+    didConfirmRef.current = true;
+    setIsConfirmOpen(false);
+    announce('Đang thoát màn hình hiển thị QR về màn hình thiết lập.', 'polite');
+    exitFullscreenSafely();
+    onExit();
+  }, [announce, onExit]);
 
   return (
     <div className="fixed right-4 bottom-4 z-20">
       <Button
+        ref={triggerButtonRef}
         type="button"
         variant="outline"
         size="sm"
         data-testid="qr-stand-guarded-exit"
-        data-holding={isHolding ? 'true' : 'false'}
-        aria-label="Giữ 3 giây để thoát màn hình hiển thị"
-        onPointerDown={(event) => {
-          if (event.button !== 0 && event.pointerType === 'mouse') {
+        onClick={handleOpenConfirm}
+        className="gap-2 border-nt-rule-strong bg-nt-surface px-3.5 py-2 text-xs font-medium text-nt-ink-muted shadow-xs hover:bg-nt-well hover:text-nt-ink"
+      >
+        <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Thoát màn hình hiển thị</span>
+      </Button>
+
+      <ConfirmDialog
+        open={isConfirmOpen}
+        onCancel={handleCancelExit}
+        onConfirm={handleConfirmExit}
+        title="Thoát màn hình hiển thị QR?"
+        description="Bạn sẽ quay về màn hình thiết lập Điểm tiếp đón và tắt chế độ toàn màn hình nếu đang bật."
+        confirmLabel="Xác nhận thoát"
+        cancelLabel="Hủy"
+        variant="warning"
+        onCloseAutoFocus={(event) => {
+          if (didConfirmRef.current) {
             return;
           }
-          startHold();
-        }}
-        onPointerUp={cancelHold}
-        onPointerLeave={cancelHold}
-        onPointerCancel={cancelHold}
-        onBlur={cancelHold}
-        onContextMenu={(event) => event.preventDefault()}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
+          const trigger = triggerButtonRef.current;
+          if (trigger?.isConnected) {
             event.preventDefault();
-            if (!event.repeat) {
-              startHold();
-            }
+            trigger.focus();
           }
         }}
-        onKeyUp={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            cancelHold();
-          }
-        }}
-        className={cn(
-          'relative gap-2 overflow-hidden px-3.5 py-2 text-xs font-medium shadow-xs backdrop-blur-xs select-none touch-none',
-          isHolding
-            ? 'border-nt-brand bg-nt-surface text-nt-ink hover:bg-nt-surface'
-            : 'border-nt-rule bg-nt-surface/80 text-nt-ink-muted hover:border-nt-rule-strong hover:bg-nt-surface/90 hover:text-nt-ink'
-        )}
-      >
-        <span
-          aria-hidden="true"
-          data-testid="qr-stand-exit-progress"
-          className="pointer-events-none absolute inset-y-0 left-0 bg-nt-brand/15 transition-[width] duration-75 ease-linear motion-reduce:transition-none"
-          style={{ width: `${Math.round(progress * 100)}%` }}
-        />
-        <ArrowLeft className="relative h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className="relative">
-          {isHolding ? `Đang giữ (${remainingSeconds}s)...` : 'Giữ 3 giây để thoát'}
-        </span>
-      </Button>
+      />
     </div>
   );
 }

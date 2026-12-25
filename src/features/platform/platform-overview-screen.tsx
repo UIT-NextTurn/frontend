@@ -62,7 +62,7 @@ const DONUT_STROKE_CLASSES: Record<
   string
 > = {
   ACTIVE: 'stroke-nt-brand',
-  PENDING_APPROVAL: 'stroke-nt-amber-border',
+  PENDING_APPROVAL: 'stroke-nt-amber-ink',
   SUSPENDED: 'stroke-nt-crimson-ink',
   REJECTED: 'stroke-nt-ink-subtle',
 };
@@ -70,7 +70,7 @@ const DONUT_STROKE_CLASSES: Record<
 const DONUT_DOT_CLASSES: Record<'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'REJECTED', string> =
   {
     ACTIVE: 'bg-nt-brand',
-    PENDING_APPROVAL: 'bg-nt-amber-border',
+    PENDING_APPROVAL: 'bg-nt-amber-ink',
     SUSPENDED: 'bg-nt-crimson-ink',
     REJECTED: 'bg-nt-ink-subtle',
   };
