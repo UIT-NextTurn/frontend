@@ -977,7 +977,15 @@ export async function collectTouchTargetViolations(
         return false;
       }
       const rect = element.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
+      if (rect.width <= 0 || rect.height <= 0) {
+        return false;
+      }
+      const isVisuallyHidden =
+        rect.width <= 1 &&
+        rect.height <= 1 &&
+        style.overflow === 'hidden' &&
+        (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clipPath === 'inset(50%)');
+      return !isVisuallyHidden;
     }
 
     function resolveTargetElement(element: Element): Element {
