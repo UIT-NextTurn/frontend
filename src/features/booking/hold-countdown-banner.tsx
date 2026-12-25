@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { TimerDisplay, type TimerMilestone } from '@/components/ui/timer-display';
+import { useCustomerWebShell } from '@/features/customer/customer-web-shell-context';
+import { useStickyHeightToken } from '@/lib/a11y/use-sticky-height-token';
 import { parseBackendTimestamp } from '@/lib/bff/timestamp';
 import { cn } from '@/lib/utils';
 
@@ -13,6 +15,7 @@ export const DEFAULT_HOLD_WARNING_SECONDS = 60;
 export interface HoldCountdownBannerProps {
   holdingExpiresAt: string;
   slotLabel: string;
+  presentation?: 'web' | 'widget';
   isReleasing?: boolean;
   isExtending?: boolean;
   warningThresholdSeconds?: number;
@@ -33,6 +36,7 @@ function computeRemainingSeconds(expiresAtRaw: string): number {
 function HoldCountdownBannerContent({
   holdingExpiresAt,
   slotLabel,
+  presentation,
   isReleasing = false,
   isExtending = false,
   warningThresholdSeconds = DEFAULT_HOLD_WARNING_SECONDS,
@@ -40,6 +44,15 @@ function HoldCountdownBannerContent({
   onExtend,
   onExpired,
 }: HoldCountdownBannerProps) {
+  const { isInsideShell } = useCustomerWebShell();
+  const isWebSticky = presentation ? presentation === 'web' : isInsideShell;
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  useStickyHeightToken(bannerRef, '--nt-sticky-hold-banner-height', {
+    extraPx: 8,
+    fallback: '5.5rem',
+  });
+
   const [remainingSeconds, setRemainingSeconds] = useState<number>(() =>
     computeRemainingSeconds(holdingExpiresAt)
   );
@@ -97,9 +110,12 @@ function HoldCountdownBannerContent({
 
   return (
     <div
+      ref={bannerRef}
+      data-testid="hold-countdown-banner"
       data-hold-warning={showExpiryWarning ? 'true' : undefined}
       className={cn(
-        'sticky top-2 z-20 flex flex-wrap items-center justify-between gap-3 rounded-nt-pane border px-4 py-3 shadow-nt-calling',
+        'sticky z-20 flex flex-wrap items-center justify-between gap-3 rounded-nt-pane border px-4 py-3 shadow-nt-calling',
+        isWebSticky ? 'top-[calc(var(--nt-customer-header-height,4rem)+0.5rem)]' : 'top-2',
         showExpiryWarning
           ? 'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink'
           : 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink'

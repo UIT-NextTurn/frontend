@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Button } from '@/components/ui/button';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import { PublicTicketConnectionStatus } from '@/features/tickets/public-ticket-connection-status';
 import {
   createTurnAlertNotifier,
@@ -279,7 +280,7 @@ export function PerforatedTicketView({
   const showFeedbackCta = isCompleted && Boolean(feedbackToken && feedbackToken.trim().length > 0);
 
   return (
-    <main className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
+    <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
       <div className="mx-auto w-full max-w-md space-y-4">
         <article
           data-perforated-ticket="true"
@@ -510,6 +511,6 @@ export function PerforatedTicketView({
           </Link>
         </div>
       </div>
-    </main>
+    </CustomerMainSurface>
   );
 }

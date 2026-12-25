@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
+import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import type { EmailOtpSheetProps } from '@/features/customer-auth/email-otp-sheet';
 
 import {
@@ -294,7 +295,7 @@ interface ShellProps {
 function Shell({ presentation, children }: ShellProps) {
   const isWidget = presentation === 'widget';
   return (
-    <main
+    <CustomerMainSurface
       data-presentation={presentation}
       className={
         isWidget
@@ -303,6 +304,6 @@ function Shell({ presentation, children }: ShellProps) {
       }
     >
       <div className="mx-auto w-full max-w-[640px]">{children}</div>
-    </main>
+    </CustomerMainSurface>
   );
 }

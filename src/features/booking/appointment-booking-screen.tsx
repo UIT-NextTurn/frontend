@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
 import { CardListSkeleton } from '@/components/ui/skeleton';
+import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import {
   type EmailOtpSendPayload,
   type EmailOtpSendResult,
@@ -769,7 +770,7 @@ export function AppointmentBookingScreen({
       : null;
 
   return (
-    <main
+    <CustomerMainSurface
       data-presentation={presentation}
       className={cn(
         'bg-nt-customer-canvas',
@@ -800,6 +801,7 @@ export function AppointmentBookingScreen({
           <HoldCountdownBanner
             holdingExpiresAt={activeHold.holding.holdingExpiresAt}
             slotLabel={formatSlotTimeRange(activeHold.slot.slotStart, activeHold.slot.slotEnd)}
+            presentation={presentation}
             isReleasing={isReleasingHold}
             isExtending={isExtendingHold}
             onRelease={handleReleaseActiveHold}
@@ -1068,6 +1070,6 @@ export function AppointmentBookingScreen({
           );
         })()}
       </div>
-    </main>
+    </CustomerMainSurface>
   );
 }

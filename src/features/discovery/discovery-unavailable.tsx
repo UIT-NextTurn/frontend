@@ -1,6 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 
 export interface DiscoveryUnavailableProps {
   message: string;
@@ -13,7 +14,7 @@ export interface DiscoveryUnavailableProps {
  */
 export function DiscoveryUnavailable({ message }: DiscoveryUnavailableProps) {
   return (
-    <main className="min-h-screen bg-nt-customer-canvas px-4 py-10 sm:px-6">
+    <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-10 sm:px-6">
       <div className="mx-auto w-full max-w-[640px] space-y-4">
         <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">
           Không thể mở trang đặt lịch
@@ -24,6 +25,6 @@ export function DiscoveryUnavailable({ message }: DiscoveryUnavailableProps) {
           <AlertDescription>{message}</AlertDescription>
         </Alert>
       </div>
-    </main>
+    </CustomerMainSurface>
   );
 }

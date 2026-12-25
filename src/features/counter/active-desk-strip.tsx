@@ -10,6 +10,7 @@ import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import { MAX_CALL_LABEL_LENGTH, type CounterLocalClaim } from './counter-queue-storage';
 import { resolveActiveCallingTicket } from './counter-service-point-dispatch';
 import type { CounterBoardTicket, CounterService } from './counter-snapshot.schema';
+import { useStickyHeightToken } from '@/lib/a11y/use-sticky-height-token';
 import { cn } from '@/lib/utils';
 
 const SHORTCUT_LEGEND = [
@@ -102,8 +103,11 @@ export function ActiveDeskStrip({
 }: ActiveDeskStripProps) {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const shortcutPopoverId = useId();
+  const stripRef = useRef<HTMLDivElement>(null);
   const shortcutContainerRef = useRef<HTMLDivElement>(null);
   const shortcutTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useStickyHeightToken(stripRef, '--nt-counter-desk-strip-height');
   const trimmedCallLabel = callLabel.trim();
   const quickPickLabels = recentCallLabels.filter((label) => label !== trimmedCallLabel);
 
@@ -143,6 +147,7 @@ export function ActiveDeskStrip({
 
   return (
     <div
+      ref={stripRef}
       data-testid="active-desk-strip"
       className="z-30 flex min-h-16 h-auto shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-nt-rule bg-nt-surface px-4 py-2 md:sticky md:top-0"
     >

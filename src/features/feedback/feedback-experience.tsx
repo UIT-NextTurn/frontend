@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
+import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import { CommentField } from '@/features/feedback/comment-field';
 import { CriteriaTags } from '@/features/feedback/criteria-tags';
 import {
@@ -164,7 +165,7 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
   }
 
   return (
-    <main className="min-h-screen bg-nt-customer-canvas px-4 py-8 text-nt-ink">
+    <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-8 text-nt-ink">
       <div className="mx-auto w-full max-w-md space-y-4">
         {view.kind === 'loading' ? (
           <FormPaneSkeleton
@@ -251,6 +252,6 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
           </Card>
         ) : null}
       </div>
-    </main>
+    </CustomerMainSurface>
   );
 }

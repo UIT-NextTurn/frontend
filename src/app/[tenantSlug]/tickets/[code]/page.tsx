@@ -54,7 +54,7 @@ export default async function PublicTicketPage({ params }: PublicTicketPageProps
         tenantName={profileResult.profile.tenantName}
         tenantLogo={branding.logo}
       >
-        <main className="flex min-h-screen items-center justify-center bg-nt-customer-canvas px-4 py-10 text-nt-ink">
+        <div className="flex min-h-screen items-center justify-center bg-nt-customer-canvas px-4 py-10 text-nt-ink">
           <div className="w-full max-w-md space-y-4 rounded-nt-pane border border-nt-rule bg-nt-customer-card p-6 text-center">
             <h1 className="text-xl font-bold text-nt-ink">Không tìm thấy phiếu thứ tự</h1>
             <p className="text-sm text-nt-ink-muted">{ticketResult.message}</p>
@@ -73,7 +73,7 @@ export default async function PublicTicketPage({ params }: PublicTicketPageProps
               </Link>
             </div>
           </div>
-        </main>
+        </div>
       </CustomerWebShell>
     );
   }

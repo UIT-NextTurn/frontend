@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import {
   CustomerAuthApiError,
   inspectCustomerSession,
@@ -189,7 +190,7 @@ export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
   const lookupExpanded = lookupOverride ?? autoExpandLookup;
 
   return (
-    <main className="min-h-screen bg-nt-customer-canvas px-4 py-8 sm:px-6">
+    <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-8 sm:px-6">
       <div className="mx-auto w-full max-w-[640px] space-y-5">
         <header className="space-y-1">
           <p className="text-sm font-semibold text-nt-tenant-brand">{tenantName}</p>
@@ -305,7 +306,7 @@ export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
           onClear={handleClearDevice}
         />
       </div>
-    </main>
+    </CustomerMainSurface>
   );
 }
 

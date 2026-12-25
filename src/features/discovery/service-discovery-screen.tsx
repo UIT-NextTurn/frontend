@@ -5,6 +5,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CardListSkeleton } from '@/components/ui/skeleton';
+import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import { cn } from '@/lib/utils';
 
 import { BookingPolicyBanner } from './booking-policy-banner';
@@ -37,7 +38,7 @@ export function ServiceDiscoveryScreen({
   const isWidget = presentation === 'widget';
 
   return (
-    <main
+    <CustomerMainSurface
       data-presentation={presentation}
       className={cn(
         'bg-nt-customer-canvas',
@@ -97,6 +98,6 @@ export function ServiceDiscoveryScreen({
           onSelectService={onSelectService}
         />
       </div>
-    </main>
+    </CustomerMainSurface>
   );
 }

@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
+
 import { AppointmentLookupForm } from './appointment-lookup-form';
 import type { AppointmentPresentation } from './appointment.schema';
 
@@ -26,7 +28,7 @@ export function AppointmentLookupExperience({
   const isWidget = presentation === 'widget';
 
   return (
-    <main
+    <CustomerMainSurface
       data-presentation={presentation}
       className={
         isWidget
@@ -66,6 +68,6 @@ export function AppointmentLookupExperience({
           </Link>
         )}
       </div>
-    </main>
+    </CustomerMainSurface>
   );
 }

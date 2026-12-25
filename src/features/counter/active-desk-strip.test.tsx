@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 
@@ -337,5 +337,62 @@ describe('ActiveDeskStrip', () => {
 
     rerender(<ActiveDeskStrip {...props} countdownSeconds={10} />);
     expect(screen.getByText('Làm mới sau 10s')).toBeInTheDocument();
+  });
+
+  it('syncs --nt-counter-desk-strip-height when the sticky strip wraps and cleans up on unmount', () => {
+    const originalResizeObserver = global.ResizeObserver;
+    let observerCallback: ResizeObserverCallback | null = null;
+    const disconnect = jest.fn();
+
+    global.ResizeObserver = jest.fn().mockImplementation((callback: ResizeObserverCallback) => {
+      observerCallback = callback;
+      return { observe: jest.fn(), disconnect, unobserve: jest.fn() };
+    }) as unknown as typeof ResizeObserver;
+
+    const rectSpy = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 1024,
+      height: 64,
+      top: 0,
+      left: 0,
+      bottom: 64,
+      right: 1024,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    try {
+      const { unmount } = render(<ActiveDeskStrip {...buildProps()} />);
+
+      expect(
+        document.documentElement.style.getPropertyValue('--nt-counter-desk-strip-height')
+      ).toBe('64px');
+
+      act(() => {
+        observerCallback?.(
+          [
+            {
+              borderBoxSize: [{ blockSize: 118, inlineSize: 768 }],
+              contentRect: { height: 118 },
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver
+        );
+      });
+
+      expect(
+        document.documentElement.style.getPropertyValue('--nt-counter-desk-strip-height')
+      ).toBe('118px');
+
+      unmount();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(
+        document.documentElement.style.getPropertyValue('--nt-counter-desk-strip-height')
+      ).toBe('');
+    } finally {
+      rectSpy.mockRestore();
+      global.ResizeObserver = originalResizeObserver;
+      document.documentElement.style.removeProperty('--nt-counter-desk-strip-height');
+    }
   });
 });

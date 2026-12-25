@@ -132,3 +132,99 @@ test.describe('PortalShell WCAG 2.2 accessibility and 320px reflow', () => {
     await expect(page.locator('#main-content')).toBeFocused();
   });
 });
+
+test.describe('CustomerWebShell & Counter scroll-padding WCAG 2.2 accessibility', () => {
+  test('Customer web routes expose SkipLink as first Tab stop, unique <main id="main-content">, and scroll-padding offsets', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    for (const route of [
+      '/pk-alpha',
+      '/pk-alpha/book',
+      '/pk-alpha/account',
+      '/pk-alpha/tickets/recover',
+      '/pk-alpha/appointments/lookup',
+    ]) {
+      await page.goto(`${servers.baseUrl}${route}`);
+      await expect(page.locator('[data-customer-web-shell="true"]')).toBeVisible();
+
+      // Exactly one <main> landmark per document (no nested <main>)
+      const mainCount = await page.locator('main').count();
+      expect(mainCount).toBe(1);
+
+      // First Tab reveals SkipLink above the sticky header; Enter focuses #main-content
+      await page.keyboard.press('Tab');
+      const skipLink = page.getByRole('link', { name: 'Chuyển đến nội dung chính' });
+      await expect(skipLink).toBeFocused();
+
+      if (CAPTURE_SCREENSHOTS && route === '/pk-alpha') {
+        await page.screenshot({ path: '/tmp/customer-skiplink-focus.png' });
+      }
+
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#main-content')).toBeFocused();
+
+      // Root scroll-padding-top and scroll-padding-bottom account for sticky header + mobile bottom bar
+      const scrollPadding = await page.evaluate(() => {
+        const style = window.getComputedStyle(document.documentElement);
+        return {
+          top: Number.parseFloat(style.scrollPaddingTop),
+          bottom: Number.parseFloat(style.scrollPaddingBottom),
+        };
+      });
+      expect(scrollPadding.top).toBeGreaterThanOrEqual(60);
+      expect(scrollPadding.bottom).toBeGreaterThanOrEqual(60);
+    }
+
+    // On desktop (>= 640px), mobile bottom bar is hidden so scroll-padding-bottom shrinks to buffer only
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${servers.baseUrl}/pk-alpha/book`);
+    await expect(page.locator('[data-customer-web-shell="true"]')).toBeVisible();
+    const desktopPadding = await page.evaluate(() => {
+      const style = window.getComputedStyle(document.documentElement);
+      return {
+        top: Number.parseFloat(style.scrollPaddingTop),
+        bottom: Number.parseFloat(style.scrollPaddingBottom),
+      };
+    });
+    expect(desktopPadding.top).toBeGreaterThanOrEqual(60);
+    expect(desktopPadding.bottom).toBeLessThan(30);
+
+    if (CAPTURE_SCREENSHOTS) {
+      await page.keyboard.press('Tab');
+      await page.screenshot({ path: '/tmp/customer-booking-desktop-skiplink.png' });
+    }
+  });
+
+  test('Counter ActiveDeskStrip syncs scroll-padding-top on desktop and tablet so focused controls stay visible below the sticky strip', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-counter-staff`);
+    await page.waitForURL('**/pk-alpha/counter');
+
+    const strip = page.getByTestId('active-desk-strip');
+    await expect(strip).toBeVisible();
+
+    const metrics = await page.evaluate(() => {
+      const stripEl = document.querySelector('[data-testid="active-desk-strip"]');
+      const paneEl = document.querySelector('.nt-counter-scroll-pane');
+      const rootStyle = window.getComputedStyle(document.documentElement);
+      const paneStyle = paneEl ? window.getComputedStyle(paneEl) : null;
+      return {
+        stripHeight: stripEl ? Math.ceil(stripEl.getBoundingClientRect().height) : 0,
+        rootScrollPaddingTop: Number.parseFloat(rootStyle.scrollPaddingTop),
+        paneScrollPaddingTop: paneStyle ? Number.parseFloat(paneStyle.scrollPaddingTop) : 0,
+      };
+    });
+
+    expect(metrics.stripHeight).toBeGreaterThanOrEqual(64);
+    expect(metrics.rootScrollPaddingTop).toBeGreaterThanOrEqual(metrics.stripHeight);
+    expect(metrics.paneScrollPaddingTop).toBeGreaterThanOrEqual(metrics.stripHeight);
+
+    if (CAPTURE_SCREENSHOTS) {
+      await page.screenshot({ path: '/tmp/counter-desk-strip-desktop.png' });
+    }
+  });
+});
