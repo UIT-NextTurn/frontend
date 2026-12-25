@@ -112,7 +112,11 @@ export function SlotInspectorDrawer({
                 className="flex items-center justify-between rounded-nt-control border border-nt-rule bg-nt-paper px-3 py-2 text-xs"
               >
                 <div className="flex items-center gap-2 font-tabular font-semibold text-nt-ink">
-                  <CalendarClock className="h-3.5 w-3.5 text-nt-brand" strokeWidth={1.5} />
+                  <CalendarClock
+                    className="h-3.5 w-3.5 text-nt-brand"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
                   <span>
                     {formatShortTime(slot.slotStart)} – {formatShortTime(slot.slotEnd)}
                   </span>

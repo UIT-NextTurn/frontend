@@ -104,4 +104,37 @@ describe('Dialog primitive', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
+
+  it('constrains modal height with vertical scrolling by default and allows custom max-h overrides', () => {
+    const { rerender } = render(
+      <Dialog open>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Hộp thoại cuộn</DialogTitle>
+            <DialogDescription>Nội dung dài ở mức thu phóng 400%.</DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
+    );
+
+    const defaultDialog = screen.getByRole('dialog', { name: 'Hộp thoại cuộn' });
+    expect(defaultDialog.className).toContain('max-h-[calc(100dvh-2rem)]');
+    expect(defaultDialog.className).toContain('overflow-y-auto');
+    expect(defaultDialog.className).toContain('overscroll-contain');
+
+    rerender(
+      <Dialog open>
+        <DialogContent className="max-h-[85vh]">
+          <DialogHeader>
+            <DialogTitle>Hộp thoại cuộn</DialogTitle>
+            <DialogDescription>Nội dung dài ở mức thu phóng 400%.</DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
+    );
+
+    const overriddenDialog = screen.getByRole('dialog', { name: 'Hộp thoại cuộn' });
+    expect(overriddenDialog.className).toContain('max-h-[85vh]');
+    expect(overriddenDialog.className).not.toContain('max-h-[calc(100dvh-2rem)]');
+  });
 });

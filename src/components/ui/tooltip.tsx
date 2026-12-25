@@ -11,7 +11,6 @@ export interface TooltipProps {
   disabled?: boolean;
   testId?: string;
   wrapperTestId?: string;
-  wrapperAriaDisabled?: 'true';
   className?: string;
   contentClassName?: string;
 }
@@ -29,7 +28,6 @@ export function Tooltip({
   disabled = false,
   testId,
   wrapperTestId,
-  wrapperAriaDisabled,
   className,
   contentClassName,
 }: TooltipProps) {
@@ -68,7 +66,6 @@ export function Tooltip({
   return (
     <span
       data-testid={wrapperTestId}
-      aria-disabled={wrapperAriaDisabled}
       onMouseEnter={handleOpen}
       onMouseLeave={() => setIsOpen(false)}
       onFocus={handleOpen}
@@ -82,11 +79,14 @@ export function Tooltip({
           role="tooltip"
           data-testid={testId}
           data-state={visible ? 'open' : 'closed'}
-          className={cn('absolute left-0 top-full z-20 pt-1', visible ? 'block' : 'hidden')}
+          className={cn(
+            'absolute left-1/2 top-full z-20 w-max max-w-[min(18rem,calc(100vw-2rem))] -translate-x-1/2 pt-1 sm:left-0 sm:translate-x-0',
+            visible ? 'block' : 'hidden'
+          )}
         >
           <span
             className={cn(
-              'block whitespace-nowrap rounded-nt-control border border-nt-rule-strong bg-nt-ink px-2 py-1 text-xs font-medium text-nt-surface shadow-nt-popover',
+              'block max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal break-words rounded-nt-control border border-nt-rule-strong bg-nt-ink px-2 py-1 text-xs font-medium text-nt-surface shadow-nt-popover',
               contentClassName
             )}
           >

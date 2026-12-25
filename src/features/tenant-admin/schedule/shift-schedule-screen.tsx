@@ -350,7 +350,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                         className={cn(
                           'border-b border-r border-nt-rule px-2.5 py-2.5 text-center font-semibold last:border-r-0',
                           isToday && 'bg-nt-brand-wash/60 text-nt-brand',
-                          isPast && 'bg-nt-well/60'
+                          isPast && 'bg-nt-well text-nt-ink'
                         )}
                       >
                         <div>{WEEKDAY_SHORT_LABELS[index]}</div>
@@ -444,7 +444,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                             key={dateIso}
                             className={cn(
                               'border-b border-r border-nt-rule p-2 last:border-r-0',
-                              isPast && 'bg-nt-well/40'
+                              isPast && 'bg-nt-well/70'
                             )}
                           >
                             <div className="space-y-1.5">
@@ -481,12 +481,12 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                         : (shift.staffFullName ?? 'Điểm phục vụ')}
                                     </div>
                                     {isCancelled && (
-                                      <p className="mt-0.5 text-[10px] font-medium text-nt-ink-subtle">
+                                      <p className="mt-0.5 text-[10px] font-medium text-nt-ink-muted">
                                         Đã hủy
                                       </p>
                                     )}
                                     {isCompleted && (
-                                      <p className="mt-0.5 text-[10px] font-medium text-nt-ink-subtle">
+                                      <p className="mt-0.5 text-[10px] font-medium text-nt-ink-muted">
                                         Hoàn thành
                                       </p>
                                     )}

@@ -133,17 +133,32 @@ describe('StaffDirectoryScreen', () => {
 
     await user.click(screen.getByRole('button', { name: 'Phân công dịch vụ cho Bác sĩ Lan' }));
 
-    const checkbox = await screen.findByRole('checkbox');
+    const dialog = await screen.findByRole('dialog', { name: 'Phân công dịch vụ' });
+    const serviceGroup = await within(dialog).findByRole('group', {
+      name: 'Dịch vụ đang hoạt động',
+    });
+    expect(serviceGroup.tagName).toBe('FIELDSET');
+    expect(serviceGroup).not.toHaveAttribute('aria-describedby');
+
+    const checkbox = within(serviceGroup).getByRole('checkbox', { name: /Khám tổng quát/i });
     expect(checkbox).toBeChecked();
 
     await user.click(checkbox);
     await user.click(screen.getByRole('button', { name: 'Lưu phân công' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(
+      const errorAlert = within(dialog).getByRole('alert');
+      expect(errorAlert).toHaveTextContent(
         'Vui lòng chọn ít nhất một dịch vụ đang hoạt động để phân công.'
       );
+      expect(errorAlert.id).toBeTruthy();
+      expect(serviceGroup).toHaveAttribute('aria-describedby', errorAlert.id);
     });
+
+    // Re-checking a service clears the validation error and removes aria-describedby.
+    await user.click(checkbox);
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    expect(serviceGroup).not.toHaveAttribute('aria-describedby');
   });
 
   it('excludes previously assigned INACTIVE services when saving Phân công dịch vụ', async () => {

@@ -95,4 +95,33 @@ describe('Tooltip', () => {
 
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
+
+  it('wraps popup content within narrow viewports and renders no aria-disabled on the generic wrapper span', () => {
+    render(
+      <Tooltip
+        id="wrap-reason"
+        wrapperTestId="wrap-trigger-wrapper"
+        content="Lịch hẹn không thuộc dịch vụ gắn với Điểm tiếp đón."
+      >
+        <Button aria-describedby="wrap-reason">Check-in nhanh</Button>
+      </Tooltip>
+    );
+
+    const wrapper = screen.getByTestId('wrap-trigger-wrapper');
+    expect(wrapper.tagName).toBe('SPAN');
+    expect(wrapper).not.toHaveAttribute('aria-disabled');
+
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip.className).toContain('left-1/2');
+    expect(tooltip.className).toContain('-translate-x-1/2');
+    expect(tooltip.className).toContain('sm:left-0');
+    expect(tooltip.className).toContain('sm:translate-x-0');
+    expect(tooltip.className).toContain('max-w-[min(18rem,calc(100vw-2rem))]');
+
+    const popupBody = tooltip.firstElementChild as HTMLElement;
+    expect(popupBody.className).toContain('max-w-[min(18rem,calc(100vw-2rem))]');
+    expect(popupBody.className).toContain('whitespace-normal');
+    expect(popupBody.className).toContain('break-words');
+    expect(popupBody.className).not.toContain('whitespace-nowrap');
+  });
 });

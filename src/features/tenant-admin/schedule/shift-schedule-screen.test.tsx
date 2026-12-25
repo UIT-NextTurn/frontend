@@ -737,6 +737,98 @@ describe('ShiftScheduleScreen', () => {
     expect(within(cancelledCard as HTMLElement).getByText('Đã hủy')).toBeInTheDocument();
   });
 
+  it('renders past-day headers, past-day cells, and read-only status labels with high-contrast tokens', async () => {
+    const fixedToday = '2026-12-23'; // Wednesday: Mon 2026-12-21 & Tue 2026-12-22 are past
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/shifts?')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: [
+              {
+                id: 'sh-completed-past',
+                staffId: 'stf-1',
+                staffCode: 'STF-001',
+                staffFullName: 'Bác sĩ Lan',
+                serviceId: 'svc-1',
+                serviceName: 'Khám tổng quát',
+                workDate: '2026-12-21',
+                shiftStart: '08:00:00',
+                shiftEnd: '12:00:00',
+                status: 'COMPLETED',
+              },
+              {
+                id: 'sh-cancelled-past',
+                staffId: 'stf-1',
+                staffCode: 'STF-001',
+                staffFullName: 'Bác sĩ Lan',
+                serviceId: 'svc-1',
+                serviceName: 'Khám tổng quát',
+                workDate: '2026-12-22',
+                shiftStart: '13:00:00',
+                shiftEnd: '17:00:00',
+                status: 'CANCELLED',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+    });
+
+    const { container } = renderWithProviders(
+      <ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={fixedToday} />
+    );
+
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    const columnHeaders = Array.from(container.querySelectorAll('thead th'));
+    expect(columnHeaders).toHaveLength(8);
+    // Mon & Tue (past)
+    expect(columnHeaders[1]).toHaveClass('bg-nt-well', 'text-nt-ink');
+    expect(columnHeaders[1]).not.toHaveClass('bg-nt-well/60');
+    expect(columnHeaders[2]).toHaveClass('bg-nt-well', 'text-nt-ink');
+    expect(columnHeaders[2]).not.toHaveClass('bg-nt-well/60');
+    // Wed (today)
+    expect(columnHeaders[3]).toHaveClass('bg-nt-brand-wash/60', 'text-nt-brand');
+    expect(columnHeaders[3]).not.toHaveClass('bg-nt-well', 'text-nt-ink');
+    // Thu (future)
+    expect(columnHeaders[4]).not.toHaveClass('bg-nt-well', 'text-nt-ink', 'bg-nt-brand-wash/60');
+
+    const dataCells = Array.from(container.querySelectorAll('tbody tr:first-child td'));
+    expect(dataCells).toHaveLength(7);
+    // Mon & Tue (past)
+    expect(dataCells[0]).toHaveClass('bg-nt-well/70');
+    expect(dataCells[0]).not.toHaveClass('bg-nt-well/40');
+    expect(dataCells[1]).toHaveClass('bg-nt-well/70');
+    expect(dataCells[1]).not.toHaveClass('bg-nt-well/40');
+    // Wed (today) & Thu (future)
+    expect(dataCells[2]).not.toHaveClass('bg-nt-well/70');
+    expect(dataCells[3]).not.toHaveClass('bg-nt-well/70');
+
+    const completedLabel = screen.getByText('Hoàn thành');
+    expect(completedLabel).toHaveClass('text-nt-ink-muted');
+    expect(completedLabel).not.toHaveClass('text-nt-ink-subtle');
+
+    const cancelledLabel = screen.getByText('Đã hủy');
+    expect(cancelledLabel).toHaveClass('text-nt-ink-muted');
+    expect(cancelledLabel).not.toHaveClass('text-nt-ink-subtle');
+  });
+
   it('exposes role="status" on shift batch count and role="alert" on the 90-shift cap warning in CreateShiftDrawer', async () => {
     const user = userEvent.setup();
     jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
@@ -779,5 +871,74 @@ describe('ShiftScheduleScreen', () => {
     expect(capAlert).toHaveTextContent(
       'Mỗi lần tạo tối đa 90 ca làm việc. Vui lòng rút ngắn khoảng lặp.'
     );
+  });
+
+  it('hides decorative CalendarClock icons beside Time Slot ranges in SlotInspectorDrawer', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/slots?')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: [
+              {
+                id: 'slot-1',
+                serviceId: 'svc-1',
+                workDate: today,
+                slotStart: '08:00:00',
+                slotEnd: '08:30:00',
+                capacityPerSlot: 2,
+                bookedCount: 1,
+                availableCount: 1,
+                status: 'AVAILABLE',
+              },
+              {
+                id: 'slot-2',
+                serviceId: 'svc-1',
+                workDate: today,
+                slotStart: '08:30:00',
+                slotEnd: '09:00:00',
+                capacityPerSlot: 2,
+                bookedCount: 0,
+                availableCount: 2,
+                status: 'AVAILABLE',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+    await user.click(await screen.findByRole('button', { name: /Kiểm tra khung giờ/i }));
+
+    const drawer = await screen.findByRole('dialog', { name: 'Kiểm tra khung giờ' });
+    const firstSlotTime = await within(drawer).findByText('08:00 – 08:30');
+    const secondSlotTime = within(drawer).getByText('08:30 – 09:00');
+
+    const firstIcon = firstSlotTime.parentElement?.querySelector('svg');
+    const secondIcon = secondSlotTime.parentElement?.querySelector('svg');
+    expect(firstIcon).not.toBeNull();
+    expect(secondIcon).not.toBeNull();
+    expect(firstIcon).toHaveAttribute('aria-hidden', 'true');
+    expect(secondIcon).toHaveAttribute('aria-hidden', 'true');
   });
 });

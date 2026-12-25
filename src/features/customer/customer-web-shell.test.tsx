@@ -32,6 +32,11 @@ describe('CustomerWebShell', () => {
     expect(skipLink).toHaveFocus();
     expect(skipLink).toHaveAttribute('href', '#main-content');
     expect(skipLink.className).toContain('focus:z-50');
+    expect(skipLink.className).toContain('focus:outline-2');
+    expect(skipLink.className).toContain('focus:outline-offset-2');
+    expect(skipLink.className.split(/\s+/)).toContain('focus:outline-nt-focus-ring');
+    expect(skipLink.className).not.toContain('focus:outline-nt-focus-ring-inverse');
+    expect(skipLink.className).not.toContain('focus:outline-none');
 
     const mainLandmarks = screen.getAllByRole('main');
     expect(mainLandmarks).toHaveLength(1);
