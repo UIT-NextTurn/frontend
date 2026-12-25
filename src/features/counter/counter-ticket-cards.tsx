@@ -1,6 +1,7 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
+import type { KeyboardEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
@@ -9,7 +10,7 @@ import { getCallLabelDiffNote, isWaitingTicketLocked } from './counter-queue-vie
 import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import { ServingServiceTimer } from './counter-serving-timer';
 import type { CounterBoardTicket } from './counter-snapshot.schema';
-import { isNoShowUnlocked, NO_SHOW_LOCKED_MESSAGE } from './counter-workstation-timing';
+import { evaluateNoShowGate } from './counter-workstation-timing';
 import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
@@ -28,6 +29,7 @@ export interface PendingCounterAction {
 export interface CallingTicketCardProps {
   ticket: CounterBoardTicket;
   isClaimed: boolean;
+  isHighlighted?: boolean;
   deskCallLabel: string;
   isBusy: boolean;
   pendingAction?: PendingCounterAction | null;
@@ -41,12 +43,13 @@ export interface CallingTicketCardProps {
 
 /**
  * CALLING column card. Shows the clerk's local ownership badge, clerk name,
- * snapshotted Call Label, inline label-diff note, and the three supported FSM
- * actions.
+ * snapshotted Call Label, inline label-diff note, and a guided action footer
+ * that tracks no-show unlock progress and highlights the recommended next step.
  */
 export function CallingTicketCard({
   ticket,
   isClaimed,
+  isHighlighted = false,
   deskCallLabel,
   isBusy,
   pendingAction = null,
@@ -63,7 +66,10 @@ export function CallingTicketCard({
   const appointedProviderName = ticket.providerId
     ? ticket.providerName?.trim() || 'Chưa phân công'
     : null;
-  const noShowLocked = !isNoShowUnlocked(ticket, serverNowMs);
+  const noShowGate = evaluateNoShowGate(ticket, serverNowMs);
+  const noShowLocked = !noShowGate.unlocked;
+  const isRecallRecommended = noShowGate.recommendedAction === 'recall';
+  const isNoShowRecommended = noShowGate.recommendedAction === 'no-show';
   const isRecallPending = pendingAction?.type === 'recall' && pendingAction.ticketId === ticket.id;
   const isServePending = pendingAction?.type === 'serve' && pendingAction.ticketId === ticket.id;
   const isNoShowPending = pendingAction?.type === 'no-show' && pendingAction.ticketId === ticket.id;
@@ -78,135 +84,185 @@ export function CallingTicketCard({
       data-ticket-id={ticket.id}
       data-claimed={isClaimed ? 'true' : 'false'}
       data-appointed={appointedProviderName ? 'true' : 'false'}
+      data-highlighted={isHighlighted ? 'true' : 'false'}
       tabIndex={-1}
       aria-label={`Phiếu ${ticket.ticketCode}`}
       className={cn(
-        'rounded-nt-pane border bg-nt-surface p-3',
+        'rounded-nt-pane border bg-nt-surface transition-shadow duration-150',
         focusRing(),
-        isClaimed ? 'border-nt-amber-border shadow-nt-calling' : 'border-nt-rule'
+        isClaimed ? 'border-2 border-nt-amber-border shadow-nt-calling' : 'border-nt-rule',
+        isHighlighted && 'ring-2 ring-nt-amber-border ring-offset-2'
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-tabular font-mono text-base font-semibold text-nt-ink">
-            {ticket.ticketCode}
-          </span>
+      <div className="rounded-t-nt-pane p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-tabular font-mono text-base font-semibold text-nt-ink">
+              {ticket.ticketCode}
+            </span>
+            <CustomerTypeBadge ticket={ticket} />
+          </div>
           {isClaimed && (
-            <span className="rounded-full border border-nt-amber-border bg-nt-amber-wash px-2 py-0.5 text-[11px] font-semibold text-nt-amber-ink">
+            <span className="rounded-full border border-nt-amber-border bg-nt-amber-wash px-2.5 py-0.5 text-[11px] font-semibold text-nt-amber-ink">
               Của bạn
             </span>
           )}
-          <CustomerTypeBadge ticket={ticket} />
         </div>
+
+        <dl className="mt-2 space-y-1 text-xs text-nt-ink-muted">
+          <div className="flex items-center justify-between gap-2">
+            <dt>Nhân viên quầy:</dt>
+            <dd className="font-medium text-nt-ink">{staffName}</dd>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <dt>Quầy phục vụ:</dt>
+            <dd>
+              <span
+                data-testid="calling-counter-label"
+                className="inline-flex rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-1.5 py-0.5 font-semibold text-nt-amber-ink"
+              >
+                {label}
+              </span>
+            </dd>
+          </div>
+        </dl>
+
+        {diffNote && (
+          <p data-testid="call-label-diff-note" className="mt-2 text-[11px] text-nt-ink-muted">
+            {diffNote}
+          </p>
+        )}
+
+        {appointedProviderName && (
+          <p
+            data-testid="calling-appointed-provider"
+            className="mt-2 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-2 py-1 text-xs font-medium text-nt-brand"
+          >
+            Đặt hẹn: {appointedProviderName}
+          </p>
+        )}
       </div>
 
-      <dl className="mt-2 space-y-1 text-xs text-nt-ink-muted">
-        <div className="flex gap-1">
-          <dt>Nhân viên quầy:</dt>
-          <dd className="font-medium text-nt-ink">{staffName}</dd>
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
-          <dt>Quầy phục vụ:</dt>
-          <dd>
-            <span
-              data-testid="calling-counter-label"
-              className="inline-flex rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-1.5 py-0.5 font-semibold text-nt-amber-ink"
-            >
-              {label}
-            </span>
-          </dd>
-        </div>
-      </dl>
-
-      {diffNote && (
-        <p data-testid="call-label-diff-note" className="mt-2 text-[11px] text-nt-ink-muted">
-          {diffNote}
-        </p>
-      )}
-
-      {appointedProviderName && (
-        <p
-          data-testid="calling-appointed-provider"
-          className="mt-2 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-2 py-1 text-xs font-medium text-nt-brand"
-        >
-          Đặt hẹn: {appointedProviderName}
-        </p>
-      )}
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => onRecall(ticket)}
-          disabled={isBusy}
-          aria-busy={isRecallPending ? 'true' : undefined}
-          aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.recall : undefined}
-        >
-          {isRecallPending ? (
-            <>
-              <Loader2
-                className="h-4 w-4 animate-spin motion-reduce:animate-none"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              <span>Đang gọi lại…</span>
-            </>
-          ) : (
-            'Gọi lại'
-          )}
-        </Button>
-        <Button
-          size="sm"
-          onClick={() => onServe(ticket)}
-          disabled={isBusy}
-          aria-busy={isServePending ? 'true' : undefined}
-          aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.serve : undefined}
-        >
-          {isServePending ? (
-            <>
-              <Loader2
-                className="h-4 w-4 animate-spin motion-reduce:animate-none"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              <span>Đang tiếp nhận…</span>
-            </>
-          ) : (
-            'Tiếp nhận phục vụ'
-          )}
-        </Button>
-        <Tooltip
-          id={`no-show-tooltip-${ticket.id}`}
-          content={NO_SHOW_LOCKED_MESSAGE}
-          disabled={!noShowLocked}
-          testId={`no-show-tooltip-${ticket.id}`}
-          wrapperTestId={`no-show-wrapper-${ticket.id}`}
-        >
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => onNoShow(ticket)}
-            disabled={isBusy}
-            aria-busy={isNoShowPending ? 'true' : undefined}
-            aria-disabled={noShowLocked ? 'true' : undefined}
-            aria-describedby={noShowLocked ? `no-show-tooltip-${ticket.id}` : undefined}
-            aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.noShow : undefined}
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-          >
-            {isNoShowPending ? (
-              <>
-                <Loader2
-                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                <span>Đang đánh dấu…</span>
-              </>
-            ) : (
-              'Vắng mặt'
+      <div
+        data-testid={`calling-action-footer-${ticket.id}`}
+        data-recommended-action={noShowGate.recommendedAction}
+        className={cn(
+          'space-y-2.5 rounded-b-nt-pane border-t p-3',
+          noShowLocked
+            ? 'border-nt-amber-border/40 bg-nt-amber-wash/40'
+            : 'border-nt-crimson-border/60 bg-nt-crimson-wash/35'
+        )}
+      >
+        <div className="space-y-1">
+          <span
+            data-testid={`calling-no-show-badge-${ticket.id}`}
+            className={cn(
+              'inline-flex items-center rounded-nt-control border px-2 py-0.5 font-tabular font-mono text-[11px] font-medium',
+              noShowLocked
+                ? 'border-nt-amber-border/70 bg-nt-amber-wash text-nt-amber-ink'
+                : 'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink'
             )}
-          </Button>
-        </Tooltip>
+          >
+            {noShowGate.statusBadgeLabel}
+          </span>
+          <p
+            data-testid={`calling-guidance-${ticket.id}`}
+            className="text-xs leading-snug text-nt-ink-muted"
+          >
+            {noShowGate.guidanceText}
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onRecall(ticket)}
+              disabled={isBusy}
+              aria-busy={isRecallPending ? 'true' : undefined}
+              aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.recall : undefined}
+              data-recommended={isRecallRecommended ? 'true' : 'false'}
+              className={cn(
+                'flex-auto',
+                isRecallRecommended &&
+                  'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink hover:bg-nt-amber-wash/80'
+              )}
+            >
+              {isRecallPending ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>Đang gọi lại…</span>
+                </>
+              ) : (
+                'Gọi lại'
+              )}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => onServe(ticket)}
+              disabled={isBusy}
+              aria-busy={isServePending ? 'true' : undefined}
+              aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.serve : undefined}
+              className="flex-auto"
+            >
+              {isServePending ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>Đang tiếp nhận…</span>
+                </>
+              ) : (
+                'Tiếp nhận phục vụ'
+              )}
+            </Button>
+          </div>
+          <Tooltip
+            id={`no-show-tooltip-${ticket.id}`}
+            content={noShowGate.lockedMessage}
+            disabled={!noShowLocked}
+            testId={`no-show-tooltip-${ticket.id}`}
+            wrapperTestId={`no-show-wrapper-${ticket.id}`}
+            className="w-full"
+            contentClassName="max-w-xs whitespace-normal"
+          >
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => onNoShow(ticket)}
+              disabled={isBusy}
+              aria-busy={isNoShowPending ? 'true' : undefined}
+              aria-disabled={noShowLocked ? 'true' : undefined}
+              aria-describedby={noShowLocked ? `no-show-tooltip-${ticket.id}` : undefined}
+              aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.noShow : undefined}
+              data-recommended={isNoShowRecommended ? 'true' : 'false'}
+              className={cn(
+                'w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
+                isNoShowRecommended && 'shadow-sm'
+              )}
+            >
+              {isNoShowPending ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>Đang đánh dấu…</span>
+                </>
+              ) : (
+                'Vắng mặt'
+              )}
+            </Button>
+          </Tooltip>
+        </div>
       </div>
     </div>
   );
@@ -215,6 +271,8 @@ export function CallingTicketCard({
 export interface ServingTicketCardProps {
   ticket: CounterBoardTicket;
   isBusy: boolean;
+  isSelected?: boolean;
+  onSelect?: (ticketId: string) => void;
   pendingAction?: PendingCounterAction | null;
   onComplete: (ticket: CounterBoardTicket) => void;
   serviceStandardDuration?: number | null;
@@ -224,12 +282,15 @@ export interface ServingTicketCardProps {
 }
 
 /**
- * SERVING column card with the internal Service Point name, the live elapsed
- * service timer, and the Complete action.
+ * SERVING column card with explicit keyboard/pointer selection state, the
+ * internal Service Point name, the live elapsed service timer, and the
+ * Complete action.
  */
 export function ServingTicketCard({
   ticket,
   isBusy,
+  isSelected = false,
+  onSelect,
   pendingAction = null,
   onComplete,
   serviceStandardDuration = null,
@@ -242,69 +303,112 @@ export function ServingTicketCard({
   const isCompletePending =
     pendingAction?.type === 'complete' && pendingAction.ticketId === ticket.id;
 
+  const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ' || event.code === 'Space') {
+      event.preventDefault();
+      onSelect?.(ticket.id);
+    }
+  };
+
   return (
     <div
       role="region"
       data-testid={`serving-card-${ticket.id}`}
       data-ticket-id={ticket.id}
       data-card-status="SERVING"
-      tabIndex={-1}
+      data-selected={isSelected ? 'true' : 'false'}
+      tabIndex={0}
       aria-label={`Phiếu ${ticket.ticketCode}`}
-      className={cn('rounded-nt-pane border border-nt-rule bg-nt-surface p-3', focusRing())}
+      onClick={() => onSelect?.(ticket.id)}
+      onKeyDown={handleCardKeyDown}
+      className={cn(
+        'cursor-pointer overflow-hidden rounded-nt-pane bg-nt-surface transition-colors duration-150',
+        focusRing(),
+        isSelected
+          ? 'border-2 border-nt-brand shadow-sm'
+          : 'border border-nt-rule hover:border-nt-rule-strong'
+      )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-2 px-3 py-2.5',
+          isSelected && 'border-b border-nt-brand-border/60 bg-nt-brand-wash'
+        )}
+      >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-tabular font-mono text-base font-semibold text-nt-ink">
+          <span
+            className={cn(
+              'font-tabular font-mono text-base font-semibold',
+              isSelected ? 'text-nt-brand' : 'text-nt-ink'
+            )}
+          >
             {ticket.ticketCode}
           </span>
           <CustomerTypeBadge ticket={ticket} />
         </div>
+        {isSelected && (
+          <span
+            data-testid={`serving-selected-badge-${ticket.id}`}
+            className="inline-flex items-center rounded-full bg-nt-brand px-2.5 py-0.5 text-[11px] font-semibold text-nt-on-brand"
+          >
+            {shortcutsEnabled ? `Đang chọn · ${COUNTER_SHORTCUT_KEYS.complete}` : 'Đang chọn'}
+          </span>
+        )}
       </div>
 
-      <dl className="mt-2 space-y-1 text-xs text-nt-ink-muted">
-        <div className="flex gap-1">
-          <dt>Nhân viên quầy:</dt>
-          <dd className="font-medium text-nt-ink">{staffName}</dd>
-        </div>
-        <div className="flex gap-1">
-          <dt>Điểm phục vụ:</dt>
-          <dd className="font-medium text-nt-ink">{providerName}</dd>
-        </div>
-      </dl>
+      <div className={cn('px-3 pb-3', isSelected ? 'pt-2.5' : 'pt-0')}>
+        <dl className="space-y-1 text-xs text-nt-ink-muted">
+          <div className="flex gap-1">
+            <dt>Nhân viên quầy:</dt>
+            <dd className="font-medium text-nt-ink">{staffName}</dd>
+          </div>
+          <div className="flex gap-1">
+            <dt>Điểm phục vụ:</dt>
+            <dd className="font-medium text-nt-ink">{providerName}</dd>
+          </div>
+        </dl>
 
-      <div className="mt-2">
-        <p className="text-[11px] font-medium text-nt-ink-subtle">Thời gian phục vụ</p>
-        <div data-slot="serving-timer" data-testid={`serving-timer-${ticket.id}`}>
-          <ServingServiceTimer
-            ticket={ticket}
-            serviceStandardDuration={serviceStandardDuration}
-            serverNowMs={serverNowMs}
-            autoCompletionEnabled={autoCompletionEnabled}
-          />
-        </div>
-      </div>
-
-      <div className="mt-3">
-        <Button
-          size="sm"
-          onClick={() => onComplete(ticket)}
-          disabled={isBusy}
-          aria-busy={isCompletePending ? 'true' : undefined}
-          aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.complete : undefined}
-        >
-          {isCompletePending ? (
-            <>
-              <Loader2
-                className="h-4 w-4 animate-spin motion-reduce:animate-none"
-                strokeWidth={1.5}
-                aria-hidden="true"
+        <div className="mt-2.5 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-medium text-nt-ink-subtle">Thời gian phục vụ</p>
+            <div data-slot="serving-timer" data-testid={`serving-timer-${ticket.id}`}>
+              <ServingServiceTimer
+                ticket={ticket}
+                serviceStandardDuration={serviceStandardDuration}
+                serverNowMs={serverNowMs}
+                autoCompletionEnabled={autoCompletionEnabled}
               />
-              <span>Đang hoàn thành…</span>
-            </>
-          ) : (
-            'Hoàn thành'
-          )}
-        </Button>
+            </div>
+          </div>
+
+          <Button
+            variant={isSelected ? 'default' : 'secondary'}
+            size="sm"
+            onClick={(event) => {
+              event.stopPropagation();
+              onComplete(ticket);
+            }}
+            disabled={isBusy}
+            aria-busy={isCompletePending ? 'true' : undefined}
+            aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.complete : undefined}
+          >
+            {isCompletePending ? (
+              <>
+                <Loader2
+                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span>Đang hoàn thành…</span>
+              </>
+            ) : (
+              'Hoàn thành'
+            )}
+          </Button>
+        </div>
       </div>
     </div>
   );

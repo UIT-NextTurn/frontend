@@ -1,23 +1,12 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 
-import {
-  authUserSummarySchema,
-  backendAuthTokenDataSchema,
-  computePortalDestination,
-} from '@/features/auth/auth-session.schema';
 import {
   clearSessionCookies,
   getServerAuthCookies,
   setSessionCookies,
 } from '@/lib/auth/session-cookies';
+import { refreshServerSession } from '@/lib/bff/auth-token-proxy';
 import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
-import { getServerEnv } from '@/lib/env';
-
-const backendTokenSuccessSchema = z.object({
-  success: z.literal(true),
-  data: backendAuthTokenDataSchema,
-});
 
 function sanitizeResumeNextPath(rawNext: string | null): string | null {
   if (!rawNext) {
@@ -68,62 +57,14 @@ export async function GET(request: Request) {
     return redirectToLoginAndClear(origin, loginPath);
   }
 
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
+  const refreshed = await refreshServerSession(refreshToken);
+  if (!refreshed.ok) {
     return redirectToLoginAndClear(origin, loginPath);
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${backendUrl}/api/v1/auth/refresh`, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({ refreshToken }),
-    });
-  } catch {
-    return redirectToLoginAndClear(origin, loginPath);
-  }
-
-  if (!upstream.ok) {
-    return redirectToLoginAndClear(origin, loginPath);
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return redirectToLoginAndClear(origin, loginPath);
-  }
-
-  const verifiedToken = backendTokenSuccessSchema.safeParse(payload);
-  if (!verifiedToken.success) {
-    return redirectToLoginAndClear(origin, loginPath);
-  }
-
-  const tokenData = verifiedToken.data.data;
-  const fallbackPortal = computePortalDestination(tokenData.primaryRole, tokenData.tenantCode);
-  const parsedSummary = authUserSummarySchema.safeParse({
-    userId: tokenData.userId,
-    email: tokenData.email,
-    fullName: tokenData.fullName?.trim() || tokenData.email,
-    primaryRole: tokenData.primaryRole,
-    roles: tokenData.roles,
-    tenantCode: tokenData.tenantCode?.trim() ?? null,
-  });
-
-  if (!fallbackPortal || !parsedSummary.success) {
-    return redirectToLoginAndClear(origin, loginPath);
-  }
-
-  const destination = safeNext ?? fallbackPortal;
+  const destination = safeNext ?? refreshed.redirectPath;
   const response = NextResponse.redirect(new URL(destination, origin), 307);
   response.headers.set('Cache-Control', 'no-store');
-  setSessionCookies(response, tokenData, parsedSummary.data);
+  setSessionCookies(response, refreshed.tokenData, refreshed.session);
   return response;
 }

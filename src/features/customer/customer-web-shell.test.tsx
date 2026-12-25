@@ -150,6 +150,9 @@ describe('CustomerWebShell', () => {
       </CustomerWebShell>
     );
 
+    const shellRoot = container.querySelector('[data-customer-web-shell="true"]');
+    expect(shellRoot).toHaveAttribute('data-tenant-theme', 'customer');
+
     const contentWrapper = container.querySelector('[data-customer-web-shell="true"] > main');
     expect(contentWrapper).not.toBeNull();
     expect(contentWrapper).toHaveAttribute('id', 'main-content');
@@ -167,6 +170,7 @@ describe('CustomerWebShell', () => {
 
     const widgetMain = screen.getByTestId('widget-child');
     expect(widgetMain.tagName).toBe('MAIN');
+    expect(widgetMain).toHaveAttribute('data-tenant-theme', 'customer');
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(

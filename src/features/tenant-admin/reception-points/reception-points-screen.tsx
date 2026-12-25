@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Eye, Plus, Power, Printer, QrCode, RefreshCw } from 'lucide-react';
+import { Copy, Eye, Plus, Power, QrCode, RefreshCw } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -25,6 +25,7 @@ import { FormPaneSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
+import { ReceptionQrPoster } from '@/features/tenant-admin/reception-points/reception-qr-poster';
 import {
   type CreateReceptionPointPayload,
   createReceptionPointSchema,
@@ -37,6 +38,7 @@ import {
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
 import type { PaginatedResult } from '@/lib/bff/pagination';
+import { type CopyFeedbackStatus, copyTextWithFallback } from '@/lib/clipboard';
 
 export interface ReceptionPointsScreenProps {
   tenantSlug: string;
@@ -53,7 +55,8 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
   const [createOpen, setCreateOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<CopyFeedbackStatus>('idle');
+  const [copyError, setCopyError] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -237,21 +240,38 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
     },
   });
 
+  const handleSelectPoint = (pointId: string) => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setCopyStatus('idle');
+    setCopyError(null);
+    setSelectedPointId(pointId);
+  };
+
   const handleCopyUrl = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedUrl(true);
+    const copied = await copyTextWithFallback(url);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+
+    if (copied) {
+      setCopyStatus('copied');
+      setCopyError(null);
       announce('Đã sao chép đường dẫn check-in vào bảng nhớ tạm.', 'polite');
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
       copyTimerRef.current = window.setTimeout(() => {
         copyTimerRef.current = null;
-        setCopiedUrl(false);
+        setCopyStatus('idle');
       }, 2000);
-    } catch {
-      setCopiedUrl(false);
+      return;
     }
+
+    const message = 'Không thể sao chép đường dẫn tự động. Vui lòng sao chép thủ công.';
+    setCopyStatus('error');
+    setCopyError(message);
+    announce(message, 'assertive');
   };
 
   const openCreateDrawer = () => {
@@ -268,9 +288,12 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
   };
 
   return (
-    <div data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
-      <div className="mx-auto max-w-[1240px] space-y-5">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-nt-rule pb-4">
+    <div
+      data-mode="operational"
+      className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6 print:bg-nt-surface print:p-0"
+    >
+      <div className="mx-auto max-w-[1240px] space-y-5 print:max-w-none print:space-y-0">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-nt-rule pb-4 print:hidden">
           <div className="space-y-1">
             <h1 className="text-xl font-semibold tracking-tight text-nt-ink">Điểm tiếp đón</h1>
             <p className="text-sm text-nt-ink-muted">
@@ -284,7 +307,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         </header>
 
         {pointsQuery.isError && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="print:hidden">
             <AlertDescription>
               {pointsQuery.error instanceof TenantAdminApiError
                 ? pointsQuery.error.message
@@ -294,13 +317,13 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         )}
 
         {statusError && deactivatingPoint === null && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="print:hidden">
             <AlertDescription>{statusError}</AlertDescription>
           </Alert>
         )}
 
-        <div className="grid gap-5 lg:grid-cols-12">
-          <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface lg:col-span-7">
+        <div className="grid gap-5 lg:grid-cols-12 print:block">
+          <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface lg:col-span-7 print:hidden">
             <div className="overflow-x-auto">
               <DataTable>
                 <DataTableCaption>Danh sách điểm tiếp đón</DataTableCaption>
@@ -383,7 +406,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                                 className="min-h-[34px] px-2.5 text-xs"
                                 aria-label={`Xem QR ${point.pointName}`}
                                 aria-pressed={isSelected}
-                                onClick={() => setSelectedPointId(point.id)}
+                                onClick={() => handleSelectPoint(point.id)}
                               >
                                 <Eye className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                                 <span>Xem QR</span>
@@ -439,16 +462,16 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
             </div>
           </section>
 
-          <section className="lg:col-span-5">
+          <section className="lg:col-span-5 print:w-full">
             {!selectedPoint ? (
-              <ArchitecturalPane>
+              <ArchitecturalPane className="print:hidden">
                 <ArchitecturalPaneContent className="py-10 text-center text-sm text-nt-ink-muted">
                   Chọn một điểm tiếp đón bên trái để xem thông tin chi tiết và mã QR.
                 </ArchitecturalPaneContent>
               </ArchitecturalPane>
             ) : (
-              <ArchitecturalPane>
-                <ArchitecturalPaneHeader>
+              <ArchitecturalPane className="print:border-0 print:bg-nt-surface print:shadow-none">
+                <ArchitecturalPaneHeader className="print:hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <ArchitecturalPaneTitle>{selectedPoint.pointName}</ArchitecturalPaneTitle>
@@ -463,8 +486,8 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                   </div>
                 </ArchitecturalPaneHeader>
 
-                <ArchitecturalPaneContent className="space-y-4">
-                  <dl className="grid grid-cols-2 gap-3 rounded-nt-control border border-nt-rule bg-nt-paper p-3.5 text-xs">
+                <ArchitecturalPaneContent className="space-y-4 print:space-y-0 print:p-0">
+                  <dl className="grid grid-cols-2 gap-3 rounded-nt-control border border-nt-rule bg-nt-paper p-3.5 text-xs print:hidden">
                     <div>
                       <dt className="text-nt-ink-muted">Vị trí</dt>
                       <dd className="mt-0.5 font-medium text-nt-ink">
@@ -496,7 +519,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                   {selectedPoint.status === 'INACTIVE' ? (
                     <div
                       role="status"
-                      className="rounded-nt-control border border-dashed border-nt-rule-strong bg-nt-well p-6 text-center text-sm text-nt-ink-muted"
+                      className="rounded-nt-control border border-dashed border-nt-rule-strong bg-nt-well p-6 text-center text-sm text-nt-ink-muted print:hidden"
                     >
                       <QrCode
                         className="mx-auto mb-2 h-8 w-8 text-nt-ink-subtle"
@@ -509,9 +532,11 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                       </p>
                     </div>
                   ) : qrQuery.isLoading ? (
-                    <FormPaneSkeleton fields={2} showActions={false} label="Đang tải mã QR…" />
+                    <div className="print:hidden">
+                      <FormPaneSkeleton fields={2} showActions={false} label="Đang tải mã QR…" />
+                    </div>
                   ) : qrQuery.isError ? (
-                    <Alert variant="destructive">
+                    <Alert variant="destructive" className="print:hidden">
                       <AlertDescription>
                         {qrQuery.error instanceof TenantAdminApiError
                           ? qrQuery.error.message
@@ -519,76 +544,127 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                       </AlertDescription>
                     </Alert>
                   ) : qrQuery.data ? (
-                    <div className="space-y-3 rounded-nt-control border border-nt-rule bg-nt-paper p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-nt-ink">
-                          {selectedPoint.qrMode === 'STATIC'
-                            ? 'Áp phích QR tĩnh tại điểm tiếp đón'
-                            : 'Mã QR động đang hiển thị'}
-                        </span>
-                        {selectedPoint.qrMode === 'DYNAMIC' && countdownSeconds !== null && (
-                          <span className="font-tabular rounded-nt-instrument border border-nt-brand-border bg-nt-brand-wash px-2 py-0.5 text-xs font-semibold text-nt-brand">
-                            Làm mới sau {countdownSeconds}s
-                          </span>
+                    selectedPoint.qrMode === 'STATIC' ? (
+                      <div className="space-y-3 print:space-y-0">
+                        <ReceptionQrPoster
+                          tenantSlug={tenantSlug}
+                          point={selectedPoint}
+                          qr={qrQuery.data}
+                          secondaryActions={
+                            <>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="min-h-[38px] text-xs text-nt-ink-muted hover:text-nt-ink"
+                                onClick={() => void handleCopyUrl(qrQuery.data!.checkInUrl)}
+                              >
+                                <Copy
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {copyStatus === 'copied' ? 'Đã sao chép' : 'Sao chép đường dẫn'}
+                                </span>
+                              </Button>
+
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="min-h-[38px] text-xs text-nt-ink-muted hover:text-nt-ink"
+                                onClick={() => {
+                                  setRotateError(null);
+                                  setRotatingPoint(selectedPoint);
+                                }}
+                              >
+                                <RefreshCw
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
+                                />
+                                <span>Làm mới mã QR</span>
+                              </Button>
+                            </>
+                          }
+                        />
+
+                        {copyStatus === 'error' && copyError && (
+                          <Alert variant="destructive" className="print:hidden">
+                            <AlertDescription>{copyError}</AlertDescription>
+                          </Alert>
                         )}
                       </div>
+                    ) : (
+                      <div className="space-y-3 rounded-nt-control border border-nt-rule bg-nt-paper p-4 print:hidden">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-nt-ink">
+                            Mã QR động đang hiển thị
+                          </span>
+                          {countdownSeconds !== null && (
+                            <span className="font-tabular rounded-nt-instrument border border-nt-brand-border bg-nt-brand-wash px-2 py-0.5 text-xs font-semibold text-nt-brand">
+                              Làm mới sau {countdownSeconds}s
+                            </span>
+                          )}
+                        </div>
 
-                      <div className="flex flex-col items-center rounded-nt-control border border-nt-rule bg-nt-surface p-4 text-center">
-                        <QRCodeSVG
-                          value={qrQuery.data.checkInUrl}
-                          size={192}
-                          level="M"
-                          includeMargin
-                          fgColor="var(--nt-ink)"
-                          bgColor="var(--nt-surface)"
-                          role="img"
-                          aria-label={`Mã QR check-in ${selectedPoint.pointName}`}
-                        />
-                        <p className="mt-2 break-all font-mono text-[11px] text-nt-ink-muted">
-                          {qrQuery.data.checkInUrl}
-                        </p>
-                      </div>
+                        <div className="flex flex-col items-center rounded-nt-control border border-nt-rule bg-nt-surface p-4 text-center">
+                          <QRCodeSVG
+                            value={qrQuery.data.checkInUrl}
+                            size={192}
+                            level="M"
+                            includeMargin
+                            fgColor="var(--nt-ink)"
+                            bgColor="var(--nt-surface)"
+                            role="img"
+                            aria-label={`Mã QR check-in ${selectedPoint.pointName}`}
+                          />
+                          <p className="mt-2 break-all font-mono text-[11px] text-nt-ink-muted">
+                            {qrQuery.data.checkInUrl}
+                          </p>
+                        </div>
 
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          className="min-h-[36px] text-xs"
-                          onClick={() => void handleCopyUrl(qrQuery.data!.checkInUrl)}
-                        >
-                          <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                          <span>{copiedUrl ? 'Đã sao chép' : 'Sao chép đường dẫn'}</span>
-                        </Button>
+                        {copyStatus === 'error' && copyError && (
+                          <Alert variant="destructive">
+                            <AlertDescription>{copyError}</AlertDescription>
+                          </Alert>
+                        )}
 
-                        {selectedPoint.qrMode === 'STATIC' && (
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                           <Button
                             type="button"
                             variant="secondary"
                             size="sm"
                             className="min-h-[36px] text-xs"
-                            onClick={() => window.print()}
+                            onClick={() => void handleCopyUrl(qrQuery.data!.checkInUrl)}
                           >
-                            <Printer className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                            <span>In áp phích QR</span>
+                            <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                            <span>
+                              {copyStatus === 'copied' ? 'Đã sao chép' : 'Sao chép đường dẫn'}
+                            </span>
                           </Button>
-                        )}
 
-                        <Button
-                          type="button"
-                          variant="default"
-                          size="sm"
-                          className="min-h-[36px] text-xs"
-                          onClick={() => {
-                            setRotateError(null);
-                            setRotatingPoint(selectedPoint);
-                          }}
-                        >
-                          <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                          <span>Làm mới mã QR</span>
-                        </Button>
+                          <Button
+                            type="button"
+                            variant="default"
+                            size="sm"
+                            className="min-h-[36px] text-xs"
+                            onClick={() => {
+                              setRotateError(null);
+                              setRotatingPoint(selectedPoint);
+                            }}
+                          >
+                            <RefreshCw
+                              className="h-3.5 w-3.5"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                            <span>Làm mới mã QR</span>
+                          </Button>
+                        </div>
                       </div>
-                    </div>
+                    )
                   ) : null}
                 </ArchitecturalPaneContent>
               </ArchitecturalPane>

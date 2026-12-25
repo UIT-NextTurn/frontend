@@ -534,4 +534,30 @@ describe('PerforatedTicketView', () => {
       jest.useRealTimers();
     }
   });
+
+  it('scopes standalone ticket views under data-tenant-theme="customer" while isolating the SERVING status banner', () => {
+    const harness = createMockEventSourceHarness();
+    const { container } = render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({
+          status: 'SERVING',
+          counterLabel: 'Phòng 102',
+          approachingTurnAlert: false,
+        })}
+        eventSourceFactory={harness.factory}
+      />
+    );
+
+    const themedRoot = container.querySelector('[data-tenant-theme="customer"]');
+    expect(themedRoot).not.toBeNull();
+
+    const servingBanner = container.querySelector('[data-ticket-status-banner="SERVING"]');
+    expect(servingBanner).not.toBeNull();
+    expect(servingBanner?.className).toContain('border-nt-status-positive-border');
+    expect(servingBanner?.className).toContain('bg-nt-status-positive-wash');
+    expect(servingBanner?.className).toContain('text-nt-status-positive-ink');
+    expect(servingBanner?.className).not.toContain('bg-nt-brand-wash');
+  });
 });

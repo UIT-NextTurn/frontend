@@ -224,17 +224,32 @@ describe('counter keyboard shortcuts', () => {
     expect(resolveCounterShortcut({ key: 'c', altKey: true, target: tab })).toBeNull();
   });
 
-  it('resolves the sole SERVING card, or an explicitly focused SERVING card', () => {
+  it('resolves the sole SERVING card, an explicitly selected SERVING card, or a focused SERVING card', () => {
     const first = makeTicket({ id: 't-1', ticketCode: 'C-001' });
     const second = makeTicket({ id: 't-2', ticketCode: 'C-002' });
     const calling = makeTicket({ id: 't-3', ticketCode: 'B-001', status: 'CALLING' });
 
     expect(resolveServingShortcutTarget([], null)).toEqual({ kind: 'none' });
-    expect(resolveServingShortcutTarget([calling], 't-3')).toEqual({ kind: 'none' });
+    expect(resolveServingShortcutTarget([calling], 't-3', 't-3')).toEqual({ kind: 'none' });
     expect(resolveServingShortcutTarget([first], null)).toEqual({ kind: 'target', ticket: first });
     expect(resolveServingShortcutTarget([first, second], 't-2')).toEqual({
       kind: 'target',
       ticket: second,
+    });
+    expect(resolveServingShortcutTarget([first, second], null, 't-1')).toEqual({
+      kind: 'target',
+      ticket: first,
+    });
+    expect(resolveServingShortcutTarget([first, second], 't-2', 't-1')).toEqual({
+      kind: 'target',
+      ticket: first,
+    });
+    expect(resolveServingShortcutTarget([first, second], 't-2', 't-stale')).toEqual({
+      kind: 'target',
+      ticket: second,
+    });
+    expect(resolveServingShortcutTarget([first, second], null, 't-stale')).toEqual({
+      kind: 'ambiguous',
     });
     expect(resolveServingShortcutTarget([first, second], null)).toEqual({ kind: 'ambiguous' });
     expect(resolveServingShortcutTarget([first, second], 't-missing')).toEqual({

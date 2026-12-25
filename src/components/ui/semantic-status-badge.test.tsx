@@ -65,9 +65,9 @@ describe('SemanticStatusBadge', () => {
     expect(classesFor('CALLING')).toContain('bg-nt-amber-wash');
     expect(classesFor('CALLING')).toContain('text-nt-amber-ink');
 
-    expect(classesFor('SERVING')).toContain('border-nt-brand-border');
-    expect(classesFor('SERVING')).toContain('bg-nt-brand-wash');
-    expect(classesFor('SERVING')).toContain('text-nt-brand');
+    expect(classesFor('SERVING')).toContain('border-nt-status-positive-border');
+    expect(classesFor('SERVING')).toContain('bg-nt-status-positive-wash');
+    expect(classesFor('SERVING')).toContain('text-nt-status-positive-ink');
 
     expect(classesFor('COMPLETED')).toContain('border-nt-moss-border');
     expect(classesFor('COMPLETED')).toContain('bg-nt-moss-wash');
@@ -78,10 +78,28 @@ describe('SemanticStatusBadge', () => {
     expect(classesFor('NO_SHOW')).toContain('bg-nt-crimson-wash');
     expect(classesFor('NO_SHOW')).toContain('text-nt-crimson-ink');
 
-    expect(classesFor('APPOINTMENT')).toContain('bg-nt-brand');
-    expect(classesFor('APPOINTMENT')).toContain('text-nt-on-brand');
+    expect(classesFor('APPOINTMENT')).toContain('bg-nt-status-appointment-bg');
+    expect(classesFor('APPOINTMENT')).toContain('text-nt-status-appointment-ink');
 
     expect(classesFor('WALK_IN')).toContain('border-nt-rule-strong');
     expect(classesFor('WALK_IN')).toContain('bg-nt-surface');
+  });
+
+  it('isolates SERVING and APPOINTMENT badges from tenant brand tokens inside scoped customer portals', () => {
+    const { container } = render(
+      <div data-tenant-theme="customer">
+        <SemanticStatusBadge status="SERVING" />
+        <SemanticStatusBadge status="APPOINTMENT" />
+      </div>
+    );
+
+    const servingClasses = container.querySelector('[data-status="SERVING"]')?.className ?? '';
+    const appointmentClasses =
+      container.querySelector('[data-status="APPOINTMENT"]')?.className ?? '';
+
+    for (const classList of [servingClasses, appointmentClasses]) {
+      expect(classList).not.toContain('nt-brand');
+      expect(classList).not.toContain('nt-tenant-brand');
+    }
   });
 });

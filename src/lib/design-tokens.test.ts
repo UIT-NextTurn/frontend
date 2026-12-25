@@ -18,7 +18,10 @@ const TOKENS = {
 
   '--nt-customer-canvas': '#f6f8f7',
   '--nt-customer-card': '#ffffff',
-  '--nt-tenant-brand': 'var(--nt-brand)',
+  '--nt-tenant-brand': '#0e5a4f',
+  '--nt-tenant-brand-strong': 'var(--nt-tenant-brand)',
+  '--nt-tenant-brand-wash': 'var(--nt-well)',
+  '--nt-tenant-brand-border': 'var(--nt-tenant-brand)',
   '--nt-tenant-brand-contrast': '#ffffff',
   '--nt-ticket-perforation': '#cbd5d0',
 
@@ -47,6 +50,11 @@ const TOKENS = {
   '--nt-crimson-ink': '#b42318',
   '--nt-crimson-wash': '#fee4e2',
   '--nt-crimson-border': '#fca5a5',
+  '--nt-status-positive-ink': '#0e5a4f',
+  '--nt-status-positive-wash': '#e3f1ee',
+  '--nt-status-positive-border': '#86b8b0',
+  '--nt-status-appointment-bg': '#0e5a4f',
+  '--nt-status-appointment-ink': '#ffffff',
 
   '--nt-focus-ring': '#0e5a4f',
   '--nt-focus-ring-inverse': '#f3f5f4',

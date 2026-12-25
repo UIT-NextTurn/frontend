@@ -191,6 +191,7 @@ export function RouteRecoveryView({
     <Wrapper
       data-recovery-mode={mode}
       data-recovery-kind={kind}
+      data-tenant-theme={mode === 'customer' || mode === 'widget' ? 'customer' : undefined}
       className={getContainerClassName(mode, contained)}
     >
       <Card className={getCardClassName(mode)}>

@@ -214,7 +214,10 @@ export function CheckInLandingShell({
   }, []);
 
   return (
-    <main className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
+    <main
+      data-tenant-theme="customer"
+      className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10"
+    >
       <div className="mx-auto w-full max-w-md space-y-5">
         <header className="space-y-1">
           <p className="text-sm font-semibold text-nt-ink-muted">{tenantName}</p>

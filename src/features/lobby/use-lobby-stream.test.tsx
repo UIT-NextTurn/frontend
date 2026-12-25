@@ -89,7 +89,74 @@ describe('useLobbyStream', () => {
       isReset: true,
       resetReason: 'WORK_DATE_ROLLOVER',
       lastEventId: 'boot.1',
+      ticket: null,
+      announcementMessage: null,
     });
+  });
+
+  it('projects ticket through the allowlist and exposes announcementMessage on call/recall frames', () => {
+    const harness = createMockEventSourceHarness();
+    const { result } = renderHook(() =>
+      useLobbyStream({ tenantCode: TENANT_CODE, eventSourceFactory: harness.factory })
+    );
+
+    act(() => {
+      latestSource(harness.sources).emitOpen();
+      latestSource(harness.sources).emitEvent(
+        'TICKET_RECALLED',
+        JSON.stringify({
+          eventType: 'TICKET_RECALLED',
+          ticket: {
+            id: 'secret-id',
+            ticketCode: 'A-001',
+            serviceName: 'Khám tổng quát',
+            counterLabel: 'Quầy 01',
+            status: 'CALLING',
+            recallCount: 1,
+            calledAt: '2026-12-11T08:00:00',
+            servedAt: null,
+            customerName: 'Trần Văn B',
+            customerPhone: '0987654321',
+          },
+          announcementMessage: 'Gọi lại số A-001, mời tới Quầy 01.',
+          display: {
+            tenantCode: TENANT_CODE,
+            workDate: '2026-12-11',
+            callingTickets: [
+              {
+                ticketCode: 'A-001',
+                serviceName: 'Khám tổng quát',
+                counterLabel: 'Quầy 01',
+                status: 'CALLING',
+                recallCount: 1,
+                calledAt: '2026-12-11T08:00:00',
+              },
+            ],
+            servingTickets: [],
+          },
+        }),
+        'boot.2'
+      );
+    });
+
+    expect(result.current.lastEvent).toEqual({
+      eventName: 'TICKET_RECALLED',
+      isReset: false,
+      resetReason: null,
+      lastEventId: 'boot.2',
+      ticket: {
+        ticketCode: 'A-001',
+        serviceName: 'Khám tổng quát',
+        counterLabel: 'Quầy 01',
+        status: 'CALLING',
+        recallCount: 1,
+        calledAt: '2026-12-11T08:00:00',
+        servedAt: null,
+      },
+      announcementMessage: 'Gọi lại số A-001, mời tới Quầy 01.',
+    });
+    expect(JSON.stringify(result.current.lastEvent)).not.toContain('Trần Văn B');
+    expect(JSON.stringify(result.current.lastEvent)).not.toContain('secret-id');
   });
 
   it('replaces the board wholesale when a later frame carries a new display', () => {

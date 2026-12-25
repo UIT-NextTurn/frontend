@@ -3,7 +3,10 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 
 import type { AuthUserSummary } from '@/features/auth/auth-session.schema';
-import { getServerAuthCookies } from '@/lib/auth/session-cookies';
+import {
+  refreshBffSessionAfterUnauthorized,
+  resolveBffSessionCookies,
+} from '@/lib/bff/auth-token-proxy';
 import {
   buildBffErrorResponse,
   buildMappedBackendErrorResponse,
@@ -67,18 +70,12 @@ export interface BuildPlatformAdminProxyErrorOptions {
  * `Platform Administrator` (`SUPERADMIN`) session and a configured backend URL.
  */
 export async function requirePlatformAdminBff(): Promise<PlatformAdminBffAuthResult> {
-  const { accessToken, session } = await getServerAuthCookies();
-  if (!accessToken || !session) {
-    return {
-      ok: false,
-      response: buildBffErrorResponse(
-        401,
-        'SYS_008',
-        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-      ),
-    };
+  const resolved = await resolveBffSessionCookies();
+  if (!resolved.ok) {
+    return resolved;
   }
 
+  const { accessToken, session } = resolved;
   if (session.primaryRole !== 'SUPERADMIN') {
     return {
       ok: false,
@@ -112,49 +109,32 @@ export async function requirePlatformAdminBff(): Promise<PlatformAdminBffAuthRes
   };
 }
 
-/**
- * Proxies a Platform Administrator request to the upstream Spring Boot API
- * with `cache: 'no-store'`, `credentials: 'omit'`, `Accept: 'application/json'`,
- * and the authenticated Bearer token.
- */
-export async function proxyPlatformAdminBackend(
-  input: ProxyPlatformAdminBackendInput
+async function executePlatformAdminBackendFetch(
+  url: string,
+  method: ProxyPlatformAdminBackendInput['method'],
+  accessToken: string,
+  body: unknown
 ): Promise<ProxyPlatformAdminBackendResult> {
-  const url = new URL(`${input.auth.backendUrl}${input.path}`);
-  if (input.query instanceof URLSearchParams) {
-    input.query.forEach((value, key) => {
-      if (value !== '') {
-        url.searchParams.set(key, value);
-      }
-    });
-  } else if (input.query) {
-    for (const [key, value] of Object.entries(input.query)) {
-      if (value !== undefined && value !== '') {
-        url.searchParams.set(key, value);
-      }
-    }
-  }
-
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    Authorization: `Bearer ${input.auth.accessToken}`,
+    Authorization: `Bearer ${accessToken}`,
   };
 
   const init: RequestInit = {
-    method: input.method,
+    method,
     cache: 'no-store',
     credentials: 'omit',
     headers,
   };
 
-  if (input.body !== undefined) {
+  if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(input.body);
+    init.body = JSON.stringify(body);
   }
 
   let upstream: Response;
   try {
-    upstream = await fetch(url.toString(), init);
+    upstream = await fetch(url, init);
   } catch {
     return {
       ok: false,
@@ -202,6 +182,52 @@ export async function proxyPlatformAdminBackend(
     status: upstream.status,
     payload,
   };
+}
+
+/**
+ * Proxies a Platform Administrator request to the upstream Spring Boot API
+ * with `cache: 'no-store'`, `credentials: 'omit'`, `Accept: 'application/json'`,
+ * and the authenticated Bearer token.
+ * On an upstream 401 (e.g., clock skew), refreshes tokens once and retries.
+ */
+export async function proxyPlatformAdminBackend(
+  input: ProxyPlatformAdminBackendInput
+): Promise<ProxyPlatformAdminBackendResult> {
+  const url = new URL(`${input.auth.backendUrl}${input.path}`);
+  if (input.query instanceof URLSearchParams) {
+    input.query.forEach((value, key) => {
+      if (value !== '') {
+        url.searchParams.set(key, value);
+      }
+    });
+  } else if (input.query) {
+    for (const [key, value] of Object.entries(input.query)) {
+      if (value !== undefined && value !== '') {
+        url.searchParams.set(key, value);
+      }
+    }
+  }
+
+  const firstAttempt = await executePlatformAdminBackendFetch(
+    url.toString(),
+    input.method,
+    input.auth.accessToken,
+    input.body
+  );
+
+  if (!firstAttempt.ok && firstAttempt.status === 401 && !firstAttempt.networkError) {
+    const refreshed = await refreshBffSessionAfterUnauthorized(input.auth.accessToken);
+    if (refreshed && refreshed.session.primaryRole === 'SUPERADMIN') {
+      return executePlatformAdminBackendFetch(
+        url.toString(),
+        input.method,
+        refreshed.tokenData.accessToken,
+        input.body
+      );
+    }
+  }
+
+  return firstAttempt;
 }
 
 /**

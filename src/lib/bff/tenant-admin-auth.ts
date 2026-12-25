@@ -4,7 +4,10 @@ import type { NextResponse } from 'next/server';
 import type { z } from 'zod';
 
 import type { AuthUserSummary } from '@/features/auth/auth-session.schema';
-import { getServerAuthCookies } from '@/lib/auth/session-cookies';
+import {
+  refreshBffSessionAfterUnauthorized,
+  resolveBffSessionCookies,
+} from '@/lib/bff/auth-token-proxy';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import {
   backendErrorEnvelopeSchema,
@@ -41,18 +44,12 @@ export async function requireTenantAdminSession(
     }
   }
 
-  const { accessToken, session } = await getServerAuthCookies();
-  if (!accessToken || !session) {
-    return {
-      ok: false,
-      response: buildBffErrorResponse(
-        401,
-        'SYS_008',
-        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-      ),
-    };
+  const resolved = await resolveBffSessionCookies();
+  if (!resolved.ok) {
+    return resolved;
   }
 
+  const { accessToken, session } = resolved;
   if (session.primaryRole !== 'TENANT_ADMIN' || !session.tenantCode) {
     return {
       ok: false,
@@ -92,57 +89,32 @@ export type ProxyTenantBackendResult =
       configError?: boolean;
     };
 
-/**
- * Proxies a Tenant Administrator request to the upstream Spring Boot API,
- * injecting `Authorization` and server-derived `X-Tenant-Code`.
- */
-export async function proxyTenantBackend(
-  input: ProxyTenantBackendInput
+async function executeTenantBackendFetch(
+  url: string,
+  method: ProxyTenantBackendInput['method'],
+  accessToken: string,
+  tenantCode: string,
+  body: unknown
 ): Promise<ProxyTenantBackendResult> {
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch (error) {
-    if (error instanceof ServerEnvError) {
-      return {
-        ok: false,
-        status: 500,
-        payload: null,
-        retryAfterHeader: null,
-        configError: true,
-      };
-    }
-    throw error;
-  }
-
-  const url = new URL(`${backendUrl}${input.path}`);
-  if (input.query) {
-    for (const [key, value] of Object.entries(input.query)) {
-      if (value !== undefined && value !== '') {
-        url.searchParams.set(key, value);
-      }
-    }
-  }
-
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    Authorization: `Bearer ${input.accessToken}`,
-    'X-Tenant-Code': input.tenantCode,
+    Authorization: `Bearer ${accessToken}`,
+    'X-Tenant-Code': tenantCode,
   };
 
   const init: RequestInit = {
-    method: input.method,
+    method,
     headers,
     cache: 'no-store',
   };
 
-  if (input.body !== undefined) {
+  if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(input.body);
+    init.body = JSON.stringify(body);
   }
 
   try {
-    const response = await fetch(url.toString(), init);
+    const response = await fetch(url, init);
     const retryAfterHeader = response.headers.get('retry-after');
     let payload: unknown = null;
     try {
@@ -176,38 +148,14 @@ export async function proxyTenantBackend(
   }
 }
 
-export interface ProxyTenantBackendDownloadInput {
-  path: string;
-  accessToken: string;
-  tenantCode: string;
-  query?: Record<string, string | undefined>;
-}
-
-export type ProxyTenantBackendDownloadResult =
-  | {
-      ok: true;
-      status: number;
-      body: ArrayBuffer;
-      contentType: string | null;
-      contentDisposition: string | null;
-    }
-  | {
-      ok: false;
-      status: number;
-      payload: unknown;
-      retryAfterHeader: string | null;
-      networkError?: boolean;
-      configError?: boolean;
-    };
-
 /**
- * Proxies a Tenant Administrator binary download request to the upstream Spring
- * Boot API, preserving upstream download headers while injecting auth and tenant
- * headers server-side.
+ * Proxies a Tenant Administrator request to the upstream Spring Boot API,
+ * injecting `Authorization` and server-derived `X-Tenant-Code`.
+ * On an upstream 401 (e.g., clock skew), refreshes tokens once and retries.
  */
-export async function proxyTenantBackendDownload(
-  input: ProxyTenantBackendDownloadInput
-): Promise<ProxyTenantBackendDownloadResult> {
+export async function proxyTenantBackend(
+  input: ProxyTenantBackendInput
+): Promise<ProxyTenantBackendResult> {
   let backendUrl: string;
   try {
     backendUrl = getServerEnv().backendUrl;
@@ -233,13 +181,70 @@ export async function proxyTenantBackendDownload(
     }
   }
 
+  const firstAttempt = await executeTenantBackendFetch(
+    url.toString(),
+    input.method,
+    input.accessToken,
+    input.tenantCode,
+    input.body
+  );
+
+  if (!firstAttempt.ok && firstAttempt.status === 401 && !firstAttempt.networkError) {
+    const refreshed = await refreshBffSessionAfterUnauthorized(input.accessToken);
+    if (
+      refreshed &&
+      refreshed.session.primaryRole === 'TENANT_ADMIN' &&
+      refreshed.session.tenantCode
+    ) {
+      return executeTenantBackendFetch(
+        url.toString(),
+        input.method,
+        refreshed.tokenData.accessToken,
+        refreshed.session.tenantCode,
+        input.body
+      );
+    }
+  }
+
+  return firstAttempt;
+}
+
+export interface ProxyTenantBackendDownloadInput {
+  path: string;
+  accessToken: string;
+  tenantCode: string;
+  query?: Record<string, string | undefined>;
+}
+
+export type ProxyTenantBackendDownloadResult =
+  | {
+      ok: true;
+      status: number;
+      body: ArrayBuffer;
+      contentType: string | null;
+      contentDisposition: string | null;
+    }
+  | {
+      ok: false;
+      status: number;
+      payload: unknown;
+      retryAfterHeader: string | null;
+      networkError?: boolean;
+      configError?: boolean;
+    };
+
+async function executeTenantBackendDownloadFetch(
+  url: string,
+  accessToken: string,
+  tenantCode: string
+): Promise<ProxyTenantBackendDownloadResult> {
   try {
-    const response = await fetch(url.toString(), {
+    const response = await fetch(url, {
       method: 'GET',
       headers: {
         Accept: '*/*',
-        Authorization: `Bearer ${input.accessToken}`,
-        'X-Tenant-Code': input.tenantCode,
+        Authorization: `Bearer ${accessToken}`,
+        'X-Tenant-Code': tenantCode,
       },
       cache: 'no-store',
     });
@@ -277,6 +282,63 @@ export async function proxyTenantBackendDownload(
       networkError: true,
     };
   }
+}
+
+/**
+ * Proxies a Tenant Administrator binary download request to the upstream Spring
+ * Boot API, preserving upstream download headers while injecting auth and tenant
+ * headers server-side.
+ */
+export async function proxyTenantBackendDownload(
+  input: ProxyTenantBackendDownloadInput
+): Promise<ProxyTenantBackendDownloadResult> {
+  let backendUrl: string;
+  try {
+    backendUrl = getServerEnv().backendUrl;
+  } catch (error) {
+    if (error instanceof ServerEnvError) {
+      return {
+        ok: false,
+        status: 500,
+        payload: null,
+        retryAfterHeader: null,
+        configError: true,
+      };
+    }
+    throw error;
+  }
+
+  const url = new URL(`${backendUrl}${input.path}`);
+  if (input.query) {
+    for (const [key, value] of Object.entries(input.query)) {
+      if (value !== undefined && value !== '') {
+        url.searchParams.set(key, value);
+      }
+    }
+  }
+
+  const firstAttempt = await executeTenantBackendDownloadFetch(
+    url.toString(),
+    input.accessToken,
+    input.tenantCode
+  );
+
+  if (!firstAttempt.ok && firstAttempt.status === 401 && !firstAttempt.networkError) {
+    const refreshed = await refreshBffSessionAfterUnauthorized(input.accessToken);
+    if (
+      refreshed &&
+      refreshed.session.primaryRole === 'TENANT_ADMIN' &&
+      refreshed.session.tenantCode
+    ) {
+      return executeTenantBackendDownloadFetch(
+        url.toString(),
+        refreshed.tokenData.accessToken,
+        refreshed.session.tenantCode
+      );
+    }
+  }
+
+  return firstAttempt;
 }
 
 /**

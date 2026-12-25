@@ -420,4 +420,310 @@ describe('ReceptionPointsScreen', () => {
       'Đã sao chép đường dẫn check-in vào bảng nhớ tạm.'
     );
   });
+
+  it('renders dedicated print poster with concrete hex QR colors, A4/A5 toggle, print, and SVG/PNG downloads for STATIC active points', async () => {
+    const user = userEvent.setup();
+    const staticPoints = [
+      {
+        id: 'rp-static-full',
+        pointCode: 'LOBBY-01',
+        pointName: 'Sảnh tiếp đón tầng 1',
+        locationLabel: 'Tầng 1 · Khu A',
+        serviceName: 'Khám tổng quát',
+        qrMode: 'STATIC',
+        rotationSeconds: null,
+        status: 'ACTIVE',
+      },
+      {
+        id: 'rp-static-minimal',
+        pointCode: 'LOBBY-03',
+        pointName: 'Quầy phụ',
+        locationLabel: null,
+        serviceName: null,
+        qrMode: 'STATIC',
+        rotationSeconds: null,
+        status: 'ACTIVE',
+      },
+    ];
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        return new Response(JSON.stringify({ success: true, data: staticPoints }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/reception-points/rp-static-full/qr') {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              receptionPointId: 'rp-static-full',
+              pointCode: 'LOBBY-01',
+              pointName: 'Sảnh tiếp đón tầng 1',
+              locationLabel: 'Tầng 1 · Khu A',
+              tenantCode: 'PK-ALPHA',
+              serviceName: 'Khám tổng quát',
+              qrMode: 'STATIC',
+              qrToken: 'tok-static-1',
+              checkInUrl: 'https://booking.nextturn.vn/pk-alpha/check-in?token=tok-static-1',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url === '/api/tenant/reception-points/rp-static-minimal/qr') {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              receptionPointId: 'rp-static-minimal',
+              pointCode: 'LOBBY-03',
+              pointName: 'Quầy phụ',
+              locationLabel: null,
+              tenantCode: null,
+              serviceName: null,
+              qrMode: 'STATIC',
+              qrToken: 'tok-static-3',
+              checkInUrl: 'https://booking.nextturn.vn/pk-alpha/check-in?token=tok-static-3',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    const printSpy = jest.spyOn(window, 'print').mockImplementation(() => undefined);
+    const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const originalRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    const createObjectUrlSpy = jest.fn().mockReturnValue('blob:nextturn-poster');
+    const revokeObjectUrlSpy = jest.fn();
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: createObjectUrlSpy,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: revokeObjectUrlSpy,
+    });
+    const anchorClickSpy = jest
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    const originalImage = global.Image;
+    class MockImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private currentSrc = '';
+      get src(): string {
+        return this.currentSrc;
+      }
+      set src(nextSrc: string) {
+        this.currentSrc = nextSrc;
+        queueMicrotask(() => {
+          this.onload?.();
+        });
+      }
+    }
+
+    try {
+      renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+      expect(await screen.findByText('Sảnh tiếp đón tầng 1')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Xem QR Sảnh tiếp đón tầng 1' }));
+
+      const poster = await screen.findByTestId('reception-qr-poster');
+      expect(poster).toHaveAttribute('data-qr-poster-size', 'A4');
+      expect(poster).toHaveTextContent('PK-ALPHA');
+      expect(poster).toHaveTextContent('Quét mã QR để lấy số thứ tự');
+      expect(poster).toHaveTextContent('Sảnh tiếp đón tầng 1 · Khám tổng quát');
+      expect(poster).toHaveTextContent('LOBBY-01 · Tầng 1 · Khu A');
+
+      // Printable QRCodeSVG uses concrete hex colors rather than CSS variables.
+      const qrSvg = within(poster).getByRole('img', {
+        name: 'Mã QR check-in Sảnh tiếp đón tầng 1',
+      });
+      expect(qrSvg.innerHTML).not.toContain('var(--');
+      expect(qrSvg.innerHTML).toMatch(/#[0-9a-f]{6}/i);
+
+      // Toggle A5 poster size.
+      const a5Button = screen.getByRole('button', { name: 'A5' });
+      await user.click(a5Button);
+      expect(a5Button).toHaveAttribute('aria-pressed', 'true');
+      expect(poster).toHaveAttribute('data-qr-poster-size', 'A5');
+
+      // Trigger window.print().
+      await user.click(screen.getByRole('button', { name: 'In áp phích QR' }));
+      expect(printSpy).toHaveBeenCalledTimes(1);
+
+      // Export SVG download.
+      await user.click(screen.getByRole('button', { name: 'Tải SVG' }));
+      expect(createObjectUrlSpy).toHaveBeenCalled();
+      expect(anchorClickSpy).toHaveBeenCalled();
+
+      // Export PNG success path.
+      global.Image = MockImage as unknown as typeof Image;
+      const fillRect = jest.fn();
+      const drawImage = jest.fn();
+      const getContextSpy = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        fillStyle: '',
+        fillRect,
+        drawImage,
+      } as unknown as CanvasRenderingContext2D);
+      jest
+        .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+        .mockImplementation((callback: BlobCallback) => {
+          callback(new Blob(['png-bytes'], { type: 'image/png' }));
+        });
+
+      await user.click(screen.getByRole('button', { name: 'Tải PNG' }));
+      await waitFor(() => {
+        expect(drawImage).toHaveBeenCalled();
+      });
+      expect(fillRect).toHaveBeenCalled();
+
+      // Verify PNG export error surfaces an inline destructive alert when canvas 2D is unavailable.
+      getContextSpy.mockReturnValue(null);
+      await user.click(screen.getByRole('button', { name: 'Tải PNG' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Không thể tải xuống áp phích PNG. Vui lòng thử lại hoặc dùng định dạng SVG.'
+      );
+      expect(revokeObjectUrlSpy).toHaveBeenCalled();
+
+      // Verify fallback labels when tenantCode, locationLabel, and serviceName are omitted.
+      await user.click(screen.getByRole('button', { name: 'Xem QR Quầy phụ' }));
+      const minimalPoster = await screen.findByTestId('reception-qr-poster');
+      await waitFor(() => {
+        expect(minimalPoster).toHaveTextContent('PK-ALPHA');
+        expect(minimalPoster).toHaveTextContent('Quầy phụ · Tiếp đón chung');
+        expect(minimalPoster).toHaveTextContent('LOBBY-03 · Khu vực tiếp đón');
+      });
+    } finally {
+      global.Image = originalImage;
+      if (originalCreateObjectUrl) {
+        Object.defineProperty(URL, 'createObjectURL', originalCreateObjectUrl);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).createObjectURL;
+      }
+      if (originalRevokeObjectUrl) {
+        Object.defineProperty(URL, 'revokeObjectURL', originalRevokeObjectUrl);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
+      }
+    }
+  });
+
+  it('does not render print or SVG/PNG poster export controls for DYNAMIC or INACTIVE points', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/reception-points/rp-active/qr') {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              receptionPointId: 'rp-active',
+              pointCode: 'LOBBY-01',
+              pointName: 'Sảnh chính',
+              qrMode: 'DYNAMIC',
+              qrToken: 'tok-dyn',
+              checkInUrl: 'https://booking.nextturn.vn/pk-alpha/check-in?token=tok-dyn',
+              rotationSeconds: 60,
+              remainingSeconds: 45,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xem QR Sảnh chính' }));
+    expect(
+      await screen.findByText('https://booking.nextturn.vn/pk-alpha/check-in?token=tok-dyn')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'In áp phích QR' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tải PNG' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tải SVG' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xem QR Quầy phụ' }));
+    expect(screen.getByText('Điểm tiếp đón đang đóng')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'In áp phích QR' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tải PNG' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tải SVG' })).not.toBeInTheDocument();
+  });
+
+  it('displays an inline destructive alert when clipboard copy and fallback both fail', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: jest.fn().mockRejectedValue(new Error('Clipboard blocked')) },
+    });
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: jest.fn().mockReturnValue(false),
+    });
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/reception-points/rp-active/qr') {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              receptionPointId: 'rp-active',
+              pointCode: 'LOBBY-01',
+              pointName: 'Sảnh chính',
+              qrMode: 'DYNAMIC',
+              qrToken: 'tok-fail',
+              checkInUrl: 'https://booking.nextturn.vn/pk-alpha/check-in?token=tok-fail',
+              rotationSeconds: 60,
+              remainingSeconds: 40,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithQuery(
+      <LiveAnnouncerProvider politeQueueDelayMs={0}>
+        <ReceptionPointsScreen tenantSlug="pk-alpha" />
+      </LiveAnnouncerProvider>
+    );
+    expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xem QR Sảnh chính' }));
+    const copyButton = await screen.findByRole('button', { name: 'Sao chép đường dẫn' });
+    await user.click(copyButton);
+
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((el) => !el.hasAttribute('data-live-announcer'))).toBe(true);
+    for (const alert of alerts) {
+      expect(alert).toHaveTextContent(
+        'Không thể sao chép đường dẫn tự động. Vui lòng sao chép thủ công.'
+      );
+    }
+    expect(copyButton).toHaveTextContent('Sao chép đường dẫn');
+  });
 });

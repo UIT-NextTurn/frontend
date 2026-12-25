@@ -34,7 +34,7 @@ export function BookingStepper({ currentStep, hasHold = false }: BookingStepperP
               className={cn(
                 'flex min-h-[44px] items-center gap-2 rounded-nt-pane border px-2.5 py-2 text-xs font-semibold leading-[1.35]',
                 isCurrent
-                  ? 'border-nt-tenant-brand bg-nt-brand-wash text-nt-ink'
+                  ? 'border-nt-tenant-brand bg-nt-tenant-brand-wash text-nt-ink'
                   : isDone
                     ? 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink'
                     : 'border-nt-rule bg-nt-customer-card text-nt-ink-muted'

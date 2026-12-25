@@ -33,5 +33,9 @@ export function CustomerMainSurface({ as, children, ...props }: CustomerMainSurf
   const { isInsideShell } = useCustomerWebShell();
   const Tag = as ?? (isInsideShell ? 'div' : 'main');
 
-  return <Tag {...props}>{children}</Tag>;
+  return (
+    <Tag data-tenant-theme={isInsideShell ? undefined : 'customer'} {...props}>
+      {children}
+    </Tag>
+  );
 }

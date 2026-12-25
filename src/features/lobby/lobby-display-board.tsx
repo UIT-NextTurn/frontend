@@ -8,6 +8,7 @@ import { ConnectionStatusBadge } from '@/components/ui/connection-status-badge';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import {
   LOBBY_CALL_HIGHLIGHT_MS,
+  LOBBY_CARDS_PER_PAGE,
   LOBBY_PAGE_ROTATION_MS,
   computeLobbyVisibleRowCount,
   paginateLobbyColumn,
@@ -277,13 +278,13 @@ export function LobbyDisplayBoard({
     return () => window.clearInterval(handle);
   }, [isRotationPaused, servingSlice.pageCount]);
 
-  // React to incoming SSE frames: chime audio, jump to page 1, and record 3-second highlights.
+  // React to incoming SSE frames: chime audio, jump to the target ticket's page, and record 3-second highlights.
   useEffect(() => {
     if (!lastEvent) {
       return;
     }
 
-    const eventKey = `${lastEvent.eventName}:${lastEvent.lastEventId}:${String(lastEvent.isReset)}:${callingTickets[0]?.ticketCode ?? ''}`;
+    const eventKey = `${lastEvent.eventName}:${lastEvent.lastEventId}:${String(lastEvent.isReset)}:${lastEvent.ticket?.ticketCode ?? ''}`;
     if (previousEventKeyRef.current === eventKey && lastEvent.lastEventId.length > 0) {
       return;
     }
@@ -292,8 +293,13 @@ export function LobbyDisplayBoard({
     chimeControllerRef.current?.handleStreamEvent(lastEvent);
 
     let cancelled = false;
-    const newestTicket = callingTickets[0] ?? null;
-    const newestTicketCode = newestTicket?.ticketCode ?? null;
+    const eventTicket = lastEvent.ticket;
+    const matchedIndex = eventTicket
+      ? callingTickets.findIndex((ticket) => ticket.ticketCode === eventTicket.ticketCode)
+      : -1;
+    const targetTicket =
+      matchedIndex >= 0 ? callingTickets[matchedIndex] : (eventTicket ?? callingTickets[0] ?? null);
+    const targetPage = matchedIndex >= 0 ? Math.floor(matchedIndex / LOBBY_CARDS_PER_PAGE) : 0;
 
     void Promise.resolve().then(() => {
       if (cancelled) {
@@ -310,19 +316,20 @@ export function LobbyDisplayBoard({
       if (lastEvent.eventName === 'TICKET_CALLED' || lastEvent.eventName === 'TICKET_RECALLED') {
         const kind: LobbyCallHighlightKind =
           lastEvent.eventName === 'TICKET_RECALLED' ? 'recalled' : 'called';
-        setCallingPage(0);
+        setCallingPage(targetPage);
         setCallingTimerNonce((nonce) => nonce + 1);
-        if (newestTicketCode) {
-          const destinationLabel = newestTicket?.counterLabel?.trim() || 'Quầy phục vụ';
+        if (targetTicket) {
+          const targetTicketCode = targetTicket.ticketCode;
+          const destinationLabel = targetTicket.counterLabel?.trim() || 'Quầy phục vụ';
           announce(
             kind === 'recalled'
-              ? `Gọi lại số ${newestTicketCode}, mời tới ${destinationLabel}.`
-              : `Mời số ${newestTicketCode} tới ${destinationLabel}.`,
+              ? `Gọi lại số ${targetTicketCode}, mời tới ${destinationLabel}.`
+              : `Mời số ${targetTicketCode} tới ${destinationLabel}.`,
             'polite'
           );
           setHighlights((prev) => ({
             ...prev,
-            [newestTicketCode]: {
+            [targetTicketCode]: {
               kind,
               expiresAtMs: Date.now() + LOBBY_CALL_HIGHLIGHT_MS,
             },

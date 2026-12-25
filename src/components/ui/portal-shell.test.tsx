@@ -216,4 +216,38 @@ describe('PortalShell', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).not.toHaveFocus();
   });
+
+  it('hides SkipLink, desktop rail, mobile header bar, drawer, and topBanner during print', async () => {
+    const user = userEvent.setup();
+    render(
+      <PortalShell
+        asideLabel="Điều hướng cổng kiểm thử"
+        navLabel="Menu chính"
+        navGroups={TEST_GROUPS}
+        theme={TEST_THEME}
+        topBanner={<div data-testid="portal-top-banner">Biểu ngữ hệ thống</div>}
+        railHeader={() => <span>Cổng kiểm thử</span>}
+        railFooter={() => <Button type="button">Đăng xuất</Button>}
+      >
+        <div>Nội dung chính</div>
+      </PortalShell>
+    );
+
+    expect(screen.getByRole('link', { name: 'Chuyển đến nội dung chính' })).toHaveClass(
+      'print:hidden'
+    );
+    expect(screen.getByLabelText('Điều hướng cổng kiểm thử')).toHaveClass('print:hidden');
+
+    const mobileTrigger = screen.getByRole('button', { name: 'Mở menu điều hướng' });
+    expect(mobileTrigger.parentElement).toHaveClass('print:hidden');
+
+    const topBanner = screen.getByTestId('portal-top-banner');
+    expect(topBanner.parentElement).toHaveClass('print:hidden');
+
+    await user.click(mobileTrigger);
+    expect(screen.getByRole('dialog', { name: 'Điều hướng cổng kiểm thử' })).toHaveClass(
+      'print:hidden'
+    );
+    expect(screen.getByTestId('portal-drawer-backdrop')).toHaveClass('print:hidden');
+  });
 });

@@ -86,6 +86,68 @@ export function clearSessionCookies(response: NextResponse): void {
 }
 
 /**
+ * Persists refreshed authentication cookies onto the outgoing Route Handler
+ * response through Next.js's mutable `cookies()` store when available.
+ */
+export async function setServerSessionCookies(
+  tokenData: BackendAuthTokenData,
+  summary: AuthUserSummary
+): Promise<void> {
+  try {
+    const cookieStore = await cookies();
+    if (typeof cookieStore.set !== 'function') {
+      return;
+    }
+
+    const baseOptions = getBaseCookieOptions();
+    const accessMaxAge = normalizeMaxAge(tokenData.expiresIn);
+    const refreshMaxAge = normalizeMaxAge(tokenData.refreshExpiresIn);
+
+    cookieStore.set(AUTH_COOKIE_NAMES.accessToken, tokenData.accessToken, {
+      ...baseOptions,
+      ...(accessMaxAge ? { maxAge: accessMaxAge } : {}),
+    });
+
+    cookieStore.set(AUTH_COOKIE_NAMES.refreshToken, tokenData.refreshToken, {
+      ...baseOptions,
+      ...(refreshMaxAge ? { maxAge: refreshMaxAge } : {}),
+    });
+
+    cookieStore.set(AUTH_COOKIE_NAMES.sessionMeta, JSON.stringify(summary), {
+      ...baseOptions,
+      ...(refreshMaxAge ? { maxAge: refreshMaxAge } : {}),
+    });
+  } catch {
+    // Ignore outside a mutable Route Handler request scope (e.g., isolated unit tests).
+  }
+}
+
+/**
+ * Clears all authentication cookies on the outgoing Route Handler response
+ * through Next.js's mutable `cookies()` store when available.
+ */
+export async function clearServerSessionCookies(): Promise<void> {
+  try {
+    const cookieStore = await cookies();
+    if (typeof cookieStore.set !== 'function') {
+      return;
+    }
+
+    const expiredOptions = {
+      ...getBaseCookieOptions(),
+      maxAge: 0,
+      expires: new Date(0),
+    };
+
+    cookieStore.set(AUTH_COOKIE_NAMES.accessToken, '', expiredOptions);
+    cookieStore.set(AUTH_COOKIE_NAMES.refreshToken, '', expiredOptions);
+    cookieStore.set(AUTH_COOKIE_NAMES.sessionMeta, '', expiredOptions);
+  } catch {
+    // Ignore outside a mutable Route Handler request scope (e.g., isolated unit tests).
+  }
+}
+
+/**
  * Parses server-side request cookies without exposing token values to client components.
  */
 export async function getServerAuthCookies(): Promise<ServerAuthCookies> {

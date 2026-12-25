@@ -530,7 +530,11 @@ export function WidgetShell({
     state.phase === 'blocked'
   ) {
     return (
-      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
+      <main
+        data-presentation="widget"
+        data-tenant-theme="customer"
+        className="bg-nt-customer-canvas px-3 py-4"
+      >
         <div className="mx-auto w-full max-w-[640px]">
           <Card className="border-nt-crimson-border bg-nt-customer-card p-5">
             <Alert variant="destructive">
@@ -547,7 +551,7 @@ export function WidgetShell({
   if (state.phase === 'authenticated') {
     if (selectedServiceId) {
       return (
-        <div ref={containerRef} data-presentation="widget">
+        <div ref={containerRef} data-presentation="widget" data-tenant-theme="customer">
           <div className="bg-nt-customer-canvas px-3 pt-3">
             <div className="mx-auto w-full max-w-[640px]">
               <Button
@@ -575,7 +579,7 @@ export function WidgetShell({
     }
 
     return (
-      <div ref={containerRef} data-presentation="widget">
+      <div ref={containerRef} data-presentation="widget" data-tenant-theme="customer">
         <ServiceDiscoveryScreen
           tenantSlug={tenantSlug}
           tenantName={tenantName}
@@ -588,7 +592,11 @@ export function WidgetShell({
 
   if (state.phase === 'timeout') {
     return (
-      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
+      <main
+        data-presentation="widget"
+        data-tenant-theme="customer"
+        className="bg-nt-customer-canvas px-3 py-4"
+      >
         <div className="mx-auto w-full max-w-[640px] space-y-4">
           <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
             <Alert variant="destructive">
@@ -651,7 +659,11 @@ export function WidgetShell({
 
   if (state.phase === 'logged_out') {
     return (
-      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
+      <main
+        data-presentation="widget"
+        data-tenant-theme="customer"
+        className="bg-nt-customer-canvas px-3 py-4"
+      >
         <div className="mx-auto w-full max-w-[640px]">
           <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
             <Alert>
@@ -677,7 +689,11 @@ export function WidgetShell({
 
   if (state.phase === 'error') {
     return (
-      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
+      <main
+        data-presentation="widget"
+        data-tenant-theme="customer"
+        className="bg-nt-customer-canvas px-3 py-4"
+      >
         <div className="mx-auto w-full max-w-[640px]">
           <Alert variant="destructive" className="space-y-3">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -704,7 +720,11 @@ export function WidgetShell({
   }
 
   return (
-    <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
+    <main
+      data-presentation="widget"
+      data-tenant-theme="customer"
+      className="bg-nt-customer-canvas px-3 py-4"
+    >
       <div
         role="status"
         aria-live="polite"
