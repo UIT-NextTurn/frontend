@@ -17,7 +17,12 @@ function CustomerTypeBadge({ ticket }: { ticket: CounterBoardTicket }) {
   if (!ticket.customerType) {
     return null;
   }
-  return <SemanticStatusBadge status={ticket.customerType} />;
+  return (
+    <SemanticStatusBadge
+      status={ticket.customerType}
+      className="h-7 px-2.5 py-0 text-sm leading-none"
+    />
+  );
 }
 
 export interface PendingCounterAction {
@@ -96,13 +101,13 @@ export function CallingTicketCard({
       <div className="rounded-t-nt-pane p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-tabular font-mono text-base font-semibold text-nt-ink">
+            <span className="inline-flex h-7 items-center font-tabular font-mono text-base font-semibold leading-none text-nt-ink">
               {ticket.ticketCode}
             </span>
             <CustomerTypeBadge ticket={ticket} />
           </div>
           {isClaimed && (
-            <span className="rounded-full border border-nt-amber-border bg-nt-amber-wash px-2.5 py-0.5 text-[11px] font-semibold text-nt-amber-ink">
+            <span className="inline-flex h-7 items-center rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-2.5 text-xs font-semibold leading-none text-nt-amber-ink">
               Của bạn
             </span>
           )}
@@ -331,7 +336,7 @@ export function ServingTicketCard({
             aria-label={`Chọn phiếu ${ticket.ticketCode}`}
             onClick={() => onSelect?.(ticket.id)}
             className={cn(
-              'h-auto min-h-0 cursor-pointer px-0 py-0 font-tabular font-mono text-base font-semibold hover:bg-transparent after:absolute after:inset-0 after:content-[""]',
+              'h-7 min-h-0 cursor-pointer px-0 py-0 font-tabular font-mono text-base font-semibold leading-none hover:bg-transparent after:absolute after:inset-0 after:content-[""]',
               focusRing(),
               isSelected ? 'text-nt-brand' : 'text-nt-ink'
             )}
@@ -343,7 +348,7 @@ export function ServingTicketCard({
         {isSelected && (
           <span
             data-testid={`serving-selected-badge-${ticket.id}`}
-            className="inline-flex items-center rounded-full bg-nt-brand px-2.5 py-0.5 text-[11px] font-semibold text-nt-on-brand"
+            className="inline-flex h-7 items-center rounded-nt-control bg-nt-brand px-2.5 text-xs font-semibold leading-none text-nt-on-brand"
           >
             {shortcutsEnabled ? `Đang chọn · ${COUNTER_SHORTCUT_KEYS.complete}` : 'Đang chọn'}
           </span>
@@ -436,7 +441,7 @@ export function WaitingTicketCard({ ticket }: WaitingTicketCardProps) {
         <div className="flex flex-wrap items-center gap-2">
           <span
             className={cn(
-              'font-tabular font-mono text-base font-semibold',
+              'inline-flex h-7 items-center font-tabular font-mono text-base font-semibold leading-none',
               locked ? 'text-nt-ink-muted' : 'text-nt-ink'
             )}
           >
