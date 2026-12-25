@@ -1,6 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { CustomerWebShell } from './customer-web-shell';
+import { CustomerMainSurface } from './customer-web-shell-context';
 
 const mockUsePathname = jest.fn<string | null, []>();
 
@@ -14,10 +16,35 @@ describe('CustomerWebShell', () => {
     mockUsePathname.mockReturnValue('/pk-alpha');
   });
 
+  it('renders SkipLink as the first focusable element targeting <main id="main-content" tabIndex={-1}>', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <CustomerWebShell tenantSlug="pk-alpha" tenantName="Phòng khám Alpha">
+        <CustomerMainSurface>
+          <h1>Nội dung chính</h1>
+        </CustomerMainSurface>
+      </CustomerWebShell>
+    );
+
+    await user.tab();
+    const skipLink = screen.getByRole('link', { name: 'Chuyển đến nội dung chính' });
+    expect(skipLink).toHaveFocus();
+    expect(skipLink).toHaveAttribute('href', '#main-content');
+    expect(skipLink.className).toContain('focus:z-50');
+
+    const mainLandmarks = screen.getAllByRole('main');
+    expect(mainLandmarks).toHaveLength(1);
+    expect(mainLandmarks[0]).toHaveAttribute('id', 'main-content');
+    expect(mainLandmarks[0]).toHaveAttribute('tabindex', '-1');
+    expect(mainLandmarks[0].className).toContain('pb-24');
+    expect(mainLandmarks[0].className).toContain('sm:pb-0');
+  });
+
   it('renders sticky top navigation, mobile bottom navigation, and all four Vietnamese destinations with encoded tenantSlug', () => {
     render(
       <CustomerWebShell tenantSlug="pk alpha/1" tenantName="Phòng khám Alpha">
-        <main>Nội dung trang</main>
+        <div>Nội dung trang</div>
       </CustomerWebShell>
     );
 
@@ -61,7 +88,7 @@ describe('CustomerWebShell', () => {
 
       render(
         <CustomerWebShell tenantSlug="pk-alpha" tenantName="Phòng khám Alpha">
-          <main>Nội dung</main>
+          <div>Nội dung</div>
         </CustomerWebShell>
       );
 
@@ -89,7 +116,7 @@ describe('CustomerWebShell', () => {
 
     render(
       <CustomerWebShell tenantSlug="pk-alpha" tenantName="Phòng khám Alpha">
-        <main>Đánh giá</main>
+        <div>Đánh giá</div>
       </CustomerWebShell>
     );
 
@@ -106,7 +133,7 @@ describe('CustomerWebShell', () => {
         tenantName="Phòng khám Alpha"
         tenantLogo="https://cdn.example.com/pk-alpha.svg"
       >
-        <main>Nội dung</main>
+        <div>Nội dung</div>
       </CustomerWebShell>
     );
 
@@ -116,28 +143,35 @@ describe('CustomerWebShell', () => {
     expect(logo).toHaveAttribute('alt', '');
   });
 
-  it('reserves bottom padding on mobile viewports so fixed bottom nav never obscures page actions', () => {
+  it('reserves bottom padding on mobile viewports on the <main> landmark so fixed bottom nav never obscures page actions', () => {
     const { container } = render(
       <CustomerWebShell tenantSlug="pk-alpha" tenantName="Phòng khám Alpha">
-        <main>Nội dung</main>
+        <div>Nội dung</div>
       </CustomerWebShell>
     );
 
-    const contentWrapper = container.querySelector('[data-customer-web-shell="true"] > div');
+    const contentWrapper = container.querySelector('[data-customer-web-shell="true"] > main');
     expect(contentWrapper).not.toBeNull();
+    expect(contentWrapper).toHaveAttribute('id', 'main-content');
+    expect(contentWrapper).toHaveAttribute('tabindex', '-1');
     expect(contentWrapper?.className).toContain('pb-24');
     expect(contentWrapper?.className).toContain('sm:pb-0');
   });
 
-  it('renders children directly without navigation chrome when presentation="widget"', () => {
+  it('renders children directly without navigation chrome or SkipLink when presentation="widget" while keeping a single child <main>', () => {
     render(
       <CustomerWebShell tenantSlug="pk-alpha" tenantName="Phòng khám Alpha" presentation="widget">
-        <div data-testid="widget-child">Widget Content</div>
+        <CustomerMainSurface data-testid="widget-child">Widget Content</CustomerMainSurface>
       </CustomerWebShell>
     );
 
-    expect(screen.getByTestId('widget-child')).toBeInTheDocument();
+    const widgetMain = screen.getByTestId('widget-child');
+    expect(widgetMain.tagName).toBe('MAIN');
+    expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Chuyển đến nội dung chính' })
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Phòng khám Alpha' })).not.toBeInTheDocument();
   });
 });

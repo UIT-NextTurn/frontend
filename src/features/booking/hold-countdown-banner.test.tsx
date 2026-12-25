@@ -106,4 +106,51 @@ describe('HoldCountdownBanner and SlotConflictRecovery', () => {
     await user.click(altBtn);
     expect(onSelectAlternative).toHaveBeenCalledWith(expect.objectContaining({ id: 'alt-1' }));
   });
+
+  it('offsets HoldCountdownBanner below the sticky customer header in web mode, keeps top-2 in widget mode, and syncs --nt-sticky-hold-banner-height', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-12T08:00:00.000Z'));
+
+    const { rerender, unmount } = render(
+      <LiveAnnouncerProvider>
+        <HoldCountdownBanner
+          holdingExpiresAt="2026-12-12 08:05:00"
+          slotLabel="09:00 - 09:30"
+          presentation="web"
+          onRelease={jest.fn()}
+          onExpired={jest.fn()}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const webBanner = screen.getByTestId('hold-countdown-banner');
+    expect(webBanner.className).toContain(
+      'top-[calc(var(--nt-customer-header-height,4rem)+0.5rem)]'
+    );
+    expect(webBanner.className).not.toContain('top-2');
+    expect(document.documentElement.style.getPropertyValue('--nt-sticky-hold-banner-height')).toBe(
+      '5.5rem'
+    );
+
+    rerender(
+      <LiveAnnouncerProvider>
+        <HoldCountdownBanner
+          holdingExpiresAt="2026-12-12 08:05:00"
+          slotLabel="09:00 - 09:30"
+          presentation="widget"
+          onRelease={jest.fn()}
+          onExpired={jest.fn()}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const widgetBanner = screen.getByTestId('hold-countdown-banner');
+    expect(widgetBanner.className).toContain('top-2');
+    expect(widgetBanner.className).not.toContain('--nt-customer-header-height');
+
+    unmount();
+    expect(document.documentElement.style.getPropertyValue('--nt-sticky-hold-banner-height')).toBe(
+      ''
+    );
+  });
 });

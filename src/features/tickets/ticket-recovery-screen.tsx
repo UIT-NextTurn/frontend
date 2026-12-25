@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { readTicketLedger, type TicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
 
@@ -99,7 +100,7 @@ export function TicketRecoveryScreen({
   };
 
   return (
-    <main className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
+    <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
       <div className="mx-auto w-full max-w-md space-y-6">
         <header className="space-y-1">
           <Link
@@ -263,6 +264,6 @@ export function TicketRecoveryScreen({
           ) : null}
         </section>
       </div>
-    </main>
+    </CustomerMainSurface>
   );
 }
