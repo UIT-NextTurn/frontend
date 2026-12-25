@@ -1170,11 +1170,14 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     const routes: string[] = [];
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/display`);
-    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 });
-    await auditRoute(page, '/pk-alpha/display (audio gate)', page.getByRole('dialog'), {
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const audioPromptRegion = page.getByRole('region', { name: 'Thông báo bật âm thanh' });
+    await expect(audioPromptRegion).toBeVisible({ timeout: 15_000 });
+    await auditRoute(page, '/pk-alpha/display (audio prompt bar)', audioPromptRegion, {
       expectLiveRegion: true,
     });
-    await page.getByRole('button', { name: 'Tiếp tục không âm thanh' }).click();
+    await page.getByRole('button', { name: 'Ẩn thông báo' }).click();
+    await expect(audioPromptRegion).toHaveCount(0);
     await auditRoute(
       page,
       '/pk-alpha/display',
@@ -1474,8 +1477,11 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
 
     // Lobby Display CALLING highlight after SSE call event.
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/display`);
-    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Tiếp tục không âm thanh' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Thông báo bật âm thanh' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('button', { name: 'Ẩn thông báo' }).click();
     await servers.sse.waitForLobbyClient();
     const updatedDisplay: MockLobbyDisplayRecord = {
       ...servers.state.lobbyDisplay,

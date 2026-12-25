@@ -10,9 +10,6 @@ export const LOBBY_PAGE_ROTATION_MS = 8_000;
 /** Duration of the Signal Amber highlight on newly called or recalled tickets. */
 export const LOBBY_CALL_HIGHLIGHT_MS = 3_000;
 
-/** Auto-dismiss timeout for the initial audio setup gate so unattended reloads recover. */
-export const LOBBY_AUDIO_GATE_DISMISS_MS = 12_000;
-
 export type LobbyCallHighlightKind = 'called' | 'recalled';
 
 export interface LobbyColumnSlice {

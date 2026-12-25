@@ -214,7 +214,7 @@ test.describe('WCAG 2.2 Dialog & Drawer Keyboard Accessibility across all 5 port
     });
   });
 
-  test('Lobby portal: audio setup dialog traps focus, exposes ARIA bindings, and dismisses on Escape', async ({
+  test('Lobby portal: non-blocking audio prompt region leaves queue unobstructed, does not trap focus, and dismisses on activation', async ({
     page,
   }) => {
     servers.state.lobbyDisplay = {
@@ -237,10 +237,31 @@ test.describe('WCAG 2.2 Dialog & Drawer Keyboard Accessibility across all 5 port
 
     await page.goto(`${servers.baseUrl}/pk-alpha/display`);
 
-    await assertOverlayKeyboardAccessibility(
-      page,
-      page.getByRole('dialog', { name: 'Bật âm thanh thông báo' }),
-      { screenshotPath: '/tmp/pr-lobby-audio-dialog.png' }
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-ticket-code="A001"]')).toBeVisible();
+
+    const promptRegion = page.getByRole('region', { name: 'Thông báo bật âm thanh' });
+    await expect(promptRegion).toBeVisible();
+
+    if (CAPTURE_SCREENSHOTS) {
+      await page.screenshot({ path: '/tmp/pr-lobby-audio-prompt-bar.png' });
+    }
+
+    const hideButton = promptRegion.getByRole('button', { name: 'Ẩn thông báo' });
+    const enableButton = promptRegion.getByRole('button', { name: 'Bật âm thanh' });
+    const pauseButton = page.getByRole('button', { name: 'Tạm dừng chuyển trang' });
+
+    await hideButton.focus();
+    await page.keyboard.press('Tab');
+    await expect(enableButton).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(pauseButton).toBeFocused();
+
+    await hideButton.click();
+    await expect(promptRegion).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Âm thanh: Tắt' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
     );
   });
 

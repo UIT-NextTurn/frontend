@@ -5,11 +5,8 @@ import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import type { LobbyDisplay } from '@/lib/sse/lobby';
 import { createMockEventSourceHarness } from '@/lib/testing/mock-event-source';
 
-import {
-  LOBBY_AUDIO_GATE_DISMISS_MS,
-  LOBBY_CALL_HIGHLIGHT_MS,
-  LOBBY_PAGE_ROTATION_MS,
-} from './lobby-board-logic';
+import { LOBBY_CALL_HIGHLIGHT_MS, LOBBY_PAGE_ROTATION_MS } from './lobby-board-logic';
+import { type WebAudioContextLike } from './lobby-chime';
 import { LobbyDisplayBoard } from './lobby-display-board';
 
 function makeDisplay(callingCount: number, servingCount: number): LobbyDisplay {
@@ -84,13 +81,14 @@ describe('LobbyDisplayBoard', () => {
     expect(screen.getByText('A-002')).toBeInTheDocument();
     expect(screen.getByText('A-001')).toBeInTheDocument();
     expect(screen.getByText('B-001')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Làm mới' })).not.toBeInTheDocument();
 
     const callingGrid = document.querySelector('[data-column-grid="calling"]');
     expect(callingGrid?.getAttribute('data-visible-rows')).toBe('2');
   });
 
-  it('keeps the audio setup gate open past 12 seconds until explicitly dismissed and exposes aria-pressed on audio toggle', async () => {
+  it('keeps the non-blocking audio prompt bar visible past 12 seconds until dismissed and preserves aria-pressed on footer toggle', async () => {
     const mockSse = createMockEventSourceHarness();
     render(
       <LiveAnnouncerProvider>
@@ -103,26 +101,36 @@ describe('LobbyDisplayBoard', () => {
       </LiveAnnouncerProvider>
     );
 
-    expect(screen.getByText('Bật âm thanh thông báo')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const promptBar = screen.getByRole('region', { name: 'Thông báo bật âm thanh' });
+    expect(promptBar).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Âm thanh thông báo đang tắt. Nhấn Bật âm thanh để phát chuông khi gọi số mới.'
+      )
+    ).toBeInTheDocument();
 
     act(() => {
-      jest.advanceTimersByTime(LOBBY_AUDIO_GATE_DISMISS_MS + 5_000);
+      jest.advanceTimersByTime(17_000);
     });
 
-    // Dialog must remain open until explicitly dismissed by the user (WCAG 2.2 SC 2.2.1).
-    expect(screen.getByText('Bật âm thanh thông báo')).toBeInTheDocument();
+    // Prompt bar must remain visible until explicitly dismissed or unlocked (WCAG 2.2 SC 2.2.1).
+    expect(screen.getByRole('region', { name: 'Thông báo bật âm thanh' })).toBeInTheDocument();
 
-    const skipAudioButton = screen.getByRole('button', { name: 'Tiếp tục không âm thanh' });
+    const hidePromptButton = screen.getByRole('button', { name: 'Ẩn thông báo' });
     const enableAudioButton = screen.getByRole('button', { name: 'Bật âm thanh' });
-    for (const gateButton of [skipAudioButton, enableAudioButton]) {
-      expect(gateButton.className).toContain('focus-visible:outline-2');
-      expect(gateButton.className).toContain('focus-visible:outline-offset-2');
-      expect(gateButton.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
-      expect(gateButton.className).not.toContain('focus-visible:ring-');
+    for (const barButton of [hidePromptButton, enableAudioButton]) {
+      expect(barButton.className).toContain('focus-visible:outline-2');
+      expect(barButton.className).toContain('focus-visible:outline-offset-2');
+      expect(barButton.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
+      expect(barButton.className).not.toContain('focus-visible:ring-');
     }
 
-    fireEvent.click(skipAudioButton);
-    expect(screen.queryByText('Bật âm thanh thông báo')).not.toBeInTheDocument();
+    fireEvent.click(hidePromptButton);
+    expect(
+      screen.queryByRole('region', { name: 'Thông báo bật âm thanh' })
+    ).not.toBeInTheDocument();
 
     const audioToggle = screen.getByRole('button', { name: 'Âm thanh: Tắt' });
     const rotationToggle = screen.getByRole('button', { name: 'Tạm dừng chuyển trang' });
@@ -133,6 +141,86 @@ describe('LobbyDisplayBoard', () => {
       expect(footerButton.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
       expect(footerButton.className).not.toContain('focus-visible:ring-');
     }
+  });
+
+  it('unlocks chimes from the prompt bar, hides the bar, updates footer aria-pressed, and announces politely', async () => {
+    const mockSse = createMockEventSourceHarness();
+    let audioState: string = 'suspended';
+    const resume = jest.fn(async () => {
+      audioState = 'running';
+    });
+    const fakeContext: WebAudioContextLike = {
+      get state() {
+        return audioState;
+      },
+      currentTime: 0,
+      destination: {},
+      resume,
+      createOscillator: jest.fn(),
+      createGain: jest.fn(),
+    };
+
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={makeDisplay(1, 1)}
+          eventSourceFactory={mockSse.factory}
+          createAudioContext={() => fakeContext}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    expect(screen.getByRole('region', { name: 'Thông báo bật âm thanh' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Âm thanh: Tắt' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Bật âm thanh' }));
+    });
+
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole('region', { name: 'Thông báo bật âm thanh' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Âm thanh: Bật' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(document.querySelector('[data-live-announcer="polite"]')).toHaveTextContent(
+      'Đã bật âm thanh thông báo.'
+    );
+  });
+
+  it('keeps the prompt bar visible and announces failure when audio unlock is unavailable', async () => {
+    const mockSse = createMockEventSourceHarness();
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={makeDisplay(1, 1)}
+          eventSourceFactory={mockSse.factory}
+          createAudioContext={() => null}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Bật âm thanh' }));
+    });
+
+    expect(screen.getByRole('region', { name: 'Thông báo bật âm thanh' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Âm thanh: Tắt' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(document.querySelector('[data-live-announcer="polite"]')).toHaveTextContent(
+      'Chưa thể bật âm thanh thông báo.'
+    );
   });
 
   it('pauses and resumes 8-second auto-rotation via keyboard-accessible control and announces called tickets politely', async () => {
@@ -148,7 +236,7 @@ describe('LobbyDisplayBoard', () => {
       </LiveAnnouncerProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn thông báo' }));
 
     const pauseButton = screen.getByRole('button', { name: 'Tạm dừng chuyển trang' });
     expect(pauseButton).toHaveAttribute('aria-pressed', 'false');
@@ -204,8 +292,8 @@ describe('LobbyDisplayBoard', () => {
       />
     );
 
-    // Dismiss audio gate
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    // Dismiss audio prompt bar
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn thông báo' }));
 
     expect(screen.getByText('1/2')).toBeInTheDocument();
     // Advance 8s -> moves to page 2/2
@@ -249,7 +337,7 @@ describe('LobbyDisplayBoard', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục không âm thanh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn thông báo' }));
     const source = mockSse.sources[mockSse.sources.length - 1];
     expect(source).toBeDefined();
 
@@ -300,7 +388,7 @@ describe('LobbyDisplayBoard', () => {
     expect(screen.queryByText('Mới gọi')).not.toBeInTheDocument();
   });
 
-  it('traps focus in the audio setup dialog, binds aria-labelledby/aria-describedby, and dismisses on Escape', async () => {
+  it('does not trap keyboard focus in the audio prompt bar and allows keyboard dismissal', async () => {
     jest.useRealTimers();
     const user = userEvent.setup();
     const mockSse = createMockEventSourceHarness();
@@ -313,19 +401,25 @@ describe('LobbyDisplayBoard', () => {
       />
     );
 
-    const dialog = screen.getByRole('dialog', { name: 'Bật âm thanh thông báo' });
-    expect(dialog.getAttribute('aria-labelledby')).toBeTruthy();
-    expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const promptBar = screen.getByRole('region', { name: 'Thông báo bật âm thanh' });
+    const hideButton = screen.getByRole('button', { name: 'Ẩn thông báo' });
+    const enableButton = screen.getByRole('button', { name: 'Bật âm thanh' });
+    const pauseButton = screen.getByRole('button', { name: 'Tạm dừng chuyển trang' });
 
-    for (let i = 0; i < 4; i += 1) {
-      await user.tab();
-      expect(dialog.contains(document.activeElement)).toBe(true);
-    }
+    await user.tab();
+    expect(document.activeElement).toBe(hideButton);
+    await user.tab();
+    expect(document.activeElement).toBe(enableButton);
+    await user.tab();
+    expect(document.activeElement).toBe(pauseButton);
+    expect(promptBar.contains(document.activeElement)).toBe(false);
 
-    await user.keyboard('{Escape}');
+    hideButton.focus();
+    await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(
-        screen.queryByRole('dialog', { name: 'Bật âm thanh thông báo' })
+        screen.queryByRole('region', { name: 'Thông báo bật âm thanh' })
       ).not.toBeInTheDocument();
     });
   });

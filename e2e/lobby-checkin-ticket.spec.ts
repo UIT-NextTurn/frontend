@@ -149,7 +149,10 @@ test.describe('Lobby Display, QR Check-in, and Perforated Queue Ticket E2E', () 
     await page.goto(`${servers.baseUrl}/pk-alpha/display`);
     await servers.sse.waitForLobbyClient();
 
-    await page.getByRole('button', { name: 'Tiếp tục không âm thanh' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Thông báo bật âm thanh' })).toBeVisible();
+    await page.getByRole('button', { name: 'Ẩn thông báo' }).click();
+    await expect(page.getByRole('region', { name: 'Thông báo bật âm thanh' })).toHaveCount(0);
 
     // Page 1 shows strictly 4 cards per column and total counts 6 and 5.
     await expect(page.locator('[data-lobby-card="calling"]')).toHaveCount(4);
