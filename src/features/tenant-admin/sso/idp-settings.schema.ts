@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { isSafeHttpUrl } from '@/lib/bff/safe-url';
+import { isSafePublicHttpsUrl } from '@/lib/bff/safe-url';
 
 export const IDP_PROVIDER_TYPES = ['GOOGLE', 'MICROSOFT_ENTRA', 'OIDC', 'SAML'] as const;
 export type IdpProviderType = (typeof IDP_PROVIDER_TYPES)[number];
@@ -61,11 +61,12 @@ export const configureIdpSchema = z
       return;
     }
 
-    if (values.discoveryUrl && !isSafeHttpUrl(values.discoveryUrl)) {
+    if (values.discoveryUrl && !isSafePublicHttpsUrl(values.discoveryUrl)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['discoveryUrl'],
-        message: 'Đường dẫn phải sử dụng giao thức http:// hoặc https:// hợp lệ.',
+        message:
+          'Đường dẫn cấu hình phải sử dụng https:// với tên miền công khai hợp lệ (không dùng địa chỉ IP hoặc máy chủ nội bộ).',
       });
     }
   });
@@ -76,4 +77,11 @@ export const IDP_DOMAIN_ERROR_MESSAGES: Record<string, (rawMessage?: string) => 
   ADMIN_007: () =>
     'Không thể đồng bộ cấu hình nhà cung cấp danh tính lúc này. Vui lòng kiểm tra lại thông tin kết nối và thử lại.',
   ADMIN_008: () => 'Cơ sở hiện chưa cấu hình nhà cung cấp danh tính.',
+  ADMIN_009: () =>
+    'Đường dẫn cấu hình (Discovery URL) phải sử dụng https:// trên cổng 443 và trỏ tới tên miền công khai hợp lệ.',
+  ADMIN_010: () =>
+    'Tên miền email không hợp lệ hoặc thuộc nhà cung cấp email công cộng/nền tảng không được phép liên kết.',
+  ADMIN_011: () =>
+    'Tên miền email chưa hoàn tất xác minh quyền sở hữu qua bản ghi DNS TXT. Vui lòng xác minh tên miền trước khi lưu cấu hình.',
+  ADMIN_012: () => 'Tên miền email này đã được một cơ sở khác đăng ký sử dụng.',
 };

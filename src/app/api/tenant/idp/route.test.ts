@@ -169,4 +169,32 @@ describe('/api/tenant/idp BFF route', () => {
     expect(json.message).not.toContain('ADMIN_007');
     expect(json.message).not.toContain('Keycloak');
   });
+
+  it('rejects internal Docker and non-HTTPS discoveryUrl with HTTP 400 without calling backend', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch');
+
+    const response = await POST(
+      new Request('http://localhost:3000/api/tenant/idp', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          providerType: 'OIDC',
+          displayName: 'Internal Probe',
+          clientId: 'client-1',
+          clientSecret: 'super-secret-value',
+          discoveryUrl: 'http://nextturn-backend:8080/api/v1/health',
+          emailDomain: 'clinic.vn',
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    const json = await response.json();
+    expect(json.data.discoveryUrl).toBeDefined();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });
