@@ -4,7 +4,7 @@ Instructions for contributors and coding agents working in `UIT-NextTurn/fronten
 
 ## Package Manager & Dependencies
 
-- Use `pnpm` (v12+) and keep dependency installation deterministic:
+- Use `pnpm` (v12+; exact version pinned via `packageManager` in `package.json` for Corepack and CI) and keep dependency installation deterministic:
 
 ```bash
 pnpm install --frozen-lockfile
