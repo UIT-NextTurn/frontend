@@ -119,6 +119,7 @@ test.describe('PortalShell WCAG 2.2 accessibility and 320px reflow', () => {
     await expect(legend).toHaveCount(0);
 
     await page.goto(`${servers.baseUrl}/pk-alpha/counter`);
+    await expect(strip).toBeVisible();
     await page.keyboard.press('Tab');
     const skipLink = page.getByRole('link', { name: 'Chuyển đến nội dung chính' });
     await expect(skipLink).toBeFocused();

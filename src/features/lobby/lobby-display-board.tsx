@@ -5,13 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ConnectionStatusBadge } from '@/components/ui/connection-status-badge';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import {
   LOBBY_CALL_HIGHLIGHT_MS,
@@ -177,7 +170,7 @@ function LobbyColumnHeader({ title, totalCount, pageIndex, pageCount, accent }: 
  * Full-viewport Deep Spruce Lobby Display (`/<tenantSlug>/display`).
  * Renders symmetric 50%-50% `Đang gọi số` and `Đang phục vụ` columns with
  * equal-height 4-card paging, 3-second reduced-motion-safe Signal Amber
- * highlights, an explicit Web Audio setup gate, and the ISS-005 connection
+ * highlights, a non-blocking Web Audio prompt bar, and the ISS-005 connection
  * badge without manual refresh.
  */
 export function LobbyDisplayBoard({
@@ -218,7 +211,7 @@ export function LobbyDisplayBoard({
   const [callingTimerNonce, setCallingTimerNonce] = useState(0);
   const [isRotationPaused, setIsRotationPaused] = useState(false);
   const [highlights, setHighlights] = useState<Record<string, HighlightEntry>>({});
-  const [audioGateOpen, setAudioGateOpen] = useState(true);
+  const [audioPromptDismissed, setAudioPromptDismissed] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [clockText, setClockText] = useState<string>('--:--:--');
 
@@ -382,13 +375,19 @@ export function LobbyDisplayBoard({
   const handleEnableAudio = useCallback(async () => {
     const unlocked = (await chimeControllerRef.current?.unlock()) ?? false;
     setAudioUnlocked(unlocked);
-    setAudioGateOpen(false);
-  }, []);
+    if (unlocked) {
+      setAudioPromptDismissed(true);
+    }
+    announce(
+      unlocked ? 'Đã bật âm thanh thông báo.' : 'Chưa thể bật âm thanh thông báo.',
+      'polite'
+    );
+  }, [announce]);
 
-  const handleSkipAudio = useCallback(() => {
+  const handleDismissAudioPrompt = useCallback(() => {
     chimeControllerRef.current?.mute();
     setAudioUnlocked(false);
-    setAudioGateOpen(false);
+    setAudioPromptDismissed(true);
   }, []);
 
   const handleToggleRotation = useCallback(() => {
@@ -410,6 +409,9 @@ export function LobbyDisplayBoard({
 
     const unlocked = (await chimeControllerRef.current?.unlock()) ?? false;
     setAudioUnlocked(unlocked);
+    if (unlocked) {
+      setAudioPromptDismissed(true);
+    }
     announce(
       unlocked ? 'Đã bật âm thanh thông báo.' : 'Chưa thể bật âm thanh thông báo.',
       'polite'
@@ -502,6 +504,47 @@ export function LobbyDisplayBoard({
         </div>
       </main>
 
+      {/* Non-blocking Audio Unlock Prompt Bar */}
+      {!audioUnlocked && !audioPromptDismissed ? (
+        <div
+          role="region"
+          aria-label="Thông báo bật âm thanh"
+          data-lobby-audio-prompt="true"
+          className="w-full shrink-0 px-[clamp(1rem,2vw,2.25rem)] pb-3"
+        >
+          <div className="flex w-full items-center justify-between gap-4 rounded-nt-pane border border-nt-lobby-divider border-l-4 border-l-nt-lobby-call-beacon bg-nt-lobby-panel px-5 py-2.5">
+            <div className="flex min-w-0 items-center gap-3">
+              <VolumeX className="h-5 w-5 shrink-0 text-nt-lobby-call-beacon" aria-hidden="true" />
+              <p className="truncate text-[clamp(0.875rem,1.05vw,1rem)] font-medium text-nt-lobby-ink">
+                Âm thanh thông báo đang tắt. Nhấn Bật âm thanh để phát chuông khi gọi số mới.
+              </p>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                focusTone="inverse"
+                size="sm"
+                onClick={handleDismissAudioPrompt}
+                className="border-nt-lobby-muted bg-nt-lobby-bg px-3.5 text-nt-lobby-ink hover:border-nt-lobby-muted hover:bg-nt-lobby-bg/80"
+              >
+                Ẩn thông báo
+              </Button>
+              <Button
+                type="button"
+                focusTone="inverse"
+                size="sm"
+                onClick={() => void handleEnableAudio()}
+                className="bg-nt-lobby-call-beacon px-4 font-bold text-nt-ink hover:bg-nt-lobby-call-beacon/90"
+              >
+                Bật âm thanh
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Footer Strip */}
       <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-nt-lobby-divider bg-nt-lobby-panel px-[clamp(1rem,2vw,2.25rem)] py-[clamp(0.6rem,1vw,1rem)]">
         <div className="flex min-w-0 items-center gap-3">
@@ -558,57 +601,6 @@ export function LobbyDisplayBoard({
           <ConnectionStatusBadge label={label} />
         </div>
       </footer>
-
-      {/* Audio Setup Gate Overlay */}
-      <Dialog
-        open={audioGateOpen}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) {
-            handleSkipAudio();
-          }
-        }}
-      >
-        <DialogContent
-          showCloseButton={false}
-          overlayClassName="bg-nt-lobby-bg/85 backdrop-blur-xs"
-          className="max-w-lg border-nt-lobby-divider bg-nt-lobby-panel p-6 text-nt-lobby-ink"
-        >
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nt-control bg-nt-lobby-call-beacon text-nt-ink">
-              <Volume2 className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div className="space-y-1">
-              <DialogTitle className="text-lg font-bold leading-snug text-nt-lobby-ink">
-                Bật âm thanh thông báo
-              </DialogTitle>
-              <DialogDescription className="text-sm leading-relaxed text-nt-lobby-muted">
-                Trình duyệt cần xác nhận một lần sau khi tải trang để phát chuông khi gọi số mới
-                trên màn hình sảnh.
-              </DialogDescription>
-            </div>
-          </div>
-
-          <DialogFooter className="mt-6 gap-3 pt-0">
-            <Button
-              type="button"
-              variant="outline"
-              focusTone="inverse"
-              onClick={handleSkipAudio}
-              className="border-nt-lobby-muted bg-nt-lobby-bg text-nt-lobby-muted hover:bg-nt-lobby-bg/80 hover:text-nt-lobby-ink"
-            >
-              Tiếp tục không âm thanh
-            </Button>
-            <Button
-              type="button"
-              focusTone="inverse"
-              onClick={() => void handleEnableAudio()}
-              className="bg-nt-lobby-call-beacon font-bold text-nt-ink hover:bg-nt-lobby-call-beacon/90"
-            >
-              Bật âm thanh
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
