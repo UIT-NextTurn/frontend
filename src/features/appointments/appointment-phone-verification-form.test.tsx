@@ -12,10 +12,17 @@ describe('AppointmentPhoneVerificationForm', () => {
       <AppointmentPhoneVerificationForm appointmentCode="APT-20261211-0007" onSubmit={onSubmit} />
     );
 
-    await user.type(screen.getByLabelText('Số điện thoại'), '123');
+    const phoneInput = screen.getByLabelText('Số điện thoại');
+    await user.type(phoneInput, '123');
     await user.click(screen.getByRole('button', { name: 'Xác minh' }));
 
-    expect(screen.getByText('Số điện thoại phải gồm đúng 10 chữ số.')).toBeInTheDocument();
+    const errorEl = screen.getByText('Số điện thoại phải gồm đúng 10 chữ số.');
+    const hintEl = screen.getByText('Nhập số điện thoại đã dùng khi đặt lịch hẹn này.');
+    expect(errorEl).toBeInTheDocument();
+    expect(phoneInput).toHaveAttribute('aria-invalid', 'true');
+    const describedByIds = (phoneInput.getAttribute('aria-describedby') ?? '').split(/\s+/);
+    expect(describedByIds).toContain(errorEl.id);
+    expect(describedByIds).toContain(hintEl.id);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 

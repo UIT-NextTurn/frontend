@@ -28,7 +28,9 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
+import { FormField } from '@/components/ui/form-field';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { Textarea } from '@/components/ui/textarea';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import type { TenantMonitoringRow } from '@/features/platform/tenant.types';
 
@@ -286,24 +288,22 @@ export function RejectTenantDialog({
             được gửi tới email quản trị viên của cơ sở.
           </DialogDescription>
 
-          <div className="space-y-1.5">
-            <label htmlFor="reject-reason" className="block text-xs font-semibold text-nt-ink">
-              Lý do từ chối (tối đa 500 ký tự) *
-            </label>
-            <textarea
-              id="reject-reason"
+          <FormField
+            id="reject-reason"
+            label="Lý do từ chối (tối đa 500 ký tự) *"
+            required
+            error={localError ?? serverError}
+            errorRole="alert"
+            labelClassName="text-xs font-semibold"
+          >
+            <Textarea
               rows={4}
               maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full rounded-nt-control border border-nt-rule-strong p-3 text-sm"
+              className="p-3"
             />
-            {localError || serverError ? (
-              <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-                {localError ?? serverError}
-              </p>
-            ) : null}
-          </div>
+          </FormField>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>

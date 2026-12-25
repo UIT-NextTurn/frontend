@@ -4,6 +4,7 @@ import {
   DataTable,
   DataTableCaption,
   DataTableHead,
+  DataTableRowHead,
   DataTableSortableHead,
   toAriaSort,
 } from '@/components/ui/data-table';
@@ -69,5 +70,33 @@ describe('DataTable semantic helpers', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Đơn giá' }));
     expect(onSortPrice).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders DataTableRowHead as th scope="row" with left-aligned normal-weight defaults', () => {
+    render(
+      <DataTable>
+        <DataTableCaption>Lịch ca</DataTableCaption>
+        <tbody>
+          <tr>
+            <DataTableRowHead>Bác sĩ Lan</DataTableRowHead>
+            <td>08:00–10:00</td>
+          </tr>
+          <tr>
+            <DataTableRowHead scope="rowgroup" className="px-3">
+              Nhóm sáng
+            </DataTableRowHead>
+            <td>10:00–12:00</td>
+          </tr>
+        </tbody>
+      </DataTable>
+    );
+
+    const rowHeaders = screen.getAllByRole('rowheader');
+    expect(rowHeaders).toHaveLength(2);
+    expect(rowHeaders[0].tagName).toBe('TH');
+    expect(rowHeaders[0]).toHaveAttribute('scope', 'row');
+    expect(rowHeaders[0]).toHaveClass('text-left', 'font-normal');
+    expect(rowHeaders[1]).toHaveAttribute('scope', 'rowgroup');
+    expect(rowHeaders[1]).toHaveClass('px-3', 'text-left', 'font-normal');
   });
 });

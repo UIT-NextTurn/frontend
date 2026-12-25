@@ -64,5 +64,12 @@ describe('CounterWalkInIntakePanel accessibility', () => {
     const describedBy = serviceSelect.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
     expect(document.getElementById(describedBy!)).toHaveTextContent('Vui lòng chọn dịch vụ.');
+
+    const helpButton = screen.getByRole('button', { name: /Không có số điện thoại/ });
+    expect(helpButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(helpButton);
+    expect(helpButton).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(helpButton);
+    expect(helpButton).toHaveAttribute('aria-expanded', 'false');
   });
 });

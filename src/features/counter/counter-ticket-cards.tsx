@@ -116,12 +116,13 @@ export function CallingTicketCard({
             </span>
           </dd>
         </div>
-        {diffNote && (
-          <p data-testid="call-label-diff-note" className="text-[11px] text-nt-ink-muted">
-            {diffNote}
-          </p>
-        )}
       </dl>
+
+      {diffNote && (
+        <p data-testid="call-label-diff-note" className="mt-2 text-[11px] text-nt-ink-muted">
+          {diffNote}
+        </p>
+      )}
 
       {appointedProviderName && (
         <p

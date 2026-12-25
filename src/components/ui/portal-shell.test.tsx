@@ -160,4 +160,60 @@ describe('PortalShell', () => {
     expect(mobileClose.className).toContain('focus-visible:outline-offset-2');
     expect(mobileClose.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
   });
+
+  it('traps Tab and Shift+Tab inside the mobile drawer, hides <main> from AT, and forwards data-mode', async () => {
+    const user = userEvent.setup();
+    render(
+      <PortalShell
+        asideLabel="Điều hướng cổng kiểm thử"
+        navLabel="Menu chính"
+        navGroups={TEST_GROUPS}
+        theme={TEST_THEME}
+        dataMode="operational"
+        railHeader={() => <span>Cổng kiểm thử</span>}
+        railFooter={() => <Button type="button">Đăng xuất</Button>}
+      >
+        <Button type="button">Thao tác trong main</Button>
+      </PortalShell>
+    );
+
+    const mainButton = screen.getByRole('button', { name: 'Thao tác trong main' });
+    const mainEl = screen.getByRole('main');
+    const trigger = screen.getByRole('button', { name: 'Mở menu điều hướng' });
+
+    await user.click(trigger);
+
+    const drawer = screen.getByRole('dialog', { name: 'Điều hướng cổng kiểm thử' });
+    expect(drawer).toHaveAttribute('data-mode', 'operational');
+    expect(drawer.contains(document.activeElement)).toBe(true);
+    expect(mainEl.closest('[aria-hidden="true"]')).not.toBeNull();
+
+    for (let i = 0; i < 6; i += 1) {
+      await user.tab();
+      expect(drawer.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).not.toBe(mainButton);
+    }
+
+    for (let i = 0; i < 6; i += 1) {
+      await user.tab({ shift: true });
+      expect(drawer.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).not.toBe(mainButton);
+    }
+  });
+
+  it('closes the mobile drawer on link navigation without stealing focus back to the trigger', async () => {
+    const user = userEvent.setup();
+    render(<CollapsibleHarness />);
+
+    const trigger = screen.getByRole('button', { name: 'Mở menu điều hướng' });
+    await user.click(trigger);
+
+    const drawer = screen.getByRole('dialog', { name: 'Điều hướng cổng kiểm thử' });
+    const navLink = within(drawer).getByRole('link', { name: 'Tổng quan' });
+    await user.click(navLink);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).not.toHaveFocus();
+  });
 });

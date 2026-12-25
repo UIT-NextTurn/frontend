@@ -19,8 +19,9 @@ function resolveTenantSlugParam(raw: string | string[] | undefined): string | nu
 }
 
 /**
- * Operational segment error boundary contained inside `CounterShell` so staff
- * keep their authenticated navigation rail when a desk view throws.
+ * Standalone operational segment error boundary for `/<tenantSlug>/counter/*`.
+ * `CounterLayout` renders a bare fragment without an enclosing `CounterShell`,
+ * so `RouteRecoveryView` renders a top-level `main` landmark and `h1` heading.
  */
 export default function CounterError({ reset }: CounterErrorProps) {
   const params = useParams<{ tenantSlug?: string | string[] }>();
@@ -30,7 +31,6 @@ export default function CounterError({ reset }: CounterErrorProps) {
   return (
     <RouteRecoveryView
       mode="operational"
-      contained
       eyebrow="Điều phối quầy"
       title="Màn hình quầy tạm gián đoạn"
       description="Khu vực làm việc vừa gặp sự cố hiển thị. Thanh điều hướng quầy vẫn sẵn sàng để bạn chuyển công cụ hoặc thử lại."

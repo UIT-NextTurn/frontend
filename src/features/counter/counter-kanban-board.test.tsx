@@ -138,7 +138,13 @@ describe('CounterKanbanBoard', () => {
     const otherCard = screen.getByTestId('calling-card-t-call-1');
     expect(within(otherCard).getByText('Trần Văn B')).toBeInTheDocument();
     expect(within(otherCard).getByText('Phòng 201')).toBeInTheDocument();
-    expect(within(otherCard).getByTestId('call-label-diff-note')).toHaveTextContent('Quầy 09');
+    const otherDiffNote = within(otherCard).getByTestId('call-label-diff-note');
+    expect(otherDiffNote).toHaveTextContent('Quầy 09');
+    const otherDl = otherCard.querySelector('dl');
+    expect(otherDl).not.toBeNull();
+    expect(Array.from(otherDl!.children).map((child) => child.tagName)).toEqual(['DIV', 'DIV']);
+    expect(otherDiffNote.closest('dl')).toBeNull();
+    expect(otherDl?.nextElementSibling).toBe(otherDiffNote);
 
     const mineCard = screen.getByTestId('calling-card-t-call-2');
     expect(within(mineCard).getByText('Lê Minh')).toBeInTheDocument();

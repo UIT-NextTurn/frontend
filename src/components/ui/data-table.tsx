@@ -73,6 +73,19 @@ export function DataTableHead({
   );
 }
 
+export type DataTableRowHeadProps = Omit<ComponentPropsWithoutRef<'th'>, 'scope'> & {
+  scope?: 'row' | 'rowgroup';
+};
+
+/**
+ * Semantic row header enforcing `<th scope="row">` with left-aligned normal-weight defaults.
+ */
+export function DataTableRowHead({ className, scope = 'row', ...props }: DataTableRowHeadProps) {
+  return (
+    <th scope={scope} className={cn('px-4 py-3 text-left font-normal', className)} {...props} />
+  );
+}
+
 export interface DataTableSortableHeadProps extends Omit<
   ComponentPropsWithoutRef<'th'>,
   'scope' | 'children'

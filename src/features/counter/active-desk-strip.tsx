@@ -102,9 +102,11 @@ export function ActiveDeskStrip({
   onRefresh,
 }: ActiveDeskStripProps) {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [shortcutHorizontalShift, setShortcutHorizontalShift] = useState(0);
   const shortcutPopoverId = useId();
   const shortcutContainerRef = useRef<HTMLDivElement>(null);
   const shortcutTriggerRef = useRef<HTMLButtonElement>(null);
+  const shortcutPanelRef = useRef<HTMLElement>(null);
   const trimmedCallLabel = callLabel.trim();
   const quickPickLabels = recentCallLabels.filter((label) => label !== trimmedCallLabel);
 
@@ -112,6 +114,8 @@ export function ActiveDeskStrip({
     if (!isShortcutsOpen) {
       return;
     }
+
+    const container = shortcutContainerRef.current;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -132,20 +136,54 @@ export function ActiveDeskStrip({
       }
     };
 
+    const handleFocusOut = (event: FocusEvent) => {
+      const nextTarget = event.relatedTarget;
+      if (!(nextTarget instanceof Node) || !shortcutContainerRef.current?.contains(nextTarget)) {
+        setIsShortcutsOpen(false);
+      }
+    };
+
+    const clampPanelToViewport = () => {
+      const panel = shortcutPanelRef.current;
+      if (!panel) {
+        return;
+      }
+      const rect = panel.getBoundingClientRect();
+      if (rect.width === 0) {
+        return;
+      }
+      const margin = 16;
+      const viewportWidth = window.innerWidth;
+      let delta = 0;
+      if (rect.left < margin) {
+        delta = margin - rect.left;
+      } else if (rect.right > viewportWidth - margin) {
+        delta = viewportWidth - margin - rect.right;
+      }
+      if (delta !== 0) {
+        setShortcutHorizontalShift((prev) => prev + delta);
+      }
+    };
+
+    clampPanelToViewport();
     document.addEventListener('keydown', handleKeyDown);
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('touchstart', handlePointerDown);
+    container?.addEventListener('focusout', handleFocusOut);
+    window.addEventListener('resize', clampPanelToViewport);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('touchstart', handlePointerDown);
+      container?.removeEventListener('focusout', handleFocusOut);
+      window.removeEventListener('resize', clampPanelToViewport);
     };
   }, [isShortcutsOpen]);
 
   return (
     <div
       data-testid="active-desk-strip"
-      className="z-30 flex min-h-16 h-auto shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-nt-rule bg-nt-surface px-4 py-2 md:sticky md:top-0"
+      className="relative z-30 flex min-h-16 h-auto shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-nt-rule bg-nt-surface px-4 py-2 md:sticky md:top-0"
     >
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         <Label htmlFor="counter-service-scope" className="whitespace-nowrap">
@@ -249,7 +287,7 @@ export function ActiveDeskStrip({
           </span>
         </Button>
 
-        <div ref={shortcutContainerRef} className="relative shrink-0">
+        <div ref={shortcutContainerRef} className="shrink-0 sm:relative">
           <Button
             ref={shortcutTriggerRef}
             type="button"
@@ -257,8 +295,10 @@ export function ActiveDeskStrip({
             size="sm"
             aria-expanded={isShortcutsOpen}
             aria-controls={shortcutPopoverId}
-            aria-haspopup="dialog"
-            onClick={() => setIsShortcutsOpen((previous) => !previous)}
+            onClick={() => {
+              setShortcutHorizontalShift(0);
+              setIsShortcutsOpen((previous) => !previous);
+            }}
             className="h-10 min-h-[40px] gap-1.5 px-2.5"
           >
             <Keyboard className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
@@ -266,12 +306,17 @@ export function ActiveDeskStrip({
           </Button>
 
           {isShortcutsOpen && (
-            <div
+            <section
+              ref={shortcutPanelRef}
               id={shortcutPopoverId}
               data-testid="shortcut-legend"
-              role="dialog"
               aria-label="Phím tắt nhanh"
-              className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-nt-pane border border-nt-rule-strong bg-nt-surface p-3 shadow-nt-popover"
+              style={
+                shortcutHorizontalShift !== 0
+                  ? { transform: `translateX(${shortcutHorizontalShift}px)` }
+                  : undefined
+              }
+              className="absolute inset-x-4 top-full z-40 mt-1.5 w-auto max-w-[calc(100vw-2rem)] rounded-nt-pane border border-nt-rule-strong bg-nt-surface p-3 shadow-nt-popover sm:inset-x-auto sm:right-0 sm:w-64"
             >
               <p className="mb-2 text-xs font-semibold text-nt-ink">Phím tắt nhanh</p>
               {!shortcutsEnabled && (
@@ -292,7 +337,7 @@ export function ActiveDeskStrip({
                   </li>
                 ))}
               </ul>
-            </div>
+            </section>
           )}
         </div>
       </div>
