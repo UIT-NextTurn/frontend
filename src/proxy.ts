@@ -7,6 +7,7 @@ import {
   setSessionCookies,
 } from '@/lib/auth/session-cookies';
 import { refreshServerSession } from '@/lib/bff/auth-token-proxy';
+import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import {
   buildWidgetFrameAncestorsCsp,
   normalizeWidgetOrigin,
@@ -88,17 +89,7 @@ async function refreshPortalRequest(
 }
 
 function resolveSelfOrigin(request: NextRequest): string | null {
-  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
-  if (forwardedHost) {
-    const rawProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
-    const protocol =
-      rawProto === 'http' || rawProto === 'https'
-        ? rawProto
-        : request.nextUrl.protocol.replace(/:$/, '');
-    return normalizeWidgetOrigin(`${protocol}://${forwardedHost}`, { allowLocalhostHttp: true });
-  }
-
-  return normalizeWidgetOrigin(request.nextUrl.origin, { allowLocalhostHttp: true });
+  return normalizeWidgetOrigin(resolveRequestOrigin(request), { allowLocalhostHttp: true });
 }
 
 function isHeaderOriginPermitted(

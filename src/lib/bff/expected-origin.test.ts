@@ -24,6 +24,38 @@ describe('resolveExpectedOrigin', () => {
     ).toBe('https://nextturn.example.vn');
   });
 
+  it('resolves HTTPS origin from Host and X-Forwarded-Proto when X-Forwarded-Host is omitted', () => {
+    expect(
+      resolveExpectedOrigin(
+        forwardedRequest('http://127.0.0.1:3000/api/auth/token', {
+          host: 'app.example.com',
+          'x-forwarded-proto': 'https',
+        })
+      )
+    ).toBe('https://app.example.com');
+  });
+
+  it('takes the first comma-separated Host token when X-Forwarded-Host is omitted', () => {
+    expect(
+      resolveExpectedOrigin(
+        forwardedRequest('http://127.0.0.1:3000/api/auth/token', {
+          host: 'app.example.com:8443, internal:3000',
+          'x-forwarded-proto': 'https, http',
+        })
+      )
+    ).toBe('https://app.example.com:8443');
+  });
+
+  it('applies X-Forwarded-Proto to the request URL host when both X-Forwarded-Host and Host are absent', () => {
+    expect(
+      resolveExpectedOrigin(
+        forwardedRequest('http://app.example.com/api/auth/token', {
+          'x-forwarded-proto': 'https',
+        })
+      )
+    ).toBe('https://app.example.com');
+  });
+
   it('falls back to the request protocol for an unsupported forwarded protocol', () => {
     expect(
       resolveExpectedOrigin(
@@ -33,13 +65,40 @@ describe('resolveExpectedOrigin', () => {
         })
       )
     ).toBe('http://nextturn.example.vn');
+
+    expect(
+      resolveExpectedOrigin(
+        forwardedRequest('http://127.0.0.1:3000/api/auth/token', {
+          host: 'app.example.com',
+          'x-forwarded-proto': 'javascript',
+        })
+      )
+    ).toBe('http://app.example.com');
   });
 
-  it('falls back to the request origin when the forwarded host is malformed', () => {
+  it('falls back to the request origin when the forwarded host or Host header is malformed', () => {
     expect(
       resolveExpectedOrigin(
         forwardedRequest('http://localhost:3000/api/auth/token', {
           'x-forwarded-host': 'bad host',
+          'x-forwarded-proto': 'https',
+        })
+      )
+    ).toBe('http://localhost:3000');
+
+    expect(
+      resolveExpectedOrigin(
+        forwardedRequest('http://localhost:3000/api/auth/token', {
+          'x-forwarded-host': 'app.example.com/evil',
+          'x-forwarded-proto': 'https',
+        })
+      )
+    ).toBe('http://localhost:3000');
+
+    expect(
+      resolveExpectedOrigin(
+        forwardedRequest('http://localhost:3000/api/auth/token', {
+          host: 'bad host',
           'x-forwarded-proto': 'https',
         })
       )
