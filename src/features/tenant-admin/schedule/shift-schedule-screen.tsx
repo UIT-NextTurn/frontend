@@ -453,13 +453,18 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                     className={cn(
                                       'rounded-nt-control border p-2 transition-colors',
                                       isCancelled
-                                        ? 'border-dashed border-nt-rule-strong bg-nt-well/60 text-nt-ink-muted opacity-65'
+                                        ? 'border-dashed border-nt-rule-strong bg-nt-well text-nt-ink-muted'
                                         : isCompleted
                                           ? 'border-nt-rule bg-nt-well/70 text-nt-ink-muted'
                                           : 'border-nt-brand-border bg-nt-brand-wash/50 text-nt-ink'
                                     )}
                                   >
-                                    <div className="font-tabular whitespace-nowrap font-semibold">
+                                    <div
+                                      className={cn(
+                                        'font-tabular whitespace-nowrap font-semibold',
+                                        isCancelled && 'line-through'
+                                      )}
+                                    >
                                       {formatShortTime(shift.shiftStart)}–
                                       {formatShortTime(shift.shiftEnd)}
                                     </div>

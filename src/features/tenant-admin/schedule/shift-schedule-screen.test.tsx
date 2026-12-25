@@ -637,4 +637,61 @@ describe('ShiftScheduleScreen', () => {
       expect(scrollContainer.scrollLeft).toBe(596);
     });
   });
+
+  it('renders CANCELLED shift cards with opaque high-contrast surface, dashed border, and strikethrough time', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/shifts?')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: [
+              {
+                id: 'sh-cancelled',
+                staffId: 'stf-1',
+                staffCode: 'STF-001',
+                staffFullName: 'Bác sĩ Lan',
+                serviceId: 'svc-1',
+                serviceName: 'Khám tổng quát',
+                workDate: today,
+                shiftStart: '09:00:00',
+                shiftEnd: '11:00:00',
+                status: 'CANCELLED',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+    });
+
+    const { container } = renderWithProviders(
+      <ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />
+    );
+
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    const cancelledCard = container.querySelector('[data-shift-status="CANCELLED"]');
+    expect(cancelledCard).not.toBeNull();
+    expect(cancelledCard).toHaveClass('bg-nt-well', 'border-dashed', 'text-nt-ink-muted');
+    expect(cancelledCard).not.toHaveClass('opacity-65');
+    expect(cancelledCard).not.toHaveClass('bg-nt-well/60');
+
+    const timeLabel = within(cancelledCard as HTMLElement).getByText('09:00–11:00');
+    expect(timeLabel).toHaveClass('line-through');
+    expect(within(cancelledCard as HTMLElement).getByText('Đã hủy')).toBeInTheDocument();
+  });
 });
