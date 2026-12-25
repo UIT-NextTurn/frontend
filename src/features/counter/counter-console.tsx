@@ -27,6 +27,7 @@ import {
   serveTicket,
   type CounterTicketTransitionAction,
 } from './counter-api';
+import { CounterActionBar } from './counter-action-bar';
 import { CounterKanbanBoard, type PendingCounterAction } from './counter-kanban-board';
 import { CounterServicePointDock } from './counter-service-point-dock';
 import { CounterSessionExpiredCard } from './counter-session-expired-card';
@@ -36,6 +37,7 @@ import {
   resolveServeDispatch,
 } from './counter-service-point-dispatch';
 import {
+  COUNTER_SHORTCUT_KEYS,
   getFocusedServingTicketId,
   resolveCounterShortcut,
   resolveServingShortcutTarget,
@@ -49,6 +51,7 @@ import {
   findSnapshotTicketState,
   getStatusColumnTickets,
   isCallingTicketClaimed,
+  isWaitingTicketLocked,
   readCounterErrorInfo,
   resolveAutoCompletedToast,
   resolveCounterErrorMessage,
@@ -477,6 +480,24 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       ? selectedServingTicketId
       : null;
   }, [selectedServingTicketId, servingTickets]);
+
+  const handleSelectServingTicket = useCallback(
+    (ticketId: string) => {
+      setSelectedServingTicketId(ticketId);
+      if (ticketId === activeSelectedServingTicketId) {
+        return;
+      }
+      const ticket = servingTickets.find((item) => item.id === ticketId);
+      if (!ticket) {
+        return;
+      }
+      const message = shortcutsEnabled
+        ? `Đã chọn phiếu ${ticket.ticketCode}, nhấn ${COUNTER_SHORTCUT_KEYS.complete} để hoàn thành`
+        : `Đã chọn phiếu ${ticket.ticketCode}`;
+      announce(message, 'polite');
+    },
+    [activeSelectedServingTicketId, servingTickets, shortcutsEnabled, announce]
+  );
 
   const activeNoShowConfirmTicket = useMemo(() => {
     if (!noShowConfirmTicket) {
@@ -981,6 +1002,14 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       : null;
 
   const board = snapshot?.board;
+  const waitingTickets = useMemo(
+    () => (board ? getStatusColumnTickets(board.waitingTickets, 'WAITING') : EMPTY_TICKETS),
+    [board]
+  );
+  const eligibleWaitingCount = useMemo(
+    () => waitingTickets.filter((ticket) => !isWaitingTicketLocked(ticket)).length,
+    [waitingTickets]
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-console">
@@ -1044,17 +1073,12 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                   <CounterKanbanBoard
                     callingTickets={board?.callingTickets ?? EMPTY_TICKETS}
                     servingTickets={board?.servingTickets ?? EMPTY_TICKETS}
-                    waitingTickets={board?.waitingTickets ?? EMPTY_TICKETS}
+                    waitingTickets={waitingTickets}
                     localClaim={localClaim}
                     deskCallLabel={callLabel}
                     isBusy={isMutationInFlight}
                     pendingAction={pendingAction}
                     serverNowMs={serverNowMs}
-                    canCallNext={Boolean(selectedService)}
-                    callNextHint={callNextHint}
-                    onCallNext={() => {
-                      void handleCallNext();
-                    }}
                     onRecall={handleRecall}
                     onServe={handleServe}
                     onComplete={handleComplete}
@@ -1062,7 +1086,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                     registerCallingCard={registerCallingCard}
                     highlightedCallingTicketId={highlightedCallingTicketId}
                     selectedServingTicketId={activeSelectedServingTicketId}
-                    onSelectServingTicket={setSelectedServingTicketId}
+                    onSelectServingTicket={handleSelectServingTicket}
                     services={services}
                     fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
                     autoCompletionEnabled={autoCompletionEnabled}
@@ -1084,8 +1108,26 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         )}
       </div>
 
+      {!sessionExpired && (
+        <CounterActionBar
+          waitingCount={waitingTickets.length}
+          eligibleWaitingCount={eligibleWaitingCount}
+          canCallNext={Boolean(selectedService)}
+          callNextHint={callNextHint}
+          isBusy={isMutationInFlight}
+          isCallNextPending={pendingAction?.type === 'call-next'}
+          shortcutsEnabled={shortcutsEnabled}
+          onCallNext={() => {
+            void handleCallNext();
+          }}
+        />
+      )}
+
       {toasts.length > 0 && (
-        <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2">
+        <div
+          className="pointer-events-none fixed right-4 z-50 flex w-full max-w-sm flex-col gap-2"
+          style={{ bottom: 'calc(var(--nt-sticky-counter-action-bar-height) + 1rem)' }}
+        >
           {toasts.map((toast) => (
             <div
               key={toast.id}

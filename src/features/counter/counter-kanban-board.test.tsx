@@ -100,9 +100,6 @@ function buildBoardProps(
     localClaim: { ticketId: 't-call-2', counterStaffId: 'cs-1' },
     deskCallLabel: 'Quầy 09',
     isBusy: false,
-    canCallNext: true,
-    callNextHint: null,
-    onCallNext: jest.fn(),
     onRecall: jest.fn(),
     onServe: jest.fn(),
     onComplete: jest.fn(),
@@ -182,13 +179,7 @@ describe('CounterKanbanBoard', () => {
     expect(props.onNoShow).toHaveBeenCalledWith(callingOther);
 
     rerender(<CounterKanbanBoard {...props} isBusy />);
-    for (const label of [
-      'Gọi lại',
-      'Tiếp nhận phục vụ',
-      'Vắng mặt',
-      'Hoàn thành',
-      'Gọi số tiếp theo',
-    ]) {
+    for (const label of ['Gọi lại', 'Tiếp nhận phục vụ', 'Vắng mặt', 'Hoàn thành']) {
       for (const button of screen.getAllByRole('button', { name: label })) {
         expect(button).toBeDisabled();
       }
@@ -237,25 +228,19 @@ describe('CounterKanbanBoard', () => {
     const lockedCard = screen.getByTestId('waiting-card-t-wait-3');
     expect(lockedCard).toHaveAttribute('data-locked', 'true');
     expect(lockedCard).not.toHaveAttribute('aria-disabled');
-    expect(lockedCard.className).toContain('opacity-60');
+    expect(lockedCard.className).not.toContain('opacity-60');
+    expect(lockedCard.className).toContain('bg-nt-paper');
+    expect(lockedCard.className).toContain('border-dashed');
+    expect(lockedCard.className).toContain('border-nt-rule-strong');
+    expect(lockedCard.className).toContain('cursor-not-allowed');
+    expect(within(lockedCard).getByText('D-003').className).toContain('text-nt-ink-muted');
     expect(within(lockedCard).getByText('Điểm phục vụ đặt hẹn đang bận')).toBeInTheDocument();
   });
 
-  it('renders the WAITING footer CTA with disabled state and hint', async () => {
-    const user = userEvent.setup();
-    const props = buildBoardProps({
-      canCallNext: false,
-      callNextHint: 'Chọn dịch vụ đang phụ trách',
-    });
-    const { rerender } = render(<CounterKanbanBoard {...props} />);
+  it('does not render Gọi số tiếp theo inside the growing WAITING column', () => {
+    render(<CounterKanbanBoard {...buildBoardProps()} />);
 
-    const cta = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
-    expect(cta).toBeDisabled();
-    expect(screen.getByText('Chọn dịch vụ đang phụ trách')).toBeInTheDocument();
-
-    rerender(<CounterKanbanBoard {...props} canCallNext />);
-    await user.click(screen.getByRole('button', { name: 'Gọi số tiếp theo' }));
-    expect(props.onCallNext).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Gọi số tiếp theo' })).not.toBeInTheDocument();
   });
 
   it('renders empty states when all columns are empty', () => {
@@ -413,11 +398,6 @@ describe('CounterKanbanBoard', () => {
   it('exposes Alt+ aria-keyshortcuts when enabled, omits them when disabled, and keeps visible focus rings', () => {
     const { rerender } = render(<CounterKanbanBoard {...buildBoardProps()} />);
 
-    const callNext = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
-    expect(callNext).toHaveAttribute('aria-keyshortcuts', 'Alt+Enter');
-    expect(callNext.className).toContain('focus-visible:outline-2');
-    expect(callNext.className).toContain('focus-visible:outline-offset-2');
-
     const callingCard = screen.getByTestId('calling-card-t-call-1');
     const recall = within(callingCard).getByRole('button', { name: 'Gọi lại' });
     const serve = within(callingCard).getByRole('button', { name: 'Tiếp nhận phục vụ' });
@@ -430,20 +410,33 @@ describe('CounterKanbanBoard', () => {
     expect(noShow.className).toContain('focus-visible:outline-2');
 
     const servingCard = screen.getByTestId('serving-card-t-serve-1');
+    const selectServing = within(servingCard).getByRole('button', { name: 'Chọn phiếu C-001' });
     const complete = within(servingCard).getByRole('button', { name: 'Hoàn thành' });
-    expect(complete).toHaveAttribute('aria-keyshortcuts', 'Alt+C');
-    expect(complete.className).toContain('focus-visible:outline-2');
     expect(servingCard).toHaveAttribute('data-card-status', 'SERVING');
-    expect(servingCard).toHaveAttribute('tabindex', '0');
-    expect(servingCard.className).toContain('focus-visible:outline-2');
-    expect(servingCard.className).toContain('focus-visible:outline-offset-2');
-    expect(servingCard.className).toContain('focus-visible:outline-nt-focus-ring');
-    expect(servingCard.className).not.toContain('focus-visible:outline-none');
-    expect(servingCard.className).not.toContain('focus-visible:ring-');
+    expect(servingCard).not.toHaveAttribute('tabindex');
+    expect(selectServing).toHaveAttribute('aria-pressed', 'false');
+    expect(selectServing.className).toContain('focus-visible:outline-2');
+    expect(selectServing.className).toContain('focus-visible:outline-offset-2');
+    expect(selectServing.className).toContain('focus-visible:outline-nt-focus-ring');
+    expect(selectServing.className).not.toContain('focus-visible:outline-none');
+    expect(selectServing.className).not.toContain('focus-visible:ring-');
+    expect(complete).not.toHaveAttribute('aria-keyshortcuts');
+    expect(complete.className).toContain('focus-visible:outline-2');
 
-    rerender(<CounterKanbanBoard {...buildBoardProps({ shortcutsEnabled: false })} />);
-    expect(screen.getByRole('button', { name: 'Gọi số tiếp theo' })).not.toHaveAttribute(
-      'aria-keyshortcuts'
+    rerender(<CounterKanbanBoard {...buildBoardProps({ selectedServingTicketId: 't-serve-1' })} />);
+    const selectedServingCard = screen.getByTestId('serving-card-t-serve-1');
+    expect(
+      within(selectedServingCard).getByRole('button', { name: 'Chọn phiếu C-001' })
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(within(selectedServingCard).getByRole('button', { name: 'Hoàn thành' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Alt+C'
+    );
+
+    rerender(
+      <CounterKanbanBoard
+        {...buildBoardProps({ selectedServingTicketId: 't-serve-1', shortcutsEnabled: false })}
+      />
     );
     const disabledCallingCard = screen.getByTestId('calling-card-t-call-1');
     expect(
@@ -495,24 +488,6 @@ describe('CounterKanbanBoard', () => {
   it('shows spinner, pending label, and aria-busy only on the active pending button while disabling siblings', () => {
     const props = buildBoardProps();
     const { rerender } = render(
-      <CounterKanbanBoard {...props} isBusy pendingAction={{ type: 'call-next' }} />
-    );
-
-    const callNextBtn = screen.getByRole('button', { name: 'Đang gọi số…' });
-    expect(callNextBtn).toBeDisabled();
-    expect(callNextBtn).toHaveAttribute('aria-busy', 'true');
-    expect(callNextBtn.querySelector('svg.animate-spin')).not.toBeNull();
-    expect(callNextBtn.querySelector('svg.motion-reduce\\:animate-none')).not.toBeNull();
-
-    for (const label of ['Gọi lại', 'Tiếp nhận phục vụ', 'Vắng mặt', 'Hoàn thành']) {
-      for (const sibling of screen.getAllByRole('button', { name: label })) {
-        expect(sibling).toBeDisabled();
-        expect(sibling).not.toHaveAttribute('aria-busy');
-        expect(sibling.querySelector('svg.animate-spin')).toBeNull();
-      }
-    }
-
-    rerender(
       <CounterKanbanBoard
         {...props}
         isBusy
@@ -571,9 +546,6 @@ describe('CounterKanbanBoard', () => {
     expect(completeBtn).toBeDisabled();
     expect(completeBtn).toHaveAttribute('aria-busy', 'true');
     expect(completeBtn.querySelector('svg.animate-spin')).not.toBeNull();
-    const callNextIdle = screen.getByRole('button', { name: 'Gọi số tiếp theo' });
-    expect(callNextIdle).toBeDisabled();
-    expect(callNextIdle).not.toHaveAttribute('aria-busy');
   });
 
   it('renders a guided CALLING action footer that emphasizes Gọi lại while locked and Vắng mặt once unlocked', () => {
@@ -642,7 +614,7 @@ describe('CounterKanbanBoard', () => {
     );
   });
 
-  it('selects SERVING cards via click or keyboard Enter/Space and displays the selection indicator', async () => {
+  it('selects SERVING cards via dedicated non-nested sibling button with aria-pressed and displays the selection indicator', async () => {
     const user = userEvent.setup();
     const onSelectServingTicket = jest.fn();
     const onComplete = jest.fn();
@@ -669,31 +641,46 @@ describe('CounterKanbanBoard', () => {
     const firstCard = screen.getByTestId('serving-card-t-serve-1');
     const secondCard = screen.getByTestId('serving-card-t-serve-2');
     expect(firstCard).toHaveAttribute('data-selected', 'true');
+    expect(firstCard).not.toHaveAttribute('tabindex');
     expect(within(firstCard).getByTestId('serving-selected-badge-t-serve-1')).toHaveTextContent(
       'Đang chọn · Alt+C'
     );
     expect(secondCard).toHaveAttribute('data-selected', 'false');
+    expect(secondCard).not.toHaveAttribute('tabindex');
     expect(
       within(secondCard).queryByTestId('serving-selected-badge-t-serve-2')
     ).not.toBeInTheDocument();
 
-    // Clicking card selects it
-    await user.click(secondCard);
+    const firstSelectBtn = within(firstCard).getByRole('button', { name: 'Chọn phiếu C-001' });
+    const firstCompleteBtn = within(firstCard).getByRole('button', { name: 'Hoàn thành' });
+    const secondSelectBtn = within(secondCard).getByRole('button', { name: 'Chọn phiếu C-002' });
+    const secondCompleteBtn = within(secondCard).getByRole('button', { name: 'Hoàn thành' });
+
+    // Non-nested sibling buttons with accurate aria-pressed and conditional aria-keyshortcuts
+    expect(firstSelectBtn.contains(firstCompleteBtn)).toBe(false);
+    expect(firstCompleteBtn.contains(firstSelectBtn)).toBe(false);
+    expect(firstSelectBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(firstCompleteBtn).toHaveAttribute('aria-keyshortcuts', 'Alt+C');
+    expect(secondSelectBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(secondCompleteBtn).not.toHaveAttribute('aria-keyshortcuts');
+
+    // Clicking selection button selects the card
+    await user.click(secondSelectBtn);
     expect(onSelectServingTicket).toHaveBeenCalledWith('t-serve-2');
 
-    // Keyboard Enter and Space on focused card select it
-    secondCard.focus();
+    // Keyboard Enter and Space on focused selection button select it
+    secondSelectBtn.focus();
     await user.keyboard('{Enter}');
     await user.keyboard(' ');
     expect(onSelectServingTicket).toHaveBeenCalledTimes(3);
 
     // Clicking Hoàn thành does not trigger card selection
     onSelectServingTicket.mockClear();
-    await user.click(within(secondCard).getByRole('button', { name: 'Hoàn thành' }));
+    await user.click(secondCompleteBtn);
     expect(onComplete).toHaveBeenCalledWith(secondServing);
     expect(onSelectServingTicket).not.toHaveBeenCalled();
 
-    // When shortcuts are disabled, badge omits Alt+C
+    // When shortcuts are disabled, badge omits Alt+C and aria-keyshortcuts is omitted
     rerender(
       <CounterKanbanBoard
         {...buildBoardProps({
@@ -703,10 +690,12 @@ describe('CounterKanbanBoard', () => {
         })}
       />
     );
+    const updatedFirstCard = screen.getByTestId('serving-card-t-serve-1');
     expect(
-      within(screen.getByTestId('serving-card-t-serve-1')).getByTestId(
-        'serving-selected-badge-t-serve-1'
-      )
+      within(updatedFirstCard).getByTestId('serving-selected-badge-t-serve-1')
     ).toHaveTextContent('Đang chọn');
+    expect(
+      within(updatedFirstCard).getByRole('button', { name: 'Hoàn thành' })
+    ).not.toHaveAttribute('aria-keyshortcuts');
   });
 });

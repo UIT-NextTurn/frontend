@@ -1,7 +1,6 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
@@ -18,7 +17,12 @@ function CustomerTypeBadge({ ticket }: { ticket: CounterBoardTicket }) {
   if (!ticket.customerType) {
     return null;
   }
-  return <SemanticStatusBadge status={ticket.customerType} />;
+  return (
+    <SemanticStatusBadge
+      status={ticket.customerType}
+      className="h-7 px-2.5 py-0 text-sm leading-none"
+    />
+  );
 }
 
 export interface PendingCounterAction {
@@ -97,13 +101,13 @@ export function CallingTicketCard({
       <div className="rounded-t-nt-pane p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-tabular font-mono text-base font-semibold text-nt-ink">
+            <span className="inline-flex h-7 items-center font-tabular font-mono text-base font-semibold leading-none text-nt-ink">
               {ticket.ticketCode}
             </span>
             <CustomerTypeBadge ticket={ticket} />
           </div>
           {isClaimed && (
-            <span className="rounded-full border border-nt-amber-border bg-nt-amber-wash px-2.5 py-0.5 text-[11px] font-semibold text-nt-amber-ink">
+            <span className="inline-flex h-7 items-center rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-2.5 text-xs font-semibold leading-none text-nt-amber-ink">
               Của bạn
             </span>
           )}
@@ -303,16 +307,6 @@ export function ServingTicketCard({
   const isCompletePending =
     pendingAction?.type === 'complete' && pendingAction.ticketId === ticket.id;
 
-  const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-    if (event.key === 'Enter' || event.key === ' ' || event.code === 'Space') {
-      event.preventDefault();
-      onSelect?.(ticket.id);
-    }
-  };
-
   return (
     <div
       role="region"
@@ -320,13 +314,9 @@ export function ServingTicketCard({
       data-ticket-id={ticket.id}
       data-card-status="SERVING"
       data-selected={isSelected ? 'true' : 'false'}
-      tabIndex={0}
       aria-label={`Phiếu ${ticket.ticketCode}`}
-      onClick={() => onSelect?.(ticket.id)}
-      onKeyDown={handleCardKeyDown}
       className={cn(
-        'cursor-pointer overflow-hidden rounded-nt-pane bg-nt-surface transition-colors duration-150',
-        focusRing(),
+        'relative overflow-hidden rounded-nt-pane bg-nt-surface transition-colors duration-150',
         isSelected
           ? 'border-2 border-nt-brand shadow-sm'
           : 'border border-nt-rule hover:border-nt-rule-strong'
@@ -339,20 +329,26 @@ export function ServingTicketCard({
         )}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-pressed={isSelected}
+            aria-label={`Chọn phiếu ${ticket.ticketCode}`}
+            onClick={() => onSelect?.(ticket.id)}
             className={cn(
-              'font-tabular font-mono text-base font-semibold',
+              'h-7 min-h-0 cursor-pointer px-0 py-0 font-tabular font-mono text-base font-semibold leading-none hover:bg-transparent after:absolute after:inset-0 after:content-[""]',
+              focusRing(),
               isSelected ? 'text-nt-brand' : 'text-nt-ink'
             )}
           >
             {ticket.ticketCode}
-          </span>
+          </Button>
           <CustomerTypeBadge ticket={ticket} />
         </div>
         {isSelected && (
           <span
             data-testid={`serving-selected-badge-${ticket.id}`}
-            className="inline-flex items-center rounded-full bg-nt-brand px-2.5 py-0.5 text-[11px] font-semibold text-nt-on-brand"
+            className="inline-flex h-7 items-center rounded-nt-control bg-nt-brand px-2.5 text-xs font-semibold leading-none text-nt-on-brand"
           >
             {shortcutsEnabled ? `Đang chọn · ${COUNTER_SHORTCUT_KEYS.complete}` : 'Đang chọn'}
           </span>
@@ -387,13 +383,13 @@ export function ServingTicketCard({
           <Button
             variant={isSelected ? 'default' : 'secondary'}
             size="sm"
-            onClick={(event) => {
-              event.stopPropagation();
-              onComplete(ticket);
-            }}
+            onClick={() => onComplete(ticket)}
             disabled={isBusy}
             aria-busy={isCompletePending ? 'true' : undefined}
-            aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.complete : undefined}
+            aria-keyshortcuts={
+              shortcutsEnabled && isSelected ? COUNTER_SHORTCUT_KEYS.complete : undefined
+            }
+            className="relative z-10"
           >
             {isCompletePending ? (
               <>
@@ -434,14 +430,21 @@ export function WaitingTicketCard({ ticket }: WaitingTicketCardProps) {
       data-appointment={appointment ? 'true' : 'false'}
       data-locked={locked ? 'true' : 'false'}
       className={cn(
-        'rounded-nt-pane border border-nt-rule bg-nt-surface p-3',
-        appointment && 'border-l-[3px] border-l-nt-brand',
-        locked && 'cursor-not-allowed opacity-60'
+        'rounded-nt-pane border p-3',
+        locked
+          ? 'cursor-not-allowed border-dashed border-nt-rule-strong bg-nt-paper'
+          : 'border-nt-rule bg-nt-surface',
+        appointment && 'border-l-[3px] border-l-nt-brand'
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-tabular font-mono text-base font-semibold text-nt-ink">
+          <span
+            className={cn(
+              'inline-flex h-7 items-center font-tabular font-mono text-base font-semibold leading-none',
+              locked ? 'text-nt-ink-muted' : 'text-nt-ink'
+            )}
+          >
             {ticket.ticketCode}
           </span>
           <CustomerTypeBadge ticket={ticket} />

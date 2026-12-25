@@ -77,6 +77,10 @@ describe('CounterServicePointDock', () => {
     expect(collapseButton.className).toContain('min-h-[44px]');
     expect(collapseButton.className).toContain('min-w-6');
     expect(screen.getByTestId('service-point-dock').className).toContain('w-[260px]');
+    const dockHeader = screen.getByTestId('service-point-dock').firstElementChild as HTMLElement;
+    expect(dockHeader.className).toContain('min-h-[60px]');
+    expect(dockHeader.className).toContain('items-center');
+    expect(dockHeader.className).toContain('border-b');
 
     const available = screen.getByTestId('service-point-sp-lan');
     expect(within(available).getByText('Bác sĩ Lan')).toBeInTheDocument();

@@ -194,21 +194,30 @@ html {
   --nt-customer-header-height: 4rem;
   --nt-customer-bottom-bar-height: 4rem;
   --nt-counter-desk-strip-height: 4rem;
+  --nt-counter-action-bar-height: 4.25rem;
   --nt-sticky-top-offset: 0px;
   --nt-sticky-bottom-offset: 0px;
   --nt-sticky-hold-banner-height: 0px;
   --nt-sticky-counter-strip-height: 0px;
+  --nt-sticky-counter-action-bar-height: 0px;
   --nt-scroll-padding-buffer: 0.75rem;
   scroll-padding-top: calc(
     var(--nt-sticky-top-offset) + var(--nt-sticky-hold-banner-height) +
       var(--nt-sticky-counter-strip-height) + var(--nt-scroll-padding-buffer)
   );
-  scroll-padding-bottom: calc(var(--nt-sticky-bottom-offset) + var(--nt-scroll-padding-buffer));
+  scroll-padding-bottom: calc(
+    var(--nt-sticky-bottom-offset) + var(--nt-sticky-counter-action-bar-height) +
+      var(--nt-scroll-padding-buffer)
+  );
 }
 
 html:has([data-customer-web-shell='true']) {
   --nt-sticky-top-offset: var(--nt-customer-header-height);
   --nt-sticky-bottom-offset: var(--nt-customer-bottom-bar-height);
+}
+
+html:has([data-testid='counter-action-bar']) {
+  --nt-sticky-counter-action-bar-height: var(--nt-counter-action-bar-height);
 }
 
 @media (min-width: 640px) {
@@ -225,7 +234,9 @@ html:has([data-customer-web-shell='true']) {
 
 .nt-counter-scroll-pane {
   scroll-padding-top: calc(var(--nt-sticky-counter-strip-height) + var(--nt-scroll-padding-buffer));
-  scroll-padding-bottom: var(--nt-scroll-padding-buffer);
+  scroll-padding-bottom: calc(
+    var(--nt-sticky-counter-action-bar-height) + var(--nt-scroll-padding-buffer)
+  );
 }
 
 body {

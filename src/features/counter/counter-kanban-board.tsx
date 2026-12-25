@@ -1,16 +1,13 @@
 'use client';
 
-import { Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { Button } from '@/components/ui/button';
 import {
   CallingTicketCard,
   ServingTicketCard,
   WaitingTicketCard,
   type PendingCounterAction,
 } from './counter-ticket-cards';
-import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import {
   getCallingColumnTickets,
   getStatusColumnTickets,
@@ -31,9 +28,6 @@ export interface CounterKanbanBoardProps {
   isBusy: boolean;
   pendingAction?: PendingCounterAction | null;
   serverNowMs?: number;
-  canCallNext: boolean;
-  callNextHint?: string | null;
-  onCallNext: () => void;
   onRecall: (ticket: CounterBoardTicket) => void;
   onServe: (ticket: CounterBoardTicket) => void;
   onComplete: (ticket: CounterBoardTicket) => void;
@@ -54,19 +48,18 @@ interface BoardColumnProps {
   count: number;
   emptyMessage: string;
   children: ReactNode;
-  footer?: ReactNode;
 }
 
-function BoardColumn({ id, title, count, emptyMessage, children, footer }: BoardColumnProps) {
+function BoardColumn({ id, title, count, emptyMessage, children }: BoardColumnProps) {
   const headingId = `${id}-column-heading`;
 
   return (
     <section
       aria-labelledby={headingId}
       data-testid={`${id}-column`}
-      className="flex min-h-[320px] flex-col rounded-nt-pane border border-nt-rule bg-nt-well"
+      className="flex min-h-[320px] flex-col overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-well"
     >
-      <div className="flex items-center justify-between border-b border-nt-rule bg-nt-surface px-4 py-3">
+      <div className="flex min-h-[60px] items-center justify-between gap-2 border-b border-nt-rule bg-nt-surface px-4 py-1.5">
         <h2 id={headingId} className="text-base font-semibold leading-[1.38] text-nt-ink">
           {title}
         </h2>
@@ -75,7 +68,6 @@ function BoardColumn({ id, title, count, emptyMessage, children, footer }: Board
       <div className="flex-1 space-y-2 p-3">
         {count === 0 ? <p className="text-xs text-nt-ink-subtle">{emptyMessage}</p> : children}
       </div>
-      {footer && <div className="border-t border-nt-rule bg-nt-surface p-3">{footer}</div>}
     </section>
   );
 }
@@ -93,9 +85,6 @@ export function CounterKanbanBoard({
   isBusy,
   pendingAction = null,
   serverNowMs = Number.NaN,
-  canCallNext,
-  callNextHint,
-  onCallNext,
   onRecall,
   onServe,
   onComplete,
@@ -112,7 +101,6 @@ export function CounterKanbanBoard({
   const calling = getCallingColumnTickets(callingTickets, localClaim);
   const serving = getStatusColumnTickets(servingTickets, 'SERVING');
   const waiting = getStatusColumnTickets(waitingTickets, 'WAITING');
-  const isCallNextPending = pendingAction?.type === 'call-next';
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -169,31 +157,6 @@ export function CounterKanbanBoard({
         title="Đang chờ"
         count={waiting.length}
         emptyMessage="Hàng chờ trống"
-        footer={
-          <>
-            <Button
-              className="w-full"
-              onClick={onCallNext}
-              disabled={!canCallNext || isBusy}
-              aria-busy={isCallNextPending ? 'true' : undefined}
-              aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.callNext : undefined}
-            >
-              {isCallNextPending ? (
-                <>
-                  <Loader2
-                    className="h-4 w-4 animate-spin motion-reduce:animate-none"
-                    strokeWidth={1.5}
-                    aria-hidden="true"
-                  />
-                  <span>Đang gọi số…</span>
-                </>
-              ) : (
-                'Gọi số tiếp theo'
-              )}
-            </Button>
-            {callNextHint && <p className="mt-1.5 text-xs text-nt-ink-muted">{callNextHint}</p>}
-          </>
-        }
       >
         {waiting.map((ticket) => (
           <WaitingTicketCard key={ticket.id} ticket={ticket} />

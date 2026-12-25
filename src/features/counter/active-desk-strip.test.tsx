@@ -290,6 +290,7 @@ describe('ActiveDeskStrip', () => {
 
     const spotlight = screen.getByTestId('active-ticket-spotlight');
     expect(spotlight).toHaveAttribute('data-spotlight-status', 'SERVING');
+    expect(spotlight.className).toContain('min-h-10');
     expect(within(spotlight).getByText('Đang phục vụ')).toBeInTheDocument();
     expect(within(spotlight).getByText('C-001')).toBeInTheDocument();
     expect(within(spotlight).getByText('Điểm phục vụ: Bác sĩ Lan')).toBeInTheDocument();
