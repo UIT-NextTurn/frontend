@@ -2,9 +2,10 @@
 
 import { Menu, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from '@/components/ui/drawer';
 import { SkipLink } from '@/components/ui/skip-link';
 import { cn } from '@/lib/utils';
 
@@ -241,37 +242,21 @@ export function PortalShell({
 }: PortalShellProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const drawerId = useId();
-  const mobileTriggerRef = useRef<HTMLButtonElement>(null);
-  const mobileCloseRef = useRef<HTMLButtonElement>(null);
+  const skipRestoreFocusRef = useRef(false);
 
   const isDesktopCollapsed = collapsible && collapsed;
 
-  const closeMobileDrawer = useCallback((restoreFocus = true) => {
-    setMobileDrawerOpen(false);
-    if (restoreFocus) {
-      mobileTriggerRef.current?.focus();
+  const handleMobileDrawerOpenChange = useCallback((nextOpen: boolean) => {
+    if (nextOpen) {
+      skipRestoreFocusRef.current = false;
     }
+    setMobileDrawerOpen(nextOpen);
   }, []);
 
-  useEffect(() => {
-    if (!mobileDrawerOpen) {
-      return;
-    }
-
-    mobileCloseRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeMobileDrawer(true);
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [mobileDrawerOpen, closeMobileDrawer]);
+  const handleMobileNavigate = useCallback(() => {
+    skipRestoreFocusRef.current = true;
+    setMobileDrawerOpen(false);
+  }, []);
 
   return (
     <div data-mode={dataMode} className={cn('flex min-h-screen w-full', theme.shellClassName)}>
@@ -340,60 +325,62 @@ export function PortalShell({
       </aside>
 
       {/* Mobile Slide-Over Drawer (below md / 768px) */}
-      {mobileDrawerOpen ? (
-        <>
+      <Drawer open={mobileDrawerOpen} onOpenChange={handleMobileDrawerOpenChange}>
+        <DrawerContent
+          id={drawerId}
+          side="left"
+          data-mode={dataMode}
+          aria-describedby={undefined}
+          showCloseButton={false}
+          overlayClassName="z-40 bg-nt-ink/50 md:hidden"
+          overlayProps={{ 'data-testid': 'portal-drawer-backdrop' }}
+          onCloseAutoFocus={(event) => {
+            if (skipRestoreFocusRef.current) {
+              skipRestoreFocusRef.current = false;
+              event.preventDefault();
+            }
+          }}
+          className={cn(
+            'w-[260px] max-w-[85vw] border-r-0 shadow-nt-modal md:hidden',
+            theme.railClassName
+          )}
+        >
+          <DrawerTitle className="sr-only">{asideLabel}</DrawerTitle>
           <div
-            data-testid="portal-drawer-backdrop"
-            aria-hidden="true"
-            onClick={() => closeMobileDrawer(true)}
-            className="fixed inset-0 z-40 bg-nt-ink/50 md:hidden"
-          />
-          <div
-            id={drawerId}
-            role="dialog"
-            aria-modal="true"
-            aria-label={asideLabel}
             className={cn(
-              'fixed inset-y-0 left-0 z-50 flex w-[260px] max-w-[85vw] flex-col shadow-nt-modal md:hidden',
-              theme.railClassName
+              'flex h-14 items-center justify-between gap-2 border-b px-3',
+              theme.railHeaderBorderClassName
             )}
           >
-            <div
-              className={cn(
-                'flex h-14 items-center justify-between gap-2 border-b px-3',
-                theme.railHeaderBorderClassName
-              )}
-            >
-              {railHeader({ collapsed: false })}
+            {railHeader({ collapsed: false })}
+            <DrawerClose asChild>
               <Button
-                ref={mobileCloseRef}
                 type="button"
                 variant="ghost"
                 size="icon"
-                onClick={() => closeMobileDrawer(true)}
                 aria-label="Đóng menu điều hướng"
                 className={cn('h-11 w-11 shrink-0', theme.mobileBarButtonClassName)}
               >
                 <X className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
               </Button>
-            </div>
-
-            {railSubHeader ? railSubHeader({ collapsed: false }) : null}
-
-            <PortalNavContent
-              navLabel={navLabel}
-              navGroups={navGroups}
-              theme={theme}
-              collapsed={false}
-              onNavigate={() => closeMobileDrawer(false)}
-            />
-
-            <div className={cn('border-t', theme.railFooterBorderClassName)}>
-              {railFooter({ collapsed: false })}
-            </div>
+            </DrawerClose>
           </div>
-        </>
-      ) : null}
+
+          {railSubHeader ? railSubHeader({ collapsed: false }) : null}
+
+          <PortalNavContent
+            navLabel={navLabel}
+            navGroups={navGroups}
+            theme={theme}
+            collapsed={false}
+            onNavigate={handleMobileNavigate}
+          />
+
+          <div className={cn('border-t', theme.railFooterBorderClassName)}>
+            {railFooter({ collapsed: false })}
+          </div>
+        </DrawerContent>
+      </Drawer>
 
       {/* Main Content Column */}
       <div className={cn('flex min-w-0 flex-1 flex-col', theme.contentColumnClassName)}>
@@ -405,14 +392,13 @@ export function PortalShell({
           )}
         >
           <Button
-            ref={mobileTriggerRef}
             type="button"
             variant="ghost"
             size="icon"
             aria-label="Mở menu điều hướng"
             aria-expanded={mobileDrawerOpen}
             aria-controls={drawerId}
-            onClick={() => setMobileDrawerOpen(true)}
+            onClick={() => handleMobileDrawerOpenChange(true)}
             className={cn('h-11 w-11 shrink-0', theme.mobileBarButtonClassName)}
           >
             <Menu className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
