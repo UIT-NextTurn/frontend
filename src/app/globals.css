@@ -247,3 +247,40 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@page poster-a4 {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@page poster-a5 {
+  size: A5 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  html,
+  body {
+    background: var(--nt-surface) !important;
+    color: var(--nt-ink) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  * {
+    box-shadow: none !important;
+  }
+
+  [data-qr-poster-size='A4'] {
+    page: poster-a4;
+  }
+
+  [data-qr-poster-size='A5'] {
+    page: poster-a5;
+  }
+}

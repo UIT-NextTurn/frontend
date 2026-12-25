@@ -261,15 +261,21 @@ export function PortalShell({
   }, []);
 
   return (
-    <div data-mode={dataMode} className={cn('flex min-h-screen w-full', theme.shellClassName)}>
-      <SkipLink href={`#${mainId}`} label={skipLinkLabel} />
+    <div
+      data-mode={dataMode}
+      className={cn(
+        'flex min-h-screen w-full print:block print:min-h-0 print:bg-nt-surface',
+        theme.shellClassName
+      )}
+    >
+      <SkipLink href={`#${mainId}`} label={skipLinkLabel} className="print:hidden" />
 
       {/* Desktop Navigation Rail (hidden below md / 768px) */}
       <aside
         aria-label={asideLabel}
         data-collapsed={collapsible ? (isDesktopCollapsed ? 'true' : 'false') : undefined}
         className={cn(
-          'hidden shrink-0 flex-col md:sticky md:top-0 md:flex md:h-screen',
+          'hidden shrink-0 flex-col md:sticky md:top-0 md:flex md:h-screen print:hidden',
           theme.railClassName,
           collapsible
             ? cn(
@@ -335,7 +341,7 @@ export function PortalShell({
           data-mode={dataMode}
           aria-describedby={undefined}
           showCloseButton={false}
-          overlayClassName="z-40 bg-nt-ink/50 md:hidden"
+          overlayClassName="z-40 bg-nt-ink/50 md:hidden print:hidden"
           overlayProps={{ 'data-testid': 'portal-drawer-backdrop' }}
           onCloseAutoFocus={(event) => {
             if (skipRestoreFocusRef.current) {
@@ -344,7 +350,7 @@ export function PortalShell({
             }
           }}
           className={cn(
-            'w-[260px] max-w-[85vw] border-r-0 shadow-nt-modal md:hidden',
+            'w-[260px] max-w-[85vw] border-r-0 shadow-nt-modal md:hidden print:hidden',
             theme.railClassName
           )}
         >
@@ -387,11 +393,16 @@ export function PortalShell({
       </Drawer>
 
       {/* Main Content Column */}
-      <div className={cn('flex min-w-0 flex-1 flex-col', theme.contentColumnClassName)}>
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col print:block print:overflow-visible print:bg-nt-surface',
+          theme.contentColumnClassName
+        )}
+      >
         {/* Mobile Top Header Bar (below md / 768px) */}
         <div
           className={cn(
-            'flex h-14 shrink-0 items-center gap-2 border-b px-3 md:hidden',
+            'flex h-14 shrink-0 items-center gap-2 border-b px-3 md:hidden print:hidden',
             theme.mobileBarClassName
           )}
         >
@@ -411,12 +422,15 @@ export function PortalShell({
           <span className="truncate text-sm font-semibold tracking-tight">{mobileHeaderTitle}</span>
         </div>
 
-        {topBanner}
+        {topBanner ? <div className="print:hidden">{topBanner}</div> : null}
 
         <main
           id={mainId}
           tabIndex={-1}
-          className={cn('flex min-w-0 flex-1 flex-col focus:outline-none', theme.mainClassName)}
+          className={cn(
+            'flex min-w-0 flex-1 flex-col focus:outline-none print:block',
+            theme.mainClassName
+          )}
         >
           {children}
         </main>

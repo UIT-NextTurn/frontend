@@ -22,6 +22,7 @@ import {
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
 import { Button } from '@/components/ui/button';
+import { type CopyFeedbackStatus, copyTextWithFallback } from '@/lib/clipboard';
 import type { TenantWidgetSetupData } from '@/lib/widget/widget-setup';
 
 export interface TenantWidgetSetupScreenProps {
@@ -32,40 +33,8 @@ type CopyTarget = 'apiKey' | 'iframeSnippet';
 
 interface CopyFeedbackState {
   target: CopyTarget | null;
-  status: 'idle' | 'copied' | 'error';
+  status: CopyFeedbackStatus;
   message: string;
-}
-
-async function copyTextWithFallback(value: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(value);
-      return true;
-    } catch {
-      // Fall through to execCommand fallback for non-secure contexts.
-    }
-  }
-
-  if (typeof document === 'undefined' || typeof document.execCommand !== 'function') {
-    return false;
-  }
-
-  const textarea = document.createElement('textarea');
-  textarea.value = value;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.top = '-9999px';
-  textarea.style.left = '-9999px';
-  document.body.appendChild(textarea);
-  textarea.select();
-
-  try {
-    return document.execCommand('copy');
-  } catch {
-    return false;
-  } finally {
-    document.body.removeChild(textarea);
-  }
 }
 
 /**
