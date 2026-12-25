@@ -79,6 +79,133 @@ const PURPOSE_COPY: Record<EmailOtpSheetPurpose, { title: string; description: s
   },
 };
 
+const OTP_COOLDOWN_STORAGE_KEY = 'nextturn:customer-otp-cooldowns';
+const emailOtpCooldownMap = new Map<string, number>();
+
+function buildCooldownKey(tenantCode: string, email: string): string | null {
+  const normalizedTenant = tenantCode.trim().toLowerCase();
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedTenant || !normalizedEmail) {
+    return null;
+  }
+  return `${normalizedTenant}:${normalizedEmail}`;
+}
+
+function readStoredCooldownMap(): Record<string, number> {
+  if (typeof window === 'undefined') {
+    return {};
+  }
+  try {
+    const raw = window.sessionStorage.getItem(OTP_COOLDOWN_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const result: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        result[key] = value;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredCooldownMap(entries: Record<string, number>): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    if (Object.keys(entries).length === 0) {
+      window.sessionStorage.removeItem(OTP_COOLDOWN_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(OTP_COOLDOWN_STORAGE_KEY, JSON.stringify(entries));
+    }
+  } catch {
+    // Ignore storage write errors in restricted iframe/privacy contexts.
+  }
+}
+
+function readCooldownUntilMs(tenantCode: string, email: string, nowMs: number): number | null {
+  const key = buildCooldownKey(tenantCode, email);
+  if (!key) {
+    return null;
+  }
+
+  let untilMs = emailOtpCooldownMap.get(key);
+  if (untilMs === undefined) {
+    const stored = readStoredCooldownMap();
+    if (typeof stored[key] === 'number') {
+      untilMs = stored[key];
+      emailOtpCooldownMap.set(key, untilMs);
+    }
+  }
+
+  if (untilMs === undefined) {
+    return null;
+  }
+
+  if (untilMs <= nowMs) {
+    clearCooldownUntilMs(tenantCode, email);
+    return null;
+  }
+
+  return untilMs;
+}
+
+function writeCooldownUntilMs(tenantCode: string, email: string, untilMs: number): void {
+  const key = buildCooldownKey(tenantCode, email);
+  if (!key) {
+    return;
+  }
+
+  emailOtpCooldownMap.set(key, untilMs);
+  const stored = readStoredCooldownMap();
+  stored[key] = untilMs;
+  writeStoredCooldownMap(stored);
+}
+
+function clearCooldownUntilMs(tenantCode: string, email: string): void {
+  const key = buildCooldownKey(tenantCode, email);
+  if (!key) {
+    return;
+  }
+
+  emailOtpCooldownMap.delete(key);
+  const stored = readStoredCooldownMap();
+  if (key in stored) {
+    delete stored[key];
+    writeStoredCooldownMap(stored);
+  }
+}
+
+function computeRemainingCooldownSeconds(cooldownUntilMs: number | null, nowMs: number): number {
+  if (cooldownUntilMs === null) {
+    return 0;
+  }
+  const remainingMs = cooldownUntilMs - nowMs;
+  return remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+}
+
+/**
+ * Clears all persisted Email OTP resend cooldown deadlines (used by unit tests).
+ */
+export function resetEmailOtpCooldownStore(): void {
+  emailOtpCooldownMap.clear();
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem(OTP_COOLDOWN_STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors in restricted contexts.
+    }
+  }
+}
+
 function formatCountdown(totalSeconds: number): string {
   const safeSeconds = Math.max(0, Math.floor(totalSeconds));
   const minutes = String(Math.floor(safeSeconds / 60)).padStart(2, '0');
@@ -123,9 +250,9 @@ function EmailOtpSheetContent({
 
   const [step, setStep] = useState<'email' | 'verify'>('email');
   const [email, setEmail] = useState<string>(initialEmail);
-  const [lastSentEmail, setLastSentEmail] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState<string>('');
-  const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [, setCooldownRevision] = useState<number>(0);
   const [expirySeconds, setExpirySeconds] = useState<number>(CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS);
   const [attemptsRemaining, setAttemptsRemaining] = useState<number>(CUSTOMER_OTP_MAX_ATTEMPTS);
   const [lockedEmail24h, setLockedEmail24h] = useState<string | null>(null);
@@ -133,16 +260,39 @@ function EmailOtpSheetContent({
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
+  const normalizedDraftEmail = email.trim().toLowerCase();
+  const activeCooldownUntilMs = readCooldownUntilMs(tenantCode, normalizedDraftEmail, nowMs);
+  const activeCooldownSeconds = computeRemainingCooldownSeconds(activeCooldownUntilMs, nowMs);
+
   useEffect(() => {
-    if (cooldownSeconds <= 0) {
+    if (activeCooldownUntilMs === null) {
       return undefined;
     }
 
-    const timer = window.setInterval(() => {
-      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldownSeconds]);
+    const syncClock = () => {
+      const currentNow = Date.now();
+      setNowMs(currentNow);
+      if (currentNow >= activeCooldownUntilMs) {
+        clearCooldownUntilMs(tenantCode, normalizedDraftEmail);
+        setCooldownRevision((prev) => prev + 1);
+      }
+    };
+
+    const timer = window.setInterval(syncClock, 1000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncClock();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', syncClock);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', syncClock);
+    };
+  }, [activeCooldownUntilMs, tenantCode, normalizedDraftEmail]);
 
   useEffect(() => {
     if (step !== 'verify' || expirySeconds <= 0) {
@@ -170,17 +320,22 @@ function EmailOtpSheetContent({
   const copy = PURPOSE_COPY[purpose];
   const resolvedTitle = title ?? copy.title;
   const resolvedDescription = description ?? copy.description;
-  const normalizedDraftEmail = email.trim().toLowerCase();
   const isCurrentEmailLocked24h =
     lockedEmail24h !== null && lockedEmail24h === normalizedDraftEmail;
-  const activeCooldownSeconds =
-    lastSentEmail !== null && lastSentEmail === normalizedDraftEmail ? cooldownSeconds : 0;
   const codeExpired = step === 'verify' && expirySeconds <= 0;
   const expiryAlertText =
     codeExpired && !isCurrentEmailLocked24h && attemptsRemaining > 0
       ? 'Mã xác minh đã hết hiệu lực sau 5 phút. Vui lòng yêu cầu gửi mã mới.'
       : null;
   const displayedError = errorText ?? expiryAlertText;
+
+  function applyCooldownForEmail(targetEmail: string, seconds: number): void {
+    const safeSeconds = Math.max(1, Math.ceil(seconds));
+    const currentNow = Date.now();
+    writeCooldownUntilMs(tenantCode, targetEmail, currentNow + safeSeconds * 1000);
+    setNowMs(currentNow);
+    setCooldownRevision((prev) => prev + 1);
+  }
 
   async function requestOtp(): Promise<void> {
     if (isSending || isCurrentEmailLocked24h || activeCooldownSeconds > 0) {
@@ -206,19 +361,24 @@ function EmailOtpSheetContent({
 
     try {
       const result = await onSendOtp({ tenantCode, email: normalizedEmail });
-      setLastSentEmail(normalizedEmail);
       setStep('verify');
       setOtpCode('');
       setExpirySeconds(result.expiresInSeconds || CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS);
-      setCooldownSeconds(result.resendCooldownSeconds || CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS);
+      applyCooldownForEmail(
+        normalizedEmail,
+        result.resendCooldownSeconds || CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS
+      );
       setAttemptsRemaining(CUSTOMER_OTP_MAX_ATTEMPTS);
     } catch (error) {
       if (error instanceof CustomerAuthApiError) {
         if (error.errorCode === 'AUTH_018') {
           setLockedEmail24h(normalizedEmail);
-        } else if (error.status === 429 && error.retryAfterSeconds !== undefined) {
-          setLastSentEmail(normalizedEmail);
-          setCooldownSeconds(Math.max(1, error.retryAfterSeconds));
+        } else if (error.status === 429) {
+          const retrySeconds =
+            error.retryAfterSeconds !== undefined && error.retryAfterSeconds > 0
+              ? error.retryAfterSeconds
+              : CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS;
+          applyCooldownForEmail(normalizedEmail, retrySeconds);
         }
         setErrorText(error.fieldErrors?.email ?? error.message);
       } else {
@@ -379,7 +539,10 @@ function EmailOtpSheetContent({
               value={email}
               readOnly={emailLocked}
               disabled={isSending}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setNowMs(Date.now());
+              }}
               className="min-h-[48px] pl-10"
             />
           </FormField>

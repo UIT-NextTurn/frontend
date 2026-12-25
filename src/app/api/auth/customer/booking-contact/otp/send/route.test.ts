@@ -178,5 +178,63 @@ describe('POST /api/auth/customer/booking-contact/otp/send', () => {
     const res = await POST(makeSendRequest({ tenantCode: 'pk-alpha', email: 'ban@example.vn' }));
     expect(res.status).toBe(429);
     expect(res.headers.get('Retry-After')).toBe('45');
+    const body = await res.json();
+    expect(body.retryAfterSeconds).toBe(45);
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Vui lòng chờ 33 giây trước khi gửi lại.',
+        }),
+        { status: 429, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const vnRes = await POST(makeSendRequest({ tenantCode: 'pk-alpha', email: 'ban2@example.vn' }));
+    expect(vnRes.status).toBe(429);
+    expect(vnRes.headers.get('Retry-After')).toBe('33');
+    const vnBody = await vnRes.json();
+    expect(vnBody.retryAfterSeconds).toBe(33);
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Cooldown active',
+          data: { cooldownSeconds: 50 },
+        }),
+        { status: 429, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const structuredRes = await POST(
+      makeSendRequest({ tenantCode: 'pk-alpha', email: 'ban3@example.vn' })
+    );
+    expect(structuredRes.status).toBe(429);
+    expect(structuredRes.headers.get('Retry-After')).toBe('50');
+    const structuredBody = await structuredRes.json();
+    expect(structuredBody.retryAfterSeconds).toBe(50);
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Cooldown',
+        }),
+        { status: 429, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const fallbackRes = await POST(
+      makeSendRequest({ tenantCode: 'pk-alpha', email: 'ban4@example.vn' })
+    );
+    expect(fallbackRes.status).toBe(429);
+    expect(fallbackRes.headers.get('Retry-After')).toBe('60');
+    const fallbackBody = await fallbackRes.json();
+    expect(fallbackBody.retryAfterSeconds).toBe(60);
   });
 });

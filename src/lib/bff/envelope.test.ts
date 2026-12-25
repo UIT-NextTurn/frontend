@@ -287,6 +287,7 @@ describe('buildMappedBackendErrorResponse', () => {
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('25');
     const body = await response.json();
+    expect(body.retryAfterSeconds).toBe(25);
     expect(body.message).toContain('25 giây');
     expectPlainVietnamese(body.message);
   });

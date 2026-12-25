@@ -126,12 +126,63 @@ const delegatedOtpVerifySuccessSchema = z.object({
   }),
 });
 
-function parseRetryAfterHeader(header: string | null): number | undefined {
+function parseRetryAfterHeader(
+  header: string | null,
+  nowMs: number = Date.now()
+): number | undefined {
   if (!header) {
     return undefined;
   }
   const trimmed = header.trim();
-  return /^\d+$/.test(trimmed) ? Number(trimmed) : undefined;
+  if (!trimmed) {
+    return undefined;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return seconds > 0 ? seconds : undefined;
+  }
+  if (/^[-+]\d+$/.test(trimmed)) {
+    return undefined;
+  }
+  const timestamp = Date.parse(trimmed);
+  if (Number.isNaN(timestamp)) {
+    return undefined;
+  }
+  const diffMs = timestamp - nowMs;
+  return diffMs > 0 ? Math.ceil(diffMs / 1000) : undefined;
+}
+
+function parseRetrySecondsFromMessage(message: string | undefined): number | undefined {
+  if (!message) {
+    return undefined;
+  }
+  const match = message.match(/(\d+)\s*(?:seconds?|secs?|giây)(?![a-zA-Z0-9_\u00C0-\u024F])/i);
+  if (!match?.[1]) {
+    return undefined;
+  }
+  const parsed = Number(match[1]);
+  return parsed > 0 ? parsed : undefined;
+}
+
+function resolveDelegatedRetryAfterSeconds(
+  status: number,
+  bodyRetryAfter: number | undefined,
+  headerRetryAfter: number | undefined,
+  message: string | undefined
+): number | undefined {
+  if (status !== 429) {
+    return bodyRetryAfter ?? headerRetryAfter;
+  }
+
+  const candidates = [
+    bodyRetryAfter,
+    headerRetryAfter,
+    parseRetrySecondsFromMessage(message),
+  ].filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
+  );
+
+  return candidates.length > 0 ? Math.max(...candidates) : undefined;
 }
 
 async function parseJsonOrThrow(response: Response, fallbackMessage: string): Promise<unknown> {
@@ -531,7 +582,12 @@ function buildDelegatedOtpError(
     status: response.status,
     errorCode: parsed.data.errorCode ?? 'SYS_001',
     message: parsed.data.message ?? fallbackMessage,
-    retryAfterSeconds: parsed.data.retryAfterSeconds ?? headerRetryAfter,
+    retryAfterSeconds: resolveDelegatedRetryAfterSeconds(
+      response.status,
+      parsed.data.retryAfterSeconds,
+      headerRetryAfter,
+      parsed.data.message
+    ),
     remainingAttempts: parsed.data.remainingAttempts,
     fieldErrors: parsed.data.data,
   });

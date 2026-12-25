@@ -498,6 +498,9 @@ function buildMappedErrorResponse(
   if (mapped.tenantStatus) {
     body.tenantStatus = mapped.tenantStatus;
   }
+  if (mapped.retryAfterSeconds !== undefined) {
+    body.retryAfterSeconds = mapped.retryAfterSeconds;
+  }
   if (overrides.extra) {
     Object.assign(body, overrides.extra);
   }
