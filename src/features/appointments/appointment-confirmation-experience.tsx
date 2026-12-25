@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import type { EmailOtpSheetProps } from '@/features/customer-auth/email-otp-sheet';
+import { syncVerifiedAppointmentToLedger } from '@/lib/ledger/customer-ledger';
 
 import {
   AppointmentApiError,
@@ -93,6 +94,7 @@ export function AppointmentConfirmationExperience({
           }
         }
         setView({ kind: 'ready', data });
+        void syncVerifiedAppointmentToLedger(tenantSlug, data.appointment);
       })
       .catch((error: unknown) => {
         if (!isActive) {
@@ -197,6 +199,7 @@ export function AppointmentConfirmationExperience({
               onVerifyOtp={onVerifyOtp}
               onResolved={(data) => {
                 setView({ kind: 'ready', data });
+                void syncVerifiedAppointmentToLedger(tenantSlug, data.appointment);
               }}
             />
           }
@@ -219,6 +222,7 @@ export function AppointmentConfirmationExperience({
             onAppointmentUpdated={(updated, action) => {
               setView({ kind: 'ready', data: { ...view.data, appointment: updated } });
               setMutationNotice(action === 'cancel' ? 'cancelled' : 'rescheduled');
+              void syncVerifiedAppointmentToLedger(tenantSlug, updated);
             }}
           />
         )

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import {
+  type AppointmentPublic,
+  maskCustomerPhone,
+} from '@/features/appointments/appointment.schema';
+import { inspectCustomerSession } from '@/features/customer-auth/customer-otp-client';
 import { parseBackendTimestamp } from '@/lib/bff/timestamp';
 
 export const CUSTOMER_LEDGER_STORAGE_KEY = 'nt.ledger.v1';
@@ -306,5 +311,55 @@ export function clearAllCustomerLedger(options: Pick<CustomerLedgerOptions, 'sto
     storage.removeItem(CUSTOMER_LEDGER_STORAGE_KEY);
   } catch {
     // Ignore storage access errors in restricted browser contexts.
+  }
+}
+
+/**
+ * Best-effort sync of a verified Appointment into the authenticated Customer's
+ * `nt.ledger.v1` partition. Preserves existing `createdAt` and `bookedFor`
+ * values when updating an entry, and silently skips when unauthenticated,
+ * when session inspection fails, or when `claimedPhone` mismatches
+ * `appointment.customerPhoneMasked`.
+ */
+export async function syncVerifiedAppointmentToLedger(
+  tenantSlug: string,
+  appointment: AppointmentPublic,
+  options: CustomerLedgerOptions = {}
+): Promise<CustomerLedgerEntry[] | null> {
+  try {
+    const inspected = await inspectCustomerSession(tenantSlug);
+    if (inspected.status !== 'authenticated') {
+      return null;
+    }
+
+    const { session } = inspected;
+    if (
+      session.claimedPhone &&
+      maskCustomerPhone(session.claimedPhone) !== appointment.customerPhoneMasked.trim()
+    ) {
+      return null;
+    }
+
+    const existingEntries = readLedgerEntries(session.ledgerScope, options);
+    const existingEntry = existingEntries.find(
+      (item) =>
+        item.tenantCode === session.tenantCode &&
+        item.appointmentCode === appointment.appointmentCode
+    );
+
+    const entry: CustomerLedgerEntry = {
+      appointmentCode: appointment.appointmentCode,
+      tenantCode: session.tenantCode,
+      serviceName: appointment.serviceName,
+      workDate: appointment.workDate,
+      slotStart: appointment.slotStart,
+      slotEnd: appointment.slotEnd,
+      createdAt: existingEntry?.createdAt ?? (options.now ?? new Date()).toISOString(),
+      bookedFor: existingEntry?.bookedFor ?? 'self',
+    };
+
+    return recordLedgerEntry(session.ledgerScope, entry, options);
+  } catch {
+    return null;
   }
 }

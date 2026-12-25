@@ -6,6 +6,7 @@ import { useId } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { AppointmentLookupForm } from '@/features/appointments/appointment-lookup-form';
+import { syncVerifiedAppointmentToLedger } from '@/lib/ledger/customer-ledger';
 import { cn } from '@/lib/utils';
 
 export interface AccountLookupPanelProps {
@@ -16,8 +17,8 @@ export interface AccountLookupPanelProps {
 
 /**
  * Collapsible `Tra cứu lịch hẹn khác` panel reused on `/<tenantSlug>/account`.
- * A successful lookup navigates to the confirmation route without touching the
- * device ledger.
+ * A successful lookup syncs the verified Appointment into the authenticated
+ * Customer's device ledger in the background and navigates to the confirmation route.
  */
 export function AccountLookupPanel({ tenantSlug, expanded, onToggle }: AccountLookupPanelProps) {
   const panelId = useId();
@@ -59,6 +60,7 @@ export function AccountLookupPanel({ tenantSlug, expanded, onToggle }: AccountLo
           <AppointmentLookupForm
             tenantSlug={tenantSlug}
             onResolved={(data) => {
+              void syncVerifiedAppointmentToLedger(tenantSlug, data.appointment);
               router.push(
                 `/${encodeURIComponent(tenantSlug)}/appointments/${encodeURIComponent(
                   data.appointment.appointmentCode

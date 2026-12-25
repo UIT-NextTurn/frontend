@@ -1,7 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { inspectCustomerSession } from '@/features/customer-auth/customer-otp-client';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
+import {
+  CUSTOMER_LEDGER_STORAGE_KEY,
+  readLedgerEntries,
+  recordLedgerEntry,
+} from '@/lib/ledger/customer-ledger';
 
 import {
   AppointmentApiError,
@@ -10,7 +16,7 @@ import {
   lookupAppointment,
 } from './appointment-api';
 import { AppointmentConfirmationExperience } from './appointment-confirmation-experience';
-import type { AppointmentConfirmationData } from './appointment.schema';
+import type { AppointmentConfirmationData, AppointmentPublic } from './appointment.schema';
 
 jest.mock('./appointment-api', () => {
   const actual = jest.requireActual('./appointment-api');
@@ -50,9 +56,47 @@ jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
     ) : null,
 }));
 
+jest.mock('@/features/customer-auth/customer-otp-client', () => {
+  const actual = jest.requireActual('@/features/customer-auth/customer-otp-client');
+  return {
+    ...actual,
+    inspectCustomerSession: jest.fn(),
+  };
+});
+
+jest.mock('./reschedule-slot-picker', () => ({
+  RescheduleSlotPicker: ({
+    open,
+    onRescheduled,
+    appointment,
+  }: {
+    open: boolean;
+    appointment: AppointmentPublic;
+    onRescheduled: (updated: AppointmentPublic) => void;
+  }) =>
+    open ? (
+      <div data-testid="reschedule-sheet-stub">
+        <button
+          type="button"
+          onClick={() =>
+            onRescheduled({
+              ...appointment,
+              workDate: '2026-01-20',
+              slotStart: '14:00',
+              slotEnd: '14:30',
+            })
+          }
+        >
+          Confirm reschedule stub
+        </button>
+      </div>
+    ) : null,
+}));
+
 const mockFetchConfirmation = jest.mocked(fetchAppointmentConfirmation);
 const mockLookup = jest.mocked(lookupAppointment);
 const mockCancel = jest.mocked(cancelAppointment);
+const mockInspectSession = jest.mocked(inspectCustomerSession);
 
 const confirmationData: AppointmentConfirmationData = {
   appointment: {
@@ -91,9 +135,16 @@ function renderExperience(
 
 describe('AppointmentConfirmationExperience', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     mockFetchConfirmation.mockReset();
     mockLookup.mockReset();
     mockCancel.mockReset();
+    mockInspectSession.mockReset();
+    mockInspectSession.mockResolvedValue({
+      status: 'unauthenticated',
+      tenantCode: 'pk-alpha',
+      session: null,
+    });
   });
 
   it('loads the confirmation card with mounted actions and Widget-safe chrome', async () => {
@@ -304,5 +355,100 @@ describe('AppointmentConfirmationExperience', () => {
       'href',
       '/pk-alpha'
     );
+  });
+
+  it('saves a verified Appointment to nt.ledger.v1 when the Customer session is authenticated', async () => {
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: {
+        tenantCode: 'pk-alpha',
+        ledgerScope: 'scope-1',
+        verifiedEmail: 'guest@example.vn',
+        claimedPhone: '0912345678',
+        source: 'otp',
+        issuedAt: '2026-12-01T10:00:00.000Z',
+        expiresAt: '2099-01-15T10:00:00.000Z',
+      },
+    });
+    mockFetchConfirmation.mockResolvedValue(confirmationData);
+
+    renderExperience();
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    await waitFor(() => {
+      const entries = readLedgerEntries('scope-1');
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({
+        appointmentCode: 'APT-20261211-0007',
+        tenantCode: 'pk-alpha',
+        serviceName: 'Khám tổng quát',
+        workDate: '2026-01-12',
+        slotStart: '08:15',
+        slotEnd: '08:45',
+        bookedFor: 'self',
+      });
+    });
+  });
+
+  it('does not write to nt.ledger.v1 when the Customer session is unauthenticated', async () => {
+    mockFetchConfirmation.mockResolvedValue(confirmationData);
+
+    renderExperience();
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockInspectSession).toHaveBeenCalledWith('pk-alpha');
+    });
+    expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).toBeNull();
+  });
+
+  it('updates nt.ledger.v1 on reschedule while preserving createdAt and bookedFor', async () => {
+    const user = userEvent.setup();
+    const originalCreatedAt = new Date(Date.now() - 3_600_000).toISOString();
+    recordLedgerEntry('scope-1', {
+      appointmentCode: 'APT-20261211-0007',
+      tenantCode: 'pk-alpha',
+      serviceName: 'Khám tổng quát',
+      workDate: '2026-01-12',
+      slotStart: '08:15',
+      slotEnd: '08:45',
+      createdAt: originalCreatedAt,
+      bookedFor: 'other',
+    });
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: {
+        tenantCode: 'pk-alpha',
+        ledgerScope: 'scope-1',
+        verifiedEmail: 'guest@example.vn',
+        source: 'otp',
+        issuedAt: '2026-12-01T10:00:00.000Z',
+        expiresAt: '2099-01-15T10:00:00.000Z',
+      },
+    });
+    mockFetchConfirmation.mockResolvedValue(confirmationData);
+
+    renderExperience();
+
+    await user.click(await screen.findByRole('button', { name: 'Đổi lịch hẹn' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm reschedule stub' }));
+
+    expect(await screen.findByText('Đổi lịch hẹn thành công.')).toBeInTheDocument();
+    await waitFor(() => {
+      const entries = readLedgerEntries('scope-1');
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toEqual({
+        appointmentCode: 'APT-20261211-0007',
+        tenantCode: 'pk-alpha',
+        serviceName: 'Khám tổng quát',
+        workDate: '2026-01-20',
+        slotStart: '14:00',
+        slotEnd: '14:30',
+        createdAt: originalCreatedAt,
+        bookedFor: 'other',
+      });
+    });
   });
 });

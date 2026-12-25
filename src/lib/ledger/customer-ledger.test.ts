@@ -1,3 +1,6 @@
+import type { AppointmentPublic } from '@/features/appointments/appointment.schema';
+import { inspectCustomerSession } from '@/features/customer-auth/customer-otp-client';
+
 import {
   CUSTOMER_LEDGER_MAX_AGE_DAYS,
   CUSTOMER_LEDGER_MAX_ENTRIES,
@@ -7,8 +10,19 @@ import {
   readLedgerEntries,
   recordLedgerEntry,
   removeLedgerEntry,
+  syncVerifiedAppointmentToLedger,
   type CustomerLedgerEntry,
 } from './customer-ledger';
+
+jest.mock('@/features/customer-auth/customer-otp-client', () => {
+  const actual = jest.requireActual('@/features/customer-auth/customer-otp-client');
+  return {
+    ...actual,
+    inspectCustomerSession: jest.fn(),
+  };
+});
+
+const mockInspectCustomerSession = jest.mocked(inspectCustomerSession);
 
 function makeEntry(overrides: Partial<CustomerLedgerEntry> = {}): CustomerLedgerEntry {
   return {
@@ -27,6 +41,7 @@ function makeEntry(overrides: Partial<CustomerLedgerEntry> = {}): CustomerLedger
 describe('customer-ledger (nt.ledger.v1)', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    mockInspectCustomerSession.mockReset();
   });
 
   afterEach(() => {
@@ -195,5 +210,155 @@ describe('customer-ledger (nt.ledger.v1)', () => {
     expect(recordLedgerEntry('scope-a', makeEntry(), { storage: throwingStorage })).toEqual([]);
     expect(() => clearLedgerScope('scope-a', { storage: throwingStorage })).not.toThrow();
     expect(() => clearAllCustomerLedger({ storage: throwingStorage })).not.toThrow();
+  });
+
+  describe('syncVerifiedAppointmentToLedger', () => {
+    function makeAppointment(overrides: Partial<AppointmentPublic> = {}): AppointmentPublic {
+      return {
+        appointmentCode: 'APT-20261211-0007',
+        status: 'CONFIRMED',
+        tenantName: 'Phòng khám Alpha',
+        serviceId: 'svc-1',
+        serviceName: 'Khám tổng quát',
+        workDate: '2026-12-15',
+        slotStart: '09:00',
+        slotEnd: '09:30',
+        customerPhoneMasked: '**** 5678',
+        hasCustomerEmail: true,
+        canModify: true,
+        checkInWindow: { opensAt: '08:45', closesAt: '09:10' },
+        ...overrides,
+      };
+    }
+
+    it('records a verified Appointment for an authenticated Customer and defaults createdAt and bookedFor', async () => {
+      const now = new Date('2026-12-11T12:00:00.000Z');
+      mockInspectCustomerSession.mockResolvedValue({
+        status: 'authenticated',
+        tenantCode: 'pk-alpha',
+        session: {
+          tenantCode: 'pk-alpha',
+          ledgerScope: 'scope-alpha',
+          verifiedEmail: 'guest@example.vn',
+          claimedPhone: '0912345678',
+          source: 'otp',
+          issuedAt: '2026-12-11T10:00:00.000Z',
+          expiresAt: '2099-01-15T10:00:00.000Z',
+        },
+      });
+
+      const result = await syncVerifiedAppointmentToLedger('pk-alpha', makeAppointment(), { now });
+
+      expect(result).toHaveLength(1);
+      expect(readLedgerEntries('scope-alpha', { now })).toEqual([
+        {
+          appointmentCode: 'APT-20261211-0007',
+          tenantCode: 'pk-alpha',
+          serviceName: 'Khám tổng quát',
+          workDate: '2026-12-15',
+          slotStart: '09:00',
+          slotEnd: '09:30',
+          createdAt: now.toISOString(),
+          bookedFor: 'self',
+        },
+      ]);
+    });
+
+    it('preserves existing createdAt and bookedFor when updating an already recorded Appointment', async () => {
+      const now = new Date('2026-12-12T12:00:00.000Z');
+      recordLedgerEntry(
+        'scope-alpha',
+        makeEntry({
+          appointmentCode: 'APT-20261211-0007',
+          workDate: '2026-12-15',
+          slotStart: '09:00',
+          slotEnd: '09:30',
+          createdAt: '2026-12-10T08:00:00.000Z',
+          bookedFor: 'other',
+        }),
+        { now }
+      );
+      mockInspectCustomerSession.mockResolvedValue({
+        status: 'authenticated',
+        tenantCode: 'pk-alpha',
+        session: {
+          tenantCode: 'pk-alpha',
+          ledgerScope: 'scope-alpha',
+          verifiedEmail: 'guest@example.vn',
+          source: 'otp',
+          issuedAt: '2026-12-11T10:00:00.000Z',
+          expiresAt: '2099-01-15T10:00:00.000Z',
+        },
+      });
+
+      await syncVerifiedAppointmentToLedger(
+        'pk-alpha',
+        makeAppointment({
+          workDate: '2026-12-18',
+          slotStart: '14:00',
+          slotEnd: '14:30',
+        }),
+        { now }
+      );
+
+      expect(readLedgerEntries('scope-alpha', { now })).toEqual([
+        {
+          appointmentCode: 'APT-20261211-0007',
+          tenantCode: 'pk-alpha',
+          serviceName: 'Khám tổng quát',
+          workDate: '2026-12-18',
+          slotStart: '14:00',
+          slotEnd: '14:30',
+          createdAt: '2026-12-10T08:00:00.000Z',
+          bookedFor: 'other',
+        },
+      ]);
+    });
+
+    it('skips writing when session is unauthenticated, expired, fails, or has a claimedPhone mismatch', async () => {
+      const now = new Date('2026-12-11T12:00:00.000Z');
+
+      mockInspectCustomerSession.mockResolvedValueOnce({
+        status: 'unauthenticated',
+        tenantCode: 'pk-alpha',
+        session: null,
+      });
+      expect(
+        await syncVerifiedAppointmentToLedger('pk-alpha', makeAppointment(), { now })
+      ).toBeNull();
+
+      mockInspectCustomerSession.mockResolvedValueOnce({
+        status: 'expired',
+        tenantCode: 'pk-alpha',
+        session: null,
+      });
+      expect(
+        await syncVerifiedAppointmentToLedger('pk-alpha', makeAppointment(), { now })
+      ).toBeNull();
+
+      mockInspectCustomerSession.mockRejectedValueOnce(new Error('network error'));
+      expect(
+        await syncVerifiedAppointmentToLedger('pk-alpha', makeAppointment(), { now })
+      ).toBeNull();
+
+      mockInspectCustomerSession.mockResolvedValueOnce({
+        status: 'authenticated',
+        tenantCode: 'pk-alpha',
+        session: {
+          tenantCode: 'pk-alpha',
+          ledgerScope: 'scope-alpha',
+          verifiedEmail: 'guest@example.vn',
+          claimedPhone: '0909999999',
+          source: 'otp',
+          issuedAt: '2026-12-11T10:00:00.000Z',
+          expiresAt: '2099-01-15T10:00:00.000Z',
+        },
+      });
+      expect(
+        await syncVerifiedAppointmentToLedger('pk-alpha', makeAppointment(), { now })
+      ).toBeNull();
+
+      expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).toBeNull();
+    });
   });
 });
