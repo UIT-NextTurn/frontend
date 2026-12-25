@@ -1,11 +1,23 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
-import { clearLookupAttestation } from '@/features/appointments/lookup-attestation';
+import {
+  clearLookupAttestation,
+  isLookupAttestationForTenant,
+  LOOKUP_ATTESTATION_COOKIE_NAME,
+} from '@/features/appointments/lookup-attestation';
 import { customerLogoutRequestSchema } from '@/features/customer-auth/customer-otp.schema';
-import { clearBookingContactAssertion } from '@/lib/auth/booking-contact-assertion';
+import {
+  BOOKING_CONTACT_COOKIE_NAME,
+  clearBookingContactAssertion,
+  isBookingContactAssertionForTenant,
+} from '@/lib/auth/booking-contact-assertion';
 import {
   clearAllCustomerSessionCookies,
   clearCustomerTenantSession,
+  CUSTOMER_COOKIE_NAMES,
+  getAllServerCustomerTokens,
+  getServerCustomerCookieTenantCodes,
   getServerCustomerSessionStore,
   getServerCustomerTokens,
   isMockKeycloakToken,
@@ -74,9 +86,14 @@ export async function POST(request: Request) {
   }
 
   const { tenantCode, clearAll } = parsedInput.data;
-  const { accessToken, refreshToken } = await getServerCustomerTokens();
 
   if (tenantCode && !clearAll) {
+    const tenantTokens = await getServerCustomerTokens(tenantCode);
+    await revokeBackendCustomerSessionBestEffort(
+      tenantTokens.accessToken,
+      tenantTokens.refreshToken
+    );
+
     const response = NextResponse.json(
       {
         success: true,
@@ -92,6 +109,9 @@ export async function POST(request: Request) {
       }
     );
 
+    clearBookingContactAssertion(response, tenantCode);
+    clearLookupAttestation(response, tenantCode);
+
     try {
       const secretConfig = getCustomerSessionSecretConfig();
       const store = await getServerCustomerSessionStore(secretConfig);
@@ -100,17 +120,70 @@ export async function POST(request: Request) {
       });
 
       if (remainingTenantCount === 0) {
-        await revokeBackendCustomerSessionBestEffort(accessToken, refreshToken);
+        const legacyTokens = await getServerCustomerTokens();
+        if (legacyTokens.accessToken || legacyTokens.refreshToken) {
+          await revokeBackendCustomerSessionBestEffort(
+            legacyTokens.accessToken,
+            legacyTokens.refreshToken
+          );
+        }
+        clearBookingContactAssertion(response);
+        clearLookupAttestation(response);
+      } else {
+        const cookieStore = await cookies();
+        const legacyBookingContact = cookieStore.get(BOOKING_CONTACT_COOKIE_NAME)?.value;
+        if (isBookingContactAssertionForTenant(legacyBookingContact, tenantCode, secretConfig)) {
+          clearBookingContactAssertion(response);
+        }
+        const legacyLookupAttestation = cookieStore.get(LOOKUP_ATTESTATION_COOKIE_NAME)?.value;
+        if (isLookupAttestationForTenant(legacyLookupAttestation, tenantCode, secretConfig)) {
+          clearLookupAttestation(response);
+        }
       }
     } catch {
-      await revokeBackendCustomerSessionBestEffort(accessToken, refreshToken);
-      clearAllCustomerSessionCookies(response);
+      const legacyTokens = await getServerCustomerTokens();
+      if (legacyTokens.accessToken || legacyTokens.refreshToken) {
+        await revokeBackendCustomerSessionBestEffort(
+          legacyTokens.accessToken,
+          legacyTokens.refreshToken
+        );
+      }
+      clearAllCustomerSessionCookies(response, { tenantCodes: [tenantCode] });
+      clearBookingContactAssertion(response);
+      clearLookupAttestation(response);
     }
 
     return response;
   }
 
-  await revokeBackendCustomerSessionBestEffort(accessToken, refreshToken);
+  const knownTenantCodeSet = new Set<string>();
+  try {
+    const secretConfig = getCustomerSessionSecretConfig();
+    const store = await getServerCustomerSessionStore(secretConfig);
+    for (const code of Object.keys(store.sessionsByTenant)) {
+      knownTenantCodeSet.add(code);
+    }
+  } catch {
+    // Fall back to cookie-name discovery and legacy global cleanup when session metadata cannot be decoded.
+  }
+
+  const discoveredTenantCodes = await getServerCustomerCookieTenantCodes([
+    CUSTOMER_COOKIE_NAMES.accessToken,
+    CUSTOMER_COOKIE_NAMES.refreshToken,
+    BOOKING_CONTACT_COOKIE_NAME,
+    LOOKUP_ATTESTATION_COOKIE_NAME,
+  ]);
+  for (const code of discoveredTenantCodes) {
+    knownTenantCodeSet.add(code);
+  }
+
+  const knownTenantCodes = Array.from(knownTenantCodeSet);
+  const allTokens = await getAllServerCustomerTokens(knownTenantCodes);
+  await Promise.all(
+    allTokens.map(({ accessToken, refreshToken }) =>
+      revokeBackendCustomerSessionBestEffort(accessToken, refreshToken)
+    )
+  );
 
   const response = NextResponse.json(
     {
@@ -126,8 +199,12 @@ export async function POST(request: Request) {
       headers: { 'Cache-Control': 'no-store' },
     }
   );
-  clearAllCustomerSessionCookies(response);
+  clearAllCustomerSessionCookies(response, { tenantCodes: knownTenantCodes });
   clearBookingContactAssertion(response);
   clearLookupAttestation(response);
+  for (const code of knownTenantCodes) {
+    clearBookingContactAssertion(response, code);
+    clearLookupAttestation(response, code);
+  }
   return response;
 }

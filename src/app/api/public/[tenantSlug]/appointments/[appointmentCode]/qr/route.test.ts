@@ -9,7 +9,7 @@ import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
 import { parseCustomerSessionSecret } from '@/lib/env';
 
 import {
-  LOOKUP_ATTESTATION_COOKIE_NAME,
+  getLookupAttestationCookieName,
   LOOKUP_ATTESTATION_HEADER_NAME,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
@@ -192,7 +192,9 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
 
   it('reveals through a valid lookup attestation without a session', async () => {
     mockBackendSuccess();
-    setCookieState({ [LOOKUP_ATTESTATION_COOKIE_NAME]: attestationCookieValue() });
+    setCookieState({
+      [getLookupAttestationCookieName('pk-alpha')]: attestationCookieValue(),
+    });
 
     const response = await POST(revealRequest(), routeContext());
 
@@ -203,7 +205,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
     mockBackendSuccess();
     setCookieState({
       [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('other@example.vn'),
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestationCookieValue(),
+      [getLookupAttestationCookieName('pk-alpha')]: attestationCookieValue(),
     });
 
     const withAttestation = await POST(revealRequest(), routeContext());

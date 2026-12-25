@@ -9,7 +9,7 @@ import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
 import { parseCustomerSessionSecret } from '@/lib/env';
 
 import {
-  LOOKUP_ATTESTATION_COOKIE_NAME,
+  getLookupAttestationCookieName,
   LOOKUP_ATTESTATION_HEADER_NAME,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
@@ -150,7 +150,9 @@ describe('GET /api/public/[tenantSlug]/appointments/[appointmentCode]', () => {
 
   it('resolves through a valid lookup attestation and returns only Customer-safe fields', async () => {
     mockBackendSuccess();
-    setCookieState({ [LOOKUP_ATTESTATION_COOKIE_NAME]: attestationCookieValue() });
+    setCookieState({
+      [getLookupAttestationCookieName('pk-alpha')]: attestationCookieValue(),
+    });
 
     const response = await GET(confirmationRequest(), routeContext());
     const body = (await response.json()) as {
@@ -192,7 +194,7 @@ describe('GET /api/public/[tenantSlug]/appointments/[appointmentCode]', () => {
     mockBackendSuccess();
     setCookieState({
       [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('other@example.vn'),
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestationCookieValue(),
+      [getLookupAttestationCookieName('pk-alpha')]: attestationCookieValue(),
     });
 
     const response = await GET(confirmationRequest(), routeContext());
@@ -203,7 +205,7 @@ describe('GET /api/public/[tenantSlug]/appointments/[appointmentCode]', () => {
   it('rejects an expired attestation as verification required', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch');
     setCookieState({
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestationCookieValue(
+      [getLookupAttestationCookieName('pk-alpha')]: attestationCookieValue(
         new Date(Date.now() - 16 * 60 * 1000)
       ),
     });
@@ -358,7 +360,7 @@ describe('GET /api/public/[tenantSlug]/appointments/[appointmentCode]', () => {
     );
     setCookieState({
       [WIDGET_SESSION_COOKIE_NAME]: alphaToken,
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: betaAttestation,
+      [getLookupAttestationCookieName('pk-beta')]: betaAttestation,
     });
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(

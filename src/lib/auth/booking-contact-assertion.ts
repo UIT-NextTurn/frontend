@@ -20,6 +20,18 @@ export const BOOKING_CONTACT_TTL_SECONDS = 15 * 60;
 const BOOKING_CONTACT_VERSION = 1 as const;
 const MAX_CONSUMED_ASSERTIONS = 10_000;
 
+/**
+ * Builds the RFC 6265-safe tenant-namespaced `nt_booking_contact_<tenantCode>`
+ * cookie name from a validated `tenantCode`.
+ */
+export function getBookingContactCookieName(tenantCode: string): string {
+  const parsed = tenantCodeSchema.safeParse(tenantCode);
+  if (!parsed.success) {
+    throw new Error(`Invalid tenantCode for booking contact cookie: "${tenantCode}"`);
+  }
+  return `${BOOKING_CONTACT_COOKIE_NAME}_${parsed.data}`;
+}
+
 const bookingContactAssertionSchema = z.object({
   v: z.literal(BOOKING_CONTACT_VERSION),
   jti: z.string().trim().min(1),
@@ -141,18 +153,20 @@ export function signBookingContactAssertion(
 }
 
 /**
- * Mints and attaches the `nt_booking_contact` `httpOnly` cookie onto a BFF response
- * without reading or mutating any initiating Customer session cookies.
+ * Mints and attaches the tenant-scoped `nt_booking_contact_<tenantCode>`
+ * `httpOnly` cookie onto a BFF response without reading or mutating any
+ * initiating Customer session cookies.
  */
 export function issueBookingContactAssertion(
   response: NextResponse,
   input: IssueBookingContactAssertionInput
 ): BookingContactAssertion {
+  const cookieName = getBookingContactCookieName(input.tenantCode);
   const config = resolveSecretConfig(input.secretConfig);
   const assertion = buildBookingContactAssertion(input, config);
   const signedValue = signHmacToken(assertion, { secretConfig: config });
 
-  response.cookies.set(BOOKING_CONTACT_COOKIE_NAME, signedValue, {
+  response.cookies.set(cookieName, signedValue, {
     ...getBookingContactCookieOptions(),
     maxAge: BOOKING_CONTACT_TTL_SECONDS,
   });
@@ -207,14 +221,18 @@ export function verifyBookingContactAssertion(
 }
 
 /**
- * Reads and verifies the `nt_booking_contact` cookie from Next.js request cookies
- * without consuming it or touching `nt_customer_*` cookies.
+ * Reads and verifies the tenant-scoped `nt_booking_contact_<tenantCode>` cookie
+ * from Next.js request cookies without consuming it or touching `nt_customer_*` cookies.
  */
 export async function getServerBookingContactAssertion(
   options: VerifyBookingContactAssertionOptions
 ): Promise<BookingContactVerifyResult> {
+  const parsedTenant = tenantCodeSchema.safeParse(options.tenantCode);
+  if (!parsedTenant.success) {
+    return { ok: false, reason: 'invalid' };
+  }
   const cookieStore = await cookies();
-  const rawCookie = cookieStore.get(BOOKING_CONTACT_COOKIE_NAME)?.value;
+  const rawCookie = cookieStore.get(getBookingContactCookieName(parsedTenant.data))?.value;
   return verifyBookingContactAssertion(rawCookie, options);
 }
 
@@ -238,10 +256,16 @@ export function markBookingContactAssertionConsumed(
 }
 
 /**
- * Expires the `nt_booking_contact` cookie on the outgoing BFF response.
+ * Expires the tenant-scoped `nt_booking_contact_<tenantCode>` cookie (or the
+ * legacy global `nt_booking_contact` cookie when `tenantCode` is omitted) on
+ * the outgoing BFF response.
  */
-export function clearBookingContactAssertion(response: NextResponse): void {
-  response.cookies.set(BOOKING_CONTACT_COOKIE_NAME, '', {
+export function clearBookingContactAssertion(response: NextResponse, tenantCode?: string): void {
+  const cookieName =
+    tenantCode !== undefined
+      ? getBookingContactCookieName(tenantCode)
+      : BOOKING_CONTACT_COOKIE_NAME;
+  response.cookies.set(cookieName, '', {
     ...getBookingContactCookieOptions(),
     maxAge: 0,
     expires: new Date(0),
@@ -249,7 +273,24 @@ export function clearBookingContactAssertion(response: NextResponse): void {
 }
 
 /**
- * Atomically verifies, marks consumed, and clears `nt_booking_contact` in one step.
+ * Checks whether a raw legacy global `nt_booking_contact` cookie payload is
+ * bound to `tenantCode` (used to clean up legacy cookies during single-tenant logout).
+ */
+export function isBookingContactAssertionForTenant(
+  rawCookie: string | undefined,
+  tenantCode: string,
+  secretConfig?: CustomerSessionSecretConfig
+): boolean {
+  const verified = verifyHmacToken(rawCookie, { secretConfig });
+  if (!verified.ok) {
+    return false;
+  }
+  const parsedAssertion = bookingContactAssertionSchema.safeParse(verified.payload);
+  return parsedAssertion.success && parsedAssertion.data.tenantCode === tenantCode;
+}
+
+/**
+ * Atomically verifies, marks consumed, and clears `nt_booking_contact_<tenantCode>` in one step.
  * Reusable by Ticket 07 for delegated Cancel/Reschedule ownership verification.
  */
 export function consumeBookingContactAssertion(
@@ -263,7 +304,7 @@ export function consumeBookingContactAssertion(
   }
 
   markBookingContactAssertionConsumed(result.assertion, options.now);
-  clearBookingContactAssertion(response);
+  clearBookingContactAssertion(response, options.tenantCode);
   return result;
 }
 

@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 
 import { DEFAULT_CANCEL_REASON_FALLBACK } from '@/features/appointments/appointment-mutation-service';
 import {
-  LOOKUP_ATTESTATION_COOKIE_NAME,
+  getLookupAttestationCookieName,
   LOOKUP_ATTESTATION_HEADER_NAME,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
@@ -16,7 +16,7 @@ import {
   WIDGET_SESSION_HEADER_NAME,
 } from '@/lib/widget/widget-session';
 import {
-  BOOKING_CONTACT_COOKIE_NAME,
+  getBookingContactCookieName,
   resetConsumedBookingContactStore,
   signBookingContactAssertion,
 } from '@/lib/auth/booking-contact-assertion';
@@ -271,7 +271,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     // First attempt without nt_booking_contact: initiating session is blocked with delegated_manage 401
     setCookieState({
       [CUSTOMER_COOKIE_NAMES.sessionMeta]: rawMeta,
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestation,
+      [getLookupAttestationCookieName('pk-alpha')]: attestation,
     });
 
     const fetchSpy = jest
@@ -316,7 +316,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
 
     setCookieState({
       [CUSTOMER_COOKIE_NAMES.sessionMeta]: metaNoPhone,
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestation,
+      [getLookupAttestationCookieName('pk-alpha')]: attestation,
     });
 
     const needOtpRes = await POST(cancelRequest({}), routeContext());
@@ -340,8 +340,8 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     );
     setCookieState({
       [CUSTOMER_COOKIE_NAMES.sessionMeta]: metaNoPhone,
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestation,
-      [BOOKING_CONTACT_COOKIE_NAME]: wrongAssertion,
+      [getLookupAttestationCookieName('pk-alpha')]: attestation,
+      [getBookingContactCookieName('pk-alpha')]: wrongAssertion,
     });
     fetchSpy.mockResolvedValueOnce(
       jsonResponse({
@@ -365,8 +365,8 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     );
     setCookieState({
       [CUSTOMER_COOKIE_NAMES.sessionMeta]: metaNoPhone,
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestation,
-      [BOOKING_CONTACT_COOKIE_NAME]: rightAssertion,
+      [getLookupAttestationCookieName('pk-alpha')]: attestation,
+      [getBookingContactCookieName('pk-alpha')]: rightAssertion,
     });
     fetchSpy
       .mockResolvedValueOnce(
@@ -380,7 +380,9 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     const okRes = await POST(cancelRequest({}), routeContext());
     expect(okRes.status).toBe(200);
     const setCookies = okRes.headers.getSetCookie();
-    expect(setCookies.some((c) => c.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`))).toBe(true);
+    expect(
+      setCookies.some((c) => c.startsWith(`${getBookingContactCookieName('pk-alpha')}=`))
+    ).toBe(true);
     expect(setCookies.some((c) => c.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`))).toBe(
       false
     );

@@ -3,11 +3,11 @@
 import { NextResponse } from 'next/server';
 
 import {
-  LOOKUP_ATTESTATION_COOKIE_NAME,
+  getLookupAttestationCookieName,
   readLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
 import {
-  BOOKING_CONTACT_COOKIE_NAME,
+  getBookingContactCookieName,
   resetConsumedBookingContactStore,
   signBookingContactAssertion,
 } from '@/lib/auth/booking-contact-assertion';
@@ -307,7 +307,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
       if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) {
         return { name, value: selfMeta };
       }
-      if (name === BOOKING_CONTACT_COOKIE_NAME) {
+      if (name === getBookingContactCookieName('pk-alpha')) {
         return { name, value: signedContact };
       }
       return undefined;
@@ -380,11 +380,11 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
       setCookies.some((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`))
     ).toBe(false);
     const clearedContact = setCookies.find((item) =>
-      item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`)
+      item.startsWith(`${getBookingContactCookieName('pk-alpha')}=`)
     );
     expect(clearedContact).toContain('Max-Age=0');
     const lookupAttestation = setCookies.find((item) =>
-      item.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`)
+      item.startsWith(`${getLookupAttestationCookieName('pk-alpha')}=`)
     );
     expect(lookupAttestation).toBeTruthy();
 

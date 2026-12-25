@@ -3,6 +3,7 @@ import 'server-only';
 import type { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { signHmacToken, verifyHmacToken } from '@/lib/auth/signed-token';
 import type { CustomerSessionSecretConfig } from '@/lib/env';
 
@@ -11,6 +12,18 @@ export const LOOKUP_ATTESTATION_HEADER_NAME = 'x-nextturn-lookup-attestation';
 export const LOOKUP_ATTESTATION_TTL_SECONDS = 15 * 60;
 
 const LOOKUP_ATTESTATION_VERSION = 1 as const;
+
+/**
+ * Builds the RFC 6265-safe tenant-namespaced
+ * `nt_appointment_lookup_attestation_<tenantCode>` cookie name from a validated `tenantCode`.
+ */
+export function getLookupAttestationCookieName(tenantCode: string): string {
+  const parsed = tenantCodeSchema.safeParse(tenantCode);
+  if (!parsed.success) {
+    throw new Error(`Invalid tenantCode for lookup attestation cookie: "${tenantCode}"`);
+  }
+  return `${LOOKUP_ATTESTATION_COOKIE_NAME}_${parsed.data}`;
+}
 
 const lookupAttestationPayloadSchema = z.object({
   v: z.literal(LOOKUP_ATTESTATION_VERSION),
@@ -110,15 +123,16 @@ export function readLookupAttestation(
 }
 
 /**
- * Writes the lookup attestation onto a BFF response so arrival at the
- * confirmation route can reveal the QR immediately.
+ * Writes the tenant-scoped lookup attestation cookie onto a BFF response so
+ * arrival at the confirmation route can reveal the QR immediately.
  */
 export function issueLookupAttestation(
   response: NextResponse,
   input: IssueLookupAttestationInput
 ): LookupAttestation {
+  const cookieName = getLookupAttestationCookieName(input.tenantCode);
   const signedValue = signLookupAttestation(input, input.secretConfig);
-  response.cookies.set(LOOKUP_ATTESTATION_COOKIE_NAME, signedValue, {
+  response.cookies.set(cookieName, signedValue, {
     ...getCookieOptions(),
     maxAge: LOOKUP_ATTESTATION_TTL_SECONDS,
   });
@@ -127,12 +141,35 @@ export function issueLookupAttestation(
 }
 
 /**
- * Expires the lookup attestation cookie.
+ * Expires the tenant-scoped `nt_appointment_lookup_attestation_<tenantCode>`
+ * cookie (or the legacy global `nt_appointment_lookup_attestation` cookie when
+ * `tenantCode` is omitted).
  */
-export function clearLookupAttestation(response: NextResponse): void {
-  response.cookies.set(LOOKUP_ATTESTATION_COOKIE_NAME, '', {
+export function clearLookupAttestation(response: NextResponse, tenantCode?: string): void {
+  const cookieName =
+    tenantCode !== undefined
+      ? getLookupAttestationCookieName(tenantCode)
+      : LOOKUP_ATTESTATION_COOKIE_NAME;
+  response.cookies.set(cookieName, '', {
     ...getCookieOptions(),
     maxAge: 0,
     expires: new Date(0),
   });
+}
+
+/**
+ * Checks whether a raw legacy global `nt_appointment_lookup_attestation` cookie
+ * payload is bound to `tenantCode` (used to clean up legacy cookies during single-tenant logout).
+ */
+export function isLookupAttestationForTenant(
+  rawCookie: string | undefined,
+  tenantCode: string,
+  secretConfig?: CustomerSessionSecretConfig
+): boolean {
+  const verified = verifyHmacToken(rawCookie, { secretConfig });
+  if (!verified.ok) {
+    return false;
+  }
+  const parsedPayload = lookupAttestationPayloadSchema.safeParse(verified.payload);
+  return parsedPayload.success && parsedPayload.data.tenantCode === tenantCode;
 }

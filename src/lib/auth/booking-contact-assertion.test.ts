@@ -9,7 +9,9 @@ import {
   BOOKING_CONTACT_TTL_SECONDS,
   clearBookingContactAssertion,
   consumeBookingContactAssertion,
+  getBookingContactCookieName,
   getServerBookingContactAssertion,
+  isBookingContactAssertionForTenant,
   issueBookingContactAssertion,
   markBookingContactAssertionConsumed,
   resetConsumedBookingContactStore,
@@ -74,9 +76,10 @@ describe('booking-contact-assertion', () => {
       new Date(issuedAt.getTime() + BOOKING_CONTACT_TTL_SECONDS * 1000).toISOString()
     );
 
+    const alphaCookieName = getBookingContactCookieName('pk-alpha');
     const cookieHeader = response.headers
       .getSetCookie()
-      .find((item) => item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`));
+      .find((item) => item.startsWith(`${alphaCookieName}=`));
     expect(cookieHeader).toBeDefined();
     expect(cookieHeader).toContain('HttpOnly');
     expect(cookieHeader).toContain('SameSite=lax');
@@ -85,7 +88,7 @@ describe('booking-contact-assertion', () => {
 
     const rawCookie = extractCookieValue(cookieHeader ?? '');
     mockCookieGet.mockImplementation((name: string) =>
-      name === BOOKING_CONTACT_COOKIE_NAME ? { name, value: rawCookie } : undefined
+      name === alphaCookieName ? { name, value: rawCookie } : undefined
     );
 
     const verified = await getServerBookingContactAssertion({
@@ -96,6 +99,16 @@ describe('booking-contact-assertion', () => {
     });
 
     expect(verified.ok).toBe(true);
+    expect(isBookingContactAssertionForTenant(rawCookie, 'pk-alpha', configV2)).toBe(true);
+    expect(isBookingContactAssertionForTenant(rawCookie, 'pk-beta', configV2)).toBe(false);
+
+    // Tenant B does not read Tenant A's cookie
+    const otherTenant = await getServerBookingContactAssertion({
+      tenantCode: 'pk-beta',
+      now: new Date('2026-12-12T08:10:00.000Z'),
+      secretConfig: configV2,
+    });
+    expect(otherTenant).toEqual({ ok: false, reason: 'missing' });
     if (verified.ok) {
       expect(verified.assertion.jti).toBe(assertion.jti);
       expect(verified.assertion.verifiedEmail).toBe('recipient@example.vn');
@@ -200,9 +213,10 @@ describe('booking-contact-assertion', () => {
     });
 
     expect(firstConsume.ok).toBe(true);
+    const alphaCookieName = getBookingContactCookieName('pk-alpha');
     const clearedHeader = firstResponse.headers
       .getSetCookie()
-      .find((item) => item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`));
+      .find((item) => item.startsWith(`${alphaCookieName}=`));
     expect(clearedHeader).toContain('Max-Age=0');
 
     const secondResponse = NextResponse.json({ ok: true });
@@ -241,6 +255,13 @@ describe('booking-contact-assertion', () => {
 
     markBookingContactAssertionConsumed(verified.assertion, now);
     const response = NextResponse.json({ ok: true });
+    clearBookingContactAssertion(response, 'pk-alpha');
+    expect(
+      response.headers
+        .getSetCookie()
+        .find((item) => item.startsWith(`${getBookingContactCookieName('pk-alpha')}=`))
+    ).toContain('Max-Age=0');
+
     clearBookingContactAssertion(response);
     expect(
       response.headers

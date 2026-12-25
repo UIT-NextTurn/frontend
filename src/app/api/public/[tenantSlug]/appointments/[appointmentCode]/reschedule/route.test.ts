@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 
 import {
-  LOOKUP_ATTESTATION_COOKIE_NAME,
+  getLookupAttestationCookieName,
   LOOKUP_ATTESTATION_HEADER_NAME,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
@@ -15,7 +15,7 @@ import {
   WIDGET_SESSION_HEADER_NAME,
 } from '@/lib/widget/widget-session';
 import {
-  BOOKING_CONTACT_COOKIE_NAME,
+  getBookingContactCookieName,
   resetConsumedBookingContactStore,
   signBookingContactAssertion,
 } from '@/lib/auth/booking-contact-assertion';
@@ -356,7 +356,7 @@ describe('PUT /api/public/[tenantSlug]/appointments/[appointmentCode]/reschedule
 
     setCookieState({
       [CUSTOMER_COOKIE_NAMES.sessionMeta]: rawMeta,
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestation,
+      [getLookupAttestationCookieName('pk-alpha')]: attestation,
     });
 
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
@@ -384,8 +384,8 @@ describe('PUT /api/public/[tenantSlug]/appointments/[appointmentCode]/reschedule
     );
     setCookieState({
       [CUSTOMER_COOKIE_NAMES.sessionMeta]: rawMeta,
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: attestation,
-      [BOOKING_CONTACT_COOKIE_NAME]: rightAssertion,
+      [getLookupAttestationCookieName('pk-alpha')]: attestation,
+      [getBookingContactCookieName('pk-alpha')]: rightAssertion,
     });
 
     // If backend returns APPT_017, assertion stays valid for the explicit retry
@@ -428,7 +428,9 @@ describe('PUT /api/public/[tenantSlug]/appointments/[appointmentCode]/reschedule
     );
     expect(retryOk.status).toBe(200);
     expect(
-      retryOk.headers.getSetCookie().some((c) => c.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`))
+      retryOk.headers
+        .getSetCookie()
+        .some((c) => c.startsWith(`${getBookingContactCookieName('pk-alpha')}=`))
     ).toBe(true);
 
     // Replay rejected

@@ -9,7 +9,7 @@ import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
 import { parseCustomerSessionSecret } from '@/lib/env';
 
 import {
-  LOOKUP_ATTESTATION_COOKIE_NAME,
+  getLookupAttestationCookieName,
   signLookupAttestation,
 } from '@/features/appointments/lookup-attestation';
 import { POST } from './route';
@@ -209,7 +209,7 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
 
     const setCookie = response.headers
       .getSetCookie()
-      .find((header) => header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`));
+      .find((header) => header.startsWith(`${getLookupAttestationCookieName('pk-alpha')}=`));
     expect(setCookie).toBeDefined();
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('Max-Age=900');
@@ -240,7 +240,7 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
     expect(
       delegated.headers
         .getSetCookie()
-        .some((header) => header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`))
+        .some((header) => header.startsWith(`${getLookupAttestationCookieName('pk-alpha')}=`))
     ).toBe(true);
 
     jest.restoreAllMocks();
@@ -262,7 +262,7 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
     expect(
       legacy.headers
         .getSetCookie()
-        .some((header) => header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`))
+        .some((header) => header.startsWith(`${getLookupAttestationCookieName('pk-alpha')}=`))
     ).toBe(true);
   });
 
@@ -336,7 +336,7 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
   it('does not depend on the attestation cookie for lookup', async () => {
     mockBackendSuccess();
     setCookieState({
-      [LOOKUP_ATTESTATION_COOKIE_NAME]: signLookupAttestation({
+      [getLookupAttestationCookieName('pk-alpha')]: signLookupAttestation({
         tenantCode: 'pk-alpha',
         appointmentCode: 'APT-20261211-0007',
         customerPhone: '0912345678',

@@ -4,11 +4,12 @@ import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 
 import {
-  BOOKING_CONTACT_COOKIE_NAME,
   type BookingContactAssertion,
   clearBookingContactAssertion,
+  getBookingContactCookieName,
   verifyBookingContactAssertion,
 } from '@/lib/auth/booking-contact-assertion';
+import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildBffErrorResponse, buildMappedBackendErrorResponse } from '@/lib/bff/envelope';
 import {
   getServerCustomerSessionForTenant,
@@ -30,7 +31,7 @@ import {
   widgetSessionMatchesAppointment,
 } from './appointment-lookup-service';
 import {
-  LOOKUP_ATTESTATION_COOKIE_NAME,
+  getLookupAttestationCookieName,
   LOOKUP_ATTESTATION_HEADER_NAME,
   readLookupAttestation,
   type LookupAttestation,
@@ -60,7 +61,10 @@ export async function readServerLookupCredentials(
   explicitCustomerPhone?: string
 ): Promise<ServerLookupCredentials> {
   const cookieStore = await cookies();
-  const rawAttestationCookie = cookieStore.get(LOOKUP_ATTESTATION_COOKIE_NAME)?.value?.trim();
+  const parsedTenant = tenantCodeSchema.safeParse(tenantCode);
+  const rawAttestationCookie = parsedTenant.success
+    ? cookieStore.get(getLookupAttestationCookieName(parsedTenant.data))?.value?.trim()
+    : undefined;
   const rawAttestationHeader = request?.headers.get(LOOKUP_ATTESTATION_HEADER_NAME)?.trim();
   const rawAttestation = rawAttestationCookie || rawAttestationHeader;
 
@@ -193,7 +197,10 @@ export async function authorizeAppointmentMutation(
   input: AuthorizeAppointmentMutationInput
 ): Promise<AppointmentMutationAuthorizationResult> {
   const cookieStore = await cookies();
-  const rawBookingContactCookie = cookieStore.get(BOOKING_CONTACT_COOKIE_NAME)?.value;
+  const parsedTenant = tenantCodeSchema.safeParse(input.tenantCode);
+  const rawBookingContactCookie = parsedTenant.success
+    ? cookieStore.get(getBookingContactCookieName(parsedTenant.data))?.value
+    : undefined;
   const appointmentEmail = input.appointment.customerEmail?.trim().toLowerCase() ?? '';
   const hasCodeAndPhoneProof = Boolean(
     (input.attestation && input.attestation.customerPhone === input.appointment.customerPhone) ||
@@ -237,14 +244,14 @@ export async function authorizeAppointmentMutation(
         verificationPurpose: 'delegated_manage',
       });
       if (assertionResult.reason === 'replayed' || assertionResult.reason === 'expired') {
-        clearBookingContactAssertion(response);
+        clearBookingContactAssertion(response, input.tenantCode);
       }
       return { ok: false, response };
     }
 
     if (assertionResult.assertion.verifiedEmail.trim().toLowerCase() !== appointmentEmail) {
       const notFound = buildAppointmentNotFoundResponse();
-      clearBookingContactAssertion(notFound);
+      clearBookingContactAssertion(notFound, input.tenantCode);
       return { ok: false, response: notFound };
     }
 
@@ -263,7 +270,7 @@ export async function authorizeAppointmentMutation(
         verificationPurpose: 'delegated_manage',
       });
       if (assertionResult.reason === 'replayed' || assertionResult.reason === 'expired') {
-        clearBookingContactAssertion(response);
+        clearBookingContactAssertion(response, input.tenantCode);
       }
       return { ok: false, response };
     }
@@ -273,7 +280,7 @@ export async function authorizeAppointmentMutation(
       assertionResult.assertion.verifiedEmail.trim().toLowerCase() !== appointmentEmail
     ) {
       const notFound = buildAppointmentNotFoundResponse();
-      clearBookingContactAssertion(notFound);
+      clearBookingContactAssertion(notFound, input.tenantCode);
       return { ok: false, response: notFound };
     }
 

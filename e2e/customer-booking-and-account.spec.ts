@@ -303,7 +303,9 @@ test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, an
     expect(servers.state.holdCalls).toHaveLength(holdsBeforeDelegated + 1);
 
     const cookiesBeforeSubmit = await context.cookies();
-    const bookingContactCookie = cookiesBeforeSubmit.find((c) => c.name === 'nt_booking_contact');
+    const bookingContactCookie = cookiesBeforeSubmit.find(
+      (c) => c.name === 'nt_booking_contact_pk-alpha'
+    );
     expect(bookingContactCookie?.httpOnly).toBe(true);
 
     // Fill recipient details and confirm delegated Appointment.
@@ -320,7 +322,9 @@ test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, an
 
     // Single-use nt_booking_contact cookie is cleared after consumption.
     const cookiesAfterSubmit = await context.cookies();
-    expect(cookiesAfterSubmit.find((c) => c.name === 'nt_booking_contact')).toBeUndefined();
+    expect(
+      cookiesAfterSubmit.find((c) => c.name === 'nt_booking_contact_pk-alpha')
+    ).toBeUndefined();
 
     // 3. Initiator's /account remains authenticated as initiator and excludes delegated APT-20261220-0002.
     await page.goto(`${servers.baseUrl}/pk-alpha/account`);
