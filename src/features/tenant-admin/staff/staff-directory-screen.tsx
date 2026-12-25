@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Briefcase, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -86,6 +86,7 @@ export interface StaffDirectoryScreenProps {
  */
 export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) {
   const queryClient = useQueryClient();
+  const assignErrorId = useId();
   const [urlState, setUrlState] = useQueryStates(staffQueryParsers, NUQS_OPTIONS);
 
   const normalizedPage = normalizePageNumber(urlState.page);
@@ -804,7 +805,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       >
         <div className="space-y-4">
           {assignError && (
-            <Alert variant="destructive">
+            <Alert id={assignErrorId} variant="destructive">
               <AlertDescription>{assignError}</AlertDescription>
             </Alert>
           )}
@@ -829,40 +830,46 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               </Button>
             </div>
           ) : (
-            <ul className="space-y-2">
-              {activeServices.map((service) => {
-                const checked = selectedServiceIds.includes(service.id);
-                return (
-                  <li key={service.id}>
-                    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-nt-control border border-nt-rule-strong bg-nt-paper px-3 py-2.5 text-sm hover:border-nt-brand-border">
-                      <span className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(event) => {
-                            setAssignError(null);
-                            if (event.target.checked) {
-                              setSelectedServiceIds((prev) =>
-                                Array.from(new Set([...prev, service.id]))
-                              );
-                            } else {
-                              setSelectedServiceIds((prev) =>
-                                prev.filter((id) => id !== service.id)
-                              );
-                            }
-                          }}
-                          className="h-4 w-4 accent-nt-brand"
-                        />
-                        <span className="font-medium text-nt-ink">{service.serviceName}</span>
-                      </span>
-                      <span className="font-mono text-xs text-nt-ink-muted">
-                        {service.serviceCode}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
+            <fieldset
+              className="space-y-2"
+              aria-describedby={assignError ? assignErrorId : undefined}
+            >
+              <legend className="text-sm font-medium text-nt-ink">Dịch vụ đang hoạt động</legend>
+              <ul className="space-y-2">
+                {activeServices.map((service) => {
+                  const checked = selectedServiceIds.includes(service.id);
+                  return (
+                    <li key={service.id}>
+                      <label className="flex cursor-pointer items-center justify-between gap-3 rounded-nt-control border border-nt-rule-strong bg-nt-paper px-3 py-2.5 text-sm hover:border-nt-brand-border">
+                        <span className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(event) => {
+                              setAssignError(null);
+                              if (event.target.checked) {
+                                setSelectedServiceIds((prev) =>
+                                  Array.from(new Set([...prev, service.id]))
+                                );
+                              } else {
+                                setSelectedServiceIds((prev) =>
+                                  prev.filter((id) => id !== service.id)
+                                );
+                              }
+                            }}
+                            className="h-4 w-4 accent-nt-brand"
+                          />
+                          <span className="font-medium text-nt-ink">{service.serviceName}</span>
+                        </span>
+                        <span className="font-mono text-xs text-nt-ink-muted">
+                          {service.serviceCode}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </fieldset>
           )}
         </div>
       </SlideOverDrawer>

@@ -308,7 +308,11 @@ function EmailOtpSheetContent({
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 shrink-0 text-nt-tenant-brand" strokeWidth={1.5} />
+            <ShieldCheck
+              className="h-5 w-5 shrink-0 text-nt-tenant-brand"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
             {presentation === 'modal' ? (
               <DialogTitle className="text-base font-bold leading-snug text-nt-ink">
                 {resolvedTitle}
@@ -339,7 +343,7 @@ function EmailOtpSheetContent({
               onClick={onClose}
               className="h-11 w-11 shrink-0"
             >
-              <X className="h-5 w-5" strokeWidth={1.5} />
+              <X className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
             </Button>
           )
         ) : null}
@@ -469,7 +473,7 @@ function EmailOtpSheetContent({
               }}
               className="w-full min-h-[44px]"
             >
-              <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
+              <RefreshCw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               <span>{resendLabel}</span>
             </Button>
           </div>

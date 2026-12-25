@@ -780,4 +780,73 @@ describe('ShiftScheduleScreen', () => {
       'Mỗi lần tạo tối đa 90 ca làm việc. Vui lòng rút ngắn khoảng lặp.'
     );
   });
+
+  it('hides decorative CalendarClock icons beside Time Slot ranges in SlotInspectorDrawer', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/slots?')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: [
+              {
+                id: 'slot-1',
+                serviceId: 'svc-1',
+                workDate: today,
+                slotStart: '08:00:00',
+                slotEnd: '08:30:00',
+                capacityPerSlot: 2,
+                bookedCount: 1,
+                availableCount: 1,
+                status: 'AVAILABLE',
+              },
+              {
+                id: 'slot-2',
+                serviceId: 'svc-1',
+                workDate: today,
+                slotStart: '08:30:00',
+                slotEnd: '09:00:00',
+                capacityPerSlot: 2,
+                bookedCount: 0,
+                availableCount: 2,
+                status: 'AVAILABLE',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+    await user.click(await screen.findByRole('button', { name: /Kiểm tra khung giờ/i }));
+
+    const drawer = await screen.findByRole('dialog', { name: 'Kiểm tra khung giờ' });
+    const firstSlotTime = await within(drawer).findByText('08:00 – 08:30');
+    const secondSlotTime = within(drawer).getByText('08:30 – 09:00');
+
+    const firstIcon = firstSlotTime.parentElement?.querySelector('svg');
+    const secondIcon = secondSlotTime.parentElement?.querySelector('svg');
+    expect(firstIcon).not.toBeNull();
+    expect(secondIcon).not.toBeNull();
+    expect(firstIcon).toHaveAttribute('aria-hidden', 'true');
+    expect(secondIcon).toHaveAttribute('aria-hidden', 'true');
+  });
 });
