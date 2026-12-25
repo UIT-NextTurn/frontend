@@ -57,7 +57,7 @@ export function AlertDialogContent({
           onEscapeKeyDown?.(event);
         }}
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-nt-pane border border-nt-rule bg-nt-surface p-6 text-nt-ink shadow-nt-modal focus:outline-none',
+          'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-nt-pane border border-nt-rule bg-nt-surface p-6 text-nt-ink shadow-nt-modal focus:outline-none',
           className
         )}
         {...props}

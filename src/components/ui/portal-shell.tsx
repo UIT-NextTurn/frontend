@@ -268,7 +268,12 @@ export function PortalShell({
         theme.shellClassName
       )}
     >
-      <SkipLink href={`#${mainId}`} label={skipLinkLabel} className="print:hidden" />
+      <SkipLink
+        href={`#${mainId}`}
+        label={skipLinkLabel}
+        focusTone="inverse"
+        className="print:hidden"
+      />
 
       {/* Desktop Navigation Rail (hidden below md / 768px) */}
       <aside

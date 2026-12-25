@@ -103,4 +103,37 @@ describe('AlertDialog primitive', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('alertdialog', { name: 'Xác nhận thao tác' })).toBeInTheDocument();
   });
+
+  it('constrains alert dialog height with vertical scrolling by default and allows custom max-h overrides', () => {
+    const { rerender } = render(
+      <AlertDialog open>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cảnh báo dài</AlertDialogTitle>
+            <AlertDialogDescription>Nội dung cảnh báo ở 320x256px.</AlertDialogDescription>
+          </AlertDialogHeader>
+        </AlertDialogContent>
+      </AlertDialog>
+    );
+
+    const defaultDialog = screen.getByRole('alertdialog', { name: 'Cảnh báo dài' });
+    expect(defaultDialog.className).toContain('max-h-[calc(100dvh-2rem)]');
+    expect(defaultDialog.className).toContain('overflow-y-auto');
+    expect(defaultDialog.className).toContain('overscroll-contain');
+
+    rerender(
+      <AlertDialog open>
+        <AlertDialogContent className="max-h-[80vh]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cảnh báo dài</AlertDialogTitle>
+            <AlertDialogDescription>Nội dung cảnh báo ở 320x256px.</AlertDialogDescription>
+          </AlertDialogHeader>
+        </AlertDialogContent>
+      </AlertDialog>
+    );
+
+    const overriddenDialog = screen.getByRole('alertdialog', { name: 'Cảnh báo dài' });
+    expect(overriddenDialog.className).toContain('max-h-[80vh]');
+    expect(overriddenDialog.className).not.toContain('max-h-[calc(100dvh-2rem)]');
+  });
 });
