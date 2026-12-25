@@ -319,12 +319,16 @@ export function CounterAppointmentLookupList({
         />
       ) : null}
       {!isLoadingAppointments && !appointmentsError && todayAppointments.length === 0 ? (
-        <p className="text-sm text-nt-ink-muted" data-testid="appointments-empty">
+        <p role="status" className="text-sm text-nt-ink-muted" data-testid="appointments-empty">
           Hôm nay chưa có lịch hẹn nào.
         </p>
       ) : null}
       {todayAppointments.length > 0 && visibleAppointments.length === 0 ? (
-        <p className="text-sm text-nt-ink-muted" data-testid="appointments-filtered-empty">
+        <p
+          role="status"
+          className="text-sm text-nt-ink-muted"
+          data-testid="appointments-filtered-empty"
+        >
           Không tìm thấy lịch hẹn phù hợp với bộ lọc.
         </p>
       ) : null}

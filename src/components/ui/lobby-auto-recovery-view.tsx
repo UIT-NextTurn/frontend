@@ -1,11 +1,13 @@
 'use client';
 
 import { RefreshCw, Tv } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { TimerDisplay, type TimerMilestone } from '@/components/ui/timer-display';
 
 export const LOBBY_RETRY_BACKOFF_SECONDS = [5, 10, 20, 30] as const;
 export const LOBBY_RELOAD_COOLDOWN_MS = 60_000;
@@ -58,9 +60,11 @@ export function LobbyAutoRecoveryView({
   reloadCooldownMs = LOBBY_RELOAD_COOLDOWN_MS,
   fallbackPollSeconds = LOBBY_FALLBACK_POLL_SECONDS,
 }: LobbyAutoRecoveryViewProps) {
+  const { announce } = useLiveAnnouncer();
   const initialDelay = backoffSeconds[0] ?? 5;
   const [attempt, setAttempt] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(initialDelay);
+  const [cycleDuration, setCycleDuration] = useState(initialDelay);
   const [recoveryTick, setRecoveryTick] = useState(0);
   const [reloadDeferred, setReloadDeferred] = useState(false);
 
@@ -88,7 +92,16 @@ export function LobbyAutoRecoveryView({
       attemptRef.current = nextAttempt;
       setAttempt(nextAttempt);
       setSecondsLeft(nextDelay);
+      setCycleDuration(nextDelay);
       setRecoveryTick((tick) => tick + 1);
+      if (nextAttempt < backoffSeconds.length) {
+        announce(
+          `Tự động thử lại kết nối lần ${nextAttempt + 1}/${backoffSeconds.length} sau ${nextDelay} giây.`,
+          'polite'
+        );
+      } else {
+        announce(`Đang chuẩn bị tải lại toàn bộ màn hình sau ${nextDelay} giây.`, 'polite');
+      }
       onRetryRef.current();
       return;
     }
@@ -101,7 +114,9 @@ export function LobbyAutoRecoveryView({
       writeLastReloadTimestamp(nowMs);
       setReloadDeferred(false);
       setSecondsLeft(fallbackPollSeconds);
+      setCycleDuration(fallbackPollSeconds);
       setRecoveryTick((tick) => tick + 1);
+      announce('Đang tải lại toàn bộ màn hình sảnh chờ.', 'polite');
       onReloadRef.current();
       return;
     }
@@ -110,9 +125,14 @@ export function LobbyAutoRecoveryView({
     // at a bounded interval via in-place reset instead of tight-reloading.
     setReloadDeferred(true);
     setSecondsLeft(fallbackPollSeconds);
+    setCycleDuration(fallbackPollSeconds);
     setRecoveryTick((tick) => tick + 1);
+    announce(
+      `Máy chủ tạm thời chưa phản hồi. Nền tảng sẽ tự kiểm tra lại sau ${fallbackPollSeconds} giây.`,
+      'polite'
+    );
     onRetryRef.current();
-  }, [backoffSeconds, fallbackPollSeconds, reloadCooldownMs]);
+  }, [announce, backoffSeconds, fallbackPollSeconds, reloadCooldownMs]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -131,12 +151,30 @@ export function LobbyAutoRecoveryView({
   const handleManualRetry = () => {
     const nextDelay = backoffSeconds[Math.min(attempt, backoffSeconds.length - 1)] ?? 5;
     setSecondsLeft(nextDelay);
+    setCycleDuration(nextDelay);
     setRecoveryTick((tick) => tick + 1);
+    announce('Đang thử kết nối lại màn hình sảnh chờ.', 'polite');
     onRetry();
   };
 
   const maxResetAttempts = backoffSeconds.length;
   const isPendingReload = attempt >= maxResetAttempts && !reloadDeferred;
+
+  const timerMilestones = useMemo<readonly TimerMilestone[]>(() => {
+    const thresholds = [30, 10, 5].filter((threshold) => threshold < cycleDuration);
+    const actionLabel = reloadDeferred
+      ? 'tự kiểm tra lại'
+      : isPendingReload
+        ? 'tải lại màn hình'
+        : 'tự động thử lại';
+
+    return thresholds.map((threshold) => ({
+      id: `lobby-recovery-${threshold}s`,
+      atSeconds: threshold,
+      message: `Còn ${threshold} giây trước khi ${actionLabel}.`,
+      politeness: 'polite',
+    }));
+  }, [cycleDuration, isPendingReload, reloadDeferred]);
 
   return (
     <main
@@ -160,34 +198,66 @@ export function LobbyAutoRecoveryView({
         <CardContent className="space-y-6">
           <Alert
             role="alert"
-            aria-live="polite"
             className="border-nt-lobby-call-beacon bg-nt-lobby-bg text-nt-lobby-ink [&>svg]:text-nt-lobby-call-beacon"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             <AlertTitle as="h2">Đang tự động khôi phục kết nối</AlertTitle>
             <AlertDescription className="text-nt-lobby-muted">
-              {reloadDeferred ? (
-                <span>
-                  Máy chủ tạm thời chưa phản hồi. Nền tảng sẽ tự kiểm tra lại sau{' '}
-                  <strong className="font-tabular text-nt-lobby-ink">{secondsLeft} giây</strong>.
-                </span>
-              ) : isPendingReload ? (
-                <span>
-                  Đang chuẩn bị tải lại toàn bộ màn hình sau{' '}
-                  <strong className="font-tabular text-nt-lobby-ink">{secondsLeft} giây</strong>.
-                </span>
-              ) : (
-                <span>
-                  Tự động thử lại sau{' '}
-                  <strong className="font-tabular text-nt-lobby-ink">{secondsLeft} giây</strong>{' '}
-                  <span className="font-tabular">
-                    (lần {attempt + 1}/{maxResetAttempts})
-                  </span>
-                  .
-                </span>
-              )}
+              Nền tảng sẽ tự động thử kết nối lại hoặc tải lại màn hình khi máy chủ sẵn sàng.
             </AlertDescription>
           </Alert>
+
+          <div
+            data-testid="lobby-recovery-countdown"
+            className="rounded-nt-control border border-nt-lobby-divider bg-nt-lobby-bg px-4 py-3 text-sm text-nt-lobby-muted"
+          >
+            {reloadDeferred ? (
+              <span>
+                Máy chủ tạm thời chưa phản hồi. Nền tảng sẽ tự kiểm tra lại sau{' '}
+                <TimerDisplay
+                  seconds={secondsLeft}
+                  formattedValue={`${secondsLeft} giây`}
+                  direction="down"
+                  milestones={timerMilestones}
+                  resetKey={`${attempt}-${recoveryTick}-deferred`}
+                  label="Thời gian chờ kiểm tra lại kết nối"
+                  className="font-semibold text-nt-lobby-ink"
+                />
+                .
+              </span>
+            ) : isPendingReload ? (
+              <span>
+                Đang chuẩn bị tải lại toàn bộ màn hình sau{' '}
+                <TimerDisplay
+                  seconds={secondsLeft}
+                  formattedValue={`${secondsLeft} giây`}
+                  direction="down"
+                  milestones={timerMilestones}
+                  resetKey={`${attempt}-${recoveryTick}-reload`}
+                  label="Thời gian chờ tải lại màn hình"
+                  className="font-semibold text-nt-lobby-ink"
+                />
+                .
+              </span>
+            ) : (
+              <span>
+                Tự động thử lại sau{' '}
+                <TimerDisplay
+                  seconds={secondsLeft}
+                  formattedValue={`${secondsLeft} giây`}
+                  direction="down"
+                  milestones={timerMilestones}
+                  resetKey={`${attempt}-${recoveryTick}-retry`}
+                  label="Thời gian chờ tự động thử lại"
+                  className="font-semibold text-nt-lobby-ink"
+                />{' '}
+                <span className="font-tabular">
+                  (lần {attempt + 1}/{maxResetAttempts})
+                </span>
+                .
+              </span>
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
