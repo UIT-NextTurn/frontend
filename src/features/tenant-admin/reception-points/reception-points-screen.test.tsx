@@ -73,9 +73,14 @@ describe('ReceptionPointsScreen', () => {
     expect(screen.queryByRole('button', { name: /chỉnh sửa/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /xóa/i })).not.toBeInTheDocument();
 
+    const viewActiveQrButton = screen.getByRole('button', { name: 'Xem QR Sảnh chính' });
     const viewInactiveQrButton = screen.getByRole('button', { name: 'Xem QR Quầy phụ' });
     expect(viewInactiveQrButton).toHaveTextContent('Xem QR');
+    expect(viewActiveQrButton).toHaveAttribute('aria-pressed', 'false');
+    expect(viewInactiveQrButton).toHaveAttribute('aria-pressed', 'false');
     await user.click(viewInactiveQrButton);
+    expect(viewInactiveQrButton).toHaveAttribute('aria-pressed', 'true');
+    expect(viewActiveQrButton).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Điểm tiếp đón đang đóng')).toBeInTheDocument();
 
     const qrCalls = fetchSpy.mock.calls.filter(([url]) => String(url).includes('/qr'));

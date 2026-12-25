@@ -3,6 +3,7 @@
 import { Download } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -71,6 +72,7 @@ export function AnalyticsToolbar({
     ? STAFF_FILTER_DUAL_MATCH_HELPER
     : STAFF_FILTER_FEEDBACK_HELPER;
   const exportDisabled = dateError !== null || isExporting;
+  const dateErrorId = 'analytics-custom-date-error';
 
   return (
     <section aria-label="Bộ lọc và công cụ phân tích" className="space-y-4">
@@ -114,26 +116,34 @@ export function AnalyticsToolbar({
 
         {filters.preset === 'CUSTOM' && (
           <>
-            <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
-              <span>Từ ngày</span>
+            <FormField
+              label="Từ ngày"
+              invalid={Boolean(dateError)}
+              externalDescribedBy={dateError ? dateErrorId : undefined}
+              className="flex flex-col gap-1 space-y-0"
+              labelClassName="text-xs font-medium text-nt-ink-muted"
+            >
               <Input
                 type="date"
-                aria-label="Từ ngày"
                 value={filters.fromDate ?? ''}
                 onChange={(event) => onFromDateChange(event.target.value)}
                 className="w-[160px]"
               />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
-              <span>Đến ngày</span>
+            </FormField>
+            <FormField
+              label="Đến ngày"
+              invalid={Boolean(dateError)}
+              externalDescribedBy={dateError ? dateErrorId : undefined}
+              className="flex flex-col gap-1 space-y-0"
+              labelClassName="text-xs font-medium text-nt-ink-muted"
+            >
               <Input
                 type="date"
-                aria-label="Đến ngày"
                 value={filters.toDate ?? ''}
                 onChange={(event) => onToDateChange(event.target.value)}
                 className="w-[160px]"
               />
-            </label>
+            </FormField>
           </>
         )}
 
@@ -211,6 +221,7 @@ export function AnalyticsToolbar({
 
         {dateError && (
           <p
+            id={dateErrorId}
             role="alert"
             data-testid="custom-date-error"
             className="w-full rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash px-3 py-2 text-sm text-nt-crimson-ink"

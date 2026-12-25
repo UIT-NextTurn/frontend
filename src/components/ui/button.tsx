@@ -5,22 +5,22 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
 export const buttonVariants = cva(
-  'inline-flex min-w-6 items-center justify-center gap-2 whitespace-nowrap rounded-nt-control text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed motion-reduce:transition-none',
+  'inline-flex min-w-6 items-center justify-center gap-2 whitespace-nowrap rounded-nt-control text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed aria-disabled:cursor-not-allowed motion-reduce:transition-none',
   {
     variants: {
       variant: {
         default:
-          'bg-nt-brand text-nt-on-brand hover:bg-nt-brand-strong focus-visible:outline-nt-focus-ring disabled:bg-nt-well disabled:text-nt-ink-subtle',
+          'bg-nt-brand text-nt-on-brand hover:bg-nt-brand-strong focus-visible:outline-nt-focus-ring disabled:bg-nt-well disabled:text-nt-ink-subtle aria-disabled:bg-nt-well aria-disabled:text-nt-ink-subtle aria-disabled:hover:bg-nt-well',
         platform:
-          'bg-nt-platform-accent text-nt-on-brand hover:bg-nt-platform-accent-strong focus-visible:outline-nt-focus-ring-platform disabled:bg-nt-platform-rail disabled:text-nt-ink-subtle',
+          'bg-nt-platform-accent text-nt-on-brand hover:bg-nt-platform-accent-strong focus-visible:outline-nt-focus-ring-platform disabled:bg-nt-platform-rail disabled:text-nt-ink-subtle aria-disabled:bg-nt-platform-rail aria-disabled:text-nt-ink-subtle aria-disabled:hover:bg-nt-platform-rail',
         secondary:
-          'border border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-paper focus-visible:outline-nt-focus-ring disabled:bg-nt-well disabled:text-nt-ink-subtle',
+          'border border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-paper focus-visible:outline-nt-focus-ring disabled:bg-nt-well disabled:text-nt-ink-subtle aria-disabled:bg-nt-well aria-disabled:text-nt-ink-subtle aria-disabled:hover:bg-nt-well',
         outline:
-          'border border-nt-rule-strong bg-transparent text-nt-ink hover:bg-nt-well focus-visible:outline-nt-focus-ring disabled:opacity-60',
+          'border border-nt-rule-strong bg-transparent text-nt-ink hover:bg-nt-well focus-visible:outline-nt-focus-ring disabled:opacity-60 aria-disabled:opacity-60 aria-disabled:hover:bg-transparent',
         destructive:
-          'bg-nt-crimson-ink text-nt-on-brand hover:bg-nt-crimson-ink/90 focus-visible:outline-nt-focus-ring-danger disabled:opacity-60',
+          'bg-nt-crimson-ink text-nt-on-brand hover:bg-nt-crimson-ink/90 focus-visible:outline-nt-focus-ring-danger disabled:opacity-60 aria-disabled:opacity-60 aria-disabled:hover:bg-nt-crimson-ink',
         ghost:
-          'text-nt-ink hover:bg-nt-well focus-visible:outline-nt-focus-ring disabled:opacity-60',
+          'text-nt-ink hover:bg-nt-well focus-visible:outline-nt-focus-ring disabled:opacity-60 aria-disabled:opacity-60 aria-disabled:hover:bg-transparent',
       },
       focusTone: {
         default: '',

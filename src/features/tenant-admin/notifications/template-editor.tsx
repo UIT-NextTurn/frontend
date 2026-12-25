@@ -415,7 +415,12 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
             <Button type="submit" disabled={isSubmitting}>
               Lưu mẫu thông báo
             </Button>
-            <Button type="button" variant="secondary" onClick={handleShowDefaultPreview}>
+            <Button
+              type="button"
+              variant="secondary"
+              aria-expanded={showDefaultPreview}
+              onClick={handleShowDefaultPreview}
+            >
               Xem nội dung mặc định
             </Button>
             <Button type="button" variant="secondary" onClick={handleCopyDefaultIntoDraft}>
