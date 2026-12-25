@@ -373,7 +373,10 @@ describe('AccountScreen', () => {
 
     renderScreen();
 
-    const link = await screen.findByRole('link', { name: 'Xem lịch hẹn APT-A1' });
+    const link = await screen.findByRole('link', {
+      name: 'Khám tổng quát — Xem lịch hẹn APT-A1',
+    });
+    expect(link.getAttribute('aria-label')?.startsWith('Khám tổng quát')).toBe(true);
     const retryButton = await screen.findByRole('button', { name: 'Thử đồng bộ lại' });
     const card = screen.getByTestId('ledger-card-APT-A1');
 

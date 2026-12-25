@@ -322,9 +322,15 @@ describe('CheckInLandingShell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
 
     // Phone-less guidance & placeholder block
-    fireEvent.click(screen.getByRole('button', { name: /Không có số điện thoại/ }));
+    const phoneLessHelpButton = screen.getByRole('button', { name: /Không có số điện thoại/ });
+    expect(phoneLessHelpButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(phoneLessHelpButton);
+    expect(phoneLessHelpButton).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Dùng số của người đi cùng')).toBeInTheDocument();
-    expect(screen.getByText('Nhờ nhân viên quầy hỗ trợ')).toBeInTheDocument();
+    const staffHelpButton = screen.getByRole('button', { name: 'Nhờ nhân viên quầy hỗ trợ' });
+    expect(staffHelpButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(staffHelpButton);
+    expect(staffHelpButton).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.change(screen.getByLabelText(/Số điện thoại/), {
       target: { value: '0000000000' },

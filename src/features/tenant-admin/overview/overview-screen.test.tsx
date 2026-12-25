@@ -511,11 +511,25 @@ describe('TenantAdminOverviewScreen', () => {
     expect(screen.getByText('Điều hướng nhanh tài nguyên và cấu hình')).toBeInTheDocument();
 
     // Collapse and expand banner during partial setup.
-    await user.click(screen.getByRole('button', { name: /Thu gọn/i }));
-    expect(screen.queryByText(/Bước 1:/)).not.toBeInTheDocument();
+    const collapseButton = screen.getByRole('button', { name: /Thu gọn/i });
+    expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
+    expect(collapseButton).toHaveAttribute('aria-controls', 'setup-checklist-steps');
+    expect(document.getElementById('setup-checklist-steps')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Mở rộng/i }));
+    await user.click(collapseButton);
+    expect(screen.queryByText(/Bước 1:/)).not.toBeInTheDocument();
+    const expandButton = screen.getByRole('button', { name: /Mở rộng/i });
+    expect(expandButton).toHaveAttribute('aria-expanded', 'false');
+    expect(expandButton).not.toHaveAttribute('aria-controls');
+    expect(document.getElementById('setup-checklist-steps')).toBeNull();
+
+    await user.click(expandButton);
     expect(screen.getByText(/Bước 1:/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thu gọn/i })).toHaveAttribute(
+      'aria-controls',
+      'setup-checklist-steps'
+    );
+    expect(document.getElementById('setup-checklist-steps')).toBeInTheDocument();
   });
 
   it('marks Step 1 complete and highlights Step 2 when an active service exists', async () => {

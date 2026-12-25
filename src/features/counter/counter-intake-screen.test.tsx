@@ -516,16 +516,39 @@ describe('CounterIntakeScreen', () => {
     );
 
     const row2 = screen.getByTestId('appointment-row-APT-20261220-0002');
-    expect(within(row2).getByRole('button', { name: 'Check-in nhanh' })).toBeDisabled();
-    expect(within(row2).getByRole('button', { name: 'Check-in nhanh' })).toHaveAttribute(
-      'title',
-      'Lịch hẹn không thuộc dịch vụ gắn với Điểm tiếp đón.'
-    );
-    expect(
-      within(screen.getByTestId('appointment-row-APT-20261220-0001')).getByRole('button', {
-        name: 'Check-in nhanh',
-      })
-    ).toBeEnabled();
+    const blockedCheckInButton = within(row2).getByRole('button', { name: 'Check-in nhanh' });
+    expect(blockedCheckInButton).not.toBeDisabled();
+    expect(blockedCheckInButton).toHaveAttribute('aria-disabled', 'true');
+    expect(blockedCheckInButton).not.toHaveAttribute('title');
+    const checkInTooltipId = blockedCheckInButton.getAttribute('aria-describedby');
+    expect(checkInTooltipId).toBeTruthy();
+    const checkInTooltip = document.getElementById(checkInTooltipId!);
+    expect(checkInTooltip).toHaveAttribute('role', 'tooltip');
+    expect(checkInTooltip).toHaveTextContent('Lịch hẹn không thuộc dịch vụ gắn với Điểm tiếp đón.');
+    expect(checkInTooltip).toHaveAttribute('data-state', 'closed');
+
+    act(() => {
+      blockedCheckInButton.focus();
+    });
+    expect(blockedCheckInButton).toHaveFocus();
+    expect(checkInTooltip).toHaveAttribute('data-state', 'open');
+    await user.keyboard('{Escape}');
+    expect(checkInTooltip).toHaveAttribute('data-state', 'closed');
+
+    await user.hover(blockedCheckInButton);
+    expect(checkInTooltip).toHaveAttribute('data-state', 'open');
+    await user.click(blockedCheckInButton);
+    await user.keyboard('{Enter}');
+    await user.keyboard(' ');
+    expect(mockedCheckIn).not.toHaveBeenCalled();
+
+    const activeCheckInButton = within(
+      screen.getByTestId('appointment-row-APT-20261220-0001')
+    ).getByRole('button', {
+      name: 'Check-in nhanh',
+    });
+    expect(activeCheckInButton).not.toHaveAttribute('aria-disabled');
+    expect(activeCheckInButton).not.toHaveAttribute('aria-describedby');
 
     await user.click(screen.getByRole('tab', { name: 'Khách vãng lai' }));
     await user.type(screen.getByLabelText('Số điện thoại (bắt buộc, 10 chữ số)'), '0901234567');
@@ -547,12 +570,20 @@ describe('CounterIntakeScreen', () => {
     await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
 
     await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
-    expect(
-      await screen.findByText('Vui lòng nhập mã lịch hẹn hoặc mã QR lịch hẹn.')
-    ).toBeInTheDocument();
+    const appointmentFieldError = await screen.findByText(
+      'Vui lòng nhập mã lịch hẹn hoặc mã QR lịch hẹn.'
+    );
+    expect(appointmentFieldError).toHaveAttribute('role', 'alert');
     expect(mockedCheckIn).not.toHaveBeenCalled();
 
     const appointmentInput = screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn');
+    const appointmentHint = screen.getByText(
+      'Nhập mã lịch hẹn hoặc quét mã QR lịch hẹn của khách.'
+    );
+    expect(appointmentInput).toHaveAttribute('aria-invalid', 'true');
+    const describedByIds = (appointmentInput.getAttribute('aria-describedby') ?? '').split(/\s+/);
+    expect(describedByIds).toContain(appointmentFieldError.id);
+    expect(describedByIds).toContain(appointmentHint.id);
     await user.type(appointmentInput, '  APT-20261220-0001  ');
     await user.click(screen.getByRole('button', { name: 'Check-in lịch hẹn' }));
 
@@ -854,8 +885,34 @@ describe('CounterIntakeScreen', () => {
 
     expect(screen.queryByTestId('appointment-row-APT-20261221-0001')).not.toBeInTheDocument();
     const cancelledRow = screen.getByTestId('appointment-row-APT-20261220-0003');
-    expect(within(cancelledRow).getByRole('button', { name: 'Hủy lịch hẹn' })).toBeDisabled();
-    expect(within(cancelledRow).getByRole('button', { name: 'Đổi khung giờ' })).toBeDisabled();
+    const blockedCancelButton = within(cancelledRow).getByRole('button', { name: 'Hủy lịch hẹn' });
+    const blockedRescheduleButton = within(cancelledRow).getByRole('button', {
+      name: 'Đổi khung giờ',
+    });
+    for (const blockedButton of [blockedCancelButton, blockedRescheduleButton]) {
+      expect(blockedButton).not.toBeDisabled();
+      expect(blockedButton).toHaveAttribute('aria-disabled', 'true');
+      expect(blockedButton).not.toHaveAttribute('title');
+      const tooltipId = blockedButton.getAttribute('aria-describedby');
+      expect(tooltipId).toBeTruthy();
+      const tooltipEl = document.getElementById(tooltipId!);
+      expect(tooltipEl).toHaveAttribute('role', 'tooltip');
+      expect(tooltipEl).toHaveTextContent(
+        'Chỉ lịch hẹn đã xác nhận mới có thể hủy hoặc đổi khung giờ.'
+      );
+      act(() => {
+        blockedButton.focus();
+      });
+      expect(blockedButton).toHaveFocus();
+      expect(tooltipEl).toHaveAttribute('data-state', 'open');
+      await user.click(blockedButton);
+      await user.keyboard('{Enter}');
+    }
+    expect(
+      within(cancelledRow).queryByLabelText('Lý do hủy (không bắt buộc)')
+    ).not.toBeInTheDocument();
+    expect(mockedCancel).not.toHaveBeenCalled();
+    expect(mockedFetchSlots).not.toHaveBeenCalled();
 
     await user.type(
       screen.getByLabelText('Tìm theo mã lịch hẹn, tên, số điện thoại hoặc dịch vụ'),
@@ -911,10 +968,14 @@ describe('CounterIntakeScreen', () => {
     await waitForRows();
     const row = screen.getByTestId('appointment-row-APT-20261220-0001');
 
-    await user.click(within(row).getByRole('button', { name: 'Hủy lịch hẹn' }));
+    const cancelButton = within(row).getByRole('button', { name: 'Hủy lịch hẹn' });
+    expect(cancelButton).toHaveAttribute('aria-expanded', 'false');
+    await user.click(cancelButton);
+    expect(cancelButton).toHaveAttribute('aria-expanded', 'true');
     const textarea = within(row).getByLabelText('Lý do hủy (không bắt buộc)');
     await user.type(textarea, 'Khách bận');
     await user.click(within(row).getByRole('button', { name: 'Đóng' }));
+    expect(cancelButton).toHaveAttribute('aria-expanded', 'false');
     expect(within(row).queryByLabelText('Lý do hủy (không bắt buộc)')).not.toBeInTheDocument();
 
     await user.click(within(row).getByRole('button', { name: 'Hủy lịch hẹn' }));
@@ -944,7 +1005,10 @@ describe('CounterIntakeScreen', () => {
     await waitForRows();
     const row = screen.getByTestId('appointment-row-APT-20261220-0001');
 
-    await user.click(within(row).getByRole('button', { name: 'Đổi khung giờ' }));
+    const rescheduleButton = within(row).getByRole('button', { name: 'Đổi khung giờ' });
+    expect(rescheduleButton).toHaveAttribute('aria-expanded', 'false');
+    await user.click(rescheduleButton);
+    expect(rescheduleButton).toHaveAttribute('aria-expanded', 'true');
     await waitFor(() => {
       expect(mockedFetchSlots).toHaveBeenCalledWith(
         'pk-alpha',
@@ -953,7 +1017,7 @@ describe('CounterIntakeScreen', () => {
         expect.any(AbortSignal)
       );
     });
-    const slotSelect = await within(row).findByLabelText('Khung giờ mới');
+    const slotSelect = await within(row).findByLabelText('Chọn khung giờ mới');
     await user.selectOptions(slotSelect, 'slot-1');
     await user.click(within(row).getByRole('button', { name: 'Xác nhận đổi khung giờ' }));
     await waitFor(() => {
@@ -989,7 +1053,7 @@ describe('CounterIntakeScreen', () => {
 
     mockedFetchSlots.mockResolvedValueOnce([makeSlot()]);
     await user.click(within(row2).getByRole('button', { name: 'Đổi khung giờ' }));
-    await user.selectOptions(await within(row2).findByLabelText('Khung giờ mới'), 'slot-1');
+    await user.selectOptions(await within(row2).findByLabelText('Chọn khung giờ mới'), 'slot-1');
     mockedReschedule.mockRejectedValueOnce(new Error('Đổi khung giờ thất bại.'));
     await user.click(within(row2).getByRole('button', { name: 'Xác nhận đổi khung giờ' }));
     const row2Feedback = await screen.findByTestId('row-feedback-apt-2');
@@ -1020,7 +1084,7 @@ describe('CounterIntakeScreen', () => {
 
     await user.click(within(row2).getByRole('button', { name: 'Đổi khung giờ' }));
     expect(firstSignal?.aborted).toBe(true);
-    const secondSelect = await within(row2).findByLabelText('Khung giờ mới');
+    const secondSelect = await within(row2).findByLabelText('Chọn khung giờ mới');
     expect(
       within(secondSelect).getByRole('option', { name: '10:00:00 - 10:30:00' })
     ).toBeInTheDocument();
@@ -1049,7 +1113,7 @@ describe('CounterIntakeScreen', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(within(row1).queryByLabelText('Khung giờ mới')).not.toBeInTheDocument();
+    expect(within(row1).queryByLabelText('Chọn khung giờ mới')).not.toBeInTheDocument();
   });
 
   it('aborts an in-flight reschedule slot request on unmount', async () => {

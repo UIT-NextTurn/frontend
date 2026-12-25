@@ -5,8 +5,8 @@ import { type FormEvent, useId, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 
 import { AppointmentApiError, resolveAppointmentErrorMessage } from './appointment-api';
 import { customerPhoneSchema, type AppointmentPresentation } from './appointment.schema';
@@ -85,10 +85,14 @@ export function AppointmentPhoneVerificationForm({
         </Alert>
       ) : null}
 
-      <div className="space-y-1.5">
-        <Label htmlFor={phoneInputId}>Số điện thoại</Label>
+      <FormField
+        id={phoneInputId}
+        label="Số điện thoại"
+        hint="Nhập số điện thoại đã dùng khi đặt lịch hẹn này."
+        error={fieldError}
+        errorClassName="font-semibold"
+      >
         <Input
-          id={phoneInputId}
           type="tel"
           inputMode="numeric"
           autoComplete="tel"
@@ -96,19 +100,12 @@ export function AppointmentPhoneVerificationForm({
           placeholder="0912345678"
           value={customerPhone}
           disabled={isSubmitting}
-          aria-invalid={fieldError ? true : undefined}
           onChange={(event) => {
             setCustomerPhone(event.target.value.replace(/\D/g, '').slice(0, 10));
           }}
           className="min-h-[48px]"
         />
-        {fieldError ? (
-          <p className="text-xs font-semibold text-nt-crimson-ink">{fieldError}</p>
-        ) : null}
-        <p className="text-xs text-nt-ink-subtle">
-          Nhập số điện thoại đã dùng khi đặt lịch hẹn này.
-        </p>
-      </div>
+      </FormField>
 
       <Button
         type="submit"

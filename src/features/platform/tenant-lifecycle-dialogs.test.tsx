@@ -164,4 +164,43 @@ describe('Platform tenant lifecycle dialogs keyboard accessibility', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('alertdialog', { name: 'Xóa cơ sở' })).toBeInTheDocument();
   });
+
+  it('wires aria-required, aria-invalid, and aria-describedby on RejectTenantDialog for local and server errors', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <RejectTenantDialog
+        tenant={MOCK_TENANT}
+        isBusy={false}
+        serverError={null}
+        onClose={jest.fn()}
+        onConfirm={jest.fn()}
+      />
+    );
+
+    const textarea = screen.getByLabelText('Lý do từ chối (tối đa 500 ký tự) *');
+    expect(textarea).toHaveAttribute('aria-required', 'true');
+    expect(textarea).not.toHaveAttribute('aria-invalid', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Xác nhận từ chối' }));
+    const localAlert = screen.getByRole('alert');
+    expect(localAlert).toHaveTextContent('Vui lòng nhập lý do từ chối hồ sơ.');
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    expect(textarea).toHaveAttribute('aria-describedby', localAlert.id);
+
+    rerender(
+      <RejectTenantDialog
+        tenant={MOCK_TENANT}
+        isBusy={false}
+        serverError="Không thể từ chối hồ sơ lúc này."
+        onClose={jest.fn()}
+        onConfirm={jest.fn()}
+      />
+    );
+    await user.type(textarea, 'Thiếu giấy phép');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận từ chối' }));
+    const serverAlert = screen.getByRole('alert');
+    expect(serverAlert).toHaveTextContent('Không thể từ chối hồ sơ lúc này.');
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    expect(textarea).toHaveAttribute('aria-describedby', serverAlert.id);
+  });
 });

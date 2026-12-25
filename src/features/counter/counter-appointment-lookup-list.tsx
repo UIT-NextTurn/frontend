@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip } from '@/components/ui/tooltip';
 import type { TimeSlot } from '@/features/booking/booking.schema';
 import { toUtcWorkDate } from '@/lib/bff/server-clock';
 import { cn } from '@/lib/utils';
@@ -44,6 +45,9 @@ interface RowFeedbackState {
   kind: 'success' | 'error';
   message: string;
 }
+
+const MANAGE_APPOINTMENT_BLOCK_REASON =
+  'Chỉ lịch hẹn đã xác nhận mới có thể hủy hoặc đổi khung giờ.';
 
 export interface CounterAppointmentLookupListProps {
   tenantSlug: string;
@@ -331,9 +335,16 @@ export function CounterAppointmentLookupList({
             appointment,
             selectedPoint
           );
+          const checkInBlocked = checkInBlockReason !== null;
+          const checkInUnavailable = checkInBlocked || isSubmittingAppointment;
           const canManage = appointment.status === 'CONFIRMED';
+          const manageBlocked = !canManage;
+          const manageUnavailable = manageBlocked || rowBusyId !== null;
           const rowAction =
             activeRowAction?.appointmentId === appointment.id ? activeRowAction : null;
+          const checkInTooltipId = `appointment-checkin-tooltip-${appointment.id}`;
+          const cancelTooltipId = `appointment-cancel-tooltip-${appointment.id}`;
+          const rescheduleTooltipId = `appointment-reschedule-tooltip-${appointment.id}`;
           return (
             <li
               key={appointment.id}
@@ -361,47 +372,80 @@ export function CounterAppointmentLookupList({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    title={checkInBlockReason ?? undefined}
-                    disabled={checkInBlockReason !== null || isSubmittingAppointment}
-                    onClick={() => onRowCheckIn(appointment)}
-                    className="gap-1.5 text-xs"
+                  <Tooltip
+                    id={checkInTooltipId}
+                    content={checkInBlockReason}
+                    disabled={!checkInBlocked}
+                    testId={checkInTooltipId}
                   >
-                    <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Check-in nhanh</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    title={
-                      canManage
-                        ? undefined
-                        : 'Chỉ lịch hẹn đã xác nhận mới có thể hủy hoặc đổi khung giờ.'
-                    }
-                    disabled={!canManage || rowBusyId !== null}
-                    onClick={() => openCancel(appointment)}
-                    className="bg-nt-surface text-xs"
+                    <Button
+                      type="button"
+                      size="sm"
+                      aria-disabled={checkInUnavailable ? 'true' : undefined}
+                      aria-describedby={checkInBlocked ? checkInTooltipId : undefined}
+                      onClick={(event) => {
+                        if (checkInUnavailable) {
+                          event.preventDefault();
+                          return;
+                        }
+                        onRowCheckIn(appointment);
+                      }}
+                      className="gap-1.5 text-xs"
+                    >
+                      <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Check-in nhanh</span>
+                    </Button>
+                  </Tooltip>
+                  <Tooltip
+                    id={cancelTooltipId}
+                    content={MANAGE_APPOINTMENT_BLOCK_REASON}
+                    disabled={!manageBlocked}
+                    testId={cancelTooltipId}
                   >
-                    Hủy lịch hẹn
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    title={
-                      canManage
-                        ? undefined
-                        : 'Chỉ lịch hẹn đã xác nhận mới có thể hủy hoặc đổi khung giờ.'
-                    }
-                    disabled={!canManage || rowBusyId !== null}
-                    onClick={() => void openReschedule(appointment)}
-                    className="bg-nt-surface text-xs"
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-expanded={rowAction?.kind === 'cancel'}
+                      aria-disabled={manageUnavailable ? 'true' : undefined}
+                      aria-describedby={manageBlocked ? cancelTooltipId : undefined}
+                      onClick={(event) => {
+                        if (manageUnavailable) {
+                          event.preventDefault();
+                          return;
+                        }
+                        openCancel(appointment);
+                      }}
+                      className="bg-nt-surface text-xs"
+                    >
+                      Hủy lịch hẹn
+                    </Button>
+                  </Tooltip>
+                  <Tooltip
+                    id={rescheduleTooltipId}
+                    content={MANAGE_APPOINTMENT_BLOCK_REASON}
+                    disabled={!manageBlocked}
+                    testId={rescheduleTooltipId}
                   >
-                    Đổi khung giờ
-                  </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-expanded={rowAction?.kind === 'reschedule'}
+                      aria-disabled={manageUnavailable ? 'true' : undefined}
+                      aria-describedby={manageBlocked ? rescheduleTooltipId : undefined}
+                      onClick={(event) => {
+                        if (manageUnavailable) {
+                          event.preventDefault();
+                          return;
+                        }
+                        void openReschedule(appointment);
+                      }}
+                      className="bg-nt-surface text-xs"
+                    >
+                      Đổi khung giờ
+                    </Button>
+                  </Tooltip>
                 </div>
               </div>
 
@@ -452,7 +496,12 @@ export function CounterAppointmentLookupList({
                   data-row-action="reschedule"
                   className="space-y-2 rounded-nt-control border border-nt-rule bg-nt-surface p-3"
                 >
-                  <p className="text-xs font-semibold text-nt-ink">Chọn khung giờ mới</p>
+                  <label
+                    htmlFor={`reschedule-slot-${appointment.id}`}
+                    className="block text-xs font-semibold text-nt-ink"
+                  >
+                    Chọn khung giờ mới
+                  </label>
                   {slotsLoading ? (
                     <CardListSkeleton
                       count={4}
@@ -485,7 +534,6 @@ export function CounterAppointmentLookupList({
                   ) : (
                     <Select
                       id={`reschedule-slot-${appointment.id}`}
-                      aria-label="Khung giờ mới"
                       value={selectedSlotId}
                       onChange={(event) => setSelectedSlotId(event.target.value)}
                       className="min-h-10 px-3 py-2"

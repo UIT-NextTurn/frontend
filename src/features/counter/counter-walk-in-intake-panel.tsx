@@ -247,6 +247,7 @@ export function CounterWalkInIntakePanel({
               variant="ghost"
               size="sm"
               disabled={!selectedPoint}
+              aria-expanded={showPhoneLessHelp}
               onClick={() => setShowPhoneLessHelp((open) => !open)}
               className="gap-1 px-2 text-xs text-nt-brand hover:bg-nt-brand-wash hover:underline"
             >
