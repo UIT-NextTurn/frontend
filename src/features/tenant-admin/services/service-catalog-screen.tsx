@@ -554,15 +554,22 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
       <SlideOverDrawer
         open={drawerOpen}
         onClose={closeDrawer}
+        preventClose={saveMutation.isPending}
+        isDirty={form.formState.isDirty}
         title={editingService ? 'Chỉnh sửa dịch vụ' : 'Thêm dịch vụ mới'}
         description={
           editingService
             ? `Mã dịch vụ: ${editingService.serviceCode}`
             : 'Nhập tên dịch vụ, thời lượng chuẩn và đơn giá áp dụng tại cơ sở.'
         }
-        footer={
+        footer={({ requestClose }) => (
           <>
-            <Button type="button" variant="secondary" onClick={closeDrawer}>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saveMutation.isPending}
+              onClick={requestClose}
+            >
               Hủy
             </Button>
             <Button type="submit" form="service-catalog-form" disabled={saveMutation.isPending}>
@@ -573,7 +580,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                   : 'Tạo dịch vụ'}
             </Button>
           </>
-        }
+        )}
       >
         <form
           id="service-catalog-form"

@@ -86,22 +86,29 @@ export function EditShiftDrawer({ tenantSlug, shift, onClose }: EditShiftDrawerP
     <SlideOverDrawer
       open={shift !== null}
       onClose={handleClose}
+      preventClose={editShiftMutation.isPending}
+      isDirty={editForm.formState.isDirty}
       title="Chỉnh sửa giờ ca làm việc"
       description={
         shift
           ? `${shift.staffFullName ?? 'Điểm phục vụ'} · ${shift.serviceName ?? ''} (${shift.workDate})`
           : ''
       }
-      footer={
+      footer={({ requestClose }) => (
         <>
-          <Button type="button" variant="secondary" onClick={handleClose}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={editShiftMutation.isPending}
+            onClick={requestClose}
+          >
             {editConflictCode === 'CAL_018' ? 'Giữ nguyên ca' : 'Hủy'}
           </Button>
           <Button type="submit" form="edit-shift-form" disabled={editShiftMutation.isPending}>
             {editShiftMutation.isPending ? 'Đang lưu…' : 'Lưu giờ mới'}
           </Button>
         </>
-      }
+      )}
     >
       <form
         id="edit-shift-form"

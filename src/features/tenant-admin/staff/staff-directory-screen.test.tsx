@@ -319,4 +319,78 @@ describe('StaffDirectoryScreen', () => {
       '/pk-alpha/tenant/services'
     );
   });
+
+  it('tracks set-diff dirty state for selectedServiceIds and prompts before discarding changes', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaffResponse), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?status=ACTIVE')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              items: [
+                {
+                  id: 'svc-1',
+                  serviceCode: 'SVC-01',
+                  serviceName: 'Khám tổng quát',
+                  standardDuration: 30,
+                  price: 200000,
+                  status: 'ACTIVE',
+                },
+                {
+                  id: 'svc-2',
+                  serviceCode: 'SVC-02',
+                  serviceName: 'Siêu âm tim',
+                  standardDuration: 20,
+                  price: 300000,
+                  status: 'ACTIVE',
+                },
+              ],
+              page: 1,
+              size: 100,
+              totalElements: 2,
+              totalPages: 1,
+              clamped: false,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithProviders(<StaffDirectoryScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Phân công dịch vụ cho Bác sĩ Lan' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Phân công dịch vụ' });
+    const svc2Checkbox = await within(dialog).findByRole('checkbox', { name: /Siêu âm tim/i });
+
+    // Toggling a checkbox marks the drawer dirty and opens ConfirmDialog on Cancel.
+    await user.click(svc2Checkbox);
+    await user.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Bỏ các thay đổi chưa lưu?');
+
+    // Canceling discard keeps the drawer open with the checkbox still checked.
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục chỉnh sửa' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+    expect(svc2Checkbox).toBeChecked();
+
+    // Toggling the checkbox back restores the original set so Cancel closes immediately.
+    await user.click(svc2Checkbox);
+    await user.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Phân công dịch vụ' })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
 });

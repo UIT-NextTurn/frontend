@@ -378,6 +378,25 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
   const items = staffQuery.data?.items ?? [];
   const activeServices = activeServicesQuery.data?.items ?? [];
 
+  const isAssignDirty = useMemo(() => {
+    if (!assigningStaff) {
+      return false;
+    }
+    const initialIds = new Set(
+      assigningStaff.assignedServices.filter((svc) => svc.status === 'ACTIVE').map((svc) => svc.id)
+    );
+    const currentIds = new Set(selectedServiceIds);
+    if (initialIds.size !== currentIds.size) {
+      return true;
+    }
+    for (const id of currentIds) {
+      if (!initialIds.has(id)) {
+        return true;
+      }
+    }
+    return false;
+  }, [assigningStaff, selectedServiceIds]);
+
   return (
     <div data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
       <div className="mx-auto max-w-[1240px] space-y-5">
@@ -636,22 +655,21 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
           setEditingStaff(null);
           setDrawerError(null);
         }}
+        preventClose={saveMutation.isPending}
+        isDirty={form.formState.isDirty}
         title={editingStaff ? 'Chỉnh sửa nhân sự' : 'Thêm nhân sự mới'}
         description={
           editingStaff
             ? `Mã nhân sự: ${editingStaff.staffCode}`
             : 'Điền thông tin liên hệ và vai trò hoạt động tại cơ sở.'
         }
-        footer={
+        footer={({ requestClose }) => (
           <>
             <Button
               type="button"
               variant="secondary"
-              onClick={() => {
-                setDrawerOpen(false);
-                setEditingStaff(null);
-                setDrawerError(null);
-              }}
+              disabled={saveMutation.isPending}
+              onClick={requestClose}
             >
               Hủy
             </Button>
@@ -659,7 +677,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               {saveMutation.isPending ? 'Đang lưu…' : editingStaff ? 'Lưu thay đổi' : 'Tạo nhân sự'}
             </Button>
           </>
-        }
+        )}
       >
         <form
           id="staff-directory-form"
@@ -764,21 +782,21 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
           setAssigningStaff(null);
           setAssignError(null);
         }}
+        preventClose={assignMutation.isPending}
+        isDirty={isAssignDirty}
         title="Phân công dịch vụ"
         description={
           assigningStaff
             ? `Chọn các dịch vụ đang hoạt động mà ${assigningStaff.fullName} phụ trách.`
             : ''
         }
-        footer={
+        footer={({ requestClose }) => (
           <>
             <Button
               type="button"
               variant="secondary"
-              onClick={() => {
-                setAssigningStaff(null);
-                setAssignError(null);
-              }}
+              disabled={assignMutation.isPending}
+              onClick={requestClose}
             >
               Hủy
             </Button>
@@ -801,7 +819,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               {assignMutation.isPending ? 'Đang lưu…' : 'Lưu phân công'}
             </Button>
           </>
-        }
+        )}
       >
         <div className="space-y-4">
           {assignError && (

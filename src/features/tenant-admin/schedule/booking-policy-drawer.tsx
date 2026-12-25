@@ -84,6 +84,12 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
     },
     onSuccess: async (updated) => {
       queryClient.setQueryData(['tenant-calendar-settings', tenantSlug], updated);
+      policyForm.reset({
+        minLeadTimeHours: updated.minLeadTimeHours,
+        maxAdvanceBookingDays: updated.maxAdvanceBookingDays,
+        cancellationDeadlineHours: updated.cancellationDeadlineHours,
+        specialistSelectionMode: updated.specialistSelectionMode,
+      });
       await queryClient.invalidateQueries({ queryKey: ['calendar-settings'] });
       await queryClient.invalidateQueries({ queryKey: ['public-calendar-settings'] });
       setPolicyError(null);
@@ -107,15 +113,22 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
     <SlideOverDrawer
       open={open}
       onClose={onClose}
+      preventClose={policyMutation.isPending}
+      isDirty={policyForm.formState.isDirty}
       title="Chính sách đặt hẹn"
       description={
         formattedPolicyUpdatedAt
           ? `Cập nhật gần nhất: ${formattedPolicyUpdatedAt}`
           : 'Thiết lập quy tắc đặt hẹn trước, thời hạn hủy và lựa chọn Điểm phục vụ.'
       }
-      footer={
+      footer={({ requestClose }) => (
         <>
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={policyMutation.isPending}
+            onClick={requestClose}
+          >
             Đóng
           </Button>
           <Button
@@ -126,7 +139,7 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
             {policyMutation.isPending ? 'Đang lưu…' : 'Lưu chính sách'}
           </Button>
         </>
-      }
+      )}
     >
       <form
         id="booking-policy-form"

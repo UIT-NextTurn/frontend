@@ -941,4 +941,79 @@ describe('ShiftScheduleScreen', () => {
     expect(firstIcon).toHaveAttribute('aria-hidden', 'true');
     expect(secondIcon).toHaveAttribute('aria-hidden', 'true');
   });
+
+  it('guards CreateShiftDrawer against dirty dismissal (including toggleRepeatDay) and in-flight close', async () => {
+    const user = userEvent.setup();
+    const createShiftResolver: { current: ((response: Response) => void) | null } = {
+      current: null,
+    };
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/calendar/shifts' && init?.method === 'POST') {
+        return new Promise<Response>((resolve) => {
+          createShiftResolver.current = resolve;
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+    await user.click(await screen.findByRole('button', { name: /Tạo ca làm việc/i }));
+    const dialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
+
+    // Fill repeatUntil and toggle a repeat day -> marks form dirty.
+    const repeatUntilInput = within(dialog).getByLabelText(
+      'Lặp lại đến ngày (không bắt buộc, tối đa 90 ngày)'
+    );
+    await user.type(repeatUntilInput, addIsoDays(today, 3));
+    const mondayBtn = within(dialog).getByRole('button', { name: 'T2' });
+    await user.click(mondayBtn);
+    expect(mondayBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Clicking Cancel prompts confirmation instead of closing.
+    await user.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Bỏ các thay đổi chưa lưu?');
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục chỉnh sửa' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    // Submitting locks close buttons while the save mutation is pending.
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo ca làm việc' }));
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Hủy' })).toBeDisabled();
+      expect(within(dialog).getByRole('button', { name: 'Đóng bảng chi tiết' })).toBeDisabled();
+    });
+
+    // Pressing Escape while pending does not close or show ConfirmDialog.
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Tạo ca làm việc' })).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+    // Settling the mutation with an error keeps the drawer open and shows the error alert.
+    createShiftResolver.current?.(
+      new Response(JSON.stringify({ success: false, message: 'Ca làm việc bị trùng.' }), {
+        status: 409,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+    expect(await within(dialog).findByText('Ca làm việc bị trùng.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Hủy' })).toBeEnabled();
+  });
 });
