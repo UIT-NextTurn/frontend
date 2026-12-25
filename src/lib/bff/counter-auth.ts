@@ -4,7 +4,10 @@ import type { NextResponse } from 'next/server';
 import type { z } from 'zod';
 
 import type { AuthUserSummary } from '@/features/auth/auth-session.schema';
-import { getServerAuthCookies } from '@/lib/auth/session-cookies';
+import {
+  refreshBffSessionAfterUnauthorized,
+  resolveBffSessionCookies,
+} from '@/lib/bff/auth-token-proxy';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { buildCounterQueueErrorResponse } from '@/lib/bff/counter-queue-errors';
@@ -40,18 +43,12 @@ export async function requireCounterSession(
     }
   }
 
-  const { accessToken, session } = await getServerAuthCookies();
-  if (!accessToken || !session) {
-    return {
-      ok: false,
-      response: buildBffErrorResponse(
-        401,
-        'SYS_008',
-        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-      ),
-    };
+  const resolved = await resolveBffSessionCookies();
+  if (!resolved.ok) {
+    return resolved;
   }
 
+  const { accessToken, session } = resolved;
   if (!COUNTER_STAFF_ROLES.has(session.primaryRole) || !session.tenantCode) {
     return {
       ok: false,
@@ -93,59 +90,32 @@ export type ProxyCounterBackendResult =
       configError?: boolean;
     };
 
-/**
- * Proxies a Counter Staff request to the upstream Spring Boot API, injecting
- * `Authorization` and server-derived `X-Tenant-Code` while exposing the
- * upstream `Date` header for server-clock offset computation.
- */
-export async function proxyCounterBackend(
-  input: ProxyCounterBackendInput
+async function executeCounterBackendFetch(
+  url: string,
+  method: ProxyCounterBackendInput['method'],
+  accessToken: string,
+  tenantCode: string,
+  body: unknown
 ): Promise<ProxyCounterBackendResult> {
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch (error) {
-    if (error instanceof ServerEnvError) {
-      return {
-        ok: false,
-        status: 500,
-        payload: null,
-        retryAfterHeader: null,
-        dateHeader: null,
-        configError: true,
-      };
-    }
-    throw error;
-  }
-
-  const url = new URL(`${backendUrl}${input.path}`);
-  if (input.query) {
-    for (const [key, value] of Object.entries(input.query)) {
-      if (value !== undefined && value !== '') {
-        url.searchParams.set(key, value);
-      }
-    }
-  }
-
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    Authorization: `Bearer ${input.accessToken}`,
-    'X-Tenant-Code': input.tenantCode,
+    Authorization: `Bearer ${accessToken}`,
+    'X-Tenant-Code': tenantCode,
   };
 
   const init: RequestInit = {
-    method: input.method,
+    method,
     headers,
     cache: 'no-store',
   };
 
-  if (input.body !== undefined) {
+  if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(input.body);
+    init.body = JSON.stringify(body);
   }
 
   try {
-    const response = await fetch(url.toString(), init);
+    const response = await fetch(url, init);
     const retryAfterHeader = response.headers.get('retry-after');
     const dateHeader = response.headers.get('date');
     let payload: unknown = null;
@@ -181,6 +151,69 @@ export async function proxyCounterBackend(
       networkError: true,
     };
   }
+}
+
+/**
+ * Proxies a Counter Staff request to the upstream Spring Boot API, injecting
+ * `Authorization` and server-derived `X-Tenant-Code` while exposing the
+ * upstream `Date` header for server-clock offset computation.
+ * On an upstream 401 (e.g., clock skew), refreshes tokens once and retries.
+ */
+export async function proxyCounterBackend(
+  input: ProxyCounterBackendInput
+): Promise<ProxyCounterBackendResult> {
+  let backendUrl: string;
+  try {
+    backendUrl = getServerEnv().backendUrl;
+  } catch (error) {
+    if (error instanceof ServerEnvError) {
+      return {
+        ok: false,
+        status: 500,
+        payload: null,
+        retryAfterHeader: null,
+        dateHeader: null,
+        configError: true,
+      };
+    }
+    throw error;
+  }
+
+  const url = new URL(`${backendUrl}${input.path}`);
+  if (input.query) {
+    for (const [key, value] of Object.entries(input.query)) {
+      if (value !== undefined && value !== '') {
+        url.searchParams.set(key, value);
+      }
+    }
+  }
+
+  const firstAttempt = await executeCounterBackendFetch(
+    url.toString(),
+    input.method,
+    input.accessToken,
+    input.tenantCode,
+    input.body
+  );
+
+  if (!firstAttempt.ok && firstAttempt.status === 401 && !firstAttempt.networkError) {
+    const refreshed = await refreshBffSessionAfterUnauthorized(input.accessToken);
+    if (
+      refreshed &&
+      COUNTER_STAFF_ROLES.has(refreshed.session.primaryRole) &&
+      refreshed.session.tenantCode
+    ) {
+      return executeCounterBackendFetch(
+        url.toString(),
+        input.method,
+        refreshed.tokenData.accessToken,
+        refreshed.session.tenantCode,
+        input.body
+      );
+    }
+  }
+
+  return firstAttempt;
 }
 
 /**
