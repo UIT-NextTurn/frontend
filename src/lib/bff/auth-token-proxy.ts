@@ -4,11 +4,20 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import {
+  type AuthUserSummary,
   authUserSummarySchema,
+  type BackendAuthTokenData,
   backendAuthTokenDataSchema,
   computePortalDestination,
 } from '@/features/auth/auth-session.schema';
-import { clearSessionCookies, setSessionCookies } from '@/lib/auth/session-cookies';
+import {
+  clearServerSessionCookies,
+  clearSessionCookies,
+  getServerAuthCookies,
+  isJwtExpired,
+  setServerSessionCookies,
+  setSessionCookies,
+} from '@/lib/auth/session-cookies';
 import { buildBffErrorResponse, buildMappedAuthErrorResponse } from '@/lib/bff/envelope';
 import { getServerEnv } from '@/lib/env';
 
@@ -17,10 +26,55 @@ const backendTokenSuccessSchema = z.object({
   data: backendAuthTokenDataSchema,
 });
 
+const RECENTLY_REFRESHED_TTL_MS = 5_000;
+const inFlightRefreshes = new Map<string, Promise<RefreshServerSessionResult>>();
+const recentlyRefreshedAccessTokens = new Map<string, number>();
+
 export interface ProxyAuthTokenOptions {
   endpointPath: '/api/v1/auth/token' | '/api/v1/auth/refresh';
   requestBody: Record<string, string>;
   clearCookiesPolicy: 'always' | 'auth-rejected';
+}
+
+export interface RefreshServerSessionSuccess {
+  ok: true;
+  tokenData: BackendAuthTokenData;
+  session: AuthUserSummary;
+  redirectPath: string;
+}
+
+export interface RefreshServerSessionFailure {
+  ok: false;
+  reason: 'config' | 'network' | 'invalid-json' | 'upstream-error' | 'invalid-payload';
+  status: number;
+  shouldClearCookies: boolean;
+  upstreamStatus?: number;
+  payload?: unknown;
+  retryAfterHeader?: string | null;
+  invalidPayloadMessage?: string;
+}
+
+export type RefreshServerSessionResult = RefreshServerSessionSuccess | RefreshServerSessionFailure;
+
+function pruneRecentlyRefreshedTokens(now: number): void {
+  for (const [token, expiresAt] of recentlyRefreshedAccessTokens.entries()) {
+    if (expiresAt <= now) {
+      recentlyRefreshedAccessTokens.delete(token);
+    }
+  }
+}
+
+export function markRecentlyRefreshedAccessToken(accessToken: string): void {
+  const now = Date.now();
+  pruneRecentlyRefreshedTokens(now);
+  recentlyRefreshedAccessTokens.set(accessToken, now + RECENTLY_REFRESHED_TTL_MS);
+}
+
+export function isRecentlyRefreshedAccessToken(accessToken: string): boolean {
+  const now = Date.now();
+  pruneRecentlyRefreshedTokens(now);
+  const expiresAt = recentlyRefreshedAccessTokens.get(accessToken);
+  return expiresAt !== undefined && expiresAt > now;
 }
 
 function maybeClearCookies(
@@ -35,23 +89,20 @@ function maybeClearCookies(
   return response;
 }
 
-/**
- * Proxies OIDC token exchange or refresh requests and stores resulting tokens in httpOnly cookies.
- */
-export async function proxyAuthTokenExchange({
-  endpointPath,
-  requestBody,
-  clearCookiesPolicy,
-}: ProxyAuthTokenOptions): Promise<NextResponse> {
+async function executeAuthTokenRequest(
+  endpointPath: '/api/v1/auth/token' | '/api/v1/auth/refresh',
+  requestBody: Record<string, string>
+): Promise<RefreshServerSessionResult> {
   let backendUrl: string;
   try {
     backendUrl = getServerEnv().backendUrl;
   } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng xác thực chưa sẵn sàng. Vui lòng thử lại sau.'
-    );
+    return {
+      ok: false,
+      reason: 'config',
+      status: 503,
+      shouldClearCookies: false,
+    };
   }
 
   let upstream: Response;
@@ -66,15 +117,12 @@ export async function proxyAuthTokenExchange({
       body: JSON.stringify(requestBody),
     });
   } catch {
-    return maybeClearCookies(
-      buildBffErrorResponse(
-        503,
-        'SYS_001',
-        'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại.'
-      ),
-      clearCookiesPolicy,
-      503
-    );
+    return {
+      ok: false,
+      reason: 'network',
+      status: 503,
+      shouldClearCookies: false,
+    };
   }
 
   let payload: unknown;
@@ -82,35 +130,37 @@ export async function proxyAuthTokenExchange({
     payload = await upstream.json();
   } catch {
     const status = upstream.status === 503 ? 503 : 502;
-    return maybeClearCookies(
-      buildBffErrorResponse(
-        status,
-        status === 503 ? 'AUTH_011' : 'SYS_001',
-        'Phản hồi xác thực không hợp lệ. Vui lòng thử lại.'
-      ),
-      clearCookiesPolicy,
-      status
-    );
+    return {
+      ok: false,
+      reason: 'invalid-json',
+      status,
+      shouldClearCookies: false,
+      upstreamStatus: upstream.status,
+    };
   }
 
   if (!upstream.ok) {
-    const errorResponse = buildMappedAuthErrorResponse(
-      upstream.status,
+    const status = upstream.status;
+    return {
+      ok: false,
+      reason: 'upstream-error',
+      status,
+      shouldClearCookies: status === 401 || status === 403,
+      upstreamStatus: status,
       payload,
-      upstream.headers.get('retry-after')
-    );
-    return maybeClearCookies(errorResponse, clearCookiesPolicy, errorResponse.status);
+      retryAfterHeader: upstream.headers.get('retry-after'),
+    };
   }
 
   const verifiedToken = backendTokenSuccessSchema.safeParse(payload);
   if (!verifiedToken.success) {
-    const errorResponse = buildBffErrorResponse(
-      502,
-      'AUTH_012',
-      'Dữ liệu phiên đăng nhập không hợp lệ.'
-    );
-    clearSessionCookies(errorResponse);
-    return errorResponse;
+    return {
+      ok: false,
+      reason: 'invalid-payload',
+      status: 502,
+      shouldClearCookies: false,
+      invalidPayloadMessage: 'Dữ liệu phiên đăng nhập không hợp lệ.',
+    };
   }
 
   const tokenData = verifiedToken.data.data;
@@ -125,26 +175,228 @@ export async function proxyAuthTokenExchange({
   });
 
   if (!redirectPath || !parsedSummary.success) {
-    const errorResponse = buildBffErrorResponse(
-      502,
-      'AUTH_012',
-      'Thiếu thông tin cơ sở hoặc vai trò hợp lệ cho phiên đăng nhập.'
-    );
-    clearSessionCookies(errorResponse);
-    return errorResponse;
+    return {
+      ok: false,
+      reason: 'invalid-payload',
+      status: 502,
+      shouldClearCookies: false,
+      invalidPayloadMessage: 'Thiếu thông tin cơ sở hoặc vai trò hợp lệ cho phiên đăng nhập.',
+    };
+  }
+
+  return {
+    ok: true,
+    tokenData,
+    session: parsedSummary.data,
+    redirectPath,
+  };
+}
+
+/**
+ * Calls `POST /api/v1/auth/refresh` on the backend, validates the token response,
+ * and deduplicates concurrent in-flight refreshes per refresh token in memory.
+ */
+export function refreshServerSession(refreshToken: string): Promise<RefreshServerSessionResult> {
+  const existing = inFlightRefreshes.get(refreshToken);
+  if (existing) {
+    return existing;
+  }
+
+  const refreshPromise = executeAuthTokenRequest('/api/v1/auth/refresh', {
+    refreshToken,
+  }).finally(() => {
+    if (inFlightRefreshes.get(refreshToken) === refreshPromise) {
+      inFlightRefreshes.delete(refreshToken);
+    }
+  });
+
+  inFlightRefreshes.set(refreshToken, refreshPromise);
+  return refreshPromise;
+}
+
+export type ResolvedBffSessionResult =
+  | {
+      ok: true;
+      accessToken: string;
+      session: AuthUserSummary;
+      refreshed: boolean;
+    }
+  | {
+      ok: false;
+      response: NextResponse;
+    };
+
+/**
+ * Reads server auth cookies for a BFF Route Handler and transparently refreshes
+ * missing or expired access tokens using `nt_refresh_token`. Persists rotated
+ * cookies onto the outgoing response on success, clears cookies only on 401/403
+ * rejection, and preserves cookies on transient 5xx/network outages.
+ */
+export async function resolveBffSessionCookies(): Promise<ResolvedBffSessionResult> {
+  const { accessToken, refreshToken, session } = await getServerAuthCookies();
+
+  if (accessToken && !isJwtExpired(accessToken) && session) {
+    return {
+      ok: true,
+      accessToken,
+      session,
+      refreshed: false,
+    };
+  }
+
+  if (!refreshToken) {
+    return {
+      ok: false,
+      response: buildBffErrorResponse(
+        401,
+        'SYS_008',
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+      ),
+    };
+  }
+
+  const refreshed = await refreshServerSession(refreshToken);
+  if (!refreshed.ok) {
+    if (refreshed.shouldClearCookies) {
+      await clearServerSessionCookies();
+      const response = buildBffErrorResponse(
+        401,
+        'SYS_008',
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+      );
+      clearSessionCookies(response);
+      return { ok: false, response };
+    }
+
+    return {
+      ok: false,
+      response: buildBffErrorResponse(
+        503,
+        'SYS_001',
+        'Dịch vụ đăng nhập hiện tạm thời gián đoạn. Vui lòng thử lại sau.'
+      ),
+    };
+  }
+
+  await setServerSessionCookies(refreshed.tokenData, refreshed.session);
+  markRecentlyRefreshedAccessToken(refreshed.tokenData.accessToken);
+
+  return {
+    ok: true,
+    accessToken: refreshed.tokenData.accessToken,
+    session: refreshed.session,
+    refreshed: true,
+  };
+}
+
+/**
+ * Attempts a single server-side session refresh after an upstream 401 response
+ * (for example, clock skew on an in-flight access token). Returns the refreshed
+ * session when authorized, or `null` when refresh is unavailable, skipped, or fails.
+ */
+export async function refreshBffSessionAfterUnauthorized(
+  failedAccessToken: string
+): Promise<RefreshServerSessionSuccess | null> {
+  if (isRecentlyRefreshedAccessToken(failedAccessToken)) {
+    return null;
+  }
+
+  let refreshToken: string | null = null;
+  try {
+    refreshToken = (await getServerAuthCookies()).refreshToken;
+  } catch {
+    return null;
+  }
+
+  if (!refreshToken) {
+    return null;
+  }
+
+  const refreshed = await refreshServerSession(refreshToken);
+  if (!refreshed.ok) {
+    if (refreshed.shouldClearCookies) {
+      await clearServerSessionCookies();
+    }
+    return null;
+  }
+
+  await setServerSessionCookies(refreshed.tokenData, refreshed.session);
+  markRecentlyRefreshedAccessToken(refreshed.tokenData.accessToken);
+  return refreshed;
+}
+
+/**
+ * Proxies OIDC token exchange or refresh requests and stores resulting tokens in httpOnly cookies.
+ */
+export async function proxyAuthTokenExchange({
+  endpointPath,
+  requestBody,
+  clearCookiesPolicy,
+}: ProxyAuthTokenOptions): Promise<NextResponse> {
+  const result =
+    endpointPath === '/api/v1/auth/refresh' && typeof requestBody.refreshToken === 'string'
+      ? await refreshServerSession(requestBody.refreshToken)
+      : await executeAuthTokenRequest(endpointPath, requestBody);
+
+  if (!result.ok) {
+    switch (result.reason) {
+      case 'config':
+        return buildBffErrorResponse(
+          503,
+          'SYS_001',
+          'Nền tảng xác thực chưa sẵn sàng. Vui lòng thử lại sau.'
+        );
+      case 'network':
+        return maybeClearCookies(
+          buildBffErrorResponse(
+            503,
+            'SYS_001',
+            'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại.'
+          ),
+          clearCookiesPolicy,
+          503
+        );
+      case 'invalid-json':
+        return maybeClearCookies(
+          buildBffErrorResponse(
+            result.status,
+            result.status === 503 ? 'AUTH_011' : 'SYS_001',
+            'Phản hồi xác thực không hợp lệ. Vui lòng thử lại.'
+          ),
+          clearCookiesPolicy,
+          result.status
+        );
+      case 'upstream-error': {
+        const errorResponse = buildMappedAuthErrorResponse(
+          result.upstreamStatus ?? result.status,
+          result.payload,
+          result.retryAfterHeader
+        );
+        return maybeClearCookies(errorResponse, clearCookiesPolicy, errorResponse.status);
+      }
+      case 'invalid-payload': {
+        const errorResponse = buildBffErrorResponse(
+          502,
+          'AUTH_012',
+          result.invalidPayloadMessage ?? 'Dữ liệu phiên đăng nhập không hợp lệ.'
+        );
+        clearSessionCookies(errorResponse);
+        return errorResponse;
+      }
+    }
   }
 
   const response = NextResponse.json(
     {
       success: true,
       data: {
-        user: parsedSummary.data,
-        redirectPath,
+        user: result.session,
+        redirectPath: result.redirectPath,
       },
     },
     { status: 200 }
   );
 
-  setSessionCookies(response, tokenData, parsedSummary.data);
+  setSessionCookies(response, result.tokenData, result.session);
   return response;
 }

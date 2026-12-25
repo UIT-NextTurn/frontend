@@ -4,7 +4,18 @@ import {
   buildPlatformAdminProxyErrorResponse,
   buildPlatformAdminSuccessResponse,
   proxyPlatformAdminBackend,
+  requirePlatformAdminBff,
 } from './platform-admin-auth';
+
+const mockCookieGet = jest.fn();
+const mockCookieSet = jest.fn();
+
+jest.mock('next/headers', () => ({
+  cookies: jest.fn(async () => ({
+    get: mockCookieGet,
+    set: mockCookieSet,
+  })),
+}));
 
 const auth = {
   backendUrl: 'http://backend.internal:8080',
@@ -321,6 +332,116 @@ describe('platform-admin-auth proxy helpers', () => {
         success: true,
         data: null,
       });
+    });
+  });
+
+  describe('requirePlatformAdminBff and 401 refresh retry', () => {
+    const originalEnv = process.env;
+
+    beforeEach(() => {
+      process.env = { ...originalEnv, NEXTTURN_BACKEND_URL: 'http://backend.internal:8080' };
+      mockCookieGet.mockReset();
+      mockCookieSet.mockReset();
+    });
+
+    afterEach(() => {
+      process.env = originalEnv;
+    });
+
+    it('refreshes missing nt_access_token for SUPERADMIN and persists rotated cookies', async () => {
+      mockCookieGet.mockImplementation((name: string) =>
+        name === 'nt_refresh_token' ? { name, value: 'valid-sa-rt' } : undefined
+      );
+
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              accessToken: 'fresh-sa-jwt',
+              refreshToken: 'fresh-sa-rt',
+              expiresIn: 300,
+              refreshExpiresIn: 1800,
+              userId: 'sa-1',
+              email: 'sa@nextturn.vn',
+              fullName: 'Quản trị nền tảng',
+              roles: ['SUPERADMIN'],
+              primaryRole: 'SUPERADMIN',
+              tenantCode: null,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+      const result = await requirePlatformAdminBff();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.accessToken).toBe('fresh-sa-jwt');
+        expect(result.session.primaryRole).toBe('SUPERADMIN');
+      }
+      expect(mockCookieSet).toHaveBeenCalledWith(
+        'nt_access_token',
+        'fresh-sa-jwt',
+        expect.objectContaining({ httpOnly: true, sameSite: 'lax', maxAge: 300 })
+      );
+    });
+
+    it('refreshes once and retries proxyPlatformAdminBackend on upstream 401', async () => {
+      mockCookieGet.mockImplementation((name: string) =>
+        name === 'nt_refresh_token' ? { name, value: 'sa-skew-rt' } : undefined
+      );
+
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ success: false, errorCode: 'SYS_008' }), { status: 401 })
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                accessToken: 'retried-sa-jwt',
+                refreshToken: 'retried-sa-rt',
+                expiresIn: 300,
+                refreshExpiresIn: 1800,
+                userId: 'sa-1',
+                email: 'sa@nextturn.vn',
+                fullName: 'Quản trị nền tảng',
+                roles: ['SUPERADMIN'],
+                primaryRole: 'SUPERADMIN',
+                tenantCode: null,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ success: true, data: { totalTenants: 5 } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        );
+
+      const result = await proxyPlatformAdminBackend({
+        auth: {
+          backendUrl: 'http://backend.internal:8080',
+          accessToken: 'stale-sa-jwt',
+        },
+        method: 'GET',
+        path: '/api/v1/central/dashboard/overview',
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(result).toEqual({
+        ok: true,
+        status: 200,
+        payload: { success: true, data: { totalTenants: 5 } },
+      });
+      const retryHeaders = new Headers(fetchSpy.mock.calls[2]?.[1]?.headers);
+      expect(retryHeaders.get('authorization')).toBe('Bearer retried-sa-jwt');
     });
   });
 });

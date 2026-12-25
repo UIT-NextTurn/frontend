@@ -444,4 +444,192 @@ describe('POST /api/dashboard/overview/bootstrap', () => {
     expect(body.data).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain(STREAM_TOKEN);
   });
+
+  it('refreshes missing nt_access_token using nt_refresh_token and attaches rotated auth cookies alongside nt_stream_session', async () => {
+    mockCookieGet.mockImplementation((name: string) =>
+      name === 'nt_refresh_token' ? { name, value: 'valid-bootstrap-rt' } : undefined
+    );
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              accessToken: 'refreshed-bootstrap-jwt',
+              refreshToken: 'rotated-bootstrap-rt',
+              expiresIn: 300,
+              refreshExpiresIn: 1800,
+              userId: 'user-1',
+              email: 'admin@pk-alpha.vn',
+              fullName: 'Nguyễn Văn An',
+              roles: ['TENANT_ADMIN'],
+              primaryRole: 'TENANT_ADMIN',
+              tenantCode: 'pk-alpha',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { streamToken: STREAM_TOKEN } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 204,
+          headers: { 'set-cookie': STREAM_SESSION_COOKIE },
+        })
+      );
+
+    const response = await POST(
+      new Request(`${LOCAL_ORIGIN}/api/dashboard/overview/bootstrap`, {
+        method: 'POST',
+        headers: { origin: LOCAL_ORIGIN },
+      })
+    );
+
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/auth/refresh`);
+    expect(readHeaders(fetchSpy.mock.calls[1]?.[1]).get('authorization')).toBe(
+      'Bearer refreshed-bootstrap-jwt'
+    );
+    expect(response.status).toBe(204);
+
+    const setCookies = readSetCookieHeaders(response);
+    expect(setCookies).toContain(STREAM_SESSION_COOKIE);
+    expect(setCookies.find((c) => c.startsWith('nt_access_token='))).toContain(
+      'refreshed-bootstrap-jwt'
+    );
+    expect(setCookies.find((c) => c.startsWith('nt_refresh_token='))).toContain(
+      'rotated-bootstrap-rt'
+    );
+    expect(setCookies.find((c) => c.startsWith('nt_session_meta='))).toContain('Max-Age=1800');
+  });
+
+  it('refreshes once and retries stream-token transparently when upstream returns 401 for an in-flight token', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_access_token') {
+        return { name, value: 'skewed-access-jwt' };
+      }
+      if (name === 'nt_refresh_token') {
+        return { name, value: 'skewed-bootstrap-rt' };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'user-1',
+            email: 'admin@pk-alpha.vn',
+            fullName: 'Nguyễn Văn An',
+            primaryRole: 'TENANT_ADMIN',
+            roles: ['TENANT_ADMIN'],
+            tenantCode: 'pk-alpha',
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: 'SYS_008' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              accessToken: 'retried-bootstrap-jwt',
+              refreshToken: 'retried-bootstrap-rt',
+              expiresIn: 300,
+              refreshExpiresIn: 1800,
+              userId: 'user-1',
+              email: 'admin@pk-alpha.vn',
+              fullName: 'Nguyễn Văn An',
+              roles: ['TENANT_ADMIN'],
+              primaryRole: 'TENANT_ADMIN',
+              tenantCode: 'pk-alpha',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { streamToken: STREAM_TOKEN } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 204,
+          headers: { 'set-cookie': STREAM_SESSION_COOKIE },
+        })
+      );
+
+    const response = await POST(
+      new Request(`${LOCAL_ORIGIN}/api/dashboard/overview/bootstrap`, {
+        method: 'POST',
+        headers: { origin: LOCAL_ORIGIN },
+      })
+    );
+
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(response.status).toBe(204);
+    const setCookies = readSetCookieHeaders(response);
+    expect(setCookies).toContain(STREAM_SESSION_COOKIE);
+    expect(setCookies.find((c) => c.startsWith('nt_access_token='))).toContain(
+      'retried-bootstrap-jwt'
+    );
+  });
+
+  it('clears cookies on 401/403 refresh rejection and preserves cookies on transient 503 during bootstrap', async () => {
+    mockCookieGet.mockImplementation((name: string) =>
+      name === 'nt_refresh_token' ? { name, value: 'revoked-bootstrap-rt' } : undefined
+    );
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: 'AUTH_008' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: 'AUTH_011' }), {
+          status: 503,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
+
+    const revokedRes = await POST(
+      new Request(`${LOCAL_ORIGIN}/api/dashboard/overview/bootstrap`, {
+        method: 'POST',
+        headers: { origin: LOCAL_ORIGIN },
+      })
+    );
+    expect(revokedRes.status).toBe(401);
+    expect(readSetCookieHeaders(revokedRes).join('\n')).toContain('Max-Age=0');
+
+    mockCookieGet.mockImplementation((name: string) =>
+      name === 'nt_refresh_token' ? { name, value: 'transient-bootstrap-rt' } : undefined
+    );
+    const outageRes = await POST(
+      new Request(`${LOCAL_ORIGIN}/api/dashboard/overview/bootstrap`, {
+        method: 'POST',
+        headers: { origin: LOCAL_ORIGIN },
+      })
+    );
+    expect(outageRes.status).toBe(503);
+    expect(readSetCookieHeaders(outageRes)).toHaveLength(0);
+  });
 });

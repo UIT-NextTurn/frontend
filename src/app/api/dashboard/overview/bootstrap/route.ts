@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
-import { getServerAuthCookies } from '@/lib/auth/session-cookies';
+import {
+  clearSessionCookies,
+  getServerAuthCookies,
+  isJwtExpired,
+  setSessionCookies,
+} from '@/lib/auth/session-cookies';
+import { refreshServerSession, type RefreshServerSessionSuccess } from '@/lib/bff/auth-token-proxy';
 import {
   buildBffErrorResponse,
   mapBackendErrorEnvelope,
@@ -103,7 +109,32 @@ export async function POST(request: Request) {
     return buildBffErrorResponse(403, 'SYS_009', 'Bạn không có quyền thực hiện thao tác này.');
   }
 
-  const { accessToken, session } = await getServerAuthCookies();
+  const authCookies = await getServerAuthCookies();
+  let accessToken = authCookies.accessToken;
+  let session = authCookies.session;
+  const { refreshToken } = authCookies;
+  let refreshedSession: RefreshServerSessionSuccess | null = null;
+
+  if ((!accessToken || isJwtExpired(accessToken) || !session) && refreshToken) {
+    const refreshed = await refreshServerSession(refreshToken);
+    if (!refreshed.ok) {
+      if (refreshed.shouldClearCookies) {
+        const response = buildBffErrorResponse(
+          401,
+          'SYS_008',
+          'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+        );
+        clearSessionCookies(response);
+        return response;
+      }
+      return buildUnavailableResponse();
+    }
+
+    refreshedSession = refreshed;
+    accessToken = refreshed.tokenData.accessToken;
+    session = refreshed.session;
+  }
+
   if (!accessToken || !session) {
     return buildBffErrorResponse(
       401,
@@ -114,7 +145,15 @@ export async function POST(request: Request) {
 
   const parsedTenantCode = tenantCodeSchema.safeParse(session.tenantCode);
   if (session.primaryRole === 'SUPERADMIN' || !parsedTenantCode.success) {
-    return buildBffErrorResponse(403, 'SYS_009', 'Bạn không có quyền thực hiện thao tác này.');
+    const response = buildBffErrorResponse(
+      403,
+      'SYS_009',
+      'Bạn không có quyền thực hiện thao tác này.'
+    );
+    if (refreshedSession) {
+      setSessionCookies(response, refreshedSession.tokenData, refreshedSession.session);
+    }
+    return response;
   }
 
   let backendUrl: string;
@@ -124,8 +163,8 @@ export async function POST(request: Request) {
     return buildUnavailableResponse();
   }
 
-  const tenantCode = parsedTenantCode.data;
-  const commonHeaders = {
+  let tenantCode = parsedTenantCode.data;
+  let commonHeaders = {
     Accept: 'application/json',
     Authorization: `Bearer ${accessToken}`,
     'X-Tenant-Code': tenantCode,
@@ -143,17 +182,73 @@ export async function POST(request: Request) {
     return buildUnavailableResponse();
   }
 
+  if (tokenResponse.status === 401 && !refreshedSession && refreshToken) {
+    const refreshed = await refreshServerSession(refreshToken);
+    if (!refreshed.ok) {
+      const failureResponse = buildBackendFailureResponse({
+        upstreamStatus: tokenResponse.status,
+        payload: await readJsonSafely(tokenResponse),
+        retryAfterHeader: tokenResponse.headers.get('retry-after'),
+      });
+      if (refreshed.shouldClearCookies) {
+        clearSessionCookies(failureResponse);
+      }
+      return failureResponse;
+    }
+
+    refreshedSession = refreshed;
+    const retriedTenantCode = tenantCodeSchema.safeParse(refreshed.session.tenantCode);
+    if (refreshed.session.primaryRole === 'SUPERADMIN' || !retriedTenantCode.success) {
+      const forbiddenResponse = buildBffErrorResponse(
+        403,
+        'SYS_009',
+        'Bạn không có quyền thực hiện thao tác này.'
+      );
+      setSessionCookies(forbiddenResponse, refreshed.tokenData, refreshed.session);
+      return forbiddenResponse;
+    }
+
+    accessToken = refreshed.tokenData.accessToken;
+    tenantCode = retriedTenantCode.data;
+    commonHeaders = {
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+      'X-Tenant-Code': tenantCode,
+      Origin: origin,
+    };
+
+    try {
+      tokenResponse = await fetch(`${backendUrl}/api/v1/dashboard/overview/stream-token`, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: commonHeaders,
+      });
+    } catch {
+      const unavailableResponse = buildUnavailableResponse();
+      setSessionCookies(unavailableResponse, refreshedSession.tokenData, refreshedSession.session);
+      return unavailableResponse;
+    }
+  }
+
   if (!tokenResponse.ok) {
-    return buildBackendFailureResponse({
+    const failureResponse = buildBackendFailureResponse({
       upstreamStatus: tokenResponse.status,
       payload: await readJsonSafely(tokenResponse),
       retryAfterHeader: tokenResponse.headers.get('retry-after'),
     });
+    if (refreshedSession) {
+      setSessionCookies(failureResponse, refreshedSession.tokenData, refreshedSession.session);
+    }
+    return failureResponse;
   }
 
   const tokenPayload = streamTokenSuccessSchema.safeParse(await readJsonSafely(tokenResponse));
   if (!tokenPayload.success) {
-    return buildInvalidSessionResponse();
+    const invalidResponse = buildInvalidSessionResponse();
+    if (refreshedSession) {
+      setSessionCookies(invalidResponse, refreshedSession.tokenData, refreshedSession.session);
+    }
+    return invalidResponse;
   }
 
   let sessionResponse: Response;
@@ -168,24 +263,39 @@ export async function POST(request: Request) {
       body: JSON.stringify({ streamToken: tokenPayload.data.data.streamToken }),
     });
   } catch {
-    return buildUnavailableResponse();
+    const unavailableResponse = buildUnavailableResponse();
+    if (refreshedSession) {
+      setSessionCookies(unavailableResponse, refreshedSession.tokenData, refreshedSession.session);
+    }
+    return unavailableResponse;
   }
 
   if (!sessionResponse.ok) {
-    return buildBackendFailureResponse({
+    const failureResponse = buildBackendFailureResponse({
       upstreamStatus: sessionResponse.status,
       payload: await readJsonSafely(sessionResponse),
       retryAfterHeader: sessionResponse.headers.get('retry-after'),
     });
+    if (refreshedSession) {
+      setSessionCookies(failureResponse, refreshedSession.tokenData, refreshedSession.session);
+    }
+    return failureResponse;
   }
 
   const sessionCookies = filterStreamSessionCookies(readSetCookieHeaders(sessionResponse));
   if (sessionCookies.length === 0) {
-    return buildInvalidSessionResponse();
+    const invalidResponse = buildInvalidSessionResponse();
+    if (refreshedSession) {
+      setSessionCookies(invalidResponse, refreshedSession.tokenData, refreshedSession.session);
+    }
+    return invalidResponse;
   }
 
   const response = new NextResponse(null, { status: 204 });
   response.headers.set('Cache-Control', 'no-store');
+  if (refreshedSession) {
+    setSessionCookies(response, refreshedSession.tokenData, refreshedSession.session);
+  }
   for (const cookie of sessionCookies) {
     response.headers.append('Set-Cookie', cookie);
   }
