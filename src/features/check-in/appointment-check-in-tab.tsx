@@ -248,7 +248,7 @@ export function AppointmentCheckInTab({
               type="button"
               size="lg"
               onClick={() => onSwitchToWalkIn(lateState.serviceId)}
-              className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+              className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
             >
               <Footprints className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Lấy số vãng lai</span>

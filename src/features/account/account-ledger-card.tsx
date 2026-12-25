@@ -9,6 +9,7 @@ import {
   formatAppointmentDate,
   formatSlotRange,
 } from '@/features/appointments/appointment.schema';
+import { FOCUS_RING_AFTER_DEFAULT } from '@/lib/focus-ring';
 import type { CustomerLedgerEntry } from '@/lib/ledger/customer-ledger';
 import { cn } from '@/lib/utils';
 
@@ -49,7 +50,10 @@ export function AccountLedgerCard({ tenantSlug, entry, state, onRetry }: Account
             <Link
               href={href}
               aria-label={`Xem lịch hẹn ${entry.appointmentCode}`}
-              className="after:absolute after:inset-0 after:rounded-nt-ticket after:content-[''] focus-visible:outline-none focus-visible:after:ring-4 focus-visible:after:ring-nt-tenant-brand/25"
+              className={cn(
+                "after:absolute after:inset-0 after:rounded-nt-ticket after:content-['']",
+                FOCUS_RING_AFTER_DEFAULT
+              )}
             >
               {entry.serviceName}
             </Link>

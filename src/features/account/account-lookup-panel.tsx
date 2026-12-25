@@ -31,7 +31,7 @@ export function AccountLookupPanel({ tenantSlug, expanded, onToggle }: AccountLo
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={onToggle}
-        className="h-auto w-full justify-between px-5 py-3 text-left focus-visible:ring-nt-tenant-brand/25"
+        className="h-auto w-full justify-between px-5 py-3 text-left"
       >
         <span className="inline-flex items-center gap-2 text-sm font-bold text-nt-ink">
           <Search

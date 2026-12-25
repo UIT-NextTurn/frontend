@@ -351,7 +351,7 @@ export function TenantLifecycleScreen() {
               <TabsTrigger
                 key={tabValue}
                 value={tabValue}
-                className="border border-nt-rule-strong bg-nt-platform-surface px-3 py-2 text-xs text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink focus-visible:ring-nt-platform-accent/35 data-[state=active]:border-nt-platform-accent data-[state=active]:bg-nt-platform-accent data-[state=active]:text-nt-on-brand data-[state=active]:hover:bg-nt-platform-accent-strong"
+                className="border border-nt-rule-strong bg-nt-platform-surface px-3 py-2 text-xs text-nt-ink-muted hover:bg-nt-well hover:text-nt-ink focus-visible:outline-nt-focus-ring-platform data-[state=active]:border-nt-platform-accent data-[state=active]:bg-nt-platform-accent data-[state=active]:text-nt-on-brand data-[state=active]:hover:bg-nt-platform-accent-strong"
               >
                 <span>{tab.label}</span>
                 {tab.value === 'PENDING_APPROVAL' && pendingTotal > 0 ? (
@@ -537,7 +537,7 @@ export function TenantLifecycleScreen() {
                                   size="sm"
                                   disabled={mutations.isMutating}
                                   onClick={() => openTenantDrawer(tenant, 'reject')}
-                                  className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                                  className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:outline-nt-focus-ring-danger"
                                 >
                                   Từ chối
                                 </Button>
@@ -551,7 +551,7 @@ export function TenantLifecycleScreen() {
                                   variant="outline"
                                   size="sm"
                                   onClick={() => openTenantDrawer(tenant, 'quotas')}
-                                  className="border-nt-platform-accent text-xs text-nt-platform-accent hover:bg-nt-platform-accent-wash focus-visible:ring-nt-platform-accent/30"
+                                  className="border-nt-platform-accent text-xs text-nt-platform-accent hover:bg-nt-platform-accent-wash focus-visible:outline-nt-focus-ring-platform"
                                 >
                                   Điều chỉnh hạn ngạch
                                 </Button>
@@ -560,7 +560,7 @@ export function TenantLifecycleScreen() {
                                   variant="outline"
                                   size="sm"
                                   onClick={() => mutations.openStatusConfirm(tenant, 'suspend')}
-                                  className="border-nt-amber-ink text-xs text-nt-amber-ink hover:bg-nt-amber-wash focus-visible:ring-nt-amber-ink/25"
+                                  className="border-nt-amber-ink text-xs text-nt-amber-ink hover:bg-nt-amber-wash"
                                 >
                                   Tạm ngưng
                                 </Button>
@@ -569,7 +569,7 @@ export function TenantLifecycleScreen() {
                                   variant="outline"
                                   size="sm"
                                   onClick={() => openTenantDrawer(tenant, 'delete')}
-                                  className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                                  className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:outline-nt-focus-ring-danger"
                                 >
                                   Xóa
                                 </Button>
@@ -592,7 +592,7 @@ export function TenantLifecycleScreen() {
                                   variant="outline"
                                   size="sm"
                                   onClick={() => openTenantDrawer(tenant, 'delete')}
-                                  className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                                  className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:outline-nt-focus-ring-danger"
                                 >
                                   Xóa
                                 </Button>
@@ -605,7 +605,7 @@ export function TenantLifecycleScreen() {
                                 variant="outline"
                                 size="sm"
                                 onClick={() => openTenantDrawer(tenant, 'delete')}
-                                className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                                className="border-nt-crimson-ink text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:outline-nt-focus-ring-danger"
                               >
                                 Xóa
                               </Button>

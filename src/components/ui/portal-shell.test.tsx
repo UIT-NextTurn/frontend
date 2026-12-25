@@ -137,4 +137,27 @@ describe('PortalShell', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });
+
+  it('applies opaque inverse focus-visible outlines to dark-surface rail and drawer controls', async () => {
+    const user = userEvent.setup();
+    render(<CollapsibleHarness />);
+
+    const collapseButton = screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' });
+    const mobileTrigger = screen.getByRole('button', { name: 'Mở menu điều hướng' });
+    const railLink = screen.getByRole('link', { name: 'Tổng quan' });
+
+    for (const control of [collapseButton, mobileTrigger, railLink]) {
+      expect(control.className).toContain('focus-visible:outline-2');
+      expect(control.className).toContain('focus-visible:outline-offset-2');
+      expect(control.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
+      expect(control.className).not.toContain('focus-visible:outline-none');
+      expect(control.className).not.toContain('focus-visible:ring-');
+    }
+
+    await user.click(mobileTrigger);
+    const mobileClose = screen.getByRole('button', { name: 'Đóng menu điều hướng' });
+    expect(mobileClose.className).toContain('focus-visible:outline-2');
+    expect(mobileClose.className).toContain('focus-visible:outline-offset-2');
+    expect(mobileClose.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
+  });
 });

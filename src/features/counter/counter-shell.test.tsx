@@ -68,6 +68,11 @@ describe('CounterShell', () => {
     );
     expect(screen.getByTestId('counter-child')).toHaveTextContent('Console content');
     expect(screen.queryByRole('link', { name: 'Tổng quan cơ sở' })).not.toBeInTheDocument();
+
+    const logoutButton = screen.getByRole('button', { name: 'Đăng xuất' });
+    expect(logoutButton.className).toContain('focus-visible:outline-2');
+    expect(logoutButton.className).toContain('focus-visible:outline-offset-2');
+    expect(logoutButton.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
   });
 
   it('highlights intake and QR routes appropriately', () => {

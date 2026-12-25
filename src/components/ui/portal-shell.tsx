@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 
 
 import { Button } from '@/components/ui/button';
 import { SkipLink } from '@/components/ui/skip-link';
+import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 export interface PortalNavItem {
@@ -161,7 +162,8 @@ function PortalNavContent({
                       title={collapsed ? item.label : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        'group relative flex items-center rounded-nt-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nt-brand-border',
+                        'group relative flex items-center rounded-nt-control font-medium transition-colors',
+                        focusRing('inverse'),
                         theme.navItemBaseClassName ?? 'text-xs',
                         collapsed
                           ? 'justify-center px-0 py-2.5'
@@ -307,6 +309,7 @@ export function PortalShell({
             <Button
               type="button"
               variant="ghost"
+              focusTone="inverse"
               size="icon"
               onClick={onToggleCollapse}
               aria-expanded={!isDesktopCollapsed}
@@ -369,6 +372,7 @@ export function PortalShell({
                 ref={mobileCloseRef}
                 type="button"
                 variant="ghost"
+                focusTone="inverse"
                 size="icon"
                 onClick={() => closeMobileDrawer(true)}
                 aria-label="Đóng menu điều hướng"
@@ -408,6 +412,7 @@ export function PortalShell({
             ref={mobileTriggerRef}
             type="button"
             variant="ghost"
+            focusTone="inverse"
             size="icon"
             aria-label="Mở menu điều hướng"
             aria-expanded={mobileDrawerOpen}

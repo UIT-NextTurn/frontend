@@ -27,6 +27,10 @@ describe('LobbyAutoRecoveryView', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Tự động thử lại sau 5 giây (lần 1/2)');
     const button = screen.getByRole('button', { name: 'Thử lại ngay' });
     expect(button.className).toContain('min-h-[44px]');
+    expect(button.className).toContain('focus-visible:outline-2');
+    expect(button.className).toContain('focus-visible:outline-offset-2');
+    expect(button.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
+    expect(button.className).not.toContain('focus-visible:ring-');
   });
 
   it('runs bounded backoff reset() attempts before falling back to a single reload', () => {

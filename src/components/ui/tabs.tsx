@@ -3,6 +3,7 @@
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { createContext, useContext, useState, type ComponentProps } from 'react';
 
+import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 interface TabsActiveContextValue {
@@ -77,7 +78,8 @@ export function TabsTrigger({
     <TabsPrimitive.Trigger
       value={value}
       className={cn(
-        'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-nt-control px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/25 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none forced-colors:outline-1',
+        'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-nt-control px-3 py-2 text-sm font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
+        focusRing(),
         className
       )}
       {...ariaControlsProp}
@@ -89,13 +91,5 @@ export function TabsTrigger({
 export type TabsContentProps = ComponentProps<typeof TabsPrimitive.Content>;
 
 export function TabsContent({ className, ...props }: TabsContentProps) {
-  return (
-    <TabsPrimitive.Content
-      className={cn(
-        'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/20',
-        className
-      )}
-      {...props}
-    />
-  );
+  return <TabsPrimitive.Content className={cn(focusRing(), className)} {...props} />;
 }

@@ -13,13 +13,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   sendDelegatedBookingOtp,
   verifyDelegatedBookingOtp,
 } from '@/features/booking/booking-client';
 import { EmailOtpSheet, type EmailOtpSheetProps } from '@/features/customer-auth/email-otp-sheet';
 import { fetchBookingPolicy } from '@/features/discovery/discovery-api';
-import { cn } from '@/lib/utils';
 
 import {
   AppointmentApiError,
@@ -212,7 +212,7 @@ export function CancelAppointmentSheet({
                     {reason.length}/{MAX_CANCEL_REASON_LENGTH}
                   </span>
                 </div>
-                <textarea
+                <Textarea
                   id={reasonInputId}
                   rows={3}
                   maxLength={MAX_CANCEL_REASON_LENGTH}
@@ -220,9 +220,7 @@ export function CancelAppointmentSheet({
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                   placeholder="Chia sẻ lý do nếu bạn muốn cơ sở nắm thông tin..."
-                  className={cn(
-                    'w-full rounded-nt-control border border-nt-rule-strong bg-nt-customer-card px-3 py-2 text-sm text-nt-ink placeholder:text-nt-ink-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-tenant-brand/20 disabled:cursor-not-allowed disabled:opacity-60'
-                  )}
+                  className="min-h-0 bg-nt-customer-card px-3 py-2"
                 />
               </div>
 

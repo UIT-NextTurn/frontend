@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { Textarea } from '@/components/ui/textarea';
 import { FEEDBACK_COMMENT_MAX_LENGTH } from '@/features/feedback/feedback.schema';
 
 type CharacterThresholdTier = 0 | 80 | 95 | 100;
@@ -69,7 +70,7 @@ export function CommentField({ value, onChange, disabled = false }: CommentField
       <label htmlFor="feedback-comment" className="text-sm font-medium text-nt-ink">
         Ý kiến đóng góp (không bắt buộc)
       </label>
-      <textarea
+      <Textarea
         id="feedback-comment"
         rows={4}
         value={value}
@@ -78,7 +79,7 @@ export function CommentField({ value, onChange, disabled = false }: CommentField
         aria-describedby={counterId}
         onChange={(event) => onChange(event.target.value.slice(0, FEEDBACK_COMMENT_MAX_LENGTH))}
         placeholder="Chia sẻ thêm cảm nhận của bạn về chất lượng phục vụ..."
-        className="flex min-h-[120px] w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3.5 py-2.5 text-sm text-nt-ink transition-colors duration-150 placeholder:text-nt-ink-subtle focus-visible:border-nt-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/15 disabled:cursor-not-allowed disabled:bg-nt-well disabled:text-nt-ink-subtle motion-reduce:transition-none"
+        className="min-h-[120px]"
       />
       <p id={counterId} className="text-right text-xs text-nt-ink-subtle">
         {value.length}/{FEEDBACK_COMMENT_MAX_LENGTH} ký tự

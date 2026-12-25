@@ -4,10 +4,13 @@ import { createRef } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from './alert';
 import { Button } from './button';
+import { Calendar } from './calendar';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './card';
 import { Input } from './input';
 import { Label } from './label';
+import { RadioCardGroup, RadioCardItem, RadioGroup, RadioGroupItem } from './radio-card-group';
 import { Select } from './select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
 import { Textarea } from './textarea';
 
 describe('UI primitives', () => {
@@ -221,5 +224,65 @@ describe('UI primitives', () => {
     expect(
       screen.getByRole('heading', { level: 4, name: 'Thông báo chi tiết' })
     ).toBeInTheDocument();
+  });
+
+  it('renders Tabs, RadioGroup/RadioCardGroup, and Calendar with opaque 2px offset focus-visible outlines', () => {
+    render(
+      <div>
+        <Tabs defaultValue="tab-1">
+          <TabsList aria-label="Danh mục">
+            <TabsTrigger value="tab-1">Thẻ 1</TabsTrigger>
+            <TabsTrigger value="tab-2">Thẻ 2</TabsTrigger>
+          </TabsList>
+          <TabsContent value="tab-1">Nội dung thẻ 1</TabsContent>
+        </Tabs>
+
+        <RadioGroup defaultValue="r1" aria-label="Tùy chọn cơ bản">
+          <RadioGroupItem value="r1" aria-label="Lựa chọn 1" />
+        </RadioGroup>
+
+        <RadioCardGroup defaultValue="c1" aria-label="Dịch vụ">
+          <RadioCardItem value="c1" tone="tenant">
+            Khám tổng quát
+          </RadioCardItem>
+          <RadioCardItem value="c2" tone="brand">
+            Xét nghiệm
+          </RadioCardItem>
+        </RadioCardGroup>
+
+        <Calendar
+          mode="single"
+          month={new Date(2026, 11, 1)}
+          selected={new Date(2026, 11, 15)}
+          aria-label="Chọn ngày khám"
+        />
+      </div>
+    );
+
+    const tabTrigger = screen.getByRole('tab', { name: 'Thẻ 1' });
+    const tabPanel = screen.getByRole('tabpanel');
+    const radioItem = screen.getByRole('radio', { name: 'Lựa chọn 1' });
+    const tenantRadioCard = screen.getByRole('radio', { name: 'Khám tổng quát' });
+    const brandRadioCard = screen.getByRole('radio', { name: 'Xét nghiệm' });
+    const prevMonthBtn = screen.getByRole('button', { name: 'Tháng trước' });
+    const nextMonthBtn = screen.getByRole('button', { name: 'Tháng sau' });
+    const dayButton = screen.getByRole('radio', { name: /15/ });
+
+    for (const control of [
+      tabTrigger,
+      tabPanel,
+      radioItem,
+      tenantRadioCard,
+      brandRadioCard,
+      prevMonthBtn,
+      nextMonthBtn,
+      dayButton,
+    ]) {
+      expect(control.className).toContain('focus-visible:outline-2');
+      expect(control.className).toContain('focus-visible:outline-offset-2');
+      expect(control.className).toContain('focus-visible:outline-nt-focus-ring');
+      expect(control.className).not.toContain('focus-visible:outline-none');
+      expect(control.className).not.toContain('focus-visible:ring-');
+    }
   });
 });

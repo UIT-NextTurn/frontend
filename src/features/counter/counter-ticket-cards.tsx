@@ -10,6 +10,7 @@ import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import { ServingServiceTimer } from './counter-serving-timer';
 import type { CounterBoardTicket } from './counter-snapshot.schema';
 import { isNoShowUnlocked, NO_SHOW_LOCKED_MESSAGE } from './counter-workstation-timing';
+import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 function CustomerTypeBadge({ ticket }: { ticket: CounterBoardTicket }) {
@@ -80,7 +81,8 @@ export function CallingTicketCard({
       tabIndex={-1}
       aria-label={`Phiếu ${ticket.ticketCode}`}
       className={cn(
-        'rounded-nt-pane border bg-nt-surface p-3 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/25',
+        'rounded-nt-pane border bg-nt-surface p-3',
+        focusRing(),
         isClaimed ? 'border-nt-amber-border shadow-nt-calling' : 'border-nt-rule'
       )}
     >
@@ -247,7 +249,7 @@ export function ServingTicketCard({
       data-card-status="SERVING"
       tabIndex={-1}
       aria-label={`Phiếu ${ticket.ticketCode}`}
-      className="rounded-nt-pane border border-nt-rule bg-nt-surface p-3 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-brand/25"
+      className={cn('rounded-nt-pane border border-nt-rule bg-nt-surface p-3', focusRing())}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { FormField } from '@/components/ui/form-field';
+import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 export interface QuotaLimitFieldProps {
@@ -77,7 +78,10 @@ export function QuotaLimitField({
             }
             onChange(Number(raw));
           }}
-          className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink aria-[invalid=true]:border-nt-crimson-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-platform-accent/25 disabled:opacity-60"
+          className={cn(
+            'font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink aria-[invalid=true]:border-nt-crimson-ink aria-[invalid=true]:focus-visible:outline-nt-focus-ring-danger disabled:opacity-60',
+            focusRing('platform')
+          )}
         />
       </FormField>
     );
@@ -127,7 +131,10 @@ export function QuotaLimitField({
             }
             onChange(parsed);
           }}
-          className="font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink aria-[invalid=true]:border-nt-crimson-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-nt-platform-accent/25 disabled:opacity-60"
+          className={cn(
+            'font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink aria-[invalid=true]:border-nt-crimson-ink aria-[invalid=true]:focus-visible:outline-nt-focus-ring-danger disabled:opacity-60',
+            focusRing('platform')
+          )}
         />
       )}
     </FormField>

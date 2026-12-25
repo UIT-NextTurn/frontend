@@ -138,7 +138,7 @@ export function TenantDetailDrawer({
                 variant="outline"
                 disabled={isBusy}
                 onClick={() => onOpenReject(tenant)}
-                className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:outline-nt-focus-ring-danger"
               >
                 Từ chối
               </Button>
@@ -168,7 +168,7 @@ export function TenantDetailDrawer({
                 variant="outline"
                 disabled={isBusy}
                 onClick={() => onOpenSuspend(tenant)}
-                className="border-nt-amber-ink text-nt-amber-ink hover:bg-nt-amber-wash focus-visible:ring-nt-amber-ink/25"
+                className="border-nt-amber-ink text-nt-amber-ink hover:bg-nt-amber-wash"
               >
                 Tạm ngưng
               </Button>
@@ -177,7 +177,7 @@ export function TenantDetailDrawer({
                 variant="outline"
                 disabled={isBusy}
                 onClick={() => onOpenDelete(tenant)}
-                className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:outline-nt-focus-ring-danger"
               >
                 Xóa
               </Button>
@@ -207,7 +207,7 @@ export function TenantDetailDrawer({
                 variant="outline"
                 disabled={isBusy}
                 onClick={() => onOpenDelete(tenant)}
-                className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+                className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:outline-nt-focus-ring-danger"
               >
                 Xóa
               </Button>
@@ -220,7 +220,7 @@ export function TenantDetailDrawer({
               variant="outline"
               disabled={isBusy}
               onClick={() => onOpenDelete(tenant)}
-              className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:ring-nt-crimson-ink/25"
+              className="border-nt-crimson-ink text-nt-crimson-ink hover:bg-nt-crimson-wash focus-visible:outline-nt-focus-ring-danger"
             >
               Xóa
             </Button>

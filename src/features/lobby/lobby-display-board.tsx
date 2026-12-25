@@ -513,10 +513,11 @@ export function LobbyDisplayBoard({
           <Button
             type="button"
             variant="outline"
+            focusTone="inverse"
             size="sm"
             aria-pressed={isRotationPaused}
             onClick={handleToggleRotation}
-            className="gap-1.5 border-nt-lobby-muted bg-nt-lobby-bg px-3 text-xs text-nt-lobby-ink hover:border-nt-lobby-muted hover:bg-nt-lobby-bg/80 focus-visible:ring-nt-lobby-call-beacon/40"
+            className="gap-1.5 border-nt-lobby-muted bg-nt-lobby-bg px-3 text-xs text-nt-lobby-ink hover:border-nt-lobby-muted hover:bg-nt-lobby-bg/80"
           >
             {isRotationPaused ? (
               <Play className="h-4 w-4 text-nt-lobby-call-beacon" aria-hidden="true" />
@@ -529,10 +530,11 @@ export function LobbyDisplayBoard({
           <Button
             type="button"
             variant="outline"
+            focusTone="inverse"
             size="sm"
             aria-pressed={audioUnlocked}
             onClick={() => void handleToggleAudioChip()}
-            className="gap-1.5 border-nt-lobby-muted bg-nt-lobby-bg px-3 text-xs text-nt-lobby-ink hover:border-nt-lobby-muted hover:bg-nt-lobby-bg/80 focus-visible:ring-nt-lobby-call-beacon/40"
+            className="gap-1.5 border-nt-lobby-muted bg-nt-lobby-bg px-3 text-xs text-nt-lobby-ink hover:border-nt-lobby-muted hover:bg-nt-lobby-bg/80"
           >
             {audioUnlocked ? (
               <Volume2 className="h-4 w-4 text-nt-lobby-serve-dot" aria-hidden="true" />
@@ -579,15 +581,17 @@ export function LobbyDisplayBoard({
             <Button
               type="button"
               variant="outline"
+              focusTone="inverse"
               onClick={handleSkipAudio}
-              className="border-nt-lobby-muted bg-nt-lobby-bg text-nt-lobby-muted hover:bg-nt-lobby-bg/80 hover:text-nt-lobby-ink focus-visible:ring-nt-lobby-call-beacon/40"
+              className="border-nt-lobby-muted bg-nt-lobby-bg text-nt-lobby-muted hover:bg-nt-lobby-bg/80 hover:text-nt-lobby-ink"
             >
               Tiếp tục không âm thanh
             </Button>
             <Button
               type="button"
+              focusTone="inverse"
               onClick={() => void handleEnableAudio()}
-              className="bg-nt-lobby-call-beacon font-bold text-nt-ink hover:bg-nt-lobby-call-beacon/90 focus-visible:ring-nt-lobby-call-beacon/40"
+              className="bg-nt-lobby-call-beacon font-bold text-nt-ink hover:bg-nt-lobby-call-beacon/90"
             >
               Bật âm thanh
             </Button>

@@ -114,7 +114,7 @@ export function AppointmentPhoneVerificationForm({
         type="submit"
         size="lg"
         disabled={isSubmitting}
-        className="w-full min-h-[48px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90 focus-visible:ring-nt-tenant-brand/25"
+        className="w-full min-h-[48px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
       >
         <ShieldCheck className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         {isSubmitting ? 'Đang xác minh...' : submitLabel}
