@@ -617,4 +617,85 @@ test.describe('Tenant Administrator Portal E2E', () => {
       .poll(() => scrollContainer.evaluate((el) => el.scrollLeft))
       .toBeLessThan(scrolledRight);
   });
+
+  test('supports keyboard scrolling on empty week schedule, semantic row headers, expanded chart tables, and read-only admin tables', async ({
+    page,
+  }) => {
+    tenantState.staff = [
+      {
+        id: 'stf-1',
+        staffCode: 'STF-0001',
+        keycloakUserId: null,
+        fullName: 'Bác sĩ Lan',
+        email: 'lan@pk-alpha.vn',
+        phoneNumber: '0901234567',
+        role: 'SPECIALIST',
+        status: 'ACTIVE',
+        assignedServices: [],
+        createdAt: '2026-12-20T08:00:00Z',
+        updatedAt: '2026-12-20T08:00:00Z',
+      },
+    ];
+    tenantState.shifts = [];
+    tenantState.staffLeaderboard = [
+      {
+        staffId: 'stf-1',
+        staffCode: 'STF-0001',
+        staffName: 'Bác sĩ Lan',
+        servedCount: 12,
+        avgServeMinutes: 14,
+        overtimeCount: 1,
+        totalFeedbackCount: 5,
+        positiveFeedbackCount: 4,
+        positiveFeedbackRate: 80,
+      },
+    ];
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL('**/pk-alpha/tenant');
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/schedule`);
+
+    await expect(page.getByRole('heading', { name: 'Lịch ca làm việc' })).toBeVisible();
+    const rowHeader = page.getByRole('rowheader', { name: /Bác sĩ Lan/ });
+    await expect(rowHeader).toBeVisible();
+    await expect(rowHeader).toHaveAttribute('scope', 'row');
+
+    const scrollContainer = page.getByTestId('schedule-calendar-scroll');
+    await expect(scrollContainer).toHaveAttribute('role', 'region');
+    await expect(scrollContainer).toHaveAttribute('tabindex', '0');
+
+    // Focus the button right before the schedule table and Tab into the scroll region.
+    await page.getByRole('button', { name: 'Hôm nay' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(scrollContainer).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => scrollContainer.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => scrollContainer.evaluate((el) => el.scrollLeft)).toBe(0);
+
+    // Verify expanded chart table and read-only analytics table expose focusable regions.
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/analytics`);
+    const toggleButtons = page.getByRole('button', { name: 'Xem bảng dữ liệu' });
+    await expect(toggleButtons.first()).toBeVisible();
+    const tableContainerId = await toggleButtons.first().getAttribute('aria-controls');
+    expect(tableContainerId).toBeTruthy();
+
+    const chartTableContainer = page.locator(`#${tableContainerId}`);
+    await expect(chartTableContainer).not.toHaveAttribute('tabindex', '0');
+    await expect(chartTableContainer).not.toHaveAttribute('role', 'region');
+
+    await toggleButtons.first().click();
+    await expect(chartTableContainer).toHaveAttribute('tabindex', '0');
+    await expect(chartTableContainer).toHaveAttribute('role', 'region');
+
+    await page.getByRole('tab', { name: 'Hiệu suất dịch vụ và nhân sự' }).click();
+    await expect(
+      page.getByRole('region', { name: 'Bảng dữ liệu xếp hạng nhân sự' })
+    ).toHaveAttribute('tabindex', '0');
+  });
 });

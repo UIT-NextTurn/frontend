@@ -8,7 +8,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
+import {
+  DataTable,
+  DataTableCaption,
+  DataTableHead,
+  DataTableRowHead,
+} from '@/components/ui/data-table';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
 import { BookingPolicyDrawer } from '@/features/tenant-admin/schedule/booking-policy-drawer';
@@ -319,11 +325,12 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
           </Alert>
         )}
 
-        <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
-          <div
+        <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible">
+          <ScrollableRegion
             ref={calendarScrollRef}
             data-testid="schedule-calendar-scroll"
-            className="overflow-x-auto overscroll-x-contain"
+            aria-label={`Bảng lịch ca làm việc theo ${urlState.pivot === 'staff' ? 'Điểm phục vụ' : 'dịch vụ'} tuần ${formatDayHeader(weekStart)} – ${formatDayHeader(weekEnd)}`}
+            className="rounded-nt-pane overscroll-x-contain"
           >
             <DataTable className="min-w-[1050px] table-fixed border-separate border-spacing-0 text-xs">
               <DataTableCaption>
@@ -355,7 +362,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                   })}
                 </tr>
               </thead>
-              <tbody className="[&_tr:last-child>td]:border-b-0">
+              <tbody className="[&_tr:last-child>td]:border-b-0 [&_tr:last-child>th]:border-b-0">
                 {isMatrixLoading ? (
                   <tr>
                     <td colSpan={8} className="p-0">
@@ -410,7 +417,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                 ) : (
                   matrixRows.map((row) => (
                     <tr key={row.id} className="align-top">
-                      <td className="border-b border-r border-nt-rule bg-nt-surface px-3 py-3 sm:sticky sm:left-0 sm:z-10">
+                      <DataTableRowHead className="border-b border-r border-nt-rule bg-nt-surface px-3 py-3 sm:sticky sm:left-0 sm:z-10">
                         <p className="font-semibold text-nt-ink">{row.title}</p>
                         {row.subtitle && (
                           <p className="mt-0.5 font-mono text-[11px] text-nt-ink-muted">
@@ -422,7 +429,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                             <TenantStatusBadge status="INACTIVE" />
                           </div>
                         )}
-                      </td>
+                      </DataTableRowHead>
 
                       {weekDates.map((dateIso) => {
                         const isPast = dateIso < todayIso;
@@ -527,7 +534,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                 )}
               </tbody>
             </DataTable>
-          </div>
+          </ScrollableRegion>
         </section>
       </div>
 

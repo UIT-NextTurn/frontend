@@ -49,6 +49,9 @@ describe('AccessibleChartFrame', () => {
 
     const tableContainer = document.getElementById(tableContainerId!)!;
     expect(tableContainer).toHaveClass('sr-only');
+    expect(tableContainer).not.toHaveAttribute('tabindex');
+    expect(tableContainer).not.toHaveAttribute('role');
+    expect(tableContainer).not.toHaveAttribute('aria-label');
 
     const table = within(tableContainer).getByRole('table', {
       name: 'Bảng dữ liệu: Lưu lượng theo giờ',
@@ -66,12 +69,23 @@ describe('AccessibleChartFrame', () => {
     expect(toggleButton).toHaveTextContent('Ẩn bảng dữ liệu');
     expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
     expect(tableContainer).not.toHaveClass('sr-only');
+    expect(tableContainer).toHaveAttribute('tabindex', '0');
+    expect(tableContainer).toHaveAttribute('role', 'region');
+    expect(tableContainer).toHaveAttribute('aria-label', 'Bảng dữ liệu: Lưu lượng theo giờ');
+    expect(tableContainer).toHaveClass(
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-nt-focus-ring'
+    );
     expect(svg).toHaveAttribute('aria-hidden', 'true');
 
     // Collapse back
     fireEvent.click(toggleButton);
     expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
     expect(tableContainer).toHaveClass('sr-only');
+    expect(tableContainer).not.toHaveAttribute('tabindex');
+    expect(tableContainer).not.toHaveAttribute('role');
+    expect(tableContainer).not.toHaveAttribute('aria-label');
     expect(svg).not.toHaveAttribute('aria-hidden', 'true');
   });
 

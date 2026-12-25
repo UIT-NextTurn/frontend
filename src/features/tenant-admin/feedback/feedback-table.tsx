@@ -3,6 +3,7 @@
 import { Star } from 'lucide-react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { RATING_STARS } from '@/features/tenant-admin/analytics/analytics-model';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
@@ -96,8 +97,11 @@ export function FeedbackTable({
   }
 
   return (
-    <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">
-      <div className="overflow-x-auto">
+    <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible">
+      <ScrollableRegion
+        aria-label="Bảng danh sách đánh giá trải nghiệm"
+        className="rounded-t-nt-pane"
+      >
         <table className="min-w-full divide-y divide-nt-rule text-sm">
           <caption className="sr-only">Danh sách đánh giá trải nghiệm</caption>
           <thead>
@@ -180,7 +184,7 @@ export function FeedbackTable({
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollableRegion>
       <TablePagination
         page={clampPage(page, data.totalPages)}
         size={size}

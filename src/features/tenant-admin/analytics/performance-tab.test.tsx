@@ -131,6 +131,18 @@ describe('PerformanceTab', () => {
     expect(screen.getByTestId('service-variance-row')).toHaveTextContent('15 phút');
     expect(screen.getByTestId('service-variance-row')).toHaveTextContent('18 phút');
     expect(screen.getByTestId('service-variance-row')).toHaveTextContent('13,3%');
+
+    const varianceRegion = screen.getByRole('region', {
+      name: 'Bảng chênh lệch thời lượng dịch vụ',
+    });
+    expect(varianceRegion).toHaveAttribute('tabindex', '0');
+    expect(varianceRegion).toHaveClass('focus-visible:outline-nt-focus-ring');
+
+    const leaderboardRegion = screen.getByRole('region', {
+      name: 'Bảng dữ liệu xếp hạng nhân sự',
+    });
+    expect(leaderboardRegion).toHaveAttribute('tabindex', '0');
+    expect(leaderboardRegion).toHaveClass('focus-visible:outline-nt-focus-ring');
   });
 
   it('renders counter overtime alerts with canonical glossary terms', () => {

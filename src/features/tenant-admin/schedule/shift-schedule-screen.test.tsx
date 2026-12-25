@@ -636,5 +636,47 @@ describe('ShiftScheduleScreen', () => {
       expect(pageWheel.defaultPrevented).toBe(true);
       expect(scrollContainer.scrollLeft).toBe(596);
     });
+
+    it('exposes a keyboard-focusable scroll region and semantic th scope="row" headers across staff and service pivots', async () => {
+      const user = userEvent.setup();
+      mockMinimalScheduleApis();
+
+      renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+      expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+      const scrollContainer = screen.getByTestId('schedule-calendar-scroll');
+      expect(scrollContainer).toHaveAttribute('role', 'region');
+      expect(scrollContainer).toHaveAttribute('tabindex', '0');
+      expect(scrollContainer.getAttribute('aria-label')).toMatch(
+        /^Bảng lịch ca làm việc theo Điểm phục vụ tuần /
+      );
+      expect(scrollContainer).toHaveClass(
+        'overflow-x-auto',
+        'overscroll-x-contain',
+        'focus-visible:outline-2',
+        'focus-visible:outline-offset-2',
+        'focus-visible:outline-nt-focus-ring'
+      );
+
+      const staffRowHeader = screen.getByRole('rowheader', { name: /Bác sĩ Lan/ });
+      expect(staffRowHeader.tagName).toBe('TH');
+      expect(staffRowHeader).toHaveAttribute('scope', 'row');
+      expect(staffRowHeader).toHaveClass('text-left', 'font-normal', 'sm:sticky', 'sm:left-0');
+
+      const tbody = scrollContainer.querySelector('tbody');
+      expect(tbody).toHaveClass(
+        '[&_tr:last-child>td]:border-b-0',
+        '[&_tr:last-child>th]:border-b-0'
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Dịch vụ x Ngày' }));
+      expect(await screen.findByRole('rowheader', { name: /Khám tổng quát/ })).toHaveAttribute(
+        'scope',
+        'row'
+      );
+      expect(scrollContainer.getAttribute('aria-label')).toMatch(
+        /^Bảng lịch ca làm việc theo dịch vụ tuần /
+      );
+    });
   });
 });
