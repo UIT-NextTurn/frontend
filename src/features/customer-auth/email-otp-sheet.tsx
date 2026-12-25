@@ -261,7 +261,12 @@ function EmailOtpSheetContent({
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const normalizedDraftEmail = email.trim().toLowerCase();
-  const activeCooldownUntilMs = readCooldownUntilMs(tenantCode, normalizedDraftEmail, nowMs);
+  const normalizedDisallowedEmail = disallowedEmail?.trim().toLowerCase() || null;
+  const isDisallowedDraftEmail =
+    normalizedDisallowedEmail !== null && normalizedDraftEmail === normalizedDisallowedEmail;
+  const activeCooldownUntilMs = isDisallowedDraftEmail
+    ? null
+    : readCooldownUntilMs(tenantCode, normalizedDraftEmail, nowMs);
   const activeCooldownSeconds = computeRemainingCooldownSeconds(activeCooldownUntilMs, nowMs);
 
   useEffect(() => {
@@ -349,8 +354,7 @@ function EmailOtpSheetContent({
     }
 
     const normalizedEmail = parsedEmail.data;
-    const normalizedDisallowed = disallowedEmail?.trim().toLowerCase();
-    if (normalizedDisallowed && normalizedEmail === normalizedDisallowed) {
+    if (normalizedDisallowedEmail && normalizedEmail === normalizedDisallowedEmail) {
       setErrorText('Email người nhận phải khác email phiên hiện tại.');
       return;
     }

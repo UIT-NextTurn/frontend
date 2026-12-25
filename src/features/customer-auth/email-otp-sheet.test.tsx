@@ -88,6 +88,52 @@ describe('EmailOtpSheet', () => {
     expect(onSendOtp).not.toHaveBeenCalled();
   });
 
+  it('does not mask disallowedEmail validation with a persisted cooldown from a prior session OTP send', async () => {
+    const user = userEvent.setup();
+    const onSendOtp = jest.fn().mockResolvedValue({
+      email: 'initiator@example.vn',
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+    });
+
+    const { rerender } = render(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        purpose="session"
+        onSendOtp={onSendOtp}
+        onVerified={jest.fn()}
+      />
+    );
+
+    await user.type(screen.getByLabelText('Email nhận mã'), 'initiator@example.vn');
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    await screen.findByLabelText(/Mã xác minh/i);
+    expect(onSendOtp).toHaveBeenCalledTimes(1);
+
+    // Reopen in delegated mode where initiator@example.vn is disallowed.
+    rerender(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        purpose="delegated"
+        disallowedEmail="initiator@example.vn"
+        onSendOtp={onSendOtp}
+        onVerified={jest.fn()}
+      />
+    );
+
+    await user.type(screen.getByLabelText('Email nhận mã'), 'initiator@example.vn');
+    const sendButton = screen.getByRole('button', { name: 'Gửi mã xác minh' });
+    expect(sendButton).toBeEnabled();
+
+    await user.click(sendButton);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Email người nhận phải khác email phiên hiện tại.'
+    );
+    expect(onSendOtp).toHaveBeenCalledTimes(1);
+  });
+
   it('completes send -> verify flow, strips non-digits, and handles 60s resend cooldown', async () => {
     jest.useFakeTimers();
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
