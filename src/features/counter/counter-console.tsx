@@ -36,6 +36,7 @@ import {
   resolveServeDispatch,
 } from './counter-service-point-dispatch';
 import {
+  COUNTER_SHORTCUT_KEYS,
   getFocusedServingTicketId,
   resolveCounterShortcut,
   resolveServingShortcutTarget,
@@ -477,6 +478,24 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       ? selectedServingTicketId
       : null;
   }, [selectedServingTicketId, servingTickets]);
+
+  const handleSelectServingTicket = useCallback(
+    (ticketId: string) => {
+      setSelectedServingTicketId(ticketId);
+      if (ticketId === activeSelectedServingTicketId) {
+        return;
+      }
+      const ticket = servingTickets.find((item) => item.id === ticketId);
+      if (!ticket) {
+        return;
+      }
+      const message = shortcutsEnabled
+        ? `Đã chọn phiếu ${ticket.ticketCode}, nhấn ${COUNTER_SHORTCUT_KEYS.complete} để hoàn thành`
+        : `Đã chọn phiếu ${ticket.ticketCode}`;
+      announce(message, 'polite');
+    },
+    [activeSelectedServingTicketId, servingTickets, shortcutsEnabled, announce]
+  );
 
   const activeNoShowConfirmTicket = useMemo(() => {
     if (!noShowConfirmTicket) {
@@ -1062,7 +1081,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                     registerCallingCard={registerCallingCard}
                     highlightedCallingTicketId={highlightedCallingTicketId}
                     selectedServingTicketId={activeSelectedServingTicketId}
-                    onSelectServingTicket={setSelectedServingTicketId}
+                    onSelectServingTicket={handleSelectServingTicket}
                     services={services}
                     fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
                     autoCompletionEnabled={autoCompletionEnabled}

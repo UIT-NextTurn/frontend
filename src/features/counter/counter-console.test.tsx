@@ -1898,7 +1898,8 @@ describe('CounterConsole', () => {
     });
   });
 
-  it('shows a guard toast for Alt+C with multiple SERVING cards and completes an explicitly focused card', async () => {
+  it('shows a guard toast for Alt+C with multiple SERVING cards and completes a selected card once focus leaves interactive controls', async () => {
+    const user = userEvent.setup();
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
@@ -1935,8 +1936,18 @@ describe('CounterConsole', () => {
     expect(mockedComplete).not.toHaveBeenCalled();
 
     const servingCard = screen.getByTestId('serving-card-t-serve-2');
-    servingCard.focus();
-    fireEvent.keyDown(servingCard, { key: 'c', altKey: true });
+    const selectButton = within(servingCard).getByRole('button', { name: 'Chọn phiếu C-002' });
+    await user.click(selectButton);
+    expect(selectButton).toHaveAttribute('aria-pressed', 'true');
+
+    // Global Alt+C is suppressed while focus sits on a native <button>
+    fireEvent.keyDown(selectButton, { key: 'c', altKey: true });
+    expect(mockedComplete).not.toHaveBeenCalled();
+
+    act(() => {
+      selectButton.blur();
+    });
+    fireEvent.keyDown(window, { key: 'c', altKey: true });
 
     await waitFor(() => {
       expect(mockedComplete).toHaveBeenCalledWith('t-serve-2', { expectedVersion: 3 });
@@ -1972,20 +1983,23 @@ describe('CounterConsole', () => {
     renderConsole();
     const firstCard = await screen.findByTestId('serving-card-t-serve-1');
     const secondCard = await screen.findByTestId('serving-card-t-serve-2');
+    const firstSelectBtn = within(firstCard).getByRole('button', { name: 'Chọn phiếu C-001' });
+    const secondSelectBtn = within(secondCard).getByRole('button', { name: 'Chọn phiếu C-002' });
 
-    // Select second card by keyboard (focus + Enter)
+    // Select second card by keyboard (focus selection button + Enter)
     act(() => {
-      secondCard.focus();
+      secondSelectBtn.focus();
     });
     await user.keyboard('{Enter}');
     expect(secondCard).toHaveAttribute('data-selected', 'true');
+    expect(secondSelectBtn).toHaveAttribute('aria-pressed', 'true');
     expect(within(secondCard).getByTestId('serving-selected-badge-t-serve-2')).toHaveTextContent(
       'Đang chọn · Alt+C'
     );
 
-    // Move focus away from the card onto document body; Alt+C still completes the selected card
+    // Move focus away from the button onto document body; Alt+C still completes the selected card
     act(() => {
-      secondCard.blur();
+      secondSelectBtn.blur();
     });
     fireEvent.keyDown(window, { key: 'c', altKey: true });
 
@@ -1993,7 +2007,7 @@ describe('CounterConsole', () => {
       expect(mockedComplete).toHaveBeenCalledWith('t-serve-2', { expectedVersion: 3 });
     });
 
-    // Click first card to select it, then remove it on snapshot refresh (leaving two other serving cards)
+    // Click first card's selection button to select it, then remove it on snapshot refresh
     const servingThree = makeTicket({
       id: 't-serve-3',
       ticketCode: 'C-003',
@@ -2003,8 +2017,9 @@ describe('CounterConsole', () => {
       providerName: 'Phòng 202',
       version: 2,
     });
-    await user.click(firstCard);
+    await user.click(firstSelectBtn);
     expect(firstCard).toHaveAttribute('data-selected', 'true');
+    expect(firstSelectBtn).toHaveAttribute('aria-pressed', 'true');
 
     currentSnapshot = makeSnapshot({
       board: {
@@ -2799,5 +2814,64 @@ describe('CounterConsole', () => {
     await waitFor(() => {
       expect(politeRegion).toHaveTextContent('Đã đánh dấu vắng mặt phiếu B-001.');
     });
+  });
+
+  it('announces SERVING ticket selection politely through LiveAnnouncerProvider and respects shortcutsEnabled', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servingTickets: [
+          makeTicket({
+            id: 't-serve-1',
+            ticketCode: 'C-001',
+            status: 'SERVING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            providerName: 'Bác sĩ Lan',
+            version: 7,
+          }),
+          makeTicket({
+            id: 't-serve-2',
+            ticketCode: 'C-002',
+            status: 'SERVING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            providerName: 'Phòng 201',
+            version: 3,
+          }),
+        ],
+      },
+    });
+
+    render(
+      <LiveAnnouncerProvider politeQueueDelayMs={0}>
+        <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+          <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+        </NuqsTestingAdapter>
+      </LiveAnnouncerProvider>
+    );
+
+    const firstCard = await screen.findByTestId('serving-card-t-serve-1');
+    const secondCard = await screen.findByTestId('serving-card-t-serve-2');
+    const politeRegion = document.querySelector('[data-live-announcer="polite"]');
+
+    // With shortcuts enabled, announces ticket code + Alt+C hint
+    await user.click(within(secondCard).getByRole('button', { name: 'Chọn phiếu C-002' }));
+    await waitFor(() => {
+      expect(politeRegion).toHaveTextContent('Đã chọn phiếu C-002, nhấn Alt+C để hoàn thành');
+    });
+
+    // Clicking the already-selected card does not emit duplicate announcement text
+    await user.click(within(secondCard).getByRole('button', { name: 'Chọn phiếu C-002' }));
+    expect(politeRegion?.textContent).toBe('Đã chọn phiếu C-002, nhấn Alt+C để hoàn thành');
+
+    // Disable keyboard shortcuts and select the first serving card -> omits shortcut hint
+    await user.click(screen.getByTestId('toggle-shortcuts-button'));
+    await user.click(within(firstCard).getByRole('button', { name: 'Chọn phiếu C-001' }));
+    await waitFor(() => {
+      expect(politeRegion).toHaveTextContent('Đã chọn phiếu C-001');
+    });
+    expect(politeRegion?.textContent).toBe('Đã chọn phiếu C-001');
   });
 });
