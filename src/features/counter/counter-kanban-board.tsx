@@ -57,9 +57,9 @@ function BoardColumn({ id, title, count, emptyMessage, children }: BoardColumnPr
     <section
       aria-labelledby={headingId}
       data-testid={`${id}-column`}
-      className="flex min-h-[320px] flex-col rounded-nt-pane border border-nt-rule bg-nt-well"
+      className="flex min-h-[320px] flex-col overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-well"
     >
-      <div className="flex items-center justify-between border-b border-nt-rule bg-nt-surface px-4 py-3">
+      <div className="flex min-h-[60px] items-center justify-between gap-2 border-b border-nt-rule bg-nt-surface px-4 py-1.5">
         <h2 id={headingId} className="text-base font-semibold leading-[1.38] text-nt-ink">
           {title}
         </h2>

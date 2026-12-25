@@ -58,10 +58,16 @@ export function CounterServicePointDock({
       className={
         isCollapsed
           ? 'flex w-11 shrink-0 justify-end'
-          : 'w-full shrink-0 rounded-nt-pane border border-nt-rule bg-nt-surface p-3 lg:w-[260px]'
+          : 'flex w-full shrink-0 flex-col overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface lg:w-[260px]'
       }
     >
-      <div className={isCollapsed ? 'flex justify-end' : 'flex items-start justify-between gap-2'}>
+      <div
+        className={
+          isCollapsed
+            ? 'flex justify-end'
+            : 'flex min-h-[60px] items-center justify-between gap-2 border-b border-nt-rule bg-nt-surface px-3 py-1.5'
+        }
+      >
         {!isCollapsed ? (
           <h2 className="text-sm font-semibold leading-[1.38] text-nt-ink">
             {SERVICE_POINT_DOCK_TITLE}
@@ -87,18 +93,18 @@ export function CounterServicePointDock({
       </div>
 
       {!isCollapsed ? (
-        <>
+        <div className="space-y-2 p-3">
           {isOverrideLocked && (
             <p
               data-testid="dock-override-lock-message"
               role="status"
-              className="mt-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-2 py-1.5 text-[11px] font-medium text-nt-amber-ink"
+              className="rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-2 py-1.5 text-[11px] font-medium text-nt-amber-ink"
             >
               {APPOINTED_SERVICE_POINT_LOCK_MESSAGE}
             </p>
           )}
 
-          <div className="mt-3 space-y-2">
+          <div className="space-y-2">
             <Button
               type="button"
               variant="outline"
@@ -204,7 +210,7 @@ export function CounterServicePointDock({
               </ul>
             )}
           </div>
-        </>
+        </div>
       ) : null}
     </aside>
   );

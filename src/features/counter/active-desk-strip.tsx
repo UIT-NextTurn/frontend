@@ -352,7 +352,7 @@ export function ActiveDeskStrip({
           data-testid="active-ticket-spotlight"
           data-spotlight-status={spotlight.status}
           className={cn(
-            'flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-nt-control border px-2.5 py-1',
+            'flex min-h-10 min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-nt-control border px-2.5 py-1',
             spotlight.status === 'CALLING'
               ? 'border-nt-amber-border bg-nt-amber-wash'
               : 'border-nt-moss-border bg-nt-moss-wash'
