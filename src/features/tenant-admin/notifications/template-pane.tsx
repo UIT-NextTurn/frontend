@@ -1,7 +1,10 @@
 'use client';
 
+import { useState } from 'react';
+
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -31,7 +34,22 @@ export function TemplatePane({
   onSelectTemplate,
   onTemplateSaved,
 }: TemplatePaneProps) {
+  const [isEditorDirty, setIsEditorDirty] = useState(false);
+  const [pendingTemplateCode, setPendingTemplateCode] = useState<NotificationTemplateCode | null>(
+    null
+  );
   const selectedTemplate = templates?.find((template) => template.templateCode === selectedCode);
+
+  const handleRequestSelectTemplate = (code: NotificationTemplateCode) => {
+    if (code === selectedCode) {
+      return;
+    }
+    if (isEditorDirty) {
+      setPendingTemplateCode(code);
+      return;
+    }
+    onSelectTemplate(code);
+  };
 
   return (
     <section aria-label="Mẫu thông báo" className="space-y-3">
@@ -73,7 +91,7 @@ export function TemplatePane({
                       aria-pressed={active}
                       onClick={() => {
                         if (isNotificationTemplateCode(code)) {
-                          onSelectTemplate(code);
+                          handleRequestSelectTemplate(code);
                         }
                       }}
                       className={cn(
@@ -115,6 +133,7 @@ export function TemplatePane({
               key={selectedTemplate.templateCode}
               template={selectedTemplate}
               onSaved={onTemplateSaved}
+              onDirtyChange={setIsEditorDirty}
             />
           ) : (
             <div className="rounded-nt-pane border border-nt-rule bg-nt-surface p-4 text-sm text-nt-ink-muted">
@@ -123,6 +142,24 @@ export function TemplatePane({
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingTemplateCode !== null}
+        onCancel={() => setPendingTemplateCode(null)}
+        onConfirm={() => {
+          if (pendingTemplateCode) {
+            const nextCode = pendingTemplateCode;
+            setPendingTemplateCode(null);
+            setIsEditorDirty(false);
+            onSelectTemplate(nextCode);
+          }
+        }}
+        title="Bỏ các thay đổi chưa lưu?"
+        description="Bạn có các thay đổi chưa được lưu trong mẫu thông báo hiện tại. Nếu chuyển sang mẫu khác, các thay đổi này sẽ bị mất."
+        cancelLabel="Tiếp tục chỉnh sửa"
+        confirmLabel="Bỏ thay đổi"
+        variant="warning"
+      />
     </section>
   );
 }

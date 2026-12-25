@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useUnsavedChangesWarning } from '@/components/ui/use-unsaved-changes-warning';
 import {
   parseTenantAdminResponse,
   TenantAdminApiError,
@@ -36,6 +37,7 @@ import {
 export interface TemplateEditorProps {
   template: NotificationTemplateItem;
   onSaved: (template: NotificationTemplateItem) => void;
+  onDirtyChange?: (isDirty: boolean) => void;
 }
 
 const SAVE_ERROR_FALLBACK = 'Không thể lưu mẫu thông báo. Vui lòng thử lại.';
@@ -58,7 +60,7 @@ function resolveTemplateCode(template: NotificationTemplateItem): NotificationTe
  * for the three subject-bearing templates, and exposes exact ISS-008 placeholder
  * chips with non-blocking unknown-key warnings and default-content helpers.
  */
-export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
+export function TemplateEditor({ template, onSaved, onDirtyChange }: TemplateEditorProps) {
   const code = resolveTemplateCode(template);
   const isReadOnly = code === 'APT_CONFIRMATION';
   const includeSubject = supportsSubjectTemplate(code);
@@ -73,7 +75,7 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
     setError,
     clearErrors,
     watch,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<TemplateEditorFormValues>({
     resolver: zodResolver(templateEditorSchema),
     defaultValues: {
@@ -82,6 +84,20 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
       bodyTemplate: template.bodyTemplate,
     },
   });
+
+  const hasUnsavedChanges = !isReadOnly && isDirty;
+
+  useUnsavedChangesWarning(hasUnsavedChanges);
+
+  useEffect(() => {
+    onDirtyChange?.(hasUnsavedChanges);
+  }, [hasUnsavedChanges, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
@@ -129,11 +145,16 @@ export function TemplateEditor({ template, onSaved }: TemplateEditorProps) {
 
   const handleCopyDefaultIntoDraft = () => {
     const current = getValues();
-    reset({
-      templateName: defaults.templateName,
-      subjectTemplate: includeSubject ? (defaults.subjectTemplate ?? '') : current.subjectTemplate,
-      bodyTemplate: defaults.bodyTemplate,
-    });
+    reset(
+      {
+        templateName: defaults.templateName,
+        subjectTemplate: includeSubject
+          ? (defaults.subjectTemplate ?? '')
+          : current.subjectTemplate,
+        bodyTemplate: defaults.bodyTemplate,
+      },
+      { keepDefaultValues: true }
+    );
     setSaveError(null);
     setSaveStatus(null);
     setCopyStatus('Đã sao chép nội dung mặc định vào bản nháp.');

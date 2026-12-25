@@ -434,4 +434,99 @@ describe('TemplatePane', () => {
     );
     expect(screen.queryByLabelText('Tiêu đề')).not.toBeInTheDocument();
   });
+
+  it('prompts before switching templates when dirty, keeps draft on cancel, and switches on confirm', async () => {
+    const user = userEvent.setup();
+    const onSelectTemplate = jest.fn();
+    renderPane({ selectedCode: 'APT_REMINDER_24H', onSelectTemplate });
+
+    // Clean state: beforeunload is not prevented and switching is immediate.
+    const cleanUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+
+    // Edit body to mark the form dirty.
+    const bodyInput = screen.getByLabelText('Nội dung');
+    await user.type(bodyInput, ' - bản nháp');
+
+    const dirtyUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirtyUnload);
+    expect(dirtyUnload.defaultPrevented).toBe(true);
+
+    // Clicking the already active template does not open a confirmation dialog.
+    await user.click(screen.getByTestId('template-option-APT_REMINDER_24H'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+    // Clicking another template intercepts and opens ConfirmDialog.
+    await user.click(screen.getByTestId('template-option-APT_REMINDER_1H'));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Bỏ các thay đổi chưa lưu?');
+    expect(onSelectTemplate).not.toHaveBeenCalled();
+
+    // Canceling keeps the active template and unsaved edits intact.
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục chỉnh sửa' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+    expect(bodyInput).toHaveValue('Xin chào {{customer_name}} - bản nháp');
+    expect(onSelectTemplate).not.toHaveBeenCalled();
+
+    // Confirming discard invokes onSelectTemplate with the target code.
+    await user.click(screen.getByTestId('template-option-APT_REMINDER_1H'));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bỏ thay đổi' }));
+    expect(onSelectTemplate).toHaveBeenCalledWith('APT_REMINDER_1H');
+  });
+
+  it('marks the form dirty after clicking Sao chép vào bản nháp until saved or discarded', async () => {
+    const user = userEvent.setup();
+    const onSelectTemplate = jest.fn();
+    const onTemplateSaved = jest.fn();
+    const defaults = getTemplateDefaultContent('APT_REMINDER_24H');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        data: {
+          id: 'tpl-24h',
+          templateCode: 'APT_REMINDER_24H',
+          templateName: defaults.templateName,
+          channel: 'EMAIL',
+          subjectTemplate: defaults.subjectTemplate ?? '',
+          bodyTemplate: defaults.bodyTemplate,
+          isActive: true,
+          customized: true,
+          updatedAt: '2026-12-06T04:56:46',
+        },
+      })
+    );
+
+    renderPane({
+      selectedCode: 'APT_REMINDER_24H',
+      onSelectTemplate,
+      onTemplateSaved,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Sao chép vào bản nháp' }));
+
+    // Switching templates now requires confirmation because copy preserved defaultValues.
+    await user.click(screen.getByTestId('template-option-APT_REMINDER_1H'));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(onSelectTemplate).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục chỉnh sửa' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    // Saving clears the dirty state so switching templates works in one click.
+    await user.click(screen.getByRole('button', { name: 'Lưu mẫu thông báo' }));
+    await waitFor(() => {
+      expect(onTemplateSaved).toHaveBeenCalledTimes(1);
+    });
+
+    await user.click(screen.getByTestId('template-option-APT_REMINDER_1H'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(onSelectTemplate).toHaveBeenCalledWith('APT_REMINDER_1H');
+  });
 });

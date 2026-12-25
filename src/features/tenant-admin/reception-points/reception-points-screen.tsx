@@ -679,17 +679,17 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
           setCreateOpen(false);
           setCreateError(null);
         }}
+        preventClose={createMutation.isPending}
+        isDirty={form.formState.isDirty}
         title="Tạo điểm tiếp đón mới"
         description="Điểm tiếp đón không hỗ trợ chỉnh sửa hoặc xóa sau khi tạo; bạn có thể đóng hoặc mở lại khi cần."
-        footer={
+        footer={({ requestClose }) => (
           <>
             <Button
               type="button"
               variant="secondary"
-              onClick={() => {
-                setCreateOpen(false);
-                setCreateError(null);
-              }}
+              disabled={createMutation.isPending}
+              onClick={requestClose}
             >
               Hủy
             </Button>
@@ -701,7 +701,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
               {createMutation.isPending ? 'Đang tạo…' : 'Tạo điểm tiếp đón'}
             </Button>
           </>
-        }
+        )}
       >
         <form
           id="create-reception-point-form"

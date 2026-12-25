@@ -158,10 +158,11 @@ export function CreateShiftDrawer({
     if (current.includes(day)) {
       createForm.setValue(
         'repeatDays',
-        current.filter((item) => item !== day)
+        current.filter((item) => item !== day),
+        { shouldDirty: true }
       );
     } else {
-      createForm.setValue('repeatDays', [...current, day]);
+      createForm.setValue('repeatDays', [...current, day], { shouldDirty: true });
     }
   };
 
@@ -174,11 +175,18 @@ export function CreateShiftDrawer({
     <SlideOverDrawer
       open={open}
       onClose={handleClose}
+      preventClose={createShiftMutation.isPending}
+      isDirty={createForm.formState.isDirty}
       title="Tạo ca làm việc"
       description="Chọn Điểm phục vụ đang hoạt động và dịch vụ được phân công. Hỗ trợ tạo đơn lẻ hoặc lặp lại theo ngày."
-      footer={
+      footer={({ requestClose }) => (
         <>
-          <Button type="button" variant="secondary" onClick={handleClose}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={createShiftMutation.isPending}
+            onClick={requestClose}
+          >
             Hủy
           </Button>
           <Button
@@ -195,7 +203,7 @@ export function CreateShiftDrawer({
             {createShiftMutation.isPending ? 'Đang tạo…' : 'Tạo ca làm việc'}
           </Button>
         </>
-      }
+      )}
     >
       <form
         id="create-shift-form"
