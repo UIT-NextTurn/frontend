@@ -847,7 +847,7 @@ export function RescheduleSlotPicker({
         preventClose={preventClose}
         showCloseButton={false}
         overlayClassName="bg-nt-ink/40"
-        className="max-h-[92vh] max-w-lg overflow-y-auto rounded-nt-ticket bg-nt-customer-card p-4 sm:p-5"
+        className="max-h-[92vh] max-w-lg overflow-y-auto rounded-nt-ticket bg-nt-customer-card p-3 min-[360px]:p-4 sm:p-5"
       >
         {isVisible ? (
           <RescheduleSlotPickerContent
