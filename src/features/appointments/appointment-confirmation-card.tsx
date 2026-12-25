@@ -109,7 +109,7 @@ export function AppointmentConfirmationCard({
       )}
     >
       <header className="space-y-1">
-        <p className="text-sm font-semibold text-nt-tenant-brand">{tenantName}</p>
+        <p className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</p>
         <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">
           {appointment ? 'Lịch hẹn của bạn' : 'Xác minh lịch hẹn'}
         </h1>

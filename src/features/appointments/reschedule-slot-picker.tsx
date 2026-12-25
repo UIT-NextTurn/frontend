@@ -524,7 +524,7 @@ function RescheduleSlotPickerContent({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <CalendarClock
-              className="h-5 w-5 shrink-0 text-nt-tenant-brand"
+              className="h-5 w-5 shrink-0 text-nt-tenant-brand-ink"
               strokeWidth={1.5}
               aria-hidden="true"
             />

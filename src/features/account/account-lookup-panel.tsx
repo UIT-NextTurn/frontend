@@ -35,7 +35,7 @@ export function AccountLookupPanel({ tenantSlug, expanded, onToggle }: AccountLo
       >
         <span className="inline-flex items-center gap-2 text-sm font-bold text-nt-ink">
           <Search
-            className="h-4 w-4 shrink-0 text-nt-tenant-brand"
+            className="h-4 w-4 shrink-0 text-nt-tenant-brand-ink"
             strokeWidth={1.5}
             aria-hidden="true"
           />

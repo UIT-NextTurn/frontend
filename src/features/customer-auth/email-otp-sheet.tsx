@@ -309,7 +309,7 @@ function EmailOtpSheetContent({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <ShieldCheck
-              className="h-5 w-5 shrink-0 text-nt-tenant-brand"
+              className="h-5 w-5 shrink-0 text-nt-tenant-brand-ink"
               strokeWidth={1.5}
               aria-hidden="true"
             />
@@ -412,7 +412,7 @@ function EmailOtpSheetContent({
                 variant="ghost"
                 size="sm"
                 onClick={handleChangeEmail}
-                className="min-h-[44px] shrink-0 px-3 text-nt-tenant-brand"
+                className="min-h-[44px] shrink-0 px-3 text-nt-tenant-brand-ink"
               >
                 Đổi email
               </Button>

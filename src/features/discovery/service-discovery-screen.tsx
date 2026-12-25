@@ -47,7 +47,7 @@ export function ServiceDiscoveryScreen({
     >
       <div className="mx-auto w-full max-w-[640px] space-y-5">
         <header className="space-y-1">
-          <p className="text-sm font-semibold text-nt-tenant-brand">{tenantName}</p>
+          <p className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</p>
           <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">Chọn dịch vụ đặt hẹn</h1>
           <p className="text-sm text-nt-ink-muted">
             Chọn dịch vụ để xem khung giờ trống và đặt lịch hẹn.

@@ -192,7 +192,7 @@ export function BookingDatePicker({
     <section aria-labelledby={headingId} className="space-y-2.5">
       <div className="flex items-center gap-2">
         <CalendarIcon
-          className="h-4 w-4 text-nt-tenant-brand"
+          className="h-4 w-4 text-nt-tenant-brand-ink"
           strokeWidth={1.5}
           aria-hidden="true"
         />

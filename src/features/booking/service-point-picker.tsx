@@ -39,7 +39,7 @@ export function ServicePointDirectoryPicker({
   return (
     <section aria-labelledby={headingId} className="space-y-2.5">
       <div className="flex items-center gap-2">
-        <Users className="h-4 w-4 text-nt-tenant-brand" strokeWidth={1.5} aria-hidden="true" />
+        <Users className="h-4 w-4 text-nt-tenant-brand-ink" strokeWidth={1.5} aria-hidden="true" />
         <h2 id={headingId} className="text-sm font-semibold text-nt-ink">
           Điểm phục vụ
         </h2>

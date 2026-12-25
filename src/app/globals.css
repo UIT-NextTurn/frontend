@@ -19,6 +19,7 @@
   --nt-brand-wash: #e3f1ee;
   --nt-brand-border: #86b8b0;
   --nt-on-brand: #ffffff;
+  --nt-brand-foreground: #ffffff;
 
   /* Customer mode */
   --nt-customer-canvas: #f6f8f7;
@@ -28,6 +29,8 @@
   --nt-tenant-brand-wash: var(--nt-well);
   --nt-tenant-brand-border: var(--nt-tenant-brand);
   --nt-tenant-brand-contrast: #ffffff;
+  --nt-tenant-brand-ink: #0e5a4f;
+  --nt-tenant-focus-ring: #0e5a4f;
   --nt-ticket-perforation: #cbd5d0;
 
   /* Lobby TV mode */
@@ -104,8 +107,8 @@
   --nt-brand-strong: var(--nt-tenant-brand-strong);
   --nt-brand-wash: var(--nt-tenant-brand-wash);
   --nt-brand-border: var(--nt-tenant-brand-border);
-  --nt-on-brand: var(--nt-tenant-brand-contrast);
-  --nt-focus-ring: var(--nt-tenant-brand);
+  --nt-brand-foreground: var(--nt-tenant-brand-contrast);
+  --nt-focus-ring: var(--nt-tenant-focus-ring);
 }
 
 @theme inline {
@@ -127,6 +130,7 @@
   --color-nt-brand-wash: var(--nt-brand-wash);
   --color-nt-brand-border: var(--nt-brand-border);
   --color-nt-on-brand: var(--nt-on-brand);
+  --color-nt-brand-foreground: var(--nt-brand-foreground);
 
   /* Customer mode */
   --color-nt-customer-canvas: var(--nt-customer-canvas);
@@ -136,6 +140,8 @@
   --color-nt-tenant-brand-wash: var(--nt-tenant-brand-wash);
   --color-nt-tenant-brand-border: var(--nt-tenant-brand-border);
   --color-nt-tenant-brand-contrast: var(--nt-tenant-brand-contrast);
+  --color-nt-tenant-brand-ink: var(--nt-tenant-brand-ink);
+  --color-nt-tenant-focus-ring: var(--nt-tenant-focus-ring);
   --color-nt-ticket-perforation: var(--nt-ticket-perforation);
 
   /* Lobby TV mode */

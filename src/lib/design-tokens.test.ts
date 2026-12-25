@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { readProjectSource } from '@/lib/testing/read-project-source';
 
 const TOKENS = {
@@ -15,6 +18,7 @@ const TOKENS = {
   '--nt-brand-wash': '#e3f1ee',
   '--nt-brand-border': '#86b8b0',
   '--nt-on-brand': '#ffffff',
+  '--nt-brand-foreground': '#ffffff',
 
   '--nt-customer-canvas': '#f6f8f7',
   '--nt-customer-card': '#ffffff',
@@ -23,6 +27,8 @@ const TOKENS = {
   '--nt-tenant-brand-wash': 'var(--nt-well)',
   '--nt-tenant-brand-border': 'var(--nt-tenant-brand)',
   '--nt-tenant-brand-contrast': '#ffffff',
+  '--nt-tenant-brand-ink': '#0e5a4f',
+  '--nt-tenant-focus-ring': '#0e5a4f',
   '--nt-ticket-perforation': '#cbd5d0',
 
   '--nt-lobby-bg': '#0c1816',
@@ -170,5 +176,44 @@ describe('design token contract', () => {
       expect(source).not.toContain('--nt-tenant-brand-contrast');
       expect(source).not.toContain('text-nt-tenant-brand-contrast');
     }
+  });
+
+  it('keeps --nt-on-brand immutable and maps dynamic brand foreground and focus ring in customer theme scope', () => {
+    const scopedMatch = css.match(/\[data-tenant-theme='customer'\]\s*\{[^}]*--nt-brand:[^}]*\}/);
+    expect(scopedMatch).not.toBeNull();
+    const scopedRule = scopedMatch?.[0] ?? '';
+
+    expect(scopedRule).not.toContain('--nt-on-brand:');
+    expect(scopedRule).toContain('--nt-brand-foreground: var(--nt-tenant-brand-contrast);');
+    expect(scopedRule).toContain('--nt-focus-ring: var(--nt-tenant-focus-ring);');
+  });
+
+  it('blocks raw text-nt-tenant-brand usage in source files so light surfaces always use text-nt-tenant-brand-ink', () => {
+    const srcRoot = path.join(process.cwd(), 'src');
+    const offenders: string[] = [];
+
+    function walk(dir: string) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(fullPath);
+          continue;
+        }
+        if (
+          !/\.(ts|tsx)$/.test(entry.name) ||
+          /\.test\.(ts|tsx)$/.test(entry.name) ||
+          /\.spec\.(ts|tsx)$/.test(entry.name)
+        ) {
+          continue;
+        }
+        const source = fs.readFileSync(fullPath, 'utf8');
+        if (/\btext-nt-tenant-brand(?![a-z-])/.test(source)) {
+          offenders.push(path.relative(process.cwd(), fullPath));
+        }
+      }
+    }
+
+    walk(srcRoot);
+    expect(offenders).toEqual([]);
   });
 });

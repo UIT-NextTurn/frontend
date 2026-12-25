@@ -100,7 +100,11 @@ export function AppointmentQrReveal({
         className="space-y-3 rounded-nt-pane border border-nt-rule bg-nt-customer-card p-4"
       >
         <div className="flex items-center gap-2">
-          <QrCode className="h-5 w-5 text-nt-tenant-brand" strokeWidth={1.5} aria-hidden="true" />
+          <QrCode
+            className="h-5 w-5 text-nt-tenant-brand-ink"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
           <h2 className="text-sm font-bold text-nt-ink">Mã QR tiếp đón</h2>
         </div>
         <div
@@ -135,7 +139,7 @@ export function AppointmentQrReveal({
       className="space-y-3 rounded-nt-pane border border-nt-rule bg-nt-customer-card p-4"
     >
       <div className="flex items-center gap-2">
-        <QrCode className="h-5 w-5 text-nt-tenant-brand" strokeWidth={1.5} aria-hidden="true" />
+        <QrCode className="h-5 w-5 text-nt-tenant-brand-ink" strokeWidth={1.5} aria-hidden="true" />
         <h2 className="text-sm font-bold text-nt-ink">Mã QR tiếp đón</h2>
       </div>
 
@@ -186,7 +190,7 @@ export function AppointmentQrReveal({
                 setMode('phone');
                 setErrorText(null);
               }}
-              className="w-full min-h-[44px] text-nt-tenant-brand"
+              className="w-full min-h-[44px] text-nt-tenant-brand-ink"
             >
               Xác minh bằng mã lịch hẹn và số điện thoại
             </Button>
@@ -216,7 +220,7 @@ export function AppointmentQrReveal({
               setMode('phone');
               setErrorText(null);
             }}
-            className="w-full min-h-[44px] text-nt-tenant-brand"
+            className="w-full min-h-[44px] text-nt-tenant-brand-ink"
           >
             Xác minh bằng mã lịch hẹn và số điện thoại
           </Button>
@@ -240,7 +244,7 @@ export function AppointmentQrReveal({
                 setMode('otp');
                 setErrorText(null);
               }}
-              className="w-full min-h-[44px] text-nt-tenant-brand"
+              className="w-full min-h-[44px] text-nt-tenant-brand-ink"
             >
               Xác minh bằng email
             </Button>
