@@ -48,7 +48,7 @@ export function AccountLedgerCard({ tenantSlug, entry, state, onRetry }: Account
           <p className="truncate text-sm font-bold text-nt-ink">
             <Link
               href={href}
-              aria-label={`Xem lịch hẹn ${entry.appointmentCode}`}
+              aria-label={`${entry.serviceName} — Xem lịch hẹn ${entry.appointmentCode}`}
               className="after:absolute after:inset-0 after:rounded-nt-ticket after:content-[''] focus-visible:outline-none focus-visible:after:ring-4 focus-visible:after:ring-nt-tenant-brand/25"
             >
               {entry.serviceName}

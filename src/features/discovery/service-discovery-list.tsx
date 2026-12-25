@@ -90,7 +90,10 @@ export function ServiceDiscoveryList({
 
     if (visibleServices.length === 0) {
       return (
-        <div className="flex items-start gap-3 rounded-nt-pane border border-dashed border-nt-rule bg-nt-customer-card px-4 py-5">
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-nt-pane border border-dashed border-nt-rule bg-nt-customer-card px-4 py-5"
+        >
           <Search className="mt-0.5 h-5 w-5 shrink-0 text-nt-ink-subtle" aria-hidden="true" />
           <div className="space-y-3">
             <div className="space-y-1">

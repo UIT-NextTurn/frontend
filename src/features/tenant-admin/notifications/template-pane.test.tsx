@@ -311,7 +311,10 @@ describe('TemplatePane', () => {
     const fetchSpy = jest.spyOn(global, 'fetch');
     renderPane({ selectedCode: 'APT_REMINDER_1H' });
 
-    await user.click(screen.getByRole('button', { name: 'Xem nội dung mặc định' }));
+    const previewButton = screen.getByRole('button', { name: 'Xem nội dung mặc định' });
+    expect(previewButton).toHaveAttribute('aria-expanded', 'false');
+    await user.click(previewButton);
+    expect(previewButton).toHaveAttribute('aria-expanded', 'true');
     const preview = screen.getByTestId('default-preview');
     const defaults = getTemplateDefaultContent('APT_REMINDER_1H');
     expect(preview).toHaveTextContent(defaults.templateName);

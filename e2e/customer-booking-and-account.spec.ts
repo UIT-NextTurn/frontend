@@ -39,18 +39,18 @@ function getTomorrowIsoUtc(): string {
 type CalendarScope = Page | Locator;
 
 async function revealCalendarDate(scope: CalendarScope, targetIso: string): Promise<Locator> {
-  const dateGroup = scope.getByRole('radiogroup', { name: 'Chọn ngày hẹn' });
-  await expect(dateGroup).toBeVisible({ timeout: 15_000 });
+  const dateSection = scope.getByRole('region', { name: 'Chọn ngày hẹn' });
+  await expect(dateSection).toBeVisible({ timeout: 15_000 });
   const loadingText = scope.getByText('Đang kiểm tra ngày còn khung giờ trống...');
   await expect(loadingText).toHaveCount(0, { timeout: 15_000 });
   const targetMonthKey = targetIso.slice(0, 7);
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const targetRadio = dateGroup.getByRole('radio', { name: new RegExp(targetIso) });
-    if ((await targetRadio.count()) > 0) {
-      return targetRadio;
+    const targetButton = dateSection.getByRole('button', { name: new RegExp(targetIso) });
+    if ((await targetButton.count()) > 0) {
+      return targetButton;
     }
-    const captionText = (await dateGroup.getByText(/Tháng \d+\/\d{4}/).textContent()) ?? '';
+    const captionText = (await dateSection.getByText(/Tháng \d+\/\d{4}/).textContent()) ?? '';
     const captionMatch = /Tháng (\d+)\/(\d{4})/.exec(captionText);
     if (!captionMatch) {
       break;
@@ -60,7 +60,7 @@ async function revealCalendarDate(scope: CalendarScope, targetIso: string): Prom
       break;
     }
     const visibleMonthKey = `${yearText}-${monthText.padStart(2, '0')}`;
-    const navButton = dateGroup.getByRole('button', {
+    const navButton = dateSection.getByRole('button', {
       name: visibleMonthKey < targetMonthKey ? 'Tháng sau' : 'Tháng trước',
     });
     await expect(navButton).not.toHaveAttribute('aria-disabled', 'true');
@@ -72,17 +72,17 @@ async function revealCalendarDate(scope: CalendarScope, targetIso: string): Prom
 }
 
 async function selectCalendarDate(scope: CalendarScope, targetIso: string): Promise<void> {
-  const targetRadio = await revealCalendarDate(scope, targetIso);
-  await expect(targetRadio).toBeEnabled({ timeout: 15_000 });
-  await targetRadio.click();
+  const targetButton = await revealCalendarDate(scope, targetIso);
+  await expect(targetButton).toBeEnabled({ timeout: 15_000 });
+  await targetButton.click();
 }
 
 async function expectCalendarAvailabilitySettled(scope: CalendarScope): Promise<void> {
-  const dateGroup = scope.getByRole('radiogroup', { name: 'Chọn ngày hẹn' });
+  const dateSection = scope.getByRole('region', { name: 'Chọn ngày hẹn' });
   await expect(scope.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
     timeout: 15_000,
   });
-  await expect(dateGroup.locator('[role="radio"]:not([disabled])').first()).toBeVisible({
+  await expect(dateSection.locator('button[data-day]:not([disabled])').first()).toBeVisible({
     timeout: 15_000,
   });
 }
@@ -488,9 +488,11 @@ test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, an
     await expectCalendarAvailabilitySettled(page);
     await expect(noSlotBookingDate).toBeDisabled();
     await noSlotBookingDate.click({ force: true });
-    await expect(noSlotBookingDate).not.toBeChecked();
+    await expect(noSlotBookingDate).not.toHaveAttribute('aria-pressed', 'true');
     await expect(
-      page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' }).getByRole('radio', { checked: true })
+      page
+        .getByRole('region', { name: 'Chọn ngày hẹn' })
+        .locator('button[data-day][aria-pressed="true"]')
     ).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
 
@@ -521,7 +523,7 @@ test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, an
     await expectCalendarAvailabilitySettled(rescheduleDialog);
     await expect(noSlotRescheduleDate).toBeDisabled();
     await noSlotRescheduleDate.click({ force: true });
-    await expect(noSlotRescheduleDate).not.toBeChecked();
+    await expect(noSlotRescheduleDate).not.toHaveAttribute('aria-pressed', 'true');
     await expectNoHorizontalOverflow(page);
 
     await selectCalendarDate(rescheduleDialog, rescheduleTargetIso);

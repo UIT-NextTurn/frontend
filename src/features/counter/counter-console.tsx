@@ -1,7 +1,15 @@
 'use client';
 
 import { parseAsString, useQueryState } from 'nuqs';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  type FocusEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -102,6 +110,14 @@ interface CounterToast {
   message: string;
 }
 
+interface ToastTimerEntry {
+  timerId: number | null;
+  remainingMs: number;
+  startedAtMs: number | null;
+  isHovered: boolean;
+  isFocused: boolean;
+}
+
 export interface CounterConsoleProps {
   tenantCode: string;
   userId: string;
@@ -160,7 +176,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const [noShowConfirmTicket, setNoShowConfirmTicket] = useState<CounterBoardTicket | null>(null);
 
   const toastIdRef = useRef(0);
-  const toastTimersRef = useRef<Set<number>>(new Set());
+  const toastTimersRef = useRef<Map<number, ToastTimerEntry>>(new Map());
   const callingCardRefs = useRef(new Map<string, HTMLDivElement>());
   const pendingFocusTicketIdRef = useRef<string | null>(null);
   const pendingConflictRef = useRef<PendingConflict | null>(null);
@@ -170,7 +186,11 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   useEffect(() => {
     const timers = toastTimersRef.current;
     return () => {
-      timers.forEach((timerId) => window.clearTimeout(timerId));
+      timers.forEach((entry) => {
+        if (entry.timerId !== null) {
+          window.clearTimeout(entry.timerId);
+        }
+      });
       timers.clear();
     };
   }, []);
@@ -186,23 +206,109 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     };
   }, []);
 
+  const scheduleToastDismiss = useCallback((id: number) => {
+    const entry = toastTimersRef.current.get(id);
+    if (!entry || entry.isHovered || entry.isFocused || entry.timerId !== null) {
+      return;
+    }
+    entry.startedAtMs = Date.now();
+    entry.timerId = window.setTimeout(
+      () => {
+        toastTimersRef.current.delete(id);
+        setToasts((previous) => previous.filter((toast) => toast.id !== id));
+      },
+      Math.max(0, entry.remainingMs)
+    );
+  }, []);
+
+  const pauseToastTimer = useCallback((id: number) => {
+    const entry = toastTimersRef.current.get(id);
+    if (!entry || entry.timerId === null) {
+      return;
+    }
+    window.clearTimeout(entry.timerId);
+    entry.timerId = null;
+    if (entry.startedAtMs !== null) {
+      entry.remainingMs = Math.max(0, entry.remainingMs - (Date.now() - entry.startedAtMs));
+      entry.startedAtMs = null;
+    }
+  }, []);
+
+  const handleToastMouseEnter = useCallback(
+    (id: number) => {
+      const entry = toastTimersRef.current.get(id);
+      if (!entry) {
+        return;
+      }
+      entry.isHovered = true;
+      pauseToastTimer(id);
+    },
+    [pauseToastTimer]
+  );
+
+  const handleToastMouseLeave = useCallback(
+    (id: number) => {
+      const entry = toastTimersRef.current.get(id);
+      if (!entry) {
+        return;
+      }
+      entry.isHovered = false;
+      scheduleToastDismiss(id);
+    },
+    [scheduleToastDismiss]
+  );
+
+  const handleToastFocus = useCallback(
+    (id: number) => {
+      const entry = toastTimersRef.current.get(id);
+      if (!entry) {
+        return;
+      }
+      entry.isFocused = true;
+      pauseToastTimer(id);
+    },
+    [pauseToastTimer]
+  );
+
+  const handleToastBlur = useCallback(
+    (id: number, event: FocusEvent<HTMLDivElement>) => {
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+        return;
+      }
+      const entry = toastTimersRef.current.get(id);
+      if (!entry) {
+        return;
+      }
+      entry.isFocused = false;
+      scheduleToastDismiss(id);
+    },
+    [scheduleToastDismiss]
+  );
+
   const pushToast = useCallback(
     (message: string) => {
       toastIdRef.current += 1;
       const id = toastIdRef.current;
+      toastTimersRef.current.set(id, {
+        timerId: null,
+        remainingMs: TOAST_DURATION_MS,
+        startedAtMs: null,
+        isHovered: false,
+        isFocused: false,
+      });
       setToasts((previous) => [...previous, { id, message }]);
       announce(message, 'polite');
-      let timerId = 0;
-      timerId = window.setTimeout(() => {
-        toastTimersRef.current.delete(timerId);
-        setToasts((previous) => previous.filter((toast) => toast.id !== id));
-      }, TOAST_DURATION_MS);
-      toastTimersRef.current.add(timerId);
+      scheduleToastDismiss(id);
     },
-    [announce]
+    [announce, scheduleToastDismiss]
   );
 
   const dismissToast = useCallback((id: number) => {
+    const entry = toastTimersRef.current.get(id);
+    if (entry?.timerId !== null && entry?.timerId !== undefined) {
+      window.clearTimeout(entry.timerId);
+    }
+    toastTimersRef.current.delete(id);
     setToasts((previous) => previous.filter((toast) => toast.id !== id));
   }, []);
 
@@ -516,6 +622,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
           saveCallLabel(label);
           setConflictBanner(null);
           pendingConflictRef.current = null;
+          announce(`Đã gọi phiếu ${ticket.ticketCode} đến ${label}.`, 'polite');
         } catch (caught) {
           const info = readCounterErrorInfo(caught);
           if (info?.status === 401) {
@@ -563,6 +670,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     focusCallingCard,
     markSessionExpired,
     refresh,
+    announce,
   ]);
 
   const handleTicketTransition = useCallback(
@@ -590,16 +698,19 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
               if (label) {
                 saveCallLabel(label);
               }
+              announce(`Đã gọi lại phiếu ${ticket.ticketCode}.`, 'polite');
             } else if (action === 'complete') {
               await completeTicket(
                 ticket.id,
                 expectedVersion !== undefined ? { expectedVersion } : {}
               );
+              announce(`Đã hoàn thành phiếu ${ticket.ticketCode}.`, 'polite');
             } else {
               await markTicketNoShow(
                 ticket.id,
                 expectedVersion !== undefined ? { expectedVersion } : {}
               );
+              announce(`Đã đánh dấu vắng mặt phiếu ${ticket.ticketCode}.`, 'polite');
             }
             setConflictBanner(null);
             pendingConflictRef.current = null;
@@ -622,7 +733,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         setPendingAction(null);
       }
     },
-    [isMutationInFlight, runMutation, callLabel, saveCallLabel, handleTransitionError]
+    [isMutationInFlight, runMutation, callLabel, saveCallLabel, handleTransitionError, announce]
   );
 
   const handleRecall = useCallback(
@@ -667,6 +778,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
               setSelectedProviderId(null);
               setConflictBanner(null);
               pendingConflictRef.current = null;
+              announce(`Đang phục vụ phiếu ${ticket.ticketCode}.`, 'polite');
             } catch (caught) {
               handleTransitionError(caught, ticket, 'CALLING');
             }
@@ -683,6 +795,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       evaluateReservationsAtActionTime,
       runMutation,
       handleTransitionError,
+      announce,
     ]
   );
 
@@ -936,6 +1049,10 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
               key={toast.id}
               role="status"
               aria-live="off"
+              onMouseEnter={() => handleToastMouseEnter(toast.id)}
+              onMouseLeave={() => handleToastMouseLeave(toast.id)}
+              onFocus={() => handleToastFocus(toast.id)}
+              onBlur={(event) => handleToastBlur(toast.id, event)}
               className="pointer-events-auto flex items-start justify-between gap-3 rounded-nt-pane border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm text-nt-ink shadow-nt-popover"
             >
               <span>{toast.message}</span>

@@ -75,7 +75,7 @@ export function SetupChecklistPane({ tenantSlug, readiness }: SetupChecklistPane
           variant="secondary"
           size="sm"
           aria-expanded={!collapsed}
-          aria-controls="setup-checklist-steps"
+          aria-controls={!collapsed ? 'setup-checklist-steps' : undefined}
           onClick={() => setCollapsed((prev) => !prev)}
           className="min-h-[36px] self-start px-3 text-xs sm:self-center"
         >

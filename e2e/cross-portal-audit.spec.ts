@@ -1019,21 +1019,21 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     routes.push('/pk-alpha/account');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/book?serviceId=svc-1`);
-    await expect(page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' })).toBeVisible({
+    await expect(page.getByRole('region', { name: 'Chọn ngày hẹn' })).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
       timeout: 15_000,
     });
     const firstEnabledDate = page
-      .getByRole('radiogroup', { name: 'Chọn ngày hẹn' })
-      .locator('[role="radio"]:not([disabled])')
+      .getByRole('region', { name: 'Chọn ngày hẹn' })
+      .locator('button[data-day]:not([disabled])')
       .first();
     await expect(firstEnabledDate).toBeVisible();
     await auditRoute(
       page,
       '/pk-alpha/book (step 1)',
-      page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' })
+      page.getByRole('region', { name: 'Chọn ngày hẹn' })
     );
     routes.push('/pk-alpha/book (step 1)');
 
@@ -1375,7 +1375,7 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     await recordMobile('/pk-alpha/account');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/book?serviceId=svc-1`);
-    await expect(page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' })).toBeVisible({
+    await expect(page.getByRole('region', { name: 'Chọn ngày hẹn' })).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
@@ -1383,8 +1383,8 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     });
     await recordMobile('/pk-alpha/book (step 1)');
     await page
-      .getByRole('radiogroup', { name: 'Chọn ngày hẹn' })
-      .locator('[role="radio"]:not([disabled])')
+      .getByRole('region', { name: 'Chọn ngày hẹn' })
+      .locator('button[data-day]:not([disabled])')
       .first()
       .click();
     const mobileSlotButton = page.getByRole('button', { name: /09:00 - 09:30/ });

@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import {
@@ -42,6 +43,8 @@ export function FeedbackFilterToolbar({
   onFromDateChange,
   onToDateChange,
 }: FeedbackFilterToolbarProps) {
+  const dateErrorId = 'feedback-date-error';
+
   return (
     <section aria-label="Bộ lọc đánh giá trải nghiệm" className="space-y-3">
       <div className="flex flex-wrap items-end gap-3 rounded-nt-pane border border-nt-rule bg-nt-surface p-3.5">
@@ -106,27 +109,35 @@ export function FeedbackFilterToolbar({
           </Select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
-          <span>Từ ngày</span>
+        <FormField
+          label="Từ ngày"
+          invalid={Boolean(dateError)}
+          externalDescribedBy={dateError ? dateErrorId : undefined}
+          className="flex flex-col gap-1 space-y-0"
+          labelClassName="text-xs font-medium text-nt-ink-muted"
+        >
           <Input
             type="date"
-            aria-label="Từ ngày"
             value={filters.fromDate ?? ''}
             onChange={(event) => onFromDateChange(event.target.value)}
             className="w-[160px]"
           />
-        </label>
+        </FormField>
 
-        <label className="flex flex-col gap-1 text-xs font-medium text-nt-ink-muted">
-          <span>Đến ngày</span>
+        <FormField
+          label="Đến ngày"
+          invalid={Boolean(dateError)}
+          externalDescribedBy={dateError ? dateErrorId : undefined}
+          className="flex flex-col gap-1 space-y-0"
+          labelClassName="text-xs font-medium text-nt-ink-muted"
+        >
           <Input
             type="date"
-            aria-label="Đến ngày"
             value={filters.toDate ?? ''}
             onChange={(event) => onToDateChange(event.target.value)}
             className="w-[160px]"
           />
-        </label>
+        </FormField>
 
         <Button
           type="button"
@@ -144,6 +155,7 @@ export function FeedbackFilterToolbar({
 
         {dateError && (
           <p
+            id={dateErrorId}
             role="alert"
             data-testid="feedback-date-error"
             className="w-full rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash px-3 py-2 text-sm text-nt-crimson-ink"

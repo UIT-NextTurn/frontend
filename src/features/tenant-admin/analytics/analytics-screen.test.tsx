@@ -717,12 +717,21 @@ describe('TenantAnalyticsScreen', () => {
     await screen.findByRole('option', { name: /STAFF-0001/ });
 
     await user.selectOptions(screen.getByLabelText('Khoảng thời gian'), 'CUSTOM');
-    expect(screen.getByLabelText('Từ ngày')).toHaveValue('');
-    expect(screen.getByTestId('custom-date-error')).toBeInTheDocument();
+    const fromDateInput = screen.getByLabelText('Từ ngày');
+    const toDateInput = screen.getByLabelText('Đến ngày');
+    const customDateError = screen.getByTestId('custom-date-error');
+    expect(fromDateInput).toHaveValue('');
+    expect(customDateError).toBeInTheDocument();
+    expect(fromDateInput).toHaveAttribute('aria-invalid', 'true');
+    expect(toDateInput).toHaveAttribute('aria-invalid', 'true');
+    expect(fromDateInput).toHaveAttribute('aria-describedby', customDateError.id);
+    expect(toDateInput).toHaveAttribute('aria-describedby', customDateError.id);
 
-    fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2026-12-01' } });
-    fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '2026-12-31' } });
+    fireEvent.change(fromDateInput, { target: { value: '2026-12-01' } });
+    fireEvent.change(toDateInput, { target: { value: '2026-12-31' } });
     expect(await screen.findByTestId('hourly-stacked-bar')).toBeInTheDocument();
+    expect(fromDateInput).not.toHaveAttribute('aria-invalid', 'true');
+    expect(fromDateInput).not.toHaveAttribute('aria-describedby');
 
     await user.selectOptions(screen.getByLabelText('Dịch vụ'), 'svc-1');
     await user.selectOptions(screen.getByLabelText('Nhân sự'), 'staff-1');

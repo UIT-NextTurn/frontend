@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+
 import { CounterApiError } from './counter-api';
 import { fetchCounterReceptionPoints, fetchCounterReceptionQr } from './counter-intake-api';
 import type { CounterReceptionPoint, CounterReceptionQr } from './counter-intake.schema';
@@ -884,7 +886,7 @@ describe('CounterQrStandScreen', () => {
     expect(mockedFetchQr).not.toHaveBeenCalled();
   });
 
-  it('ignores single taps, short holds, and Escape key presses, and exits only after a full 3-second hold', async () => {
+  it('opens ConfirmDialog on single click, stays on kiosk on Escape/Cancel, exits fullscreen on Confirm, and announces status politely', async () => {
     const mockExitFullscreen = jest.fn().mockResolvedValue(undefined);
     Object.defineProperty(document, 'fullscreenElement', {
       configurable: true,
@@ -899,38 +901,73 @@ describe('CounterQrStandScreen', () => {
     mockedFetchPoints.mockResolvedValue([makePoint({ id: 'rp-1' })]);
     mockedFetchQr.mockResolvedValue(makeQr());
 
-    renderStand(
-      { tenantSlug: 'pk-alpha', presentationMode: 'kiosk' },
-      { searchParams: 'pointId=rp-1' }
+    render(
+      <LiveAnnouncerProvider politeQueueDelayMs={0}>
+        <NuqsTestingAdapter searchParams="pointId=rp-1" hasMemory>
+          <CounterQrStandScreen
+            tenantCode="pk-alpha"
+            tenantSlug="pk-alpha"
+            userId="cs-1"
+            tenantName="Phòng khám Alpha"
+            presentationMode="kiosk"
+          />
+        </NuqsTestingAdapter>
+      </LiveAnnouncerProvider>
     );
     await flushPromises();
 
-    const exitButton = screen.getByTestId('qr-stand-guarded-exit');
+    const exitButton = screen.getByRole('button', { name: 'Thoát màn hình hiển thị' });
+    expect(exitButton).toBe(screen.getByTestId('qr-stand-guarded-exit'));
+    expect(exitButton).toHaveTextContent('Thoát màn hình hiển thị');
+    expect(exitButton).not.toHaveAttribute('aria-label');
+    expect(exitButton).toHaveClass('border-nt-rule-strong');
+    expect(exitButton).not.toHaveClass('border-nt-rule');
 
-    // Pressing Escape must not exit or reveal staff controls.
+    const politeRegion = document.querySelector('[data-live-announcer="polite"]');
+    expect(politeRegion).toHaveAttribute('role', 'status');
+
+    // Pressing Escape while the dialog is closed must ignore navigation and keep the dialog closed.
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.keyDown(exitButton, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
 
-    // Single click / tap must not exit.
+    // Single click opens ConfirmDialog without exiting immediately.
+    exitButton.focus();
     fireEvent.click(exitButton);
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
 
-    // Holding for 2 seconds and releasing must cancel without exiting.
-    fireEvent.pointerDown(exitButton, { button: 0, pointerType: 'touch' });
-    await advanceTimers(2_000);
-    fireEvent.pointerUp(exitButton);
-    await advanceTimers(2_000);
+    // Pressing Escape inside ConfirmDialog closes it, stays on kiosk, restores focus, and announces cancellation.
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await advanceTimers(0);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
+    expect(exitButton).toHaveFocus();
+    expect(politeRegion).toHaveTextContent('Đã hủy thoát. Tiếp tục ở màn hình hiển thị QR.');
 
-    // Completing the full 3-second hold exits fullscreen and returns to staff setup with ?pointId=.
-    fireEvent.pointerDown(exitButton, { button: 0, pointerType: 'touch' });
-    await advanceTimers(2_900);
+    // Clicking Cancel inside ConfirmDialog closes it, stays on kiosk, restores focus, and announces cancellation.
+    fireEvent.click(exitButton);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    await advanceTimers(0);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
+    expect(exitButton).toHaveFocus();
+    expect(politeRegion).toHaveTextContent('Đã hủy thoát. Tiếp tục ở màn hình hiển thị QR.');
 
-    await advanceTimers(100);
+    // Confirming exits fullscreen, announces exit status, and returns to staff setup with ?pointId=.
+    fireEvent.click(exitButton);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận thoát' }));
+    await advanceTimers(0);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(mockExitFullscreen).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith('/pk-alpha/counter/qr?pointId=rp-1');
+    expect(politeRegion).toHaveTextContent(
+      'Đang thoát màn hình hiển thị QR về màn hình thiết lập.'
+    );
 
     Object.defineProperty(document, 'fullscreenElement', {
       configurable: true,

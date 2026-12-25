@@ -347,18 +347,25 @@ describe('TenantFeedbackScreen', () => {
 
     renderScreen({ searchParams: 'fromDate=2026-12-01' });
 
-    expect(screen.getByTestId('feedback-date-error')).toHaveTextContent(
-      FEEDBACK_DATE_RANGE_ERROR_MESSAGE
-    );
+    const feedbackDateError = screen.getByTestId('feedback-date-error');
+    expect(feedbackDateError).toHaveTextContent(FEEDBACK_DATE_RANGE_ERROR_MESSAGE);
+    const fromDateInput = screen.getByLabelText('Từ ngày');
+    const toDateInput = screen.getByLabelText('Đến ngày');
+    expect(fromDateInput).toHaveAttribute('aria-invalid', 'true');
+    expect(toDateInput).toHaveAttribute('aria-invalid', 'true');
+    expect(fromDateInput).toHaveAttribute('aria-describedby', feedbackDateError.id);
+    expect(toDateInput).toHaveAttribute('aria-describedby', feedbackDateError.id);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(feedbackCalls(fetchSpy, '/api/tenant/feedbacks')).toHaveLength(0);
     expect(feedbackCalls(fetchSpy, '/api/tenant/feedbacks/summary')).toHaveLength(0);
 
-    fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '2026-12-31' } });
+    fireEvent.change(toDateInput, { target: { value: '2026-12-31' } });
 
     await waitFor(() => {
       expect(screen.queryByTestId('feedback-date-error')).not.toBeInTheDocument();
     });
+    expect(fromDateInput).not.toHaveAttribute('aria-invalid', 'true');
+    expect(fromDateInput).not.toHaveAttribute('aria-describedby');
     expect(await screen.findByTestId('feedback-summary-total')).toBeInTheDocument();
     const listUrl = feedbackCalls(fetchSpy, '/api/tenant/feedbacks').at(-1);
     expect(listUrl?.searchParams.get('fromDate')).toBe('2026-12-01');

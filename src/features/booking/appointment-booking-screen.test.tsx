@@ -225,16 +225,16 @@ describe('AppointmentBookingScreen', () => {
     expect(pooledRadio).toBeChecked();
 
     const lanRadio = screen.getByRole('radio', { name: /Bác sĩ Lan/i });
-    const date12 = screen.getByRole('radio', { name: /2026-12-12/ });
+    const date12 = screen.getByRole('button', { name: /2026-12-12/ });
     expect(
       lanRadio.compareDocumentPosition(date12) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
 
     await user.click(lanRadio);
-    expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2026-12-13/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2026-12-12/ })).toBeEnabled();
 
-    await user.click(screen.getByRole('radio', { name: /2026-12-12/ }));
+    await user.click(screen.getByRole('button', { name: /2026-12-12/ }));
 
     // Step 2: Đặt cho người khác sits before slot grid; only Bác sĩ Lan slot is visible
     const delegatedToggle = await screen.findByRole('switch', { name: /Đặt cho người khác/i });
@@ -247,8 +247,11 @@ describe('AppointmentBookingScreen', () => {
     // Returning to Step 1 and switching Service Point clears dependent date and returns to Step 1 cleanly
     await user.click(screen.getByRole('button', { name: /Thay đổi/i }));
     await user.click(screen.getByRole('radio', { name: /Bác sĩ Minh/i }));
-    expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /2026-12-13/ })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: /2026-12-13/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2026-12-13/ })).not.toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
   });
 
   it('opens EmailOtpSheet BEFORE POST .../hold when unauthenticated, and holds immediately after OTP verify', async () => {
@@ -290,7 +293,7 @@ describe('AppointmentBookingScreen', () => {
       />
     );
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
 
     expect(mockHoldSlot).not.toHaveBeenCalled();
@@ -352,7 +355,7 @@ describe('AppointmentBookingScreen', () => {
       />
     );
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
 
     expect(mockHoldSlot).toHaveBeenCalledWith('pk-alpha', 'slot-1');
@@ -422,7 +425,7 @@ describe('AppointmentBookingScreen', () => {
       />
     );
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
 
     const conflictAlert = await screen.findByRole('alert');
@@ -475,7 +478,7 @@ describe('AppointmentBookingScreen', () => {
       />
     );
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
 
     await user.type(await screen.findByLabelText('Họ và tên'), 'Trần Bình');
@@ -516,7 +519,7 @@ describe('AppointmentBookingScreen', () => {
       />
     );
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     expect(
       await screen.findByText(
         'Dịch vụ hiện không còn khung giờ trống cho ngày đã chọn. Vui lòng chọn ngày khác.'
@@ -566,7 +569,7 @@ describe('AppointmentBookingScreen', () => {
     await user.click(await screen.findByRole('radio', { name: /Xét nghiệm máu/i }));
     expect(screen.queryByRole('heading', { name: 'Điểm phục vụ' })).not.toBeInTheDocument();
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
 
     // Toggle Đặt cho người khác ON: even with authenticated session, EmailOtpSheet opens before hold
     const delegatedSwitch = await screen.findByRole('switch', { name: /Đặt cho người khác/i });
@@ -630,7 +633,7 @@ describe('AppointmentBookingScreen', () => {
     expect(await screen.findByText('Không tải được lịch phục vụ.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Thử lại' }));
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     expect(await screen.findByText('Không tải được khung giờ.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Thử lại' }));
 
@@ -698,7 +701,7 @@ describe('AppointmentBookingScreen', () => {
       />
     );
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
 
     const delegatedSwitch = await screen.findByRole('switch', { name: /Đặt cho người khác/i });
     await user.click(delegatedSwitch);
@@ -817,7 +820,7 @@ describe('AppointmentBookingScreen', () => {
       />
     );
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
 
     expect(await screen.findByLabelText('Email xác nhận')).toHaveValue('an@example.vn');
@@ -877,7 +880,7 @@ describe('AppointmentBookingScreen', () => {
       />
     );
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
 
     expect(await screen.findByLabelText('Họ và tên')).toBeInTheDocument();
@@ -911,9 +914,9 @@ describe('AppointmentBookingScreen', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('radio', { name: /2026-12-12/ })).toBeDisabled();
-      expect(screen.getByRole('radio', { name: /2026-12-13/ })).toBeEnabled();
-      expect(screen.getByRole('radio', { name: /2026-12-14/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /2026-12-12/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /2026-12-13/ })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /2026-12-14/ })).toBeDisabled();
     });
   });
 
@@ -948,7 +951,7 @@ describe('AppointmentBookingScreen', () => {
       expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2026-12');
     });
     await waitFor(() => {
-      expect(screen.getByRole('radio', { name: /2026-12-31/ })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /2026-12-31/ })).toBeEnabled();
     });
 
     await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
@@ -957,14 +960,14 @@ describe('AppointmentBookingScreen', () => {
       expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2027-01');
     });
     await waitFor(() => {
-      expect(screen.getByRole('radio', { name: /2027-01-01/ })).toBeDisabled();
-      expect(screen.getByRole('radio', { name: /2027-01-02/ })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /2027-01-01/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /2027-01-02/ })).toBeEnabled();
     });
 
-    await user.click(screen.getByRole('radio', { name: /2027-01-01/ }));
+    await user.click(screen.getByRole('button', { name: /2027-01-01/ }));
     expect(screen.queryByRole('button', { name: /Thay đổi/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('radio', { name: /2027-01-02/ }));
+    await user.click(screen.getByRole('button', { name: /2027-01-02/ }));
     await waitFor(() => {
       expect(mockFetchSlots).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2027-01-02');
     });
@@ -1056,7 +1059,7 @@ describe('AppointmentBookingScreen', () => {
       screen.queryByRole('link', { name: /Quay lại danh mục dịch vụ/ })
     ).not.toBeInTheDocument();
 
-    await user.click(await screen.findByRole('radio', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
 
     expect(mockHoldSlot).toHaveBeenCalledTimes(1);
@@ -1096,5 +1099,80 @@ describe('AppointmentBookingScreen', () => {
 
     const backLink = await screen.findByRole('link', { name: /Quay lại danh mục dịch vụ/ });
     expect(backLink).toHaveAttribute('href', '/pk-alpha');
+  });
+
+  it('skips focus on initial mount and moves focus to the active step heading across Step 1, 2, 3, release, expiry, and conflict transitions', async () => {
+    const user = userEvent.setup();
+    mockHoldSlot.mockResolvedValue({
+      slotId: 'slot-1',
+      holdingToken: 'hold-focus-1',
+      holdingExpiresAt: '2026-12-12T07:05:00.000Z',
+      status: 'HOLDING',
+    });
+    mockReleaseSlot.mockResolvedValue(undefined);
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    const step1Heading = await screen.findByRole('heading', { level: 2, name: 'Dịch vụ' });
+    expect(step1Heading).toHaveAttribute('tabindex', '-1');
+    // Initial mount must not steal focus to Step 1 heading
+    expect(step1Heading).not.toHaveFocus();
+
+    // Step 1 -> Step 2
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+    const step2Heading = await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' });
+    expect(step2Heading).toHaveFocus();
+
+    // Step 2 -> Step 1 via "Thay đổi"
+    await user.click(screen.getByRole('button', { name: /Thay đổi/i }));
+    const returnedStep1Heading = await screen.findByRole('heading', { level: 2, name: 'Dịch vụ' });
+    expect(returnedStep1Heading).toHaveFocus();
+
+    // Step 1 -> Step 2 -> Step 3
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+    const step3Heading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Thông tin liên hệ',
+    });
+    expect(step3Heading).toHaveFocus();
+
+    // Step 3 -> Step 2 via hold release ("Hủy giữ chỗ")
+    await user.click(screen.getByRole('button', { name: /Hủy giữ chỗ/i }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' })).toHaveFocus();
+
+    // Step 2 -> Step 3 -> Step 2 via slot conflict recovery (409 on submit)
+    mockCreateAppointment.mockRejectedValueOnce(
+      new BookingApiError({
+        status: 409,
+        errorCode: 'APPT_002',
+        message: 'Khung giờ này vừa được giữ chỗ bởi khách khác. Chọn khung giờ liền kề bên dưới.',
+      })
+    );
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Thông tin liên hệ' })
+    ).toHaveFocus();
+    await user.type(screen.getByLabelText('Họ và tên'), 'Nguyễn Văn An');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' })).toHaveFocus();
+
+    // Step 2 -> Step 3 -> Step 2 via hold expiry
+    mockHoldSlot.mockResolvedValueOnce({
+      slotId: 'slot-1',
+      holdingToken: 'hold-focus-expiring',
+      holdingExpiresAt: '2026-12-12T06:59:59.000Z',
+      status: 'HOLDING',
+    });
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Chọn khung giờ' })).toHaveFocus();
+    });
   });
 });

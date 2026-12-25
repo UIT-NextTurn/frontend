@@ -283,19 +283,19 @@ test.describe('WCAG 2.2 Dialog & Drawer Keyboard Accessibility across all 5 port
     await expect(servicePointGroup).toBeVisible({ timeout: 15_000 });
     await servicePointGroup.getByRole('radio', { name: /Bác sĩ Lan/ }).click();
 
-    const dateGroup = page.getByRole('radiogroup', { name: 'Chọn ngày hẹn' });
-    await expect(dateGroup).toBeVisible({ timeout: 15_000 });
+    const dateSection = page.getByRole('region', { name: 'Chọn ngày hẹn' });
+    await expect(dateSection).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
       timeout: 15_000,
     });
-    const tomorrowRadio = dateGroup.getByRole('radio', { name: new RegExp(tomorrowIso) });
-    if ((await tomorrowRadio.count()) === 0) {
-      await dateGroup.getByRole('button', { name: 'Tháng sau' }).click();
+    const tomorrowButton = dateSection.getByRole('button', { name: new RegExp(tomorrowIso) });
+    if ((await tomorrowButton.count()) === 0) {
+      await dateSection.getByRole('button', { name: 'Tháng sau' }).click();
       await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
         timeout: 15_000,
       });
     }
-    await tomorrowRadio.click();
+    await tomorrowButton.click();
 
     const slotTrigger = page.getByRole('button', { name: /09:00 - 09:30/ });
     await expect(slotTrigger).toBeVisible({ timeout: 15_000 });

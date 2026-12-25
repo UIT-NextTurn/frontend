@@ -266,6 +266,7 @@ export function WalkInCheckInTab({
               type="button"
               variant="ghost"
               size="sm"
+              aria-expanded={showPhoneLessHelp}
               onClick={() => setShowPhoneLessHelp((open) => !open)}
               className="gap-1 px-2 text-xs text-nt-brand hover:underline"
             >
@@ -318,6 +319,7 @@ export function WalkInCheckInTab({
               <Button
                 type="button"
                 variant="outline"
+                aria-expanded={showStaffPhoneLessNotice}
                 onClick={() => setShowStaffPhoneLessNotice(true)}
                 className="w-full border-nt-rule-strong bg-nt-surface text-xs text-nt-ink-muted hover:bg-nt-well"
               >

@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 
 import type { CounterReceptionPoint } from './counter-intake.schema';
@@ -53,33 +54,24 @@ export function CounterAppointmentIntakePanel({
   return (
     <>
       <form onSubmit={onSubmit} className="space-y-3" noValidate>
-        <div className="space-y-1.5">
-          <label
-            htmlFor="intake-appointment-input"
-            className="block text-sm font-medium text-nt-ink"
-          >
-            Mã lịch hẹn hoặc mã QR lịch hẹn
-          </label>
+        <FormField
+          id="intake-appointment-input"
+          label="Mã lịch hẹn hoặc mã QR lịch hẹn"
+          hint="Nhập mã lịch hẹn hoặc quét mã QR lịch hẹn của khách."
+          error={fieldError}
+          errorRole="alert"
+          labelClassName="text-sm font-medium"
+        >
           <Input
-            id="intake-appointment-input"
             name="appointmentId"
             type="text"
             value={appointmentInput}
             onChange={(event) => onAppointmentInputChange(event.target.value)}
             disabled={!selectedPoint || isSubmitting}
             placeholder="Ví dụ: APT-20261220-0001"
-            aria-invalid={Boolean(fieldError)}
             className="min-h-11 px-3 py-2"
           />
-          <p className="text-xs text-nt-ink-subtle">
-            Nhập mã lịch hẹn hoặc quét mã QR lịch hẹn của khách.
-          </p>
-          {fieldError ? (
-            <p role="alert" className="text-xs font-medium text-nt-crimson-ink">
-              {fieldError}
-            </p>
-          ) : null}
-        </div>
+        </FormField>
 
         <Button type="submit" disabled={!selectedPoint || isSubmitting} className="w-full">
           <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />

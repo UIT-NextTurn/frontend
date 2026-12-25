@@ -636,5 +636,148 @@ describe('ShiftScheduleScreen', () => {
       expect(pageWheel.defaultPrevented).toBe(true);
       expect(scrollContainer.scrollLeft).toBe(596);
     });
+
+    it('exposes a keyboard-focusable scroll region and semantic th scope="row" headers across staff and service pivots', async () => {
+      const user = userEvent.setup();
+      mockMinimalScheduleApis();
+
+      renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+      expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+      const scrollContainer = screen.getByTestId('schedule-calendar-scroll');
+      expect(scrollContainer).toHaveAttribute('role', 'region');
+      expect(scrollContainer).toHaveAttribute('tabindex', '0');
+      expect(scrollContainer.getAttribute('aria-label')).toMatch(
+        /^Bảng lịch ca làm việc theo Điểm phục vụ tuần /
+      );
+      expect(scrollContainer).toHaveClass(
+        'overflow-x-auto',
+        'overscroll-x-contain',
+        'focus-visible:outline-2',
+        'focus-visible:outline-offset-2',
+        'focus-visible:outline-nt-focus-ring'
+      );
+
+      const staffRowHeader = screen.getByRole('rowheader', { name: /Bác sĩ Lan/ });
+      expect(staffRowHeader.tagName).toBe('TH');
+      expect(staffRowHeader).toHaveAttribute('scope', 'row');
+      expect(staffRowHeader).toHaveClass('text-left', 'font-normal', 'sm:sticky', 'sm:left-0');
+
+      const tbody = scrollContainer.querySelector('tbody');
+      expect(tbody).toHaveClass(
+        '[&_tr:last-child>td]:border-b-0',
+        '[&_tr:last-child>th]:border-b-0'
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Dịch vụ x Ngày' }));
+      expect(await screen.findByRole('rowheader', { name: /Khám tổng quát/ })).toHaveAttribute(
+        'scope',
+        'row'
+      );
+      expect(scrollContainer.getAttribute('aria-label')).toMatch(
+        /^Bảng lịch ca làm việc theo dịch vụ tuần /
+      );
+    });
+  });
+
+  it('renders CANCELLED shift cards with opaque high-contrast surface, dashed border, and strikethrough time', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/shifts?')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: [
+              {
+                id: 'sh-cancelled',
+                staffId: 'stf-1',
+                staffCode: 'STF-001',
+                staffFullName: 'Bác sĩ Lan',
+                serviceId: 'svc-1',
+                serviceName: 'Khám tổng quát',
+                workDate: today,
+                shiftStart: '09:00:00',
+                shiftEnd: '11:00:00',
+                status: 'CANCELLED',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+    });
+
+    const { container } = renderWithProviders(
+      <ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />
+    );
+
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    const cancelledCard = container.querySelector('[data-shift-status="CANCELLED"]');
+    expect(cancelledCard).not.toBeNull();
+    expect(cancelledCard).toHaveClass('bg-nt-well', 'border-dashed', 'text-nt-ink-muted');
+    expect(cancelledCard).not.toHaveClass('opacity-65');
+    expect(cancelledCard).not.toHaveClass('bg-nt-well/60');
+
+    const timeLabel = within(cancelledCard as HTMLElement).getByText('09:00–11:00');
+    expect(timeLabel).toHaveClass('line-through');
+    expect(within(cancelledCard as HTMLElement).getByText('Đã hủy')).toBeInTheDocument();
+  });
+
+  it('exposes role="status" on shift batch count and role="alert" on the 90-shift cap warning in CreateShiftDrawer', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/shifts?')) {
+        return new Response(JSON.stringify({ success: true, data: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+    await user.click(await screen.findByRole('button', { name: /Tạo ca làm việc/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    const batchStatus = within(dialog).getByRole('status');
+    expect(batchStatus).toHaveTextContent('Sẽ tạo 1 ca');
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+
+    const repeatUntilInput = within(dialog).getByLabelText(
+      'Lặp lại đến ngày (không bắt buộc, tối đa 90 ngày)'
+    );
+    await user.type(repeatUntilInput, addIsoDays(today, 95));
+
+    const capAlert = await within(dialog).findByRole('alert');
+    expect(capAlert).toHaveTextContent(
+      'Mỗi lần tạo tối đa 90 ca làm việc. Vui lòng rút ngắn khoảng lặp.'
+    );
   });
 });

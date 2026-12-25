@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, RefreshCw, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -218,6 +218,24 @@ export function AppointmentBookingScreen({
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [visibleMonthOverride, setVisibleMonthOverride] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<BookingStepNumber>(1);
+  const previousStepRef = useRef<BookingStepNumber>(currentStep);
+  const step1HeadingRef = useRef<HTMLHeadingElement>(null);
+  const step2HeadingRef = useRef<HTMLHeadingElement>(null);
+  const step3HeadingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (previousStepRef.current === currentStep) {
+      return;
+    }
+    previousStepRef.current = currentStep;
+
+    const headingByStep: Record<BookingStepNumber, HTMLHeadingElement | null> = {
+      1: step1HeadingRef.current,
+      2: step2HeadingRef.current,
+      3: step3HeadingRef.current,
+    };
+    headingByStep[currentStep]?.focus();
+  }, [currentStep]);
 
   const [internalDelegatedEnabled, setInternalDelegatedEnabled] = useState<boolean>(false);
   const isDelegatedEnabled = delegatedBookingEnabled ?? internalDelegatedEnabled;
@@ -811,9 +829,15 @@ export function AppointmentBookingScreen({
         ) : null}
 
         {currentStep === 1 ? (
-          <div className="space-y-5 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-4 sm:p-5">
+          <div className="space-y-5 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-3 min-[360px]:p-4 sm:p-5">
             <section className="space-y-2.5" aria-label="Chọn dịch vụ">
-              <h2 className="text-sm font-semibold text-nt-ink">Dịch vụ</h2>
+              <h2
+                ref={step1HeadingRef}
+                tabIndex={-1}
+                className="text-sm font-semibold text-nt-ink focus:outline-none"
+              >
+                Dịch vụ
+              </h2>
               {servicesQuery.isPending ? (
                 <CardListSkeleton
                   count={3}
@@ -928,6 +952,13 @@ export function AppointmentBookingScreen({
 
         {currentStep === 2 && selectedService && effectiveSelectedDate ? (
           <div className="space-y-4 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-4 sm:p-5">
+            <h2
+              ref={step2HeadingRef}
+              tabIndex={-1}
+              className="text-sm font-semibold text-nt-ink focus:outline-none"
+            >
+              Chọn khung giờ
+            </h2>
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-pane border border-nt-rule bg-nt-well px-3.5 py-2.5">
               <div className="space-y-0.5 text-sm">
                 <p className="font-semibold text-nt-ink">{selectedService.serviceName}</p>
@@ -1000,6 +1031,13 @@ export function AppointmentBookingScreen({
 
         {currentStep === 3 && activeHold && activeBookingContact ? (
           <div className="space-y-4 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-4 sm:p-5">
+            <h2
+              ref={step3HeadingRef}
+              tabIndex={-1}
+              className="text-sm font-semibold text-nt-ink focus:outline-none"
+            >
+              Thông tin liên hệ
+            </h2>
             {renderDelegatedBookingSlot ? (
               renderDelegatedBookingSlot({
                 enabled: isDelegatedEnabled,

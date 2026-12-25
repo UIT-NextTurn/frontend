@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { Calendar } from './calendar';
@@ -12,10 +12,11 @@ function getDayButton(isoDate: string): HTMLButtonElement {
 }
 
 describe('Calendar', () => {
-  it('renders Vietnamese month and weekday labels with radio day semantics', () => {
+  it('renders Vietnamese month and weekday labels with native grid and button semantics', () => {
     render(
       <Calendar
         mode="single"
+        selected={new Date(2026, 11, 12)}
         month={new Date(2026, 11, 1)}
         startMonth={new Date(2026, 11, 1)}
         endMonth={new Date(2026, 11, 1)}
@@ -29,12 +30,27 @@ describe('Calendar', () => {
       ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((label) => screen.getByText(label))
     ).toHaveLength(7);
 
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+
+    const grid = screen.getByRole('grid');
+    expect(grid.className).toContain('table-fixed');
+
     const dayButton = getDayButton('2026-12-12');
-    expect(dayButton).toHaveAttribute('role', 'radio');
+    expect(dayButton).not.toHaveAttribute('role');
+    expect(dayButton).toHaveAttribute('aria-pressed', 'true');
     expect(dayButton).toHaveAccessibleName(/Thứ Bảy/i);
+
+    const selectedCell = dayButton.closest('td');
+    expect(selectedCell).toHaveAttribute('role', 'gridcell');
+    expect(selectedCell).toHaveAttribute('aria-selected', 'true');
+
+    const unselectedButton = getDayButton('2026-12-15');
+    expect(unselectedButton).not.toHaveAttribute('aria-pressed');
+    expect(unselectedButton.closest('td')).not.toHaveAttribute('aria-selected', 'true');
   });
 
-  it('renders >= 44x44px day touch targets styled with Civic Porcelain tokens', () => {
+  it('renders responsive day touch targets styled with Civic Porcelain tokens', () => {
     render(
       <Calendar
         mode="single"
@@ -48,7 +64,9 @@ describe('Calendar', () => {
 
     const dayButton = getDayButton('2026-12-15');
     expect(dayButton.className).toContain('min-h-[44px]');
-    expect(dayButton.className).toContain('min-w-[44px]');
+    expect(dayButton.className).toContain('w-full');
+    expect(dayButton.className).toContain('min-w-[36px]');
+    expect(dayButton.className).toContain('sm:min-w-[44px]');
     expect(dayButton.className).toContain('rounded-nt-control');
     expect(dayButton.className).not.toMatch(/#[0-9a-f]{3,8}/i);
 
@@ -149,12 +167,13 @@ describe('Calendar', () => {
       />
     );
 
-    const allDayRadios = screen.getAllByRole('radio');
-    const tabbableDays = allDayRadios.filter((radio) => radio.getAttribute('tabindex') === '0');
+    const allDayButtons = within(screen.getByRole('grid')).getAllByRole('button');
+    const tabbableDays = allDayButtons.filter((button) => button.getAttribute('tabindex') === '0');
     expect(tabbableDays).toHaveLength(1);
     expect(tabbableDays[0]).toBe(getDayButton('2026-12-15'));
 
     const selectedDay = getDayButton('2026-12-15');
+    expect(selectedDay).toHaveAttribute('aria-pressed', 'true');
     const indicator = selectedDay.querySelector('[data-selected-indicator="true"]');
     expect(indicator).not.toBeNull();
     expect(indicator).toHaveAttribute('aria-hidden', 'true');
