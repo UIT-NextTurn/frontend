@@ -7,7 +7,7 @@ import {
   clampTenantDashboardRetryAfter,
   createTenantDashboardRecoveryPolicy,
   type TenantDashboardBootstrapResult,
-} from './tenant-dashboard-stream';
+} from './overview-stream';
 
 describe('bootstrapTenantDashboardStream', () => {
   it('posts to the same-origin BFF bootstrap with cookies and no cached body', async () => {

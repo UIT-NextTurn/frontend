@@ -8,7 +8,6 @@ import {
   type SseConnectionSnapshot,
   type SseEventSourceFactory,
   type SseLifecycleEvent,
-  type SseTimerApi,
 } from '@/lib/sse/lifecycle';
 import {
   LOBBY_STREAM_EVENT_NAMES,
@@ -35,7 +34,6 @@ export interface UseLobbyStreamOptions {
   tenantCode: string;
   enabled?: boolean;
   eventSourceFactory?: SseEventSourceFactory;
-  timers?: SseTimerApi;
   gracePeriodMs?: number;
 }
 
@@ -70,7 +68,6 @@ export function useLobbyStream({
   tenantCode,
   enabled = true,
   eventSourceFactory,
-  timers,
   gracePeriodMs,
 }: UseLobbyStreamOptions): LobbyStreamResult {
   const [state, setState] = useState<LobbyHookState>(() => createInitialState(tenantCode));
@@ -85,7 +82,6 @@ export function useLobbyStream({
       eventNames: LOBBY_STREAM_EVENT_NAMES,
       recovery: createLobbyRecoveryPolicy(),
       eventSourceFactory,
-      timers,
       gracePeriodMs,
       onStateChange: (snapshot) => {
         setState((previous) =>
@@ -120,7 +116,7 @@ export function useLobbyStream({
     lifecycle.start();
 
     return () => lifecycle.destroy();
-  }, [tenantCode, enabled, eventSourceFactory, timers, gracePeriodMs]);
+  }, [tenantCode, enabled, eventSourceFactory, gracePeriodMs]);
 
   const current = state.tenantCode === tenantCode ? state : createInitialState(tenantCode);
 
