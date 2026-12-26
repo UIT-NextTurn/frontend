@@ -1,5 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 
 import {
   fetchAvailableSlots,
@@ -69,6 +71,17 @@ const mockFetchSlots = jest.mocked(fetchAvailableSlots);
 const mockFetchMonthAvailability = jest.mocked(fetchMonthSlotAvailability);
 const mockHoldSlot = jest.mocked(holdBookingSlot);
 const mockReschedule = jest.mocked(rescheduleAppointment);
+
+function render(ui: ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
+  return rtlRender(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
 
 const baseDirectory: SpecialistDirectoryData = {
   specialistSelectionMode: 'OPTIONAL',
@@ -570,7 +583,12 @@ describe('RescheduleSlotPicker', () => {
 
     expect(await screen.findByText('Tháng 1/2099')).toBeInTheDocument();
     await waitFor(() => {
-      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-01');
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith(
+        'pk-alpha',
+        'svc-1',
+        '2099-01',
+        expect.any(AbortSignal)
+      );
     });
 
     const jan30 = await screen.findByRole('button', { name: /30\/01/ });
@@ -590,7 +608,12 @@ describe('RescheduleSlotPicker', () => {
     await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
     expect(await screen.findByText('Tháng 2/2099')).toBeInTheDocument();
     await waitFor(() => {
-      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-02');
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith(
+        'pk-alpha',
+        'svc-1',
+        '2099-02',
+        expect.any(AbortSignal)
+      );
     });
 
     const feb1 = screen.getByRole('button', { name: /01\/02/ });
@@ -609,7 +632,12 @@ describe('RescheduleSlotPicker', () => {
 
     await user.click(feb2);
     await waitFor(() => {
-      expect(mockFetchSlots).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-02-02');
+      expect(mockFetchSlots).toHaveBeenCalledWith(
+        'pk-alpha',
+        'svc-1',
+        '2099-02-02',
+        expect.any(AbortSignal)
+      );
     });
   });
 
@@ -637,7 +665,12 @@ describe('RescheduleSlotPicker', () => {
     );
 
     await waitFor(() => {
-      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2099-01');
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith(
+        'pk-alpha',
+        'svc-1',
+        '2099-01',
+        expect.any(AbortSignal)
+      );
     });
 
     expect(screen.getByText('Tháng 1/2099')).toBeInTheDocument();

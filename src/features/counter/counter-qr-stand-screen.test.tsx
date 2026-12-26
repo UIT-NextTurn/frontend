@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
@@ -86,32 +87,45 @@ function makeQr(overrides: Partial<CounterReceptionQr> = {}): CounterReceptionQr
   };
 }
 
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
+}
+
 function renderStand(
   props: Partial<CounterQrStandScreenProps> = {},
   options: { searchParams?: string; onUrlUpdate?: (event: { queryString: string }) => void } = {}
 ) {
   return render(
-    <NuqsTestingAdapter
-      searchParams={options.searchParams ?? ''}
-      onUrlUpdate={options.onUrlUpdate}
-      hasMemory
-    >
-      <CounterQrStandScreen
-        tenantCode="pk-alpha"
-        userId="cs-1"
-        tenantName="Phòng khám Alpha"
-        {...props}
-      />
-    </NuqsTestingAdapter>
+    <QueryClientProvider client={createTestQueryClient()}>
+      <NuqsTestingAdapter
+        searchParams={options.searchParams ?? ''}
+        onUrlUpdate={options.onUrlUpdate}
+        hasMemory
+      >
+        <CounterQrStandScreen
+          tenantCode="pk-alpha"
+          userId="cs-1"
+          tenantName="Phòng khám Alpha"
+          {...props}
+        />
+      </NuqsTestingAdapter>
+    </QueryClientProvider>
   );
 }
 
 async function flushPromises(): Promise<void> {
-  await act(async () => {
-    for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < 3; index += 1) {
+    await act(async () => {
       await Promise.resolve();
-    }
-  });
+      await jest.advanceTimersByTimeAsync(0);
+    });
+  }
 }
 
 async function advanceTimers(ms: number): Promise<void> {
@@ -125,6 +139,9 @@ describe('CounterQrStandScreen', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-12-20T09:00:00Z'));
+    notifyManager.setScheduler((callback) => {
+      callback();
+    });
     window.localStorage.clear();
     mockPush.mockReset();
     mockedFetchPoints.mockReset();
@@ -132,6 +149,9 @@ describe('CounterQrStandScreen', () => {
   });
 
   afterEach(() => {
+    notifyManager.setScheduler((callback) => {
+      setTimeout(callback, 0);
+    });
     jest.useRealTimers();
   });
 
@@ -902,17 +922,19 @@ describe('CounterQrStandScreen', () => {
     mockedFetchQr.mockResolvedValue(makeQr());
 
     render(
-      <LiveAnnouncerProvider politeQueueDelayMs={0}>
-        <NuqsTestingAdapter searchParams="pointId=rp-1" hasMemory>
-          <CounterQrStandScreen
-            tenantCode="pk-alpha"
-            tenantSlug="pk-alpha"
-            userId="cs-1"
-            tenantName="Phòng khám Alpha"
-            presentationMode="kiosk"
-          />
-        </NuqsTestingAdapter>
-      </LiveAnnouncerProvider>
+      <QueryClientProvider client={createTestQueryClient()}>
+        <LiveAnnouncerProvider politeQueueDelayMs={0}>
+          <NuqsTestingAdapter searchParams="pointId=rp-1" hasMemory>
+            <CounterQrStandScreen
+              tenantCode="pk-alpha"
+              tenantSlug="pk-alpha"
+              userId="cs-1"
+              tenantName="Phòng khám Alpha"
+              presentationMode="kiosk"
+            />
+          </NuqsTestingAdapter>
+        </LiveAnnouncerProvider>
+      </QueryClientProvider>
     );
     await flushPromises();
 

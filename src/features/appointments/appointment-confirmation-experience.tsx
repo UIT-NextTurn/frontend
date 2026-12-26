@@ -1,8 +1,9 @@
 'use client';
 
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,32 @@ type ConfirmationView =
   | { kind: 'failed'; message: string };
 
 const BOOKING_BANNER_STORAGE_PREFIX = 'nt.booking.banner.';
+
+export const appointmentConfirmationQueryKeys = {
+  detail: (tenantSlug: string, appointmentCode: string) =>
+    ['appointments', 'confirmation', tenantSlug, appointmentCode] as const,
+};
+
+interface AppointmentConfirmationResult {
+  confirmation: AppointmentConfirmationData;
+  hasOneTimeBanner: boolean;
+}
+
+function consumeBookingBannerFlag(appointmentCode: string): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  const storageKey = `${BOOKING_BANNER_STORAGE_PREFIX}${appointmentCode}`;
+  try {
+    if (window.sessionStorage.getItem(storageKey) !== null) {
+      window.sessionStorage.removeItem(storageKey);
+      return true;
+    }
+  } catch {
+    // Ignore storage failures in restricted iframe contexts.
+  }
+  return false;
+}
 
 export interface AppointmentConfirmationExperienceProps {
   tenantSlug: string;
@@ -67,58 +94,53 @@ export function AppointmentConfirmationExperience({
   onSendDelegatedOtp,
   onVerifyDelegatedOtp,
 }: AppointmentConfirmationExperienceProps) {
-  const [view, setView] = useState<ConfirmationView>({ kind: 'loading' });
-  const [reloadKey, setReloadKey] = useState(0);
-  const [hasOneTimeBanner, setHasOneTimeBanner] = useState(false);
+  const queryClient = useQueryClient();
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [mutationNotice, setMutationNotice] = useState<'cancelled' | 'rescheduled' | null>(null);
   const isWidget = presentation === 'widget';
 
-  useEffect(() => {
-    let isActive = true;
+  const queryKey = appointmentConfirmationQueryKeys.detail(tenantSlug, appointmentCode);
+  const confirmationQuery = useQuery<AppointmentConfirmationResult, Error>({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const data = await fetchAppointmentConfirmation({ tenantSlug, appointmentCode }, signal);
+      const consumedBanner = consumeBookingBannerFlag(appointmentCode);
+      void syncVerifiedAppointmentToLedger(tenantSlug, data.appointment);
+      return { confirmation: data, hasOneTimeBanner: consumedBanner };
+    },
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
-    fetchAppointmentConfirmation({ tenantSlug, appointmentCode })
-      .then((data) => {
-        if (!isActive) {
-          return;
-        }
-        if (typeof window !== 'undefined') {
-          const storageKey = `${BOOKING_BANNER_STORAGE_PREFIX}${appointmentCode}`;
-          try {
-            if (window.sessionStorage.getItem(storageKey) !== null) {
-              window.sessionStorage.removeItem(storageKey);
-              setHasOneTimeBanner(true);
-            }
-          } catch {
-            // Ignore storage failures in restricted iframe contexts.
-          }
-        }
-        setView({ kind: 'ready', data });
-        void syncVerifiedAppointmentToLedger(tenantSlug, data.appointment);
-      })
-      .catch((error: unknown) => {
-        if (!isActive) {
-          return;
-        }
-        if (error instanceof AppointmentApiError) {
-          if (error.status === 401 && error.requiresVerification) {
-            setView({ kind: 'verify' });
-            return;
-          }
-          if (error.status === 404) {
-            setView({ kind: 'notFound' });
-            return;
-          }
-          setView({ kind: 'failed', message: error.message });
-          return;
-        }
-        setView({ kind: 'failed', message: resolveAppointmentErrorMessage(error) });
-      });
+  const view = useMemo<ConfirmationView>(() => {
+    if (
+      confirmationQuery.isPending ||
+      (confirmationQuery.isRefetching && !confirmationQuery.data)
+    ) {
+      return { kind: 'loading' };
+    }
+    if (confirmationQuery.data) {
+      return { kind: 'ready', data: confirmationQuery.data.confirmation };
+    }
+    const error = confirmationQuery.error;
+    if (error instanceof AppointmentApiError) {
+      if (error.status === 401 && error.requiresVerification) {
+        return { kind: 'verify' };
+      }
+      if (error.status === 404) {
+        return { kind: 'notFound' };
+      }
+      return { kind: 'failed', message: error.message };
+    }
+    return { kind: 'failed', message: resolveAppointmentErrorMessage(error) };
+  }, [
+    confirmationQuery.data,
+    confirmationQuery.error,
+    confirmationQuery.isPending,
+    confirmationQuery.isRefetching,
+  ]);
 
-    return () => {
-      isActive = false;
-    };
-  }, [tenantSlug, appointmentCode, reloadKey]);
+  const hasOneTimeBanner = confirmationQuery.data?.hasOneTimeBanner ?? false;
 
   if (view.kind === 'loading') {
     return (
@@ -168,8 +190,7 @@ export function AppointmentConfirmationExperience({
               variant="secondary"
               size="default"
               onClick={() => {
-                setView({ kind: 'loading' });
-                setReloadKey((previous) => previous + 1);
+                void confirmationQuery.refetch();
               }}
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -198,7 +219,10 @@ export function AppointmentConfirmationExperience({
               onSendOtp={onSendOtp}
               onVerifyOtp={onVerifyOtp}
               onResolved={(data) => {
-                setView({ kind: 'ready', data });
+                queryClient.setQueryData<AppointmentConfirmationResult>(queryKey, {
+                  confirmation: data,
+                  hasOneTimeBanner: false,
+                });
                 void syncVerifiedAppointmentToLedger(tenantSlug, data.appointment);
               }}
             />
@@ -220,7 +244,10 @@ export function AppointmentConfirmationExperience({
             onSendDelegatedOtp={onSendDelegatedOtp}
             onVerifyDelegatedOtp={onVerifyDelegatedOtp}
             onAppointmentUpdated={(updated, action) => {
-              setView({ kind: 'ready', data: { ...view.data, appointment: updated } });
+              queryClient.setQueryData<AppointmentConfirmationResult>(queryKey, (current) => ({
+                confirmation: { ...view.data, appointment: updated },
+                hasOneTimeBanner: current?.hasOneTimeBanner ?? false,
+              }));
               setMutationNotice(action === 'cancel' ? 'cancelled' : 'rescheduled');
               void syncVerifiedAppointmentToLedger(tenantSlug, updated);
             }}

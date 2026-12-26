@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -121,15 +122,24 @@ const confirmationData: AppointmentConfirmationData = {
 function renderExperience(
   overrides: Partial<Parameters<typeof AppointmentConfirmationExperience>[0]> = {}
 ) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
   return render(
-    <AppointmentConfirmationExperience
-      tenantSlug="pk-alpha"
-      appointmentCode="APT-20261211-0007"
-      tenantName="Phòng khám Alpha"
-      onSendOtp={jest.fn()}
-      onVerifyOtp={jest.fn()}
-      {...overrides}
-    />
+    <QueryClientProvider client={queryClient}>
+      <AppointmentConfirmationExperience
+        tenantSlug="pk-alpha"
+        appointmentCode="APT-20261211-0007"
+        tenantName="Phòng khám Alpha"
+        onSendOtp={jest.fn()}
+        onVerifyOtp={jest.fn()}
+        {...overrides}
+      />
+    </QueryClientProvider>
   );
 }
 
@@ -159,10 +169,13 @@ describe('AppointmentConfirmationExperience', () => {
     expect(screen.getByText('BS. Nguyễn Thị Lan')).toBeInTheDocument();
     expect(screen.getByText('Hủy lịch hẹn')).toBeInTheDocument();
     expect(screen.queryByText('Tra cứu lịch hẹn khác')).not.toBeInTheDocument();
-    expect(mockFetchConfirmation).toHaveBeenCalledWith({
-      tenantSlug: 'pk-alpha',
-      appointmentCode: 'APT-20261211-0007',
-    });
+    expect(mockFetchConfirmation).toHaveBeenCalledWith(
+      {
+        tenantSlug: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0007',
+      },
+      expect.any(AbortSignal)
+    );
   });
 
   it('shows a one-time post-create banner and lets the Customer dismiss it', async () => {

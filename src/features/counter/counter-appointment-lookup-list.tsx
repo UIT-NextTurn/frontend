@@ -1,8 +1,9 @@
 'use client';
 
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck, RefreshCw } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -31,9 +32,17 @@ import {
   normalizeAppointmentStatusFilter,
   resolveAppointmentCheckInBlockReason,
 } from './counter-intake-view';
-import { isAbortError } from './counter-request';
 import { resolveCounterErrorMessage } from './counter-queue-view';
 import type { CounterAppointment } from './counter-snapshot.schema';
+
+export const counterAppointmentLookupQueryKeys = {
+  allRescheduleSlots: (tenantSlug: string) =>
+    ['counter', 'appointments', 'reschedule-slots', tenantSlug] as const,
+  rescheduleSlots: (tenantSlug: string, serviceId: string, workDate: string) =>
+    ['counter', 'appointments', 'reschedule-slots', tenantSlug, serviceId, workDate] as const,
+};
+
+const EMPTY_SLOTS: TimeSlot[] = [];
 
 interface RowActionState {
   appointmentId: string;
@@ -85,21 +94,61 @@ export function CounterAppointmentLookupList({
     parseAsString.withOptions({ history: 'replace', shallow: true })
   );
 
+  const queryClient = useQueryClient();
   const [activeRowAction, setActiveRowAction] = useState<RowActionState | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [rowBusyId, setRowBusyId] = useState<string | null>(null);
   const [rowFeedback, setRowFeedback] = useState<RowFeedbackState | null>(null);
-  const [rescheduleSlots, setRescheduleSlots] = useState<TimeSlot[]>([]);
   const [selectedSlotId, setSelectedSlotId] = useState('');
-  const [slotsLoading, setSlotsLoading] = useState(false);
-  const [slotsError, setSlotsError] = useState<string | null>(null);
-  const rescheduleAbortRef = useRef<AbortController | null>(null);
+  const [rescheduleValidationError, setRescheduleValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
-      rescheduleAbortRef.current?.abort();
+      void queryClient.cancelQueries({
+        queryKey: counterAppointmentLookupQueryKeys.allRescheduleSlots(tenantSlug),
+      });
     };
-  }, []);
+  }, [queryClient, tenantSlug]);
+
+  const activeRescheduleAppointment = useMemo(() => {
+    if (activeRowAction?.kind !== 'reschedule') {
+      return null;
+    }
+    return appointments.find((item) => item.id === activeRowAction.appointmentId) ?? null;
+  }, [activeRowAction, appointments]);
+
+  const rescheduleServiceId = activeRescheduleAppointment?.serviceId?.trim() ?? '';
+  const rescheduleWorkDate = activeRescheduleAppointment?.workDate?.trim() ?? '';
+  const canFetchRescheduleSlots = Boolean(
+    activeRescheduleAppointment && rescheduleServiceId && rescheduleWorkDate
+  );
+
+  const rescheduleSlotsQuery = useQuery<TimeSlot[], Error>({
+    queryKey: counterAppointmentLookupQueryKeys.rescheduleSlots(
+      tenantSlug,
+      rescheduleServiceId,
+      rescheduleWorkDate
+    ),
+    queryFn: ({ signal }) =>
+      fetchCounterRescheduleSlots(tenantSlug, rescheduleServiceId, rescheduleWorkDate, signal),
+    enabled: canFetchRescheduleSlots,
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
+  const rescheduleSlots = canFetchRescheduleSlots
+    ? (rescheduleSlotsQuery.data ?? EMPTY_SLOTS)
+    : EMPTY_SLOTS;
+  const slotsLoading = canFetchRescheduleSlots && rescheduleSlotsQuery.isFetching;
+  const slotsError =
+    rescheduleValidationError ??
+    (canFetchRescheduleSlots && rescheduleSlotsQuery.error
+      ? resolveCounterErrorMessage(
+          rescheduleSlotsQuery.error,
+          'Không thể tải khung giờ trống. Vui lòng thử lại.'
+        )
+      : null);
 
   const todayWorkDate = toUtcWorkDate();
   const appointmentQuery = urlQuery ?? '';
@@ -118,61 +167,47 @@ export function CounterAppointmentLookupList({
   );
 
   const closeRowAction = () => {
-    rescheduleAbortRef.current?.abort();
-    rescheduleAbortRef.current = null;
-    setSlotsLoading(false);
+    void queryClient.cancelQueries({
+      queryKey: counterAppointmentLookupQueryKeys.allRescheduleSlots(tenantSlug),
+    });
+    setRescheduleValidationError(null);
     setActiveRowAction(null);
   };
 
   const openCancel = (appointment: CounterAppointment) => {
-    rescheduleAbortRef.current?.abort();
-    rescheduleAbortRef.current = null;
-    setSlotsLoading(false);
+    void queryClient.cancelQueries({
+      queryKey: counterAppointmentLookupQueryKeys.allRescheduleSlots(tenantSlug),
+    });
+    setRescheduleValidationError(null);
     setActiveRowAction({ appointmentId: appointment.id, kind: 'cancel' });
     setCancelReason('');
     setRowFeedback(null);
   };
 
-  const openReschedule = async (appointment: CounterAppointment) => {
-    rescheduleAbortRef.current?.abort();
-    const controller = new AbortController();
-    rescheduleAbortRef.current = controller;
-    setActiveRowAction({ appointmentId: appointment.id, kind: 'reschedule' });
-    setSelectedSlotId('');
-    setRescheduleSlots([]);
-    setSlotsError(null);
-    setRowFeedback(null);
+  const openReschedule = (appointment: CounterAppointment) => {
     const serviceId = appointment.serviceId?.trim() ?? '';
     const workDate = appointment.workDate?.trim() ?? '';
+    const sameQueryKey =
+      canFetchRescheduleSlots &&
+      serviceId === rescheduleServiceId &&
+      workDate === rescheduleWorkDate;
+
+    void queryClient.cancelQueries({
+      queryKey: counterAppointmentLookupQueryKeys.allRescheduleSlots(tenantSlug),
+    });
+
+    setActiveRowAction({ appointmentId: appointment.id, kind: 'reschedule' });
+    setSelectedSlotId('');
+    setRowFeedback(null);
     if (!serviceId || !workDate) {
-      rescheduleAbortRef.current = null;
-      setSlotsLoading(false);
-      setSlotsError('Lịch hẹn thiếu thông tin dịch vụ hoặc ngày để tìm khung giờ mới.');
+      setRescheduleValidationError(
+        'Lịch hẹn thiếu thông tin dịch vụ hoặc ngày để tìm khung giờ mới.'
+      );
       return;
     }
-    setSlotsLoading(true);
-    try {
-      const slots = await fetchCounterRescheduleSlots(
-        tenantSlug,
-        serviceId,
-        workDate,
-        controller.signal
-      );
-      if (controller.signal.aborted) {
-        return;
-      }
-      setRescheduleSlots(slots);
-    } catch (caught) {
-      if (controller.signal.aborted || isAbortError(caught)) {
-        return;
-      }
-      setSlotsError(
-        resolveCounterErrorMessage(caught, 'Không thể tải khung giờ trống. Vui lòng thử lại.')
-      );
-    } finally {
-      if (!controller.signal.aborted) {
-        setSlotsLoading(false);
-      }
+    setRescheduleValidationError(null);
+    if (sameQueryKey) {
+      void rescheduleSlotsQuery.refetch({ cancelRefetch: true });
     }
   };
 
@@ -204,9 +239,10 @@ export function CounterAppointmentLookupList({
 
   const handleRescheduleAppointment = async (appointment: CounterAppointment) => {
     if (!selectedSlotId) {
-      setSlotsError('Vui lòng chọn khung giờ mới.');
+      setRescheduleValidationError('Vui lòng chọn khung giờ mới.');
       return;
     }
+    setRescheduleValidationError(null);
     setRowBusyId(appointment.id);
     setRowFeedback(null);
     try {
@@ -216,7 +252,6 @@ export function CounterAppointmentLookupList({
       onAppointmentUpdated(updated);
       closeRowAction();
       setSelectedSlotId('');
-      setRescheduleSlots([]);
       setRowFeedback({
         appointmentId: appointment.id,
         kind: 'success',

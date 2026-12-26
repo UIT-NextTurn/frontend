@@ -1,7 +1,8 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useMemo, useState } from 'react';
 import { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
@@ -44,6 +45,58 @@ type FeedbackView =
   | { kind: 'error'; state: FeedbackErrorState }
   | { kind: 'confirmed'; ratingScore: number };
 
+type FeedbackTerminalView =
+  { kind: 'error'; state: FeedbackErrorState } | { kind: 'confirmed'; ratingScore: number };
+
+export const feedbackQueryKeys = {
+  form: (tenantSlug: string, token: string) => ['feedback', 'form', tenantSlug, token] as const,
+};
+
+class FeedbackLoadError extends Error {
+  readonly state: FeedbackErrorState;
+
+  constructor(state: FeedbackErrorState) {
+    super(state);
+    this.name = 'FeedbackLoadError';
+    this.state = state;
+  }
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+  );
+}
+
+async function fetchFeedbackForm(endpoint: string, signal: AbortSignal): Promise<FeedbackForm> {
+  let response: Response;
+  try {
+    response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal });
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
+    throw new FeedbackLoadError('unavailable');
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new FeedbackLoadError('unavailable');
+  }
+
+  const success = feedbackSuccessEnvelopeSchema.safeParse(payload);
+  if (response.ok && success.success) {
+    return success.data.data;
+  }
+
+  const failure = feedbackErrorEnvelopeSchema.safeParse(payload);
+  throw new FeedbackLoadError(
+    resolveFeedbackErrorState(failure.success ? failure.data.errorCode : undefined, response.status)
+  );
+}
+
 export interface FeedbackExperienceProps {
   tenantSlug: string;
   token: string;
@@ -55,52 +108,40 @@ export interface FeedbackExperienceProps {
  * terminal confirmation card after a successful submission.
  */
 export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProps) {
-  const [view, setView] = useState<FeedbackView>({ kind: 'loading' });
+  const [terminalView, setTerminalView] = useState<FeedbackTerminalView | null>(null);
   const [draft, setDraft] = useState<FeedbackDraft>(EMPTY_FEEDBACK_DRAFT);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
 
   const endpoint = `/api/public/${encodeURIComponent(tenantSlug)}/feedback/${encodeURIComponent(token)}`;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let isActive = true;
+  const feedbackQuery = useQuery<FeedbackForm, FeedbackLoadError>({
+    queryKey: feedbackQueryKeys.form(tenantSlug, token),
+    queryFn: ({ signal }) => fetchFeedbackForm(endpoint, signal),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
-    fetch(endpoint, { headers: { Accept: 'application/json' }, signal: controller.signal })
-      .then(async (response) => {
-        const payload: unknown = await response.json();
-        if (!isActive) {
-          return;
-        }
-
-        const success = feedbackSuccessEnvelopeSchema.safeParse(payload);
-        if (response.ok && success.success) {
-          setView({ kind: 'form', form: success.data.data });
-          return;
-        }
-
-        const failure = feedbackErrorEnvelopeSchema.safeParse(payload);
-        setView({
-          kind: 'error',
-          state: resolveFeedbackErrorState(
-            failure.success ? failure.data.errorCode : undefined,
-            response.status
-          ),
-        });
-      })
-      .catch((error: unknown) => {
-        if (!isActive || (error instanceof Error && error.name === 'AbortError')) {
-          return;
-        }
-        setView({ kind: 'error', state: 'unavailable' });
-      });
-
-    return () => {
-      isActive = false;
-      controller.abort();
-    };
-  }, [endpoint, reloadKey]);
+  const view = useMemo<FeedbackView>(() => {
+    if (terminalView) {
+      return terminalView;
+    }
+    if (feedbackQuery.isPending || feedbackQuery.isRefetching) {
+      return { kind: 'loading' };
+    }
+    if (feedbackQuery.data) {
+      return { kind: 'form', form: feedbackQuery.data };
+    }
+    const state =
+      feedbackQuery.error instanceof FeedbackLoadError ? feedbackQuery.error.state : 'unavailable';
+    return { kind: 'error', state };
+  }, [
+    feedbackQuery.data,
+    feedbackQuery.error,
+    feedbackQuery.isPending,
+    feedbackQuery.isRefetching,
+    terminalView,
+  ]);
 
   const handleSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
@@ -130,7 +171,7 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
         const payload: unknown = await response.json();
 
         if (response.ok) {
-          setView({ kind: 'confirmed', ratingScore: requestPayload.ratingScore });
+          setTerminalView({ kind: 'confirmed', ratingScore: requestPayload.ratingScore });
           return;
         }
 
@@ -145,7 +186,7 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
           return;
         }
 
-        setView({ kind: 'error', state });
+        setTerminalView({ kind: 'error', state });
       } catch {
         setFormError(feedbackErrorCopy.unavailable.description);
       } finally {
@@ -182,8 +223,8 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
             state={view.state}
             tenantSlug={tenantSlug}
             onRetry={() => {
-              setView({ kind: 'loading' });
-              setReloadKey((key) => key + 1);
+              setTerminalView(null);
+              void feedbackQuery.refetch();
             }}
           />
         ) : null}

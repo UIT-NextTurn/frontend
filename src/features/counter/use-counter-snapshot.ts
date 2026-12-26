@@ -1,13 +1,50 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+
+import { computeServerClockOffsetMs } from '@/lib/bff/server-clock';
 
 import { fetchCounterServices, fetchCounterSnapshot } from './counter-api';
-import {
-  CounterSnapshotCoordinator,
-  INITIAL_COUNTER_REFRESH_STATE,
-  type CounterRefreshState,
-} from './counter-refresh-coordinator';
+import { readCounterErrorInfo } from './counter-queue-view';
+import type { CounterService, CounterSnapshot } from './counter-snapshot.schema';
+
+export const COUNTER_REFRESH_INTERVAL_SECONDS = 10;
+
+const COUNTER_REFRESH_INTERVAL_MS = COUNTER_REFRESH_INTERVAL_SECONDS * 1_000;
+const TICK_INTERVAL_MS = 1_000;
+const DEFAULT_SNAPSHOT_ERROR = 'Không thể tải bảng điều phối. Vui lòng thử lại.';
+const DEFAULT_SERVICES_ERROR = 'Không thể tải danh mục dịch vụ. Vui lòng thử lại.';
+const EMPTY_SERVICES: CounterService[] = [];
+
+export const counterSnapshotQueryKeys = {
+  snapshot: (serviceId: string | null) => ['counter', 'snapshot', serviceId ?? 'all'] as const,
+  services: () => ['counter', 'services'] as const,
+};
+
+export interface CounterRefreshState {
+  snapshot: CounterSnapshot | null;
+  services: CounterService[];
+  servicesError: string | null;
+  isRefreshing: boolean;
+  isMutationInFlight: boolean;
+  error: string | null;
+  sessionExpired: boolean;
+  countdownSeconds: number;
+  serverClockOffsetMs: number | null;
+}
+
+export const INITIAL_COUNTER_REFRESH_STATE: CounterRefreshState = {
+  snapshot: null,
+  services: EMPTY_SERVICES,
+  servicesError: null,
+  isRefreshing: false,
+  isMutationInFlight: false,
+  error: null,
+  sessionExpired: false,
+  countdownSeconds: COUNTER_REFRESH_INTERVAL_SECONDS,
+  serverClockOffsetMs: null,
+};
 
 export interface CounterSnapshotCoordinatorResult extends CounterRefreshState {
   refresh: () => void;
@@ -17,59 +54,259 @@ export interface CounterSnapshotCoordinatorResult extends CounterRefreshState {
   runMutation: <T>(task: () => Promise<T>) => Promise<T>;
 }
 
+interface CounterSnapshotWithOffset {
+  snapshot: CounterSnapshot;
+  serverClockOffsetMs: number | null;
+}
+
+function resolveErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+}
+
+function subscribeDocumentVisibility(onStoreChange: () => void): () => void {
+  if (typeof document === 'undefined') {
+    return () => {};
+  }
+  document.addEventListener('visibilitychange', onStoreChange);
+  return () => {
+    document.removeEventListener('visibilitychange', onStoreChange);
+  };
+}
+
+function getDocumentVisibilitySnapshot(): boolean {
+  if (typeof document === 'undefined') {
+    return true;
+  }
+  return document.visibilityState === 'visible';
+}
+
+function getServerDocumentVisibilitySnapshot(): boolean {
+  return true;
+}
+
 /**
- * React hook exposing the shared 10-second Counter snapshot refresh
- * coordinator to Counter Workstation surfaces. `board`, `appointments`, and
+ * React Query hook exposing the shared 10-second Counter snapshot polling
+ * lifecycle to Counter Workstation surfaces. `board`, `appointments`, and
  * `tickets` always refresh as one snapshot while Service metadata stays cached
  * until an error retry.
  */
 export function useCounterSnapshot(serviceId: string | null): CounterSnapshotCoordinatorResult {
-  const [state, setState] = useState<CounterRefreshState>(INITIAL_COUNTER_REFRESH_STATE);
-  const [coordinator] = useState(
-    () =>
-      new CounterSnapshotCoordinator({
-        serviceId,
-        fetchSnapshot: ({ serviceId: scopedServiceId, signal }) =>
-          fetchCounterSnapshot(scopedServiceId, signal),
-        fetchServices: ({ signal }) => fetchCounterServices(signal),
-        onChange: setState,
-      })
+  const normalizedServiceId = serviceId?.trim() || null;
+  const isVisible = useSyncExternalStore(
+    subscribeDocumentVisibility,
+    getDocumentVisibilitySnapshot,
+    getServerDocumentVisibilitySnapshot
   );
 
+  const [isMutationInFlight, setIsMutationInFlight] = useState(false);
+  const [manualSessionExpired, setManualSessionExpired] = useState(false);
+  const [clearedErrorAt, setClearedErrorAt] = useState(0);
+  const [countdownSeconds, setCountdownSeconds] = useState(COUNTER_REFRESH_INTERVAL_SECONDS);
+
+  const mutationsInFlightCountRef = useRef(0);
+  const manualSessionExpiredRef = useRef(false);
+
+  const servicesQuery = useQuery<CounterService[], Error>({
+    queryKey: counterSnapshotQueryKeys.services(),
+    queryFn: ({ signal }) => fetchCounterServices(signal),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+  const services401 =
+    servicesQuery.errorUpdatedAt > clearedErrorAt &&
+    readCounterErrorInfo(servicesQuery.error)?.status === 401;
+
+  const [snapshot401At, setSnapshot401At] = useState(0);
+  const snapshot401 = snapshot401At > clearedErrorAt;
+  const sessionExpired = manualSessionExpired || services401 || snapshot401;
+  const pollingActive = !sessionExpired && !isMutationInFlight;
+
+  const snapshotQuery = useQuery<CounterSnapshotWithOffset, Error>({
+    queryKey: counterSnapshotQueryKeys.snapshot(normalizedServiceId),
+    queryFn: async ({ signal }) => {
+      try {
+        const snapshot = await fetchCounterSnapshot(normalizedServiceId, signal);
+        return {
+          snapshot,
+          serverClockOffsetMs: computeServerClockOffsetMs(snapshot.serverTimeUtc, Date.now()),
+        };
+      } catch (error) {
+        if (readCounterErrorInfo(error)?.status === 401) {
+          setSnapshot401At(Date.now());
+        }
+        throw error;
+      }
+    },
+    enabled: !sessionExpired && !isMutationInFlight && isVisible,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: pollingActive && isVisible ? COUNTER_REFRESH_INTERVAL_MS : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: pollingActive ? 'always' : false,
+    refetchOnReconnect: false,
+  });
+
+  const refetchSnapshot = snapshotQuery.refetch;
+  const refetchServices = servicesQuery.refetch;
+
+  const sessionExpiredRef = useRef(sessionExpired);
   useEffect(() => {
-    coordinator.start();
-    return () => {
-      coordinator.stop();
-    };
-  }, [coordinator]);
+    sessionExpiredRef.current = sessionExpired;
+  }, [sessionExpired]);
 
   useEffect(() => {
-    coordinator.setServiceId(serviceId);
-  }, [coordinator, serviceId]);
+    if (!pollingActive || !isVisible) {
+      return;
+    }
+    const timerId = window.setInterval(() => {
+      setCountdownSeconds((current) =>
+        current <= 1 ? COUNTER_REFRESH_INTERVAL_SECONDS : current - 1
+      );
+    }, TICK_INTERVAL_MS);
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [isVisible, pollingActive]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !pollingActive) {
+      return;
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        setCountdownSeconds(COUNTER_REFRESH_INTERVAL_SECONDS);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [pollingActive]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !pollingActive || !isVisible) {
+      return;
+    }
+    const handleWindowFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      setCountdownSeconds(COUNTER_REFRESH_INTERVAL_SECONDS);
+      void refetchSnapshot();
+    };
+    window.addEventListener('focus', handleWindowFocus);
+    return () => {
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, [isVisible, pollingActive, refetchSnapshot]);
+
+  const servicesErrorActive =
+    servicesQuery.error !== null && servicesQuery.errorUpdatedAt > clearedErrorAt;
+  const snapshotErrorActive =
+    snapshotQuery.error !== null && snapshotQuery.errorUpdatedAt > clearedErrorAt;
+
+  const servicesCount = servicesQuery.data?.length ?? 0;
+  const maxErrorUpdatedAt = Math.max(
+    snapshotQuery.errorUpdatedAt,
+    servicesQuery.errorUpdatedAt,
+    snapshot401At
+  );
 
   const refresh = useCallback(() => {
-    coordinator.refresh();
-  }, [coordinator]);
+    if (mutationsInFlightCountRef.current > 0) {
+      return;
+    }
+
+    const wasSessionExpired = sessionExpiredRef.current;
+    if (wasSessionExpired) {
+      manualSessionExpiredRef.current = false;
+      sessionExpiredRef.current = false;
+      setManualSessionExpired(false);
+      setClearedErrorAt(Math.max(Date.now(), maxErrorUpdatedAt));
+    }
+
+    setCountdownSeconds(COUNTER_REFRESH_INTERVAL_SECONDS);
+
+    if (servicesErrorActive || (wasSessionExpired && servicesCount === 0)) {
+      void refetchServices();
+    }
+
+    if (!getDocumentVisibilitySnapshot()) {
+      return;
+    }
+
+    void refetchSnapshot();
+  }, [
+    maxErrorUpdatedAt,
+    refetchServices,
+    refetchSnapshot,
+    servicesCount,
+    servicesErrorActive,
+    setClearedErrorAt,
+    setCountdownSeconds,
+    setManualSessionExpired,
+  ]);
 
   const markSessionExpired = useCallback(() => {
-    coordinator.markSessionExpired();
-  }, [coordinator]);
+    manualSessionExpiredRef.current = true;
+    sessionExpiredRef.current = true;
+    setManualSessionExpired(true);
+  }, [setManualSessionExpired]);
 
   const beginMutation = useCallback(() => {
-    coordinator.beginMutation();
-  }, [coordinator]);
+    mutationsInFlightCountRef.current += 1;
+    setIsMutationInFlight(true);
+  }, [setIsMutationInFlight]);
 
   const endMutation = useCallback(() => {
-    coordinator.endMutation();
-  }, [coordinator]);
+    if (mutationsInFlightCountRef.current === 0) {
+      return;
+    }
+    mutationsInFlightCountRef.current -= 1;
+    if (mutationsInFlightCountRef.current > 0) {
+      return;
+    }
+    setIsMutationInFlight(false);
+    if (!sessionExpiredRef.current && !manualSessionExpiredRef.current) {
+      setCountdownSeconds(COUNTER_REFRESH_INTERVAL_SECONDS);
+      if (getDocumentVisibilitySnapshot()) {
+        void refetchSnapshot();
+      }
+    }
+  }, [refetchSnapshot, setCountdownSeconds, setIsMutationInFlight]);
 
   const runMutation = useCallback(
-    <T>(task: () => Promise<T>): Promise<T> => coordinator.runMutation(task),
-    [coordinator]
+    async <T>(task: () => Promise<T>): Promise<T> => {
+      beginMutation();
+      try {
+        return await task();
+      } finally {
+        endMutation();
+      }
+    },
+    [beginMutation, endMutation]
   );
 
   return {
-    ...state,
+    snapshot: snapshotQuery.data?.snapshot ?? null,
+    services: servicesQuery.data ?? EMPTY_SERVICES,
+    servicesError: servicesErrorActive
+      ? resolveErrorMessage(servicesQuery.error, DEFAULT_SERVICES_ERROR)
+      : null,
+    isRefreshing: snapshotQuery.isFetching,
+    isMutationInFlight,
+    error: snapshotErrorActive
+      ? resolveErrorMessage(snapshotQuery.error, DEFAULT_SNAPSHOT_ERROR)
+      : null,
+    sessionExpired,
+    countdownSeconds,
+    serverClockOffsetMs: snapshotQuery.data?.serverClockOffsetMs ?? null,
     refresh,
     markSessionExpired,
     beginMutation,

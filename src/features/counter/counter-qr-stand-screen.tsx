@@ -1,5 +1,6 @@
 'use client';
 
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapPin, Maximize2, QrCode, RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
@@ -43,6 +44,20 @@ import { CounterSessionExpiredCard } from './counter-session-expired-card';
 
 const COUNTDOWN_RADIUS = 34;
 const COUNTDOWN_CIRCUMFERENCE = 2 * Math.PI * COUNTDOWN_RADIUS;
+const EMPTY_POINTS: CounterReceptionPoint[] = [];
+
+export const counterQrStandQueryKeys = {
+  receptionPoints: (tenantCode: string) =>
+    ['counter', 'qr-stand', tenantCode, 'reception-points'] as const,
+  receptionQr: (pointId: string) => ['counter', 'qr-stand', 'qr', pointId] as const,
+};
+
+interface CounterReceptionQrEntry {
+  qr: CounterReceptionQr;
+  deadlineMs: number;
+  initialRemainingSeconds: number;
+  totalRotationSeconds: number;
+}
 
 function subscribeReceptionStorage(onStoreChange: () => void): () => void {
   window.addEventListener('storage', onStoreChange);
@@ -84,101 +99,127 @@ function useCounterReceptionQr(
   onReceptionPointPaused: () => void,
   onSessionExpired: () => void
 ): CounterReceptionQrState {
+  const queryClient = useQueryClient();
   const pointId = point.id;
 
-  const [qr, setQr] = useState<CounterReceptionQr | null>(null);
-  const [hasError, setHasError] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-  const [isSessionExpired, setIsSessionExpired] = useState(false);
-  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
-  const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
-  const [totalRotationSeconds, setTotalRotationSeconds] = useState(DEFAULT_QR_ROTATION_SECONDS);
-  const [failureCount, setFailureCount] = useState(0);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [countdownTick, setCountdownTick] = useState<{
+    deadlineMs: number;
+    seconds: number;
+  } | null>(null);
 
   const retryTimerRef = useRef<number | null>(null);
+  const consecutiveFailuresRef = useRef(0);
+  const handledErrorCountRef = useRef(0);
 
+  useEffect(() => {
+    return () => {
+      void queryClient.cancelQueries({
+        queryKey: counterQrStandQueryKeys.receptionQr(pointId),
+      });
+    };
+  }, [pointId, queryClient]);
+
+  const qrQuery = useQuery<CounterReceptionQrEntry, Error>({
+    queryKey: counterQrStandQueryKeys.receptionQr(pointId),
+    queryFn: async ({ signal }) => {
+      try {
+        const payload = await fetchCounterReceptionQr(pointId, signal);
+        consecutiveFailuresRef.current = 0;
+        const nowMs = Date.now();
+        const remaining = resolveQrRemainingSeconds(payload, nowMs);
+        return {
+          qr: payload,
+          deadlineMs: nowMs + remaining * 1_000,
+          initialRemainingSeconds: remaining,
+          totalRotationSeconds: resolveQrRotationSeconds(payload),
+        };
+      } catch (error) {
+        const errorInfo = readCounterErrorInfo(error);
+        if (errorInfo?.status === 401 || errorInfo?.errorCode === 'CHECKIN_003') {
+          consecutiveFailuresRef.current = 0;
+        } else {
+          consecutiveFailuresRef.current += 1;
+        }
+        throw error;
+      }
+    },
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+  const qrEntry = qrQuery.data ?? null;
+  const qr = qrEntry?.qr ?? null;
+  const deadlineMs = qrEntry?.deadlineMs ?? null;
+  const totalRotationSeconds = qrEntry?.totalRotationSeconds ?? DEFAULT_QR_ROTATION_SECONDS;
   const effectiveMode = resolveCounterQrMode(point, qr);
+
+  const errorInfo = qrQuery.error ? readCounterErrorInfo(qrQuery.error) : null;
+  const isSessionExpired = errorInfo?.status === 401;
+  const isPaused = errorInfo?.errorCode === 'CHECKIN_003';
+  const hasError = Boolean(qrQuery.error) && !isSessionExpired && !isPaused;
+  const refetchQr = qrQuery.refetch;
 
   const retryNow = useCallback(() => {
     if (retryTimerRef.current !== null) {
       window.clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
     }
-    setIsSessionExpired(false);
-    setFailureCount(0);
-    setReloadKey((key) => key + 1);
-  }, []);
+    consecutiveFailuresRef.current = 0;
+    void refetchQr();
+  }, [refetchQr]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-
-    fetchCounterReceptionQr(pointId, controller.signal).then(
-      (payload) => {
-        if (!active) {
-          return;
-        }
-        const nowMs = Date.now();
-        const remaining = resolveQrRemainingSeconds(payload, nowMs);
-        setQr(payload);
-        setHasError(false);
-        setIsPaused(false);
-        setIsSessionExpired(false);
-        setFailureCount(0);
-        setRemainingSeconds(remaining);
-        setDeadlineMs(nowMs + remaining * 1_000);
-        setTotalRotationSeconds(resolveQrRotationSeconds(payload));
-      },
-      (error: unknown) => {
-        if (!active) {
-          return;
-        }
-        const errorInfo = readCounterErrorInfo(error);
-        if (errorInfo?.status === 401) {
-          if (retryTimerRef.current !== null) {
-            window.clearTimeout(retryTimerRef.current);
-            retryTimerRef.current = null;
-          }
-          setHasError(false);
-          setIsSessionExpired(true);
-          setFailureCount(0);
-          setRemainingSeconds(null);
-          setDeadlineMs(null);
-          onSessionExpired();
-          return;
-        }
-        if (errorInfo?.errorCode === 'CHECKIN_003') {
-          setHasError(false);
-          setIsPaused(true);
-          setFailureCount(0);
-          onReceptionPointPaused();
-          return;
-        }
-        setHasError(true);
-        setFailureCount((count) => count + 1);
+    if (
+      qrQuery.errorUpdateCount === 0 ||
+      qrQuery.errorUpdateCount === handledErrorCountRef.current
+    ) {
+      return;
+    }
+    handledErrorCountRef.current = qrQuery.errorUpdateCount;
+    if (isSessionExpired) {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
       }
-    );
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [pointId, reloadKey, onReceptionPointPaused, onSessionExpired]);
+      onSessionExpired();
+      return;
+    }
+    if (isPaused) {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      onReceptionPointPaused();
+    }
+  }, [
+    isPaused,
+    isSessionExpired,
+    onReceptionPointPaused,
+    onSessionExpired,
+    qrQuery.errorUpdateCount,
+  ]);
 
   useEffect(() => {
-    if (isPaused || isSessionExpired || !qr || effectiveMode !== 'DYNAMIC' || deadlineMs === null) {
+    if (
+      isPaused ||
+      isSessionExpired ||
+      !qrEntry ||
+      effectiveMode !== 'DYNAMIC' ||
+      deadlineMs === null
+    ) {
       return;
     }
     const remainingAtSchedule = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1_000));
     const delayMs = resolveQrRefreshDelayMs(remainingAtSchedule);
     const timerId = window.setTimeout(() => {
-      setReloadKey((key) => key + 1);
+      void refetchQr();
     }, delayMs);
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [effectiveMode, qr, deadlineMs, isPaused, isSessionExpired]);
+  }, [effectiveMode, qrEntry, deadlineMs, isPaused, isSessionExpired, refetchQr]);
 
   useEffect(() => {
     if (
@@ -186,36 +227,51 @@ function useCounterReceptionQr(
       isSessionExpired ||
       !hasError ||
       effectiveMode !== 'DYNAMIC' ||
-      failureCount === 0
+      qrQuery.errorUpdateCount === 0
     ) {
       return;
     }
-    const delayMs = resolveQrRetryDelayMs(failureCount);
+    const delayMs = resolveQrRetryDelayMs(Math.max(1, consecutiveFailuresRef.current));
     const timerId = window.setTimeout(() => {
       retryTimerRef.current = null;
-      setReloadKey((key) => key + 1);
+      void refetchQr();
     }, delayMs);
     retryTimerRef.current = timerId;
     return () => {
       window.clearTimeout(timerId);
       retryTimerRef.current = null;
     };
-  }, [effectiveMode, failureCount, hasError, isPaused, isSessionExpired]);
+  }, [effectiveMode, hasError, isPaused, isSessionExpired, qrQuery.errorUpdateCount, refetchQr]);
 
   useEffect(() => {
-    if (isPaused || isSessionExpired || !qr || effectiveMode !== 'DYNAMIC' || deadlineMs === null) {
+    if (
+      isPaused ||
+      isSessionExpired ||
+      !qrEntry ||
+      effectiveMode !== 'DYNAMIC' ||
+      deadlineMs === null
+    ) {
       return;
     }
     const updateRemaining = () => {
       const secondsLeft = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1_000));
-      setRemainingSeconds(Math.min(totalRotationSeconds, secondsLeft));
+      setCountdownTick({
+        deadlineMs,
+        seconds: Math.min(totalRotationSeconds, secondsLeft),
+      });
     };
-    updateRemaining();
     const timerId = window.setInterval(updateRemaining, 1_000);
     return () => {
       window.clearInterval(timerId);
     };
-  }, [effectiveMode, deadlineMs, qr, totalRotationSeconds, isPaused, isSessionExpired]);
+  }, [effectiveMode, deadlineMs, qrEntry, totalRotationSeconds, isPaused, isSessionExpired]);
+
+  const remainingSeconds =
+    isPaused || isSessionExpired || !qrEntry
+      ? null
+      : countdownTick?.deadlineMs === qrEntry.deadlineMs
+        ? countdownTick.seconds
+        : qrEntry.initialRemainingSeconds;
 
   return { qr, hasError, remainingSeconds, totalRotationSeconds, retryNow };
 }
@@ -420,11 +476,8 @@ export function CounterQrStandScreen({
     parseAsString.withOptions({ history: 'replace', shallow: true })
   );
 
-  const [points, setPoints] = useState<CounterReceptionPoint[]>([]);
-  const [isLoadingPoints, setIsLoadingPoints] = useState(true);
-  const [pointsError, setPointsError] = useState(false);
-  const [sessionExpired, setSessionExpired] = useState(false);
-  const [pointsReloadKey, setPointsReloadKey] = useState(0);
+  const [manualSessionExpired, setManualSessionExpired] = useState(false);
+  const [clearedPointsErrorAt, setClearedPointsErrorAt] = useState(0);
 
   const getRememberedSnapshot = useCallback(
     () => readRememberedReceptionPointId(tenantCode, userId),
@@ -436,35 +489,23 @@ export function CounterQrStandScreen({
     getServerRememberedPointId
   );
 
-  useEffect(() => {
-    let active = true;
-    fetchCounterReceptionPoints().then(
-      (list) => {
-        if (!active) {
-          return;
-        }
-        setPoints(list);
-        setSessionExpired(false);
-        setIsLoadingPoints(false);
-      },
-      (error: unknown) => {
-        if (!active) {
-          return;
-        }
-        if (readCounterErrorInfo(error)?.status === 401) {
-          setSessionExpired(true);
-          setPointsError(false);
-          setIsLoadingPoints(false);
-          return;
-        }
-        setPointsError(true);
-        setIsLoadingPoints(false);
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [pointsReloadKey]);
+  const pointsQuery = useQuery<CounterReceptionPoint[], Error>({
+    queryKey: counterQrStandQueryKeys.receptionPoints(tenantCode),
+    queryFn: ({ signal }) => fetchCounterReceptionPoints(signal),
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+  const points = pointsQuery.data ?? EMPTY_POINTS;
+  const isLoadingPoints = pointsQuery.isFetching;
+  const pointsErrorActive =
+    pointsQuery.error !== null && pointsQuery.errorUpdatedAt > clearedPointsErrorAt;
+  const points401 = pointsErrorActive && readCounterErrorInfo(pointsQuery.error)?.status === 401;
+  const sessionExpired = manualSessionExpired || points401;
+  const pointsError = pointsErrorActive && !points401;
+  const refetchPoints = pointsQuery.refetch;
 
   const activePoints = useMemo(() => selectActiveReceptionPoints(points), [points]);
   const selection = useMemo(
@@ -514,14 +555,13 @@ export function CounterQrStandScreen({
   };
 
   const handleReloadPoints = useCallback(() => {
-    setSessionExpired(false);
-    setIsLoadingPoints(true);
-    setPointsError(false);
-    setPointsReloadKey((key) => key + 1);
-  }, []);
+    setManualSessionExpired(false);
+    setClearedPointsErrorAt(Math.max(Date.now(), pointsQuery.errorUpdatedAt));
+    void refetchPoints();
+  }, [pointsQuery.errorUpdatedAt, refetchPoints]);
 
   const handleSessionExpired = useCallback(() => {
-    setSessionExpired(true);
+    setManualSessionExpired(true);
   }, []);
 
   const canLaunchStand =

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
@@ -276,14 +277,23 @@ function renderScreen(
   props: Partial<CounterIntakeScreenProps> = {},
   options: { searchParams?: string; onUrlUpdate?: (event: { queryString: string }) => void } = {}
 ) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
   return render(
-    <NuqsTestingAdapter
-      searchParams={options.searchParams ?? ''}
-      onUrlUpdate={options.onUrlUpdate}
-      hasMemory
-    >
-      <CounterIntakeScreen tenantSlug="pk-alpha" tenantCode="pk-alpha" userId="cs-1" {...props} />
-    </NuqsTestingAdapter>
+    <QueryClientProvider client={queryClient}>
+      <NuqsTestingAdapter
+        searchParams={options.searchParams ?? ''}
+        onUrlUpdate={options.onUrlUpdate}
+        hasMemory
+      >
+        <CounterIntakeScreen tenantSlug="pk-alpha" tenantCode="pk-alpha" userId="cs-1" {...props} />
+      </NuqsTestingAdapter>
+    </QueryClientProvider>
   );
 }
 

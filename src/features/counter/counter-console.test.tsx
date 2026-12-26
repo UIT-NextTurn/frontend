@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
@@ -280,6 +281,16 @@ function setSnapshotFetcher(): void {
   }));
 }
 
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
+}
+
 function renderConsole(
   options: {
     searchParams?: string;
@@ -287,14 +298,17 @@ function renderConsole(
     onUrlUpdate?: (event: { queryString: string }) => void;
   } = {}
 ) {
+  const queryClient = createTestQueryClient();
   return render(
-    <NuqsTestingAdapter
-      searchParams={options.searchParams ?? '?serviceId=svc-1'}
-      onUrlUpdate={options.onUrlUpdate}
-      hasMemory
-    >
-      <CounterConsole tenantCode="pk-alpha" userId="user-1" {...options.props} />
-    </NuqsTestingAdapter>
+    <QueryClientProvider client={queryClient}>
+      <NuqsTestingAdapter
+        searchParams={options.searchParams ?? '?serviceId=svc-1'}
+        onUrlUpdate={options.onUrlUpdate}
+        hasMemory
+      >
+        <CounterConsole tenantCode="pk-alpha" userId="user-1" {...options.props} />
+      </NuqsTestingAdapter>
+    </QueryClientProvider>
   );
 }
 
@@ -2664,11 +2678,13 @@ describe('CounterConsole', () => {
       });
 
       render(
-        <LiveAnnouncerProvider politeQueueDelayMs={0}>
-          <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
-            <CounterConsole tenantCode="pk-alpha" userId="user-1" />
-          </NuqsTestingAdapter>
-        </LiveAnnouncerProvider>
+        <QueryClientProvider client={createTestQueryClient()}>
+          <LiveAnnouncerProvider politeQueueDelayMs={0}>
+            <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+              <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+            </NuqsTestingAdapter>
+          </LiveAnnouncerProvider>
+        </QueryClientProvider>
       );
 
       const card = await screen.findByTestId('calling-card-t-call-locked');
@@ -2769,11 +2785,13 @@ describe('CounterConsole', () => {
     });
 
     render(
-      <LiveAnnouncerProvider politeQueueDelayMs={0}>
-        <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
-          <CounterConsole tenantCode="pk-alpha" userId="user-1" />
-        </NuqsTestingAdapter>
-      </LiveAnnouncerProvider>
+      <QueryClientProvider client={createTestQueryClient()}>
+        <LiveAnnouncerProvider politeQueueDelayMs={0}>
+          <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+            <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+          </NuqsTestingAdapter>
+        </LiveAnnouncerProvider>
+      </QueryClientProvider>
     );
 
     await screen.findByTestId('calling-column');
@@ -2845,11 +2863,13 @@ describe('CounterConsole', () => {
     });
 
     render(
-      <LiveAnnouncerProvider politeQueueDelayMs={0}>
-        <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
-          <CounterConsole tenantCode="pk-alpha" userId="user-1" />
-        </NuqsTestingAdapter>
-      </LiveAnnouncerProvider>
+      <QueryClientProvider client={createTestQueryClient()}>
+        <LiveAnnouncerProvider politeQueueDelayMs={0}>
+          <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+            <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+          </NuqsTestingAdapter>
+        </LiveAnnouncerProvider>
+      </QueryClientProvider>
     );
 
     const firstCard = await screen.findByTestId('serving-card-t-serve-1');
