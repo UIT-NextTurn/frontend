@@ -6,7 +6,7 @@ Web frontend and BFF layer for the multi-tenant NextTurn queue-management and ap
 
 - **Language & Runtime:** TypeScript (`strict`), Node.js
 - **Framework:** Next.js App Router (`src/` layout, `--webpack` dev/build on Windows) & React
-- **Styling & UI:** Tailwind CSS, `shadcn/ui`, `@fontsource/be-vietnam-pro`, `@fontsource/jetbrains-mono`
+- **Styling & UI:** Tailwind CSS, `shadcn/ui`, `next/font/google` (`Be Vietnam Pro`, `JetBrains Mono`)
 - **Forms, Data & URL State:** React Hook Form + Zod, TanStack Query, `nuqs`
 - **Testing & Quality:** Jest + React Testing Library, Playwright (`desktop-chromium` + `mobile-chromium`), ESLint + Prettier
 - **Package Manager:** `pnpm`

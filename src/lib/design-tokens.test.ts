@@ -152,15 +152,28 @@ describe('design token contract', () => {
     expect(css).toMatch(/\.font-tabular\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/);
   });
 
-  it('self-hosts Be Vietnam Pro and JetBrains Mono through the root layout', () => {
+  it('self-hosts Be Vietnam Pro and JetBrains Mono through next/font/google in the root layout', () => {
+    const fonts = readProjectSource('src/app/fonts.ts');
     const layout = readProjectSource('src/app/layout.tsx');
+    const globalError = readProjectSource('src/app/global-error.tsx');
 
-    expect(layout).toContain("import '@fontsource/be-vietnam-pro/400.css';");
-    expect(layout).toContain("import '@fontsource/be-vietnam-pro/700.css';");
-    expect(layout).toContain("import '@fontsource/jetbrains-mono/400.css';");
-    expect(layout).toContain("import '@fontsource/jetbrains-mono/700.css';");
+    expect(fonts).toContain("from 'next/font/google'");
+    expect(fonts).toContain('Be_Vietnam_Pro(');
+    expect(fonts).toContain('JetBrains_Mono(');
+    expect(fonts).toContain("'vietnamese'");
+    expect(fonts).toContain("variable: '--font-sans'");
+    expect(fonts).toContain("variable: '--font-mono'");
+
+    expect(layout).not.toContain('@fontsource/');
+    expect(layout).toContain("from './fonts'");
+    expect(layout).toContain('beVietnamPro.variable');
+    expect(layout).toContain('jetbrainsMono.variable');
     expect(layout).toContain('bg-nt-paper');
     expect(layout).toContain('text-nt-ink');
+
+    expect(globalError).not.toContain('@fontsource/');
+    expect(globalError).toContain("from './fonts'");
+    expect(globalError).toContain('beVietnamPro.variable');
   });
 
   it('keeps migrated Operational and Platform surfaces off the tenant contrast token', () => {
