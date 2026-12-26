@@ -148,4 +148,16 @@ describe('public-projections', () => {
     expect(list[1]?.ticketCode).toBe('A-002');
     expect(list[1]).not.toHaveProperty('customerName');
   });
+
+  it('preserves optional ticketAccessToken when present on issued or recovered tickets', () => {
+    const projected = projectPublicTicketResponse({
+      ticketCode: 'A-010',
+      status: 'WAITING',
+      ticketAccessToken: 'NTTK.issued.signature',
+      customerPhone: '0901234567',
+    });
+
+    expect(projected?.ticketAccessToken).toBe('NTTK.issued.signature');
+    expect(projected).not.toHaveProperty('customerPhone');
+  });
 });

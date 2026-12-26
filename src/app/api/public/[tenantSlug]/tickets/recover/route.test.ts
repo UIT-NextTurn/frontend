@@ -136,4 +136,49 @@ describe('GET /api/public/[tenantSlug]/tickets/recover', () => {
     expect(blockedRes.status).toBe(429);
     expect(blockedRes.headers.get('retry-after')).toBeTruthy();
   });
+
+  it('forwards X-Phone-Verification-Token and customer access cookie as Bearer JWT', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: [
+            {
+              ticketCode: 'A-099',
+              status: 'WAITING',
+              ticketAccessToken: 'NTTK.recovered.sig',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const request = new Request(
+      'http://localhost:3000/api/public/clinic-sai-gon/tickets/recover?customerPhone=0901234567',
+      {
+        headers: {
+          'x-forwarded-for': '10.0.1.5',
+          'x-phone-verification-token': 'NTPV.verified.sig',
+          cookie: 'nt_customer_access_token=eyJhbGciOiJSUzI1NiJ9.payload.sig',
+        },
+      }
+    );
+
+    const response = await GET(request, routeContext('clinic-sai-gon'));
+
+    expect(response.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `${BACKEND_ORIGIN}/api/v1/public/tickets/recover?customerPhone=0901234567`,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'X-Tenant-Code': 'clinic-sai-gon',
+          'X-Phone-Verification-Token': 'NTPV.verified.sig',
+          Authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.payload.sig',
+        }),
+      })
+    );
+    const json = (await response.json()) as { data: Array<Record<string, unknown>> };
+    expect(json.data[0]?.ticketAccessToken).toBe('NTTK.recovered.sig');
+  });
 });

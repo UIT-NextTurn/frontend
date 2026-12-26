@@ -71,20 +71,24 @@ export interface PublicTicketSnapshot {
 export interface PublicTicketContext {
   tenantCode: string;
   ticketCode: string;
+  ticketAccessToken?: string | null;
 }
 
 /**
- * Builds the unauthenticated Public Queue Ticket stream URL on the current
- * origin. The ticket code is the bearer credential and the tenant code
- * selects the Tenant.
+ * Builds the Public Queue Ticket stream URL on the current origin.
+ * Includes the optional signed `ticketAccessToken` capability token when held
+ * by the active customer so completion events can carry `feedbackToken`.
  */
 export function buildPublicTicketStreamUrl(
-  { tenantCode, ticketCode }: PublicTicketContext,
+  { tenantCode, ticketCode, ticketAccessToken }: PublicTicketContext,
   cursor: string | null = null
 ): string {
   const search = new URLSearchParams({ tenantCode });
   if (cursor) {
     search.set('lastEventId', cursor);
+  }
+  if (ticketAccessToken && ticketAccessToken.trim().length > 0) {
+    search.set('ticketAccessToken', ticketAccessToken.trim());
   }
 
   return `${PUBLIC_TICKET_STREAM_PATH}/${encodeURIComponent(ticketCode)}/stream?${search.toString()}`;
@@ -197,14 +201,20 @@ export type PublicTicketSnapshotFetcher = (
 export async function fetchPublicTicketSnapshot({
   tenantCode,
   ticketCode,
+  ticketAccessToken,
 }: PublicTicketContext): Promise<PublicTicketSnapshot> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (ticketAccessToken && ticketAccessToken.trim().length > 0) {
+    headers['X-Ticket-Access-Token'] = ticketAccessToken.trim();
+  }
+
   const response = await fetch(buildPublicTicketSnapshotUrl({ tenantCode, ticketCode }), {
     method: 'GET',
     cache: 'no-store',
     credentials: 'omit',
-    headers: {
-      Accept: 'application/json',
-    },
+    headers,
   });
 
   if (!response.ok) {
@@ -229,6 +239,7 @@ export async function fetchPublicTicketSnapshot({
 export interface PublicTicketRecoveryPolicyOptions {
   tenantCode: string;
   ticketCode: string;
+  ticketAccessToken?: string | null;
   fetchSnapshot?: PublicTicketSnapshotFetcher;
   onSnapshot?: (snapshot: PublicTicketSnapshot) => void;
 }
@@ -248,6 +259,7 @@ export interface PublicTicketRecoveryPolicy extends SseRecoveryPolicy {
 export function createPublicTicketRecoveryPolicy({
   tenantCode,
   ticketCode,
+  ticketAccessToken,
   fetchSnapshot = fetchPublicTicketSnapshot,
   onSnapshot,
 }: PublicTicketRecoveryPolicyOptions): PublicTicketRecoveryPolicy {
@@ -267,7 +279,11 @@ export function createPublicTicketRecoveryPolicy({
 
       let snapshot: PublicTicketSnapshot;
       try {
-        snapshot = await fetchSnapshot({ tenantCode, ticketCode });
+        snapshot = await fetchSnapshot(
+          ticketAccessToken
+            ? { tenantCode, ticketCode, ticketAccessToken }
+            : { tenantCode, ticketCode }
+        );
       } catch {
         return { action: 'lost' };
       }
