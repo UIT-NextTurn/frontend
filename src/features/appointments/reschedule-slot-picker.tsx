@@ -1,7 +1,8 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CalendarClock, Info, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -63,24 +64,18 @@ export interface RescheduleSlotPickerProps {
 export const RESCHEDULE_NO_HOLD_NOTICE =
   'Khung giờ mới chỉ được giữ sau khi bạn nhấn xác nhận đổi lịch.';
 
+export const rescheduleSlotPickerQueryKeys = {
+  directory: (tenantSlug: string, serviceId: string) =>
+    ['appointments', 'reschedule', tenantSlug, 'specialists', serviceId] as const,
+  monthAvailability: (tenantSlug: string, serviceId: string, month: string) =>
+    ['appointments', 'reschedule', tenantSlug, 'slot-availability', serviceId, month] as const,
+  slots: (tenantSlug: string, serviceId: string, date: string) =>
+    ['appointments', 'reschedule', tenantSlug, 'slots', serviceId, date] as const,
+};
+
+const EMPTY_SLOTS: TimeSlot[] = [];
+
 type VerificationStep = 'idle' | 'delegated_otp' | 'phone';
-
-interface DirectoryState {
-  reloadKey: number;
-  data: SpecialistDirectoryData | null;
-  error: string | null;
-}
-
-interface SlotsState {
-  fetchKey: string;
-  slots: TimeSlot[];
-  error: string | null;
-}
-
-interface MonthAvailabilityEntry {
-  status: 'loading' | 'ready' | 'error';
-  availableDates: ReadonlySet<string>;
-}
 
 function pickInitialDate(
   directory: SpecialistDirectoryData,
@@ -128,37 +123,13 @@ function RescheduleSlotPickerContent({
 }: RescheduleSlotPickerContentProps) {
   const initialProviderId = appointment.requestedProviderId ?? null;
 
-  const [directoryReloadKey, setDirectoryReloadKey] = useState<number>(0);
-  const [directoryState, setDirectoryState] = useState<DirectoryState>({
-    reloadKey: -1,
-    data: null,
-    error: null,
-  });
-
   const [selectedServicePointId, setSelectedServicePointId] = useState<string | null>(
     initialProviderId
   );
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedDateOverride, setSelectedDateOverride] = useState<string | null | undefined>(
+    undefined
+  );
   const [visibleMonthOverride, setVisibleMonthOverride] = useState<string | null>(null);
-  const [monthAvailability, setMonthAvailability] = useState<
-    Record<string, MonthAvailabilityEntry>
-  >({});
-  const requestedMonthsRef = useRef<Set<string>>(new Set());
-  const isMountedRef = useRef<boolean>(true);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  const [slotsReloadKey, setSlotsReloadKey] = useState<number>(0);
-  const [slotsState, setSlotsState] = useState<SlotsState>({
-    fetchKey: '',
-    slots: [],
-    error: null,
-  });
 
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -167,13 +138,32 @@ function RescheduleSlotPickerContent({
   const [errorText, setErrorText] = useState<string | null>(null);
   const [verificationStep, setVerificationStep] = useState<VerificationStep>('idle');
 
-  const directory = directoryState.reloadKey === directoryReloadKey ? directoryState.data : null;
-  const directoryError =
-    directoryState.reloadKey === directoryReloadKey ? directoryState.error : null;
-  const directoryLoading = directoryState.reloadKey !== directoryReloadKey;
+  const directoryQuery = useQuery<SpecialistDirectoryData, Error>({
+    queryKey: rescheduleSlotPickerQueryKeys.directory(tenantSlug, appointment.serviceId),
+    queryFn: ({ signal }) =>
+      fetchSpecialistDirectory(tenantSlug, appointment.serviceId, { signal }),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
-  const activeSlotsFetchKey = selectedDate ? `${selectedDate}:${slotsReloadKey}` : null;
-  const slotsLoading = activeSlotsFetchKey !== null && slotsState.fetchKey !== activeSlotsFetchKey;
+  const directory = directoryQuery.data ?? null;
+  const directoryLoading =
+    directoryQuery.isPending || (directoryQuery.isFetching && !directoryQuery.data);
+  const directoryError = directoryQuery.error
+    ? directoryQuery.error instanceof BookingApiError
+      ? directoryQuery.error.message
+      : 'Không thể tải danh sách điểm phục vụ. Vui lòng thử lại.'
+    : null;
+
+  const selectedDate = useMemo(() => {
+    if (selectedDateOverride !== undefined) {
+      return selectedDateOverride;
+    }
+    if (!directory) {
+      return null;
+    }
+    return pickInitialDate(directory, selectedServicePointId, appointment.workDate);
+  }, [selectedDateOverride, directory, selectedServicePointId, appointment.workDate]);
 
   const firstWindowMonth = directory?.windowDates[0]?.slice(0, 7) ?? null;
   const activeVisibleMonth = useMemo(() => {
@@ -192,143 +182,65 @@ function RescheduleSlotPickerContent({
     return firstWindowMonth;
   }, [directory, visibleMonthOverride, selectedDate, firstWindowMonth]);
 
-  const activeMonthAvailability = activeVisibleMonth
-    ? (monthAvailability[activeVisibleMonth] ?? null)
-    : null;
-  const availabilityLoading =
-    Boolean(activeVisibleMonth) &&
-    (!activeMonthAvailability || activeMonthAvailability.status === 'loading');
-  const monthAvailableDates =
-    activeMonthAvailability?.status === 'ready' ? activeMonthAvailability.availableDates : null;
-  const slots = useMemo(
+  const monthAvailabilityQuery = useQuery({
+    queryKey: rescheduleSlotPickerQueryKeys.monthAvailability(
+      tenantSlug,
+      appointment.serviceId,
+      activeVisibleMonth ?? ''
+    ),
+    queryFn: ({ signal }) =>
+      fetchMonthSlotAvailability(
+        tenantSlug,
+        appointment.serviceId,
+        activeVisibleMonth ?? '',
+        signal
+      ),
+    enabled: Boolean(activeVisibleMonth),
+    staleTime: 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+
+  const availabilityLoading = Boolean(activeVisibleMonth) && monthAvailabilityQuery.isPending;
+  const monthAvailableDates = useMemo<ReadonlySet<string> | null>(
     () =>
-      activeSlotsFetchKey !== null && slotsState.fetchKey === activeSlotsFetchKey
-        ? slotsState.slots
-        : [],
-    [activeSlotsFetchKey, slotsState]
+      monthAvailabilityQuery.data ? new Set(monthAvailabilityQuery.data.availableDates) : null,
+    [monthAvailabilityQuery.data]
   );
-  const slotsError =
-    activeSlotsFetchKey !== null && slotsState.fetchKey === activeSlotsFetchKey
-      ? slotsState.error
-      : null;
 
-  useEffect(() => {
-    let isActive = true;
-
-    fetchSpecialistDirectory(tenantSlug, appointment.serviceId)
-      .then((data) => {
-        if (!isActive) {
-          return;
-        }
-        setDirectoryState({ reloadKey: directoryReloadKey, data, error: null });
-        const initialDate = pickInitialDate(
-          data,
-          appointment.requestedProviderId ?? null,
-          appointment.workDate
+  const slotsQuery = useQuery<TimeSlot[], Error>({
+    queryKey: rescheduleSlotPickerQueryKeys.slots(
+      tenantSlug,
+      appointment.serviceId,
+      selectedDate ?? ''
+    ),
+    queryFn: async ({ signal }) => {
+      try {
+        return await fetchAvailableSlots(
+          tenantSlug,
+          appointment.serviceId,
+          selectedDate ?? '',
+          signal
         );
-        setSelectedDate(initialDate);
-      })
-      .catch((error: unknown) => {
-        if (!isActive) {
-          return;
-        }
-        setDirectoryState({
-          reloadKey: directoryReloadKey,
-          data: null,
-          error:
-            error instanceof BookingApiError
-              ? error.message
-              : 'Không thể tải danh sách điểm phục vụ. Vui lòng thử lại.',
-        });
-      });
-
-    return () => {
-      isActive = false;
-    };
-  }, [
-    tenantSlug,
-    appointment.serviceId,
-    appointment.requestedProviderId,
-    appointment.workDate,
-    directoryReloadKey,
-  ]);
-
-  useEffect(() => {
-    if (!selectedDate || !activeSlotsFetchKey) {
-      return undefined;
-    }
-
-    let isActive = true;
-
-    fetchAvailableSlots(tenantSlug, appointment.serviceId, selectedDate)
-      .then((data) => {
-        if (isActive) {
-          setSlotsState({ fetchKey: activeSlotsFetchKey, slots: data, error: null });
-        }
-      })
-      .catch((error: unknown) => {
-        if (!isActive) {
-          return;
-        }
+      } catch (error) {
         if (error instanceof BookingApiError && error.errorCode === 'APPT_009') {
-          setSlotsState({ fetchKey: activeSlotsFetchKey, slots: [], error: null });
-          return;
+          return [];
         }
-        setSlotsState({
-          fetchKey: activeSlotsFetchKey,
-          slots: [],
-          error:
-            error instanceof BookingApiError
-              ? error.message
-              : 'Không thể tải danh sách khung giờ. Vui lòng thử lại.',
-        });
-      });
+        throw error;
+      }
+    },
+    enabled: Boolean(selectedDate),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
-    return () => {
-      isActive = false;
-    };
-  }, [tenantSlug, appointment.serviceId, selectedDate, activeSlotsFetchKey]);
-
-  useEffect(() => {
-    if (!activeVisibleMonth) {
-      return;
-    }
-
-    const requestKey = `${tenantSlug}:${appointment.serviceId}:${activeVisibleMonth}`;
-    if (requestedMonthsRef.current.has(requestKey)) {
-      return;
-    }
-    requestedMonthsRef.current.add(requestKey);
-
-    const requestedMonth = activeVisibleMonth;
-    setMonthAvailability((prev) => ({
-      ...prev,
-      [requestedMonth]: { status: 'loading', availableDates: new Set() },
-    }));
-
-    fetchMonthSlotAvailability(tenantSlug, appointment.serviceId, requestedMonth)
-      .then((data) => {
-        if (!isMountedRef.current) {
-          return;
-        }
-        setMonthAvailability((prev) => ({
-          ...prev,
-          [requestedMonth]: {
-            status: 'ready',
-            availableDates: new Set(data.availableDates),
-          },
-        }));
-      })
-      .catch(() => {
-        if (!isMountedRef.current) {
-          return;
-        }
-        setMonthAvailability((prev) => ({
-          ...prev,
-          [requestedMonth]: { status: 'error', availableDates: new Set() },
-        }));
-      });
-  }, [activeVisibleMonth, tenantSlug, appointment.serviceId]);
+  const slotsLoading = Boolean(selectedDate) && slotsQuery.isFetching;
+  const slots = slotsQuery.data ?? EMPTY_SLOTS;
+  const slotsError = slotsQuery.error
+    ? slotsQuery.error instanceof BookingApiError
+      ? slotsQuery.error.message
+      : 'Không thể tải danh sách khung giờ. Vui lòng thử lại.'
+    : null;
 
   useEffect(() => {
     onPreventCloseChange(isSubmitting || verificationStep !== 'idle');
@@ -412,16 +324,16 @@ function RescheduleSlotPickerContent({
     setAppt017Message(null);
     setErrorText(null);
     if (directory) {
-      setSelectedDate(
+      setSelectedDateOverride(
         pickInitialDate(directory, servicePointId, selectedDate ?? appointment.workDate)
       );
     } else {
-      setSelectedDate(null);
+      setSelectedDateOverride(null);
     }
   }
 
   function handleSelectDate(dateIso: string): void {
-    setSelectedDate(dateIso);
+    setSelectedDateOverride(dateIso);
     setSelectedSlot(null);
     setConflictMessage(null);
     setAppt017Message(null);
@@ -489,7 +401,7 @@ function RescheduleSlotPickerContent({
       if (error.status === 409 || error.errorCode === 'APPT_002' || error.errorCode === 'CAL_014') {
         setSelectedSlot(null);
         setConflictMessage(error.message);
-        setSlotsReloadKey((prev) => prev + 1);
+        void slotsQuery.refetch();
         return;
       }
 
@@ -604,7 +516,7 @@ function RescheduleSlotPickerContent({
               type="button"
               variant="secondary"
               size="default"
-              onClick={() => setDirectoryReloadKey((prev) => prev + 1)}
+              onClick={() => void directoryQuery.refetch()}
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Thử lại
@@ -710,7 +622,7 @@ function RescheduleSlotPickerContent({
                 isLoading={slotsLoading}
                 isDisabled={isSubmitting}
                 errorMessage={slotsError}
-                onRetry={() => setSlotsReloadKey((prev) => prev + 1)}
+                onRetry={() => void slotsQuery.refetch()}
                 onSelectSlot={handleSelectSlot}
               />
             </div>

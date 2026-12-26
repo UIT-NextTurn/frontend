@@ -1,124 +1,144 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 
 import { Button } from './button';
-import { Tooltip } from './tooltip';
+import { Tooltip, TooltipProvider } from './tooltip';
+
+function renderWithTooltipProvider(ui: ReactNode) {
+  return render(
+    <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+      {ui}
+    </TooltipProvider>
+  );
+}
 
 describe('Tooltip', () => {
-  it('opens on pointer hover, remains open when hovering tooltip content without pointer-events-none, and closes on unhover', async () => {
+  it('opens in a portal on pointer hover, binds aria-describedby dynamically, remains open when hovering content, and closes on unhover', async () => {
     const user = userEvent.setup();
 
-    render(
-      <Tooltip id="locked-reason" testId="locked-tooltip" content="Chưa đủ điều kiện vắng mặt">
-        <Button aria-describedby="locked-reason">Vắng mặt</Button>
+    const { container } = renderWithTooltipProvider(
+      <Tooltip testId="locked-tooltip" content="Chưa đủ điều kiện vắng mặt">
+        <Button aria-disabled="true">Vắng mặt</Button>
       </Tooltip>
     );
 
     const trigger = screen.getByRole('button', { name: 'Vắng mặt' });
-    const tooltip = screen.getByRole('tooltip');
 
-    expect(tooltip).toHaveAttribute('id', 'locked-reason');
-    expect(tooltip).toHaveAttribute('data-state', 'closed');
-    expect(tooltip.className).toContain('hidden');
-    expect(tooltip.className).not.toContain('pointer-events-none');
+    expect(trigger).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 
     await user.hover(trigger);
-    expect(tooltip).toHaveAttribute('data-state', 'open');
-    expect(tooltip.className).toContain('block');
-    expect(tooltip.className).not.toContain('hidden');
 
-    await user.hover(tooltip);
-    expect(tooltip).toHaveAttribute('data-state', 'open');
-    expect(tooltip.className).toContain('block');
+    const tooltip = await screen.findByRole('tooltip');
+    const content = screen.getByTestId('locked-tooltip');
 
-    await user.unhover(tooltip);
-    expect(tooltip).toHaveAttribute('data-state', 'closed');
-    expect(tooltip.className).toContain('hidden');
+    expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    expect(container).not.toContainElement(content);
+    expect(document.body).toContainElement(content);
+    expect(content.className).not.toContain('pointer-events-none');
+
+    const describedById = trigger.getAttribute('aria-describedby');
+    expect(describedById).toBeTruthy();
+    expect(tooltip).toHaveAttribute('id', describedById!);
+
+    await user.hover(content);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    await user.unhover(content);
+    await user.pointer({ target: document.body, coords: { x: 200, y: 200 } });
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+    expect(trigger).not.toHaveAttribute('aria-describedby');
   });
 
   it('opens on keyboard focus, dismisses on Escape while keeping trigger focus, and closes on blur', async () => {
     const user = userEvent.setup();
 
-    render(
+    renderWithTooltipProvider(
       <>
-        <Tooltip id="focus-reason" content="Thông tin bổ sung">
-          <Button aria-describedby="focus-reason">Thao tác</Button>
+        <Tooltip content="Thông tin bổ sung">
+          <Button>Thao tác</Button>
         </Tooltip>
         <Button>Tiếp theo</Button>
       </>
     );
 
     const trigger = screen.getByRole('button', { name: 'Thao tác' });
-    const tooltip = screen.getByRole('tooltip');
 
     await user.tab();
     expect(trigger).toHaveFocus();
-    expect(tooltip).toHaveAttribute('data-state', 'open');
-    expect(tooltip.className).toContain('block');
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Thông tin bổ sung');
+    expect(trigger).toHaveAttribute('aria-describedby', tooltip.id);
 
     await user.keyboard('{Escape}');
     expect(trigger).toHaveFocus();
-    expect(tooltip).toHaveAttribute('data-state', 'closed');
-    expect(tooltip.className).toContain('hidden');
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
 
     await user.tab();
     expect(screen.getByRole('button', { name: 'Tiếp theo' })).toHaveFocus();
-    expect(tooltip).toHaveAttribute('data-state', 'closed');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('dismisses a hover-opened tooltip on Escape without moving the pointer', async () => {
     const user = userEvent.setup();
 
-    render(
-      <Tooltip id="hover-escape" content="Lý do khóa">
-        <Button aria-describedby="hover-escape">Khóa</Button>
+    renderWithTooltipProvider(
+      <Tooltip content="Lý do khóa">
+        <Button>Khóa</Button>
       </Tooltip>
     );
 
     const trigger = screen.getByRole('button', { name: 'Khóa' });
-    const tooltip = screen.getByRole('tooltip');
 
     await user.hover(trigger);
-    expect(tooltip).toHaveAttribute('data-state', 'open');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Lý do khóa');
 
     await user.keyboard('{Escape}');
-    expect(tooltip).toHaveAttribute('data-state', 'closed');
-    expect(tooltip.className).toContain('hidden');
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
   });
 
-  it('does not render role="tooltip" when disabled', () => {
-    render(
-      <Tooltip id="disabled-tip" content="Ẩn" disabled>
+  it('renders children directly without tooltip or aria-describedby when disabled', async () => {
+    const user = userEvent.setup();
+
+    renderWithTooltipProvider(
+      <Tooltip content="Ẩn" disabled>
         <Button>Bình thường</Button>
       </Tooltip>
     );
 
+    const trigger = screen.getByRole('button', { name: 'Bình thường' });
+    await user.hover(trigger);
+
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(trigger).not.toHaveAttribute('aria-describedby');
   });
 
-  it('wraps popup content within narrow viewports and renders no aria-disabled on the generic wrapper span', () => {
-    render(
+  it('wraps popup content within narrow viewports and renders trigger directly without an extra wrapper span', async () => {
+    const user = userEvent.setup();
+
+    const { container } = renderWithTooltipProvider(
       <Tooltip
-        id="wrap-reason"
-        wrapperTestId="wrap-trigger-wrapper"
+        testId="wrap-tooltip-content"
         content="Lịch hẹn không thuộc dịch vụ gắn với Điểm tiếp đón."
       >
-        <Button aria-describedby="wrap-reason">Check-in nhanh</Button>
+        <Button>Check-in nhanh</Button>
       </Tooltip>
     );
 
-    const wrapper = screen.getByTestId('wrap-trigger-wrapper');
-    expect(wrapper.tagName).toBe('SPAN');
-    expect(wrapper).not.toHaveAttribute('aria-disabled');
+    const trigger = screen.getByRole('button', { name: 'Check-in nhanh' });
+    expect(trigger.parentElement).toBe(container);
 
-    const tooltip = screen.getByRole('tooltip');
-    expect(tooltip.className).toContain('left-1/2');
-    expect(tooltip.className).toContain('-translate-x-1/2');
-    expect(tooltip.className).toContain('sm:left-0');
-    expect(tooltip.className).toContain('sm:translate-x-0');
-    expect(tooltip.className).toContain('max-w-[min(18rem,calc(100vw-2rem))]');
+    await user.hover(trigger);
 
-    const popupBody = tooltip.firstElementChild as HTMLElement;
+    const popupBody = await screen.findByTestId('wrap-tooltip-content');
     expect(popupBody.className).toContain('max-w-[min(18rem,calc(100vw-2rem))]');
     expect(popupBody.className).toContain('whitespace-normal');
     expect(popupBody.className).toContain('break-words');

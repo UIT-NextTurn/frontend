@@ -5,7 +5,7 @@ import { TenantWidgetSetupScreen } from '@/features/widget/tenant-widget-setup-s
 import { loadTenantWidgetSetup } from '@/lib/widget/widget-setup';
 
 export const metadata: Metadata = {
-  title: 'Tích hợp Widget đặt lịch - NextTurn',
+  title: 'Tích hợp Widget đặt lịch',
 };
 
 export interface TenantWidgetSetupPageProps {

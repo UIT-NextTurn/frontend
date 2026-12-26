@@ -223,8 +223,15 @@ function buildErrorFromPayload(
   });
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+  );
+}
+
 export interface FetchSpecialistDirectoryOptions {
   fromDate?: string;
+  signal?: AbortSignal;
 }
 
 /**
@@ -248,9 +255,13 @@ export async function fetchSpecialistDirectory(
         method: 'GET',
         cache: 'no-store',
         headers: { Accept: 'application/json' },
+        signal: options.signal,
       }
     );
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
     throw new BookingApiError({
       status: 503,
       errorCode: 'SYS_001',
@@ -290,7 +301,8 @@ export async function fetchSpecialistDirectory(
 export async function fetchMonthSlotAvailability(
   tenantSlug: string,
   serviceId: string,
-  month: string
+  month: string,
+  signal?: AbortSignal
 ): Promise<MonthSlotAvailability> {
   const params = new URLSearchParams({ serviceId, month });
   let response: Response;
@@ -301,9 +313,13 @@ export async function fetchMonthSlotAvailability(
         method: 'GET',
         cache: 'no-store',
         headers: { Accept: 'application/json' },
+        signal,
       }
     );
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
     throw new BookingApiError({
       status: 503,
       errorCode: 'SYS_001',
@@ -342,7 +358,8 @@ export async function fetchMonthSlotAvailability(
 export async function fetchAvailableSlots(
   tenantSlug: string,
   serviceId: string,
-  appointmentDate: string
+  appointmentDate: string,
+  signal?: AbortSignal
 ): Promise<TimeSlot[]> {
   const params = new URLSearchParams({ serviceId, appointmentDate });
   let response: Response;
@@ -353,9 +370,13 @@ export async function fetchAvailableSlots(
         method: 'GET',
         cache: 'no-store',
         headers: { Accept: 'application/json' },
+        signal,
       }
     );
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
     throw new BookingApiError({
       status: 503,
       errorCode: 'SYS_001',

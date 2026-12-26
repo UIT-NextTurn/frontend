@@ -87,10 +87,10 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `customer-otp-client.ts`: Same-origin client fetch wrappers (`sendCustomerOtp`, `verifyCustomerOtp`, `inspectCustomerSession`, `logoutCustomerSession`) and typed `CustomerAuthApiError`.
 - `email-otp-sheet.tsx`: Reusable, Widget-ready `EmailOtpSheet` enforcing 60-second resend cooldown, 300-second expiry, 3 verification attempts, 5-sends-per-24-hours backend cap, fail-closed `503` recovery, and `>= 44x44px` touch targets.
 
-## Feature Modules (`src/features/dashboard/`)
+## Feature Modules (`src/features/tenant-admin/overview/`)
 
-- `tenant-dashboard-stream.ts`: Browser-side BFF bootstrap client (`POST /api/dashboard/overview/bootstrap`, `204` means ready), stream path and event names, and the shared-engine recovery policy (`2XX` cold restart, `401` to configurable `loginPath` default `/login`, `403` and other non-`429` `4XX` to `lost` without retry).
-- `use-tenant-dashboard-stream.ts`: React hook that bootstraps the `nt_stream_session` cookie before opening one `withCredentials: true` same-origin Tenant Dashboard `EventSource` through `src/lib/sse/lifecycle.ts`.
+- `overview-stream.ts`: Browser-side BFF bootstrap client (`POST /api/dashboard/overview/bootstrap`, `204` means ready), stream path and event names, and the shared-engine ISS-005 §5 recovery policy (`2XX` cold restart, `401` to configurable `loginPath` default `/login`, `403` and other non-`429` `4XX` to `lost` without retry, `429` clamped `Retry-After`, `1 s`/`2 s`/`4 s` network backoff, and 3-cycle episode budget).
+- `use-live-overview.ts`: React hook that performs initial REST hydration, then bootstraps the `nt_stream_session` cookie and opens one `withCredentials: true` same-origin Tenant Dashboard `EventSource` through `src/lib/sse/lifecycle.ts`.
 
 ## Feature Modules (`src/features/discovery/`)
 

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
@@ -18,7 +19,7 @@ describe('/[tenantSlug]/feedback/[token]', () => {
 
   it('opts the token route out of the Referer header', () => {
     expect(metadata.referrer).toBe('no-referrer');
-    expect(metadata.title).toBe('Đánh giá trải nghiệm — NextTurn');
+    expect(metadata.title).toBe('Đánh giá trải nghiệm');
   });
 
   it('renders Customer Feedback inside CustomerWebShell for the route parameters', async () => {
@@ -39,7 +40,10 @@ describe('/[tenantSlug]/feedback/[token]', () => {
     const ui = await FeedbackPage({
       params: Promise.resolve({ tenantSlug: 'pk-alpha', token: 'tok-1' }),
     });
-    render(ui);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 
     expect(await screen.findByText('A-042')).toBeInTheDocument();
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('/api/public/pk-alpha/feedback/tok-1');

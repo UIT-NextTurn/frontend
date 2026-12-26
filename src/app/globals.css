@@ -1,9 +1,6 @@
 @import 'tailwindcss';
 
 :root {
-  --font-sans: 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
-
   /* Operational mode */
   --nt-paper: #f3f5f4;
   --nt-surface: #ffffff;

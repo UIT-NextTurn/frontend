@@ -7,7 +7,7 @@ import { TenantLifecycleScreen } from '@/features/platform/tenant-lifecycle-scre
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Quản lý cơ sở — NextTurn',
+  title: 'Quản lý cơ sở',
 };
 
 export default function AdminTenantsPage() {

@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect, useRef } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -14,6 +17,12 @@ import {
 import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
 import type { PublicService } from '@/features/discovery/discovery.schemas';
 import { formatVnd } from '@/lib/format/vnd';
+
+const serviceSwitcherFormSchema = z.object({
+  serviceId: z.string().min(1),
+});
+
+type ServiceSwitcherFormValues = z.infer<typeof serviceSwitcherFormSchema>;
 
 export interface ServiceSwitcherSheetProps {
   open: boolean;
@@ -36,26 +45,30 @@ export function ServiceSwitcherSheet({
   presentation = 'web',
   onSelectService,
 }: ServiceSwitcherSheetProps) {
-  const [draftServiceId, setDraftServiceId] = useState<string | null>(selectedServiceId);
-  const [prevOpen, setPrevOpen] = useState(open);
+  const { control, handleSubmit, reset } = useForm<ServiceSwitcherFormValues>({
+    resolver: zodResolver(serviceSwitcherFormSchema),
+    defaultValues: {
+      serviceId: selectedServiceId ?? '',
+    },
+  });
 
-  if (open !== prevOpen) {
-    setPrevOpen(open);
-    if (open) {
-      setDraftServiceId(selectedServiceId);
+  const prevOpenRef = useRef(open);
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (open && !wasOpen) {
+      reset({ serviceId: selectedServiceId ?? '' });
     }
-  }
+  }, [open, selectedServiceId, reset]);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (!draftServiceId) {
-      return;
-    }
-    if (draftServiceId !== selectedServiceId) {
-      onSelectService(draftServiceId);
+  const draftServiceId = useWatch({ control, name: 'serviceId' });
+
+  const onValidSubmit = (values: ServiceSwitcherFormValues) => {
+    if (values.serviceId !== selectedServiceId) {
+      onSelectService(values.serviceId);
     }
     onOpenChange(false);
-  }
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -85,35 +98,41 @@ export function ServiceSwitcherSheet({
           </DialogDescription>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <form onSubmit={handleSubmit(onValidSubmit)} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-            <RadioCardGroup
-              aria-label="Chọn dịch vụ"
-              value={draftServiceId ?? ''}
-              onValueChange={setDraftServiceId}
-              className="flex flex-col gap-2.5"
-            >
-              {services.map((service) => (
-                <RadioCardItem
-                  key={service.id}
-                  value={service.id}
-                  tone="tenant"
-                  className="min-h-[56px]"
+            <Controller
+              control={control}
+              name="serviceId"
+              render={({ field }) => (
+                <RadioCardGroup
+                  aria-label="Chọn dịch vụ"
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  className="flex flex-col gap-2.5"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-nt-ink">
-                      {service.serviceName}
-                    </p>
-                    <p className="font-tabular text-xs text-nt-ink-muted">
-                      {service.standardDuration} phút
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-tabular text-sm font-bold text-nt-ink">
-                    {formatVnd(service.price)}
-                  </span>
-                </RadioCardItem>
-              ))}
-            </RadioCardGroup>
+                  {services.map((service) => (
+                    <RadioCardItem
+                      key={service.id}
+                      value={service.id}
+                      tone="tenant"
+                      className="min-h-[56px]"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-nt-ink">
+                          {service.serviceName}
+                        </p>
+                        <p className="font-tabular text-xs text-nt-ink-muted">
+                          {service.standardDuration} phút
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-tabular text-sm font-bold text-nt-ink">
+                        {formatVnd(service.price)}
+                      </span>
+                    </RadioCardItem>
+                  ))}
+                </RadioCardGroup>
+              )}
+            />
           </div>
 
           <DialogFooter className="shrink-0 border-t border-nt-rule px-5 py-3 pt-3">

@@ -18,7 +18,7 @@ import {
 } from '@/features/lobby/lobby-board-logic';
 import { LobbyChimeController, type AudioContextFactory } from '@/features/lobby/lobby-chime';
 import { useLobbyStream } from '@/features/lobby/use-lobby-stream';
-import type { SseEventSourceFactory, SseTimerApi } from '@/lib/sse/lifecycle';
+import type { SseEventSourceFactory } from '@/lib/sse/lifecycle';
 import type { LobbyDisplay, LobbyTicket } from '@/lib/sse/lobby';
 import { cn } from '@/lib/utils';
 
@@ -27,7 +27,6 @@ export interface LobbyDisplayBoardProps {
   tenantName: string;
   initialDisplay?: LobbyDisplay | null;
   eventSourceFactory?: SseEventSourceFactory;
-  timers?: SseTimerApi;
   gracePeriodMs?: number;
   createAudioContext?: AudioContextFactory;
 }
@@ -178,7 +177,6 @@ export function LobbyDisplayBoard({
   tenantName,
   initialDisplay = null,
   eventSourceFactory,
-  timers,
   gracePeriodMs,
   createAudioContext,
 }: LobbyDisplayBoardProps) {
@@ -189,7 +187,6 @@ export function LobbyDisplayBoard({
   } = useLobbyStream({
     tenantCode,
     eventSourceFactory,
-    timers,
     gracePeriodMs,
   });
 

@@ -1,8 +1,10 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { z } from 'zod';
+import { useMemo, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,6 +12,7 @@ import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import { CommentField } from '@/features/feedback/comment-field';
 import { CriteriaTags } from '@/features/feedback/criteria-tags';
+import { FeedbackConfirmationCard } from '@/features/feedback/feedback-confirmation-card';
 import {
   feedbackErrorCopy,
   type FeedbackErrorState,
@@ -17,32 +20,74 @@ import {
 } from '@/features/feedback/feedback-errors';
 import {
   EMPTY_FEEDBACK_DRAFT,
-  type FeedbackDraft,
+  type FeedbackDraftFormInput,
+  type FeedbackDraftFormOutput,
+  feedbackDraftFormSchema,
   type FeedbackForm,
-  feedbackFormSchema,
+  parseFeedbackErrorCode,
+  parseFeedbackSuccessEnvelope,
   toFeedbackSubmitRequest,
 } from '@/features/feedback/feedback.schema';
-import { FeedbackConfirmationCard } from '@/features/feedback/feedback-confirmation-card';
 import { FeedbackStateCard } from '@/features/feedback/feedback-state-card';
 import { FeedbackTicketSummary } from '@/features/feedback/feedback-ticket-summary';
 import { StarRating } from '@/features/feedback/star-rating';
-
-const feedbackSuccessEnvelopeSchema = z.object({
-  success: z.literal(true),
-  data: feedbackFormSchema,
-});
-
-const feedbackErrorEnvelopeSchema = z.object({
-  success: z.literal(false),
-  errorCode: z.string().optional(),
-  message: z.string().optional(),
-});
 
 type FeedbackView =
   | { kind: 'loading' }
   | { kind: 'form'; form: FeedbackForm }
   | { kind: 'error'; state: FeedbackErrorState }
   | { kind: 'confirmed'; ratingScore: number };
+
+type FeedbackTerminalView =
+  { kind: 'error'; state: FeedbackErrorState } | { kind: 'confirmed'; ratingScore: number };
+
+export const feedbackQueryKeys = {
+  form: (tenantSlug: string, token: string) => ['feedback', 'form', tenantSlug, token] as const,
+};
+
+class FeedbackLoadError extends Error {
+  readonly state: FeedbackErrorState;
+
+  constructor(state: FeedbackErrorState) {
+    super(state);
+    this.name = 'FeedbackLoadError';
+    this.state = state;
+  }
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+  );
+}
+
+async function fetchFeedbackForm(endpoint: string, signal: AbortSignal): Promise<FeedbackForm> {
+  let response: Response;
+  try {
+    response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal });
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
+    throw new FeedbackLoadError('unavailable');
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new FeedbackLoadError('unavailable');
+  }
+
+  const form = response.ok ? parseFeedbackSuccessEnvelope(payload) : null;
+  if (form) {
+    return form;
+  }
+
+  throw new FeedbackLoadError(
+    resolveFeedbackErrorState(parseFeedbackErrorCode(payload), response.status)
+  );
+}
 
 export interface FeedbackExperienceProps {
   tenantSlug: string;
@@ -55,114 +100,87 @@ export interface FeedbackExperienceProps {
  * terminal confirmation card after a successful submission.
  */
 export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProps) {
-  const [view, setView] = useState<FeedbackView>({ kind: 'loading' });
-  const [draft, setDraft] = useState<FeedbackDraft>(EMPTY_FEEDBACK_DRAFT);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [terminalView, setTerminalView] = useState<FeedbackTerminalView | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+
+  const {
+    control,
+    handleSubmit,
+    clearErrors,
+    formState: { errors, isSubmitting },
+  } = useForm<FeedbackDraftFormInput, unknown, FeedbackDraftFormOutput>({
+    resolver: zodResolver(feedbackDraftFormSchema),
+    defaultValues: EMPTY_FEEDBACK_DRAFT,
+  });
 
   const endpoint = `/api/public/${encodeURIComponent(tenantSlug)}/feedback/${encodeURIComponent(token)}`;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let isActive = true;
+  const feedbackQuery = useQuery<FeedbackForm, FeedbackLoadError>({
+    queryKey: feedbackQueryKeys.form(tenantSlug, token),
+    queryFn: ({ signal }) => fetchFeedbackForm(endpoint, signal),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
-    fetch(endpoint, { headers: { Accept: 'application/json' }, signal: controller.signal })
-      .then(async (response) => {
-        const payload: unknown = await response.json();
-        if (!isActive) {
-          return;
-        }
+  const view = useMemo<FeedbackView>(() => {
+    if (terminalView) {
+      return terminalView;
+    }
+    if (feedbackQuery.isPending || feedbackQuery.isRefetching) {
+      return { kind: 'loading' };
+    }
+    if (feedbackQuery.data) {
+      return { kind: 'form', form: feedbackQuery.data };
+    }
+    const state =
+      feedbackQuery.error instanceof FeedbackLoadError ? feedbackQuery.error.state : 'unavailable';
+    return { kind: 'error', state };
+  }, [
+    feedbackQuery.data,
+    feedbackQuery.error,
+    feedbackQuery.isPending,
+    feedbackQuery.isRefetching,
+    terminalView,
+  ]);
 
-        const success = feedbackSuccessEnvelopeSchema.safeParse(payload);
-        if (response.ok && success.success) {
-          setView({ kind: 'form', form: success.data.data });
-          return;
-        }
+  const onValidSubmit = async (values: FeedbackDraftFormOutput) => {
+    if (view.kind !== 'form') {
+      return;
+    }
 
-        const failure = feedbackErrorEnvelopeSchema.safeParse(payload);
-        setView({
-          kind: 'error',
-          state: resolveFeedbackErrorState(
-            failure.success ? failure.data.errorCode : undefined,
-            response.status
-          ),
-        });
-      })
-      .catch((error: unknown) => {
-        if (!isActive || (error instanceof Error && error.name === 'AbortError')) {
-          return;
-        }
-        setView({ kind: 'error', state: 'unavailable' });
+    const requestPayload = toFeedbackSubmitRequest(values);
+    if (requestPayload === null) {
+      return;
+    }
+
+    setFormError(null);
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestPayload),
       });
+      const payload: unknown = await response.json();
 
-    return () => {
-      isActive = false;
-      controller.abort();
-    };
-  }, [endpoint, reloadKey]);
-
-  const handleSubmit = useCallback(
-    async (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (view.kind !== 'form' || isSubmitting) {
+      if (response.ok) {
+        setTerminalView({ kind: 'confirmed', ratingScore: requestPayload.ratingScore });
         return;
       }
 
-      if (draft.ratingScore === null) {
-        setFormError('Vui lòng chọn số sao hài lòng trước khi gửi đánh giá.');
+      const state = resolveFeedbackErrorState(parseFeedbackErrorCode(payload), response.status);
+
+      if (state === 'invalid-input' || state === 'unavailable') {
+        setFormError(feedbackErrorCopy[state].description);
         return;
       }
 
-      const requestPayload = toFeedbackSubmitRequest(draft);
-      if (requestPayload === null) {
-        return;
-      }
+      setTerminalView({ kind: 'error', state });
+    } catch {
+      setFormError(feedbackErrorCopy.unavailable.description);
+    }
+  };
 
-      setFormError(null);
-      setIsSubmitting(true);
-      try {
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify(requestPayload),
-        });
-        const payload: unknown = await response.json();
-
-        if (response.ok) {
-          setView({ kind: 'confirmed', ratingScore: requestPayload.ratingScore });
-          return;
-        }
-
-        const failure = feedbackErrorEnvelopeSchema.safeParse(payload);
-        const state = resolveFeedbackErrorState(
-          failure.success ? failure.data.errorCode : undefined,
-          response.status
-        );
-
-        if (state === 'invalid-input' || state === 'unavailable') {
-          setFormError(feedbackErrorCopy[state].description);
-          return;
-        }
-
-        setView({ kind: 'error', state });
-      } catch {
-        setFormError(feedbackErrorCopy.unavailable.description);
-      } finally {
-        setIsSubmitting(false);
-      }
-    },
-    [draft, endpoint, isSubmitting, view.kind]
-  );
-
-  function toggleTag(tag: string) {
-    setDraft((current) => ({
-      ...current,
-      criteriaTags: current.criteriaTags.includes(tag)
-        ? current.criteriaTags.filter((item) => item !== tag)
-        : [...current.criteriaTags, tag],
-    }));
-  }
+  const displayedFormError = errors.ratingScore?.message ?? formError;
 
   return (
     <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-8 text-nt-ink">
@@ -182,8 +200,8 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
             state={view.state}
             tenantSlug={tenantSlug}
             onRetry={() => {
-              setView({ kind: 'loading' });
-              setReloadKey((key) => key + 1);
+              setTerminalView(null);
+              void feedbackQuery.refetch();
             }}
           />
         ) : null}
@@ -205,35 +223,59 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
             <CardContent className="space-y-5">
               <FeedbackTicketSummary form={view.form} />
 
-              <form noValidate onSubmit={handleSubmit} className="space-y-5">
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium text-nt-ink">Mức độ hài lòng</legend>
-                  <StarRating
-                    value={draft.ratingScore}
-                    disabled={isSubmitting}
-                    onChange={(score) => {
-                      setFormError(null);
-                      setDraft((current) => ({ ...current, ratingScore: score }));
-                    }}
-                  />
-                </fieldset>
-
-                <CriteriaTags
-                  tags={view.form.availableCriteriaTags}
-                  selected={draft.criteriaTags}
-                  disabled={isSubmitting}
-                  onToggle={toggleTag}
+              <form noValidate onSubmit={handleSubmit(onValidSubmit)} className="space-y-5">
+                <Controller
+                  control={control}
+                  name="ratingScore"
+                  render={({ field }) => (
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-medium text-nt-ink">Mức độ hài lòng</legend>
+                      <StarRating
+                        value={field.value}
+                        disabled={isSubmitting}
+                        onChange={(score) => {
+                          clearErrors('ratingScore');
+                          setFormError(null);
+                          field.onChange(score);
+                        }}
+                      />
+                    </fieldset>
+                  )}
                 />
 
-                <CommentField
-                  value={draft.comment}
-                  disabled={isSubmitting}
-                  onChange={(comment) => setDraft((current) => ({ ...current, comment }))}
+                <Controller
+                  control={control}
+                  name="criteriaTags"
+                  render={({ field }) => (
+                    <CriteriaTags
+                      tags={view.form.availableCriteriaTags}
+                      selected={field.value}
+                      disabled={isSubmitting}
+                      onToggle={(tag) => {
+                        const nextTags = field.value.includes(tag)
+                          ? field.value.filter((item) => item !== tag)
+                          : [...field.value, tag];
+                        field.onChange(nextTags);
+                      }}
+                    />
+                  )}
                 />
 
-                {formError ? (
+                <Controller
+                  control={control}
+                  name="comment"
+                  render={({ field }) => (
+                    <CommentField
+                      value={field.value}
+                      disabled={isSubmitting}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+
+                {displayedFormError ? (
                   <p role="alert" className="text-sm font-medium text-nt-crimson-ink">
-                    {formError}
+                    {displayedFormError}
                   </p>
                 ) : null}
 

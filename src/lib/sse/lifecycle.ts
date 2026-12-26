@@ -25,11 +25,6 @@ export type SseEventSourceFactory = (url: string, withCredentials: boolean) => S
 
 export type SseTimerHandle = ReturnType<typeof globalThis.setTimeout>;
 
-export interface SseTimerApi {
-  setTimeout(callback: () => void, delayMs: number): SseTimerHandle;
-  clearTimeout(handle: SseTimerHandle): void;
-}
-
 export interface SseLifecycleEvent {
   eventName: string;
   payload: unknown;
@@ -68,15 +63,9 @@ export interface SseLifecycleOptions {
   withCredentials?: boolean;
   gracePeriodMs?: number;
   eventSourceFactory?: SseEventSourceFactory;
-  timers?: SseTimerApi;
   onStateChange?: (snapshot: SseConnectionSnapshot) => void;
   onEvent?: (event: SseLifecycleEvent) => void;
 }
-
-const defaultTimers: SseTimerApi = {
-  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
-  clearTimeout: (handle) => globalThis.clearTimeout(handle),
-};
 
 function createNativeEventSource(url: string, withCredentials: boolean): SseEventSourceLike {
   return new EventSource(url, { withCredentials });
@@ -106,7 +95,6 @@ export class SseLifecycle {
   private readonly withCredentials: boolean;
   private readonly gracePeriodMs: number;
   private readonly eventSourceFactory: SseEventSourceFactory;
-  private readonly timers: SseTimerApi;
   private readonly onStateChange?: (snapshot: SseConnectionSnapshot) => void;
   private readonly onEvent?: (event: SseLifecycleEvent) => void;
 
@@ -132,7 +120,6 @@ export class SseLifecycle {
     this.withCredentials = options.withCredentials ?? false;
     this.gracePeriodMs = options.gracePeriodMs ?? SSE_GRACE_PERIOD_MS;
     this.eventSourceFactory = options.eventSourceFactory ?? createNativeEventSource;
-    this.timers = options.timers ?? defaultTimers;
     this.onStateChange = options.onStateChange;
     this.onEvent = options.onEvent;
   }
@@ -310,7 +297,7 @@ export class SseLifecycle {
 
   private beginErrorEpisode(): void {
     if (this.graceTimer === null && !this.graceElapsed) {
-      this.graceTimer = this.timers.setTimeout(() => {
+      this.graceTimer = globalThis.setTimeout(() => {
         this.graceTimer = null;
         this.graceElapsed = true;
         if (this.state !== 'live' && this.state !== 'terminal') {
@@ -378,7 +365,7 @@ export class SseLifecycle {
 
   private scheduleReconnect(delayMs: number, url: string): void {
     this.clearReconnectTimer();
-    this.reconnectTimer = this.timers.setTimeout(
+    this.reconnectTimer = globalThis.setTimeout(
       () => {
         this.reconnectTimer = null;
         if (this.destroyed || this.state === 'terminal') {
@@ -452,14 +439,14 @@ export class SseLifecycle {
 
   private clearGraceTimer(): void {
     if (this.graceTimer !== null) {
-      this.timers.clearTimeout(this.graceTimer);
+      globalThis.clearTimeout(this.graceTimer);
       this.graceTimer = null;
     }
   }
 
   private clearReconnectTimer(): void {
     if (this.reconnectTimer !== null) {
-      this.timers.clearTimeout(this.reconnectTimer);
+      globalThis.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
   }

@@ -1,7 +1,9 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { RefreshCw } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -19,8 +21,9 @@ import { QuotaLimitField } from '@/features/platform/quota-limit-field';
 import {
   ENTERPRISE_QUOTA_PRESET,
   formatQuotaLimit,
-  validateQuotaInputs,
-  type TenantQuotaDto,
+  tenantQuotaFormSchema,
+  type TenantQuotaFormInput,
+  type TenantQuotaFormOutput,
 } from '@/features/platform/quota-preset';
 import type { TenantMonitoringRow, TenantStatus } from '@/features/platform/tenant.types';
 
@@ -39,6 +42,23 @@ interface QuotaErrorPayload {
   data?: Record<string, string>;
 }
 
+const QUOTA_FIELD_KEYS = [
+  'maxStaffs',
+  'dailyTicketQuota',
+  'maxServices',
+  'maxAppointments',
+] as const;
+
+function getDefaultQuotaValues(tenant: TenantMonitoringRow): TenantQuotaFormInput {
+  const initialQuotas = tenant.quotas;
+  return {
+    maxStaffs: initialQuotas?.maxStaffs ?? ENTERPRISE_QUOTA_PRESET.maxStaffs,
+    dailyTicketQuota: initialQuotas?.dailyTicketQuota ?? ENTERPRISE_QUOTA_PRESET.dailyTicketQuota,
+    maxServices: initialQuotas?.maxServices ?? ENTERPRISE_QUOTA_PRESET.maxServices,
+    maxAppointments: initialQuotas?.maxAppointments ?? ENTERPRISE_QUOTA_PRESET.maxAppointments,
+  };
+}
+
 /**
  * Tenant Quota Drawer (`/admin/tenants?tenant=<id>&drawer=quotas`, Ticket 05).
  * Enforces `ACTIVE`-only editing, `maxStaffs >= 1`, `Không giới hạn` (`-1`)
@@ -54,62 +74,54 @@ export function TenantQuotaDrawer({
   onActivateTenant,
 }: TenantQuotaDrawerProps) {
   const initialQuotas = tenant.quotas;
-  const [maxStaffs, setMaxStaffs] = useState<number | string>(
-    initialQuotas?.maxStaffs ?? ENTERPRISE_QUOTA_PRESET.maxStaffs
-  );
-  const [dailyTicketQuota, setDailyTicketQuota] = useState<number | string>(
-    initialQuotas?.dailyTicketQuota ?? ENTERPRISE_QUOTA_PRESET.dailyTicketQuota
-  );
-  const [maxServices, setMaxServices] = useState<number | string>(
-    initialQuotas?.maxServices ?? ENTERPRISE_QUOTA_PRESET.maxServices
-  );
-  const [maxAppointments, setMaxAppointments] = useState<number | string>(
-    initialQuotas?.maxAppointments ?? ENTERPRISE_QUOTA_PRESET.maxAppointments
-  );
   const [presetResetNonce, setPresetResetNonce] = useState(0);
-
-  const [isSaving, setIsSaving] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [sys005Failures, setSys005Failures] = useState(0);
   const [tenant013Status, setTenant013Status] = useState<TenantStatus | null>(null);
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<TenantQuotaFormInput, unknown, TenantQuotaFormOutput>({
+    resolver: zodResolver(tenantQuotaFormSchema),
+    defaultValues: getDefaultQuotaValues(tenant),
+  });
+
+  const previousTenantIdRef = useRef(tenant.id);
+  useEffect(() => {
+    if (previousTenantIdRef.current === tenant.id) {
+      return;
+    }
+    previousTenantIdRef.current = tenant.id;
+    reset(getDefaultQuotaValues(tenant));
+  }, [tenant, reset]);
 
   const effectiveStatus = tenant013Status ?? tenant.status;
   const isEditable = effectiveStatus === 'ACTIVE' && tenant013Status === null;
   const isNoQuotaState = effectiveStatus === 'PENDING_APPROVAL' || effectiveStatus === 'REJECTED';
 
   const handleApplyStandardQuota = () => {
-    setMaxStaffs(ENTERPRISE_QUOTA_PRESET.maxStaffs);
-    setDailyTicketQuota(ENTERPRISE_QUOTA_PRESET.dailyTicketQuota);
-    setMaxServices(ENTERPRISE_QUOTA_PRESET.maxServices);
-    setMaxAppointments(ENTERPRISE_QUOTA_PRESET.maxAppointments);
+    reset({
+      maxStaffs: ENTERPRISE_QUOTA_PRESET.maxStaffs,
+      dailyTicketQuota: ENTERPRISE_QUOTA_PRESET.dailyTicketQuota,
+      maxServices: ENTERPRISE_QUOTA_PRESET.maxServices,
+      maxAppointments: ENTERPRISE_QUOTA_PRESET.maxAppointments,
+    });
     setPresetResetNonce((prev) => prev + 1);
-    setFieldErrors({});
     setDrawerError(null);
   };
 
-  const submitQuotas = async () => {
-    setFieldErrors({});
+  const onValidSubmit = async (values: TenantQuotaFormOutput) => {
     setDrawerError(null);
 
-    const candidate: TenantQuotaDto = {
-      maxStaffs: maxStaffs === '' ? Number.NaN : Number(maxStaffs),
-      dailyTicketQuota: dailyTicketQuota === '' ? Number.NaN : Number(dailyTicketQuota),
-      maxServices: maxServices === '' ? Number.NaN : Number(maxServices),
-      maxAppointments: maxAppointments === '' ? Number.NaN : Number(maxAppointments),
-    };
-    const validated = validateQuotaInputs(candidate);
-    if (!validated.ok) {
-      setFieldErrors(validated.fieldErrors);
-      return;
-    }
-
-    setIsSaving(true);
     try {
       const response = await fetch(`/api/admin/tenants/${encodeURIComponent(tenant.id)}/quotas`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(validated.data),
+        body: JSON.stringify(values),
       });
 
       const payload = (await response.json()) as { success?: boolean } | QuotaErrorPayload;
@@ -119,8 +131,9 @@ export function TenantQuotaDrawer({
 
         if (err.errorCode === 'TENANT_012') {
           const activeCount = tenant.activeStaffCount;
-          setFieldErrors({
-            maxStaffs:
+          setError('maxStaffs', {
+            type: 'server',
+            message:
               typeof activeCount === 'number' && activeCount > 0
                 ? `Không thể đặt hạn ngạch nhân sự thấp hơn ${activeCount} nhân sự đang hoạt động.`
                 : 'Không thể đặt hạn ngạch nhân sự thấp hơn số nhân sự đang hoạt động.',
@@ -147,8 +160,17 @@ export function TenantQuotaDrawer({
         }
 
         if (err.errorCode === 'SYS_002' && err.data) {
-          setFieldErrors(err.data);
-          return;
+          let appliedFieldError = false;
+          for (const key of QUOTA_FIELD_KEYS) {
+            const message = err.data[key];
+            if (message) {
+              setError(key, { type: 'server', message });
+              appliedFieldError = true;
+            }
+          }
+          if (appliedFieldError) {
+            return;
+          }
         }
 
         setDrawerError(err.message ?? 'Không thể cập nhật hạn ngạch. Vui lòng thử lại.');
@@ -159,27 +181,24 @@ export function TenantQuotaDrawer({
       onUpdated();
     } catch {
       setDrawerError('Không thể kết nối đến nền tảng cập nhật hạn ngạch.');
-    } finally {
-      setIsSaving(false);
     }
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void submitQuotas();
+  const handleInvalidSubmit = () => {
+    setDrawerError(null);
   };
 
   return (
     <Drawer
       open
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !isSaving) {
+        if (!nextOpen && !isSubmitting) {
           onClose();
         }
       }}
     >
       <DrawerContent
-        preventClose={isSaving}
+        preventClose={isSubmitting}
         showCloseButton={false}
         overlayClassName="bg-nt-platform-rail/50"
         className="bg-nt-platform-surface"
@@ -198,7 +217,7 @@ export function TenantQuotaDrawer({
               </div>
             </DrawerDescription>
           </div>
-          <DrawerCloseButton disabled={isSaving} />
+          <DrawerCloseButton disabled={isSubmitting} />
         </DrawerHeader>
 
         <DrawerBody className="space-y-5 p-5">
@@ -222,8 +241,8 @@ export function TenantQuotaDrawer({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={isSaving}
-                  onClick={() => void submitQuotas()}
+                  disabled={isSubmitting}
+                  onClick={() => void handleSubmit(onValidSubmit, handleInvalidSubmit)()}
                   className="border-nt-crimson-ink text-xs"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -313,50 +332,79 @@ export function TenantQuotaDrawer({
               </div>
             </dl>
           ) : (
-            <form id="quota-drawer-form" onSubmit={handleSubmit} className="space-y-5" noValidate>
-              <QuotaLimitField
-                id="quota-max-staffs"
-                label="Hạn ngạch nhân sự tối đa"
-                value={maxStaffs}
-                onChange={setMaxStaffs}
-                error={fieldErrors.maxStaffs}
-                disabled={isSaving}
+            <form
+              id="quota-drawer-form"
+              onSubmit={handleSubmit(onValidSubmit, handleInvalidSubmit)}
+              className="space-y-5"
+              noValidate
+            >
+              <Controller
+                control={control}
+                name="maxStaffs"
+                render={({ field }) => (
+                  <QuotaLimitField
+                    id="quota-max-staffs"
+                    label="Hạn ngạch nhân sự tối đa"
+                    value={field.value}
+                    onChange={field.onChange}
+                    error={errors.maxStaffs?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
               />
 
-              <QuotaLimitField
-                key={`dailyTicketQuota-${presetResetNonce}`}
-                id="quota-dailyTicketQuota"
-                label="Hạn ngạch phiếu thứ tự mỗi ngày"
-                value={dailyTicketQuota}
-                onChange={setDailyTicketQuota}
-                allowUnlimited
-                fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.dailyTicketQuota}
-                error={fieldErrors.dailyTicketQuota}
-                disabled={isSaving}
+              <Controller
+                control={control}
+                name="dailyTicketQuota"
+                render={({ field }) => (
+                  <QuotaLimitField
+                    key={`dailyTicketQuota-${presetResetNonce}`}
+                    id="quota-dailyTicketQuota"
+                    label="Hạn ngạch phiếu thứ tự mỗi ngày"
+                    value={field.value}
+                    onChange={field.onChange}
+                    allowUnlimited
+                    fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.dailyTicketQuota}
+                    error={errors.dailyTicketQuota?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
               />
 
-              <QuotaLimitField
-                key={`maxServices-${presetResetNonce}`}
-                id="quota-maxServices"
-                label="Hạn ngạch dịch vụ"
-                value={maxServices}
-                onChange={setMaxServices}
-                allowUnlimited
-                fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxServices}
-                error={fieldErrors.maxServices}
-                disabled={isSaving}
+              <Controller
+                control={control}
+                name="maxServices"
+                render={({ field }) => (
+                  <QuotaLimitField
+                    key={`maxServices-${presetResetNonce}`}
+                    id="quota-maxServices"
+                    label="Hạn ngạch dịch vụ"
+                    value={field.value}
+                    onChange={field.onChange}
+                    allowUnlimited
+                    fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxServices}
+                    error={errors.maxServices?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
               />
 
-              <QuotaLimitField
-                key={`maxAppointments-${presetResetNonce}`}
-                id="quota-maxAppointments"
-                label="Hạn ngạch lịch hẹn tương lai"
-                value={maxAppointments}
-                onChange={setMaxAppointments}
-                allowUnlimited
-                fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxAppointments}
-                error={fieldErrors.maxAppointments}
-                disabled={isSaving}
+              <Controller
+                control={control}
+                name="maxAppointments"
+                render={({ field }) => (
+                  <QuotaLimitField
+                    key={`maxAppointments-${presetResetNonce}`}
+                    id="quota-maxAppointments"
+                    label="Hạn ngạch lịch hẹn tương lai"
+                    value={field.value}
+                    onChange={field.onChange}
+                    allowUnlimited
+                    fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxAppointments}
+                    error={errors.maxAppointments?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
               />
 
               <Button
@@ -373,12 +421,17 @@ export function TenantQuotaDrawer({
         </DrawerBody>
 
         <DrawerFooter className="p-4">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
             Đóng
           </Button>
           {isEditable ? (
-            <Button type="submit" variant="platform" form="quota-drawer-form" disabled={isSaving}>
-              {isSaving ? 'Đang lưu...' : 'Lưu hạn ngạch'}
+            <Button
+              type="submit"
+              variant="platform"
+              form="quota-drawer-form"
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Đang lưu...' : 'Lưu hạn ngạch'}
             </Button>
           ) : null}
         </DrawerFooter>

@@ -1149,31 +1149,15 @@ export async function collectFontAudit(page: Page): Promise<FontAuditResult> {
   return page.evaluate(async () => {
     await document.fonts.ready;
 
-    const beFaces = await document.fonts.load('400 16px "Be Vietnam Pro"', 'Tiếng Việt ấệữộ');
-    const beBoldFaces = await document.fonts.load('700 56px "Be Vietnam Pro"', 'ấệữộ');
-    const monoFaces = await document.fonts.load('600 12px "JetBrains Mono"', 'A-042 09:42');
-
     const normalizedFamily = (family: string): string => family.replace(/["']/g, '').trim();
-    const loadedFamilies = new Set<string>();
-    let beVietnamProFaceCount = 0;
-    let jetBrainsMonoFaceCount = 0;
-
-    document.fonts.forEach((face) => {
-      const family = normalizedFamily(face.family);
-      if (face.status === 'loaded') {
-        loadedFamilies.add(family);
-        if (family === 'Be Vietnam Pro') {
-          beVietnamProFaceCount += 1;
-        }
-        if (family === 'JetBrains Mono') {
-          jetBrainsMonoFaceCount += 1;
-        }
-      }
-    });
-
-    const bodyStyle = getComputedStyle(document.body);
-    const bodyFontSize = Number.parseFloat(bodyStyle.fontSize || '16') || 16;
-    const bodyLineHeight = Number.parseFloat(bodyStyle.lineHeight || '0') || bodyFontSize * 1.2;
+    const extractPrimaryFamily = (fontFamilyValue: string): string => {
+      const firstToken = fontFamilyValue.split(',')[0] ?? '';
+      return normalizedFamily(firstToken);
+    };
+    const isBeVietnamPro = (family: string): boolean =>
+      /be[\s_-]*vietnam[\s_-]*pro/i.test(family) && !/fallback/i.test(family);
+    const isJetBrainsMono = (family: string): boolean =>
+      /jetbrains[\s_-]*mono/i.test(family) && !/fallback/i.test(family);
 
     const diacriticProbe = document.createElement('span');
     diacriticProbe.textContent = 'ấệữộ';
@@ -1184,9 +1168,7 @@ export async function collectFontAudit(page: Page): Promise<FontAuditResult> {
     diacriticProbe.style.fontWeight = '700';
     diacriticProbe.style.lineHeight = '1.05';
     document.body.appendChild(diacriticProbe);
-    const diacriticProbeWidth = diacriticProbe.getBoundingClientRect().width;
     const diacriticProbeFontFamily = getComputedStyle(diacriticProbe).fontFamily;
-    diacriticProbe.remove();
 
     const monoProbe = document.createElement('span');
     monoProbe.textContent = 'A-042 09:42';
@@ -1195,7 +1177,38 @@ export async function collectFontAudit(page: Page): Promise<FontAuditResult> {
     monoProbe.style.fontFamily = 'var(--font-mono)';
     document.body.appendChild(monoProbe);
     const monoProbeFontFamily = getComputedStyle(monoProbe).fontFamily;
+
+    const sansPrimaryFamily = extractPrimaryFamily(diacriticProbeFontFamily) || 'Be Vietnam Pro';
+    const monoPrimaryFamily = extractPrimaryFamily(monoProbeFontFamily) || 'JetBrains Mono';
+
+    const beFaces = await document.fonts.load(`400 16px "${sansPrimaryFamily}"`, 'Tiếng Việt ấệữộ');
+    const beBoldFaces = await document.fonts.load(`700 56px "${sansPrimaryFamily}"`, 'ấệữộ');
+    const monoFaces = await document.fonts.load(`600 12px "${monoPrimaryFamily}"`, 'A-042 09:42');
+
+    const diacriticProbeWidth = diacriticProbe.getBoundingClientRect().width;
+    diacriticProbe.remove();
     monoProbe.remove();
+
+    const loadedFamilies = new Set<string>();
+    let beVietnamProFaceCount = 0;
+    let jetBrainsMonoFaceCount = 0;
+
+    document.fonts.forEach((face) => {
+      const family = normalizedFamily(face.family);
+      if (face.status === 'loaded') {
+        loadedFamilies.add(family);
+        if (isBeVietnamPro(family)) {
+          beVietnamProFaceCount += 1;
+        }
+        if (isJetBrainsMono(family)) {
+          jetBrainsMonoFaceCount += 1;
+        }
+      }
+    });
+
+    const bodyStyle = getComputedStyle(document.body);
+    const bodyFontSize = Number.parseFloat(bodyStyle.fontSize || '16') || 16;
+    const bodyLineHeight = Number.parseFloat(bodyStyle.lineHeight || '0') || bodyFontSize * 1.2;
 
     const beLoaded =
       beFaces.some((face) => face.status === 'loaded') ||
@@ -1214,7 +1227,7 @@ export async function collectFontAudit(page: Page): Promise<FontAuditResult> {
       bodyLineHeightRatio: Math.round((bodyLineHeight / bodyFontSize) * 100) / 100,
       diacriticProbeFontFamily,
       diacriticProbeWidth: Math.round(diacriticProbeWidth * 10) / 10,
-      diacriticFontCheck: document.fonts.check('700 56px "Be Vietnam Pro"', 'ấệữộ'),
+      diacriticFontCheck: document.fonts.check(`700 56px "${sansPrimaryFamily}"`, 'ấệữộ'),
       monoProbeFontFamily,
       loadedFamilies: [...loadedFamilies].sort(),
     };

@@ -6,31 +6,9 @@ import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useRef } from 'react';
 
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
-import {
-  PortalShell,
-  type PortalNavGroup,
-  type PortalShellTheme,
-} from '@/components/ui/portal-shell';
+import { PortalShell, type PortalNavGroup } from '@/components/ui/portal-shell';
 import { LogoutButton } from '@/features/auth/logout-button';
 import { cn } from '@/lib/utils';
-
-const PLATFORM_PORTAL_THEME: PortalShellTheme = {
-  shellClassName: 'bg-nt-platform-canvas text-nt-ink',
-  railClassName: 'bg-nt-platform-rail text-nt-on-brand',
-  railHeaderBorderClassName: 'border-nt-platform-banner',
-  railFooterBorderClassName: 'border-nt-platform-banner p-4',
-  mobileBarClassName: 'border-nt-platform-banner bg-nt-platform-rail text-nt-on-brand',
-  mobileBarButtonClassName:
-    'text-nt-lobby-muted hover:bg-nt-platform-banner hover:text-nt-on-brand',
-  navListClassName: 'p-3',
-  navItemBaseClassName: 'text-sm',
-  navItemActiveClassName: 'bg-nt-platform-accent text-nt-on-brand',
-  navItemInactiveClassName:
-    'text-nt-lobby-muted hover:bg-nt-platform-banner hover:text-nt-on-brand',
-  badgeClassName: 'bg-nt-amber-border text-nt-ink',
-  contentColumnClassName: 'overflow-x-auto',
-  mainClassName: 'p-4 sm:p-6',
-};
 
 export interface PlatformGovernanceShellProps {
   adminName: string;
@@ -163,7 +141,7 @@ export function PlatformGovernanceShell({
       asideLabel="Điều hướng quản trị nền tảng"
       navLabel="Điều hướng nền tảng"
       navGroups={navGroups}
-      theme={PLATFORM_PORTAL_THEME}
+      variant="platform"
       expandedWidthClassName="w-60"
       railHeader={() => (
         <div className="flex min-w-0 items-center gap-2.5">

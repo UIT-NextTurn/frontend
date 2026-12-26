@@ -23,7 +23,7 @@ describe('/[tenantSlug]/appointments/lookup', () => {
 
   it('opts the recovery route out of the Referer header', () => {
     expect(metadata.referrer).toBe('no-referrer');
-    expect(metadata.title).toBe('Tra cứu lịch hẹn — NextTurn');
+    expect(metadata.title).toBe('Tra cứu lịch hẹn');
   });
 
   it('mounts the standalone lookup experience inside CustomerWebShell for the route Tenant', async () => {
