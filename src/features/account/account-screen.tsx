@@ -13,7 +13,10 @@ import {
   logoutCustomerSession,
 } from '@/features/customer-auth/customer-otp-client';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
-import { EmailOtpSheet } from '@/features/customer-auth/email-otp-sheet';
+import {
+  EmailOtpSheet,
+  resetEmailOtpCooldownStore,
+} from '@/features/customer-auth/email-otp-sheet';
 import { focusRing } from '@/lib/focus-ring';
 import {
   clearAllCustomerLedger,
@@ -175,6 +178,7 @@ export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
       await logoutCustomerSession({ clearAll: true });
       syncGeneration.current += 1;
       clearAllCustomerLedger();
+      resetEmailOtpCooldownStore();
       setLedgerEntries([]);
       setSyncStates({});
       setLookupOverride(null);
