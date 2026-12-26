@@ -5,7 +5,15 @@ import { useState } from 'react';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 
-function ConfirmDialogHarness({ isPending = false }: { isPending?: boolean }) {
+function ConfirmDialogHarness({
+  isPending = false,
+  confirmDisabled = false,
+  onConfirm = jest.fn(),
+}: {
+  isPending?: boolean;
+  confirmDisabled?: boolean;
+  onConfirm?: () => void;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -17,12 +25,13 @@ function ConfirmDialogHarness({ isPending = false }: { isPending?: boolean }) {
       <ConfirmDialog
         open={open}
         onCancel={() => setOpen(false)}
-        onConfirm={jest.fn()}
+        onConfirm={onConfirm}
         title="Xóa bản ghi"
         description="Bản ghi sẽ bị gỡ khỏi danh sách đang hoạt động."
         confirmLabel="Xác nhận xóa"
         variant="destructive"
         isPending={isPending}
+        confirmDisabled={confirmDisabled}
       />
     </div>
   );
@@ -78,6 +87,37 @@ describe('ConfirmDialog', () => {
 
     await user.keyboard('{Escape}');
     expect(screen.getByRole('alertdialog', { name: 'Xóa bản ghi' })).toBeInTheDocument();
+  });
+
+  it('activates the focused confirm button on Enter', async () => {
+    const user = userEvent.setup();
+    const onConfirm = jest.fn();
+    render(<ConfirmDialogHarness onConfirm={onConfirm} />);
+
+    await user.click(screen.getByRole('button', { name: 'Mở xác nhận' }));
+    const confirmButton = screen.getByRole('button', { name: 'Xác nhận xóa' });
+    expect(document.activeElement).toBe(confirmButton);
+
+    await user.keyboard('{Enter}');
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('focuses cancel and prevents Enter from confirming when confirmDisabled is true', async () => {
+    const user = userEvent.setup();
+    const onConfirm = jest.fn();
+    render(<ConfirmDialogHarness confirmDisabled onConfirm={onConfirm} />);
+
+    await user.click(screen.getByRole('button', { name: 'Mở xác nhận' }));
+    const cancelButton = screen.getByRole('button', { name: 'Hủy' });
+    const confirmButton = screen.getByRole('button', { name: 'Xác nhận xóa' });
+    expect(confirmButton).toBeDisabled();
+    expect(document.activeElement).toBe(cancelButton);
+
+    await user.keyboard('{Enter}');
+    expect(onConfirm).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
   });
 
   it('assigns distinct IDs when multiple ConfirmDialog instances are rendered', () => {
