@@ -150,7 +150,7 @@ function DelegatedBookingSwitchCard({
             className={cn(
               'relative flex h-7 w-12 items-center rounded-full border transition-colors motion-reduce:transition-none',
               enabled
-                ? 'border-nt-tenant-brand-ink bg-nt-tenant-brand'
+                ? 'border-nt-tenant-brand-border bg-nt-tenant-brand'
                 : 'border-nt-rule-strong bg-nt-well'
             )}
           >

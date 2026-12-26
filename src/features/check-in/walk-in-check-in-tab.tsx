@@ -242,7 +242,7 @@ export function WalkInCheckInTab({
                     ) : null}
                   </span>
                   {service.price !== null ? (
-                    <span className="font-tabular shrink-0 text-xs font-semibold text-nt-brand">
+                    <span className="font-tabular shrink-0 text-xs font-semibold text-nt-brand-ink">
                       {formatVnd(service.price)}
                     </span>
                   ) : null}
@@ -268,7 +268,7 @@ export function WalkInCheckInTab({
               size="sm"
               aria-expanded={showPhoneLessHelp}
               onClick={() => setShowPhoneLessHelp((open) => !open)}
-              className="gap-1 px-2 text-xs text-nt-brand hover:underline"
+              className="gap-1 px-2 text-xs text-nt-brand-ink hover:underline"
             >
               <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Không có số điện thoại?</span>
@@ -311,7 +311,7 @@ export function WalkInCheckInTab({
                 type="button"
                 variant="outline"
                 onClick={handleUseCompanionPhone}
-                className="w-full border-nt-brand bg-nt-surface text-xs text-nt-brand hover:bg-nt-brand-wash"
+                className="w-full border-nt-brand-border bg-nt-surface text-xs text-nt-brand-ink hover:bg-nt-brand-wash"
               >
                 <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Dùng số của người đi cùng</span>

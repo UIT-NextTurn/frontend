@@ -140,7 +140,7 @@ export function TicketRecoveryScreen({
           className="rounded-nt-pane border border-nt-rule bg-nt-customer-card p-5"
         >
           <div className="flex items-center gap-2">
-            <Ticket className="h-4 w-4 text-nt-brand" aria-hidden="true" />
+            <Ticket className="h-4 w-4 text-nt-brand-ink" aria-hidden="true" />
             <h2 id="device-tickets-heading" className="text-base font-semibold text-nt-ink">
               Phiếu trên thiết bị hôm nay
             </h2>
@@ -156,7 +156,7 @@ export function TicketRecoveryScreen({
                 <li key={entry.ticketCode}>
                   <Link
                     href={`/${encodeURIComponent(tenantSlug)}/tickets/${encodeURIComponent(entry.ticketCode)}`}
-                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-rule-strong bg-nt-paper px-4 py-3 transition-colors hover:border-nt-brand"
+                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-rule-strong bg-nt-paper px-4 py-3 transition-colors hover:border-nt-brand-border"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -183,7 +183,7 @@ export function TicketRecoveryScreen({
           className="rounded-nt-pane border border-nt-rule bg-nt-customer-card p-5"
         >
           <div className="flex items-center gap-2">
-            <Phone className="h-4 w-4 text-nt-brand" aria-hidden="true" />
+            <Phone className="h-4 w-4 text-nt-brand-ink" aria-hidden="true" />
             <h2 id="phone-recover-heading" className="text-base font-semibold text-nt-ink">
               Tra cứu bằng số điện thoại
             </h2>
@@ -245,7 +245,7 @@ export function TicketRecoveryScreen({
               </p>
               <Link
                 href={`/${encodeURIComponent(tenantSlug)}/book`}
-                className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-nt-brand hover:underline"
+                className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-nt-brand-ink hover:underline"
               >
                 <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Đặt lịch hẹn</span>
@@ -259,7 +259,7 @@ export function TicketRecoveryScreen({
                 <li key={ticket.ticketCode}>
                   <Link
                     href={`/${encodeURIComponent(tenantSlug)}/tickets/${encodeURIComponent(ticket.ticketCode)}`}
-                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-brand bg-nt-brand-wash/40 px-4 py-3 transition-colors hover:border-nt-brand"
+                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash/40 px-4 py-3 transition-colors hover:border-nt-brand-border"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -272,7 +272,9 @@ export function TicketRecoveryScreen({
                         {ticket.serviceName ?? 'Dịch vụ tại quầy'}
                       </p>
                     </div>
-                    <span className="shrink-0 text-xs font-semibold text-nt-brand">Mở phiếu</span>
+                    <span className="shrink-0 text-xs font-semibold text-nt-brand-ink">
+                      Mở phiếu
+                    </span>
                   </Link>
                 </li>
               ))}

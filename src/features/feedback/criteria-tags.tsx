@@ -37,7 +37,7 @@ export function CriteriaTags({ tags, selected, onToggle, disabled = false }: Cri
             className={cn(
               'gap-1.5 rounded-full px-4 py-2 font-medium',
               isSelected
-                ? 'border-nt-brand bg-nt-brand-wash text-nt-brand hover:bg-nt-brand-wash'
+                ? 'border-nt-brand-border bg-nt-brand-wash text-nt-brand-ink hover:bg-nt-brand-wash'
                 : 'border-nt-rule-strong bg-nt-surface text-nt-ink-muted'
             )}
           >

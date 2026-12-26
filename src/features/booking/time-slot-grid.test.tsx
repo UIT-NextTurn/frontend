@@ -141,7 +141,7 @@ describe('TimeSlotGrid', () => {
     expect(firstButton).toHaveAttribute('aria-pressed', 'true');
     expect(firstButton.className).toMatch(/\bring-1\b/);
     expect(firstButton.className).toMatch(/\bring-inset\b/);
-    expect(firstButton.className).toMatch(/\bring-nt-tenant-brand\b/);
+    expect(firstButton.className).toMatch(/\bring-nt-tenant-brand-border\b/);
     expect(firstButton.className).toMatch(/\bforced-colors:border-2\b/);
 
     const firstIndicator = firstButton.querySelector('[data-selected-indicator="true"]');

@@ -1505,7 +1505,7 @@ describe('AppointmentBookingScreen', () => {
     await user.click(delegatedSwitch);
 
     expect(delegatedSwitch).toHaveAttribute('aria-checked', 'true');
-    expect(track).toHaveClass('border-nt-tenant-brand-ink', 'bg-nt-tenant-brand');
+    expect(track).toHaveClass('border-nt-tenant-brand-border', 'bg-nt-tenant-brand');
     expect(track).not.toHaveClass('border-nt-tenant-brand');
     expect(thumb).toHaveClass('bg-nt-tenant-brand-contrast');
     expect(thumb).not.toHaveClass('bg-nt-customer-card', 'bg-nt-ink-muted');

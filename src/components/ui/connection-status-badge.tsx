@@ -1,6 +1,7 @@
 import { cva } from 'class-variance-authority';
 import type { ComponentProps } from 'react';
 
+import { focusRing } from '@/lib/focus-ring';
 import type { SseStatusLabel } from '@/lib/sse/types';
 import { cn } from '@/lib/utils';
 
@@ -15,7 +16,7 @@ const connectionStatusBadgeVariants = cva(
   {
     variants: {
       label: {
-        syncing: 'border-nt-brand-border bg-nt-brand-wash text-nt-brand',
+        syncing: 'border-nt-brand-border bg-nt-brand-wash text-nt-brand-ink',
         disconnected: 'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink',
       },
     },
@@ -28,7 +29,7 @@ const connectionStatusBadgeVariants = cva(
 const connectionStatusDotVariants = cva('h-1.5 w-1.5 shrink-0 rounded-full', {
   variants: {
     label: {
-      syncing: 'bg-nt-brand',
+      syncing: 'bg-nt-brand-ink',
       disconnected: 'bg-nt-crimson-ink',
     },
   },
@@ -37,8 +38,10 @@ const connectionStatusDotVariants = cva('h-1.5 w-1.5 shrink-0 rounded-full', {
   },
 });
 
-const refreshButtonClassName =
-  'inline-flex min-h-11 items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm font-semibold text-nt-ink transition-colors hover:bg-nt-well focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nt-brand';
+const refreshButtonClassName = cn(
+  'inline-flex min-h-11 items-center justify-center rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm font-semibold text-nt-ink transition-colors hover:bg-nt-well',
+  focusRing()
+);
 
 export interface ConnectionStatusBadgeProps extends Omit<ComponentProps<'span'>, 'children'> {
   label: SseStatusLabel;

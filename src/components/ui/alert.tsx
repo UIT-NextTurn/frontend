@@ -9,7 +9,7 @@ export const alertVariants = cva(
     variants: {
       variant: {
         default: 'border-nt-rule bg-nt-well text-nt-ink [&>svg]:text-nt-ink-muted',
-        info: 'border-nt-brand-border bg-nt-brand-wash text-nt-brand-strong [&>svg]:text-nt-brand',
+        info: 'border-nt-brand-border bg-nt-brand-wash text-nt-brand-ink [&>svg]:text-nt-brand-ink',
         success: 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink [&>svg]:text-nt-moss-ink',
         warning:
           'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink [&>svg]:text-nt-amber-ink',

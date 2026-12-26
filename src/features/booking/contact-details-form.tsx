@@ -301,7 +301,7 @@ export function ContactDetailsForm({
                 aria-required="true"
                 aria-invalid={errors.phoneAttested ? true : undefined}
                 aria-describedby={errors.phoneAttested ? attestErrorId : undefined}
-                className="mt-1 h-4 w-4 shrink-0 rounded border-nt-rule-strong accent-nt-tenant-brand"
+                className="mt-1 h-4 w-4 shrink-0 rounded border-nt-rule-strong accent-nt-tenant-brand-ink"
                 {...register('phoneAttested')}
               />
               <span className="text-xs leading-relaxed text-nt-ink">
@@ -321,7 +321,7 @@ export function ContactDetailsForm({
         label="Email xác nhận"
         labelAction={
           emailLocked ? (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-nt-brand">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-nt-brand-ink">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               Đã khóa theo email đã xác minh
             </span>

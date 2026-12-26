@@ -6,6 +6,7 @@ interface TenantBrandStyle extends CSSProperties {
   '--nt-tenant-brand': string;
   '--nt-tenant-brand-contrast': string;
   '--nt-tenant-brand-ink': string;
+  '--nt-tenant-brand-border': string;
   '--nt-tenant-focus-ring': string;
 }
 
@@ -16,9 +17,9 @@ export interface TenantLayoutProps {
 
 /**
  * Shared Tenant route wrapper. It injects the white-label brand pair and
- * surface-tested ink/focus tokens as inline custom properties so only Customer
- * mode surfaces and the Tenant header strip consume them; Operational, Lobby
- * Display, and Platform Governance palettes keep their fixed global tokens.
+ * surface-tested ink/border/focus tokens as inline custom properties so only
+ * Customer mode surfaces and the Tenant header strip consume them; Operational,
+ * Lobby Display, and Platform Governance palettes keep their fixed global tokens.
  */
 export default async function TenantLayout({ children, params }: TenantLayoutProps) {
   const { tenantSlug } = await params;
@@ -27,6 +28,7 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
     '--nt-tenant-brand': branding.brand,
     '--nt-tenant-brand-contrast': branding.contrast,
     '--nt-tenant-brand-ink': branding.brandInk,
+    '--nt-tenant-brand-border': branding.brandBorder,
     '--nt-tenant-focus-ring': branding.focusRing,
   };
 
