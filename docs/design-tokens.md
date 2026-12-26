@@ -145,6 +145,7 @@ High-contrast solid `:focus-visible` outline colors (WCAG 2.2 SC 1.4.11 and SC 2
 | `--nt-shadow-calling` | `0 4px 14px rgba(19, 34, 29, 0.08), 0 0 0 1px #f59e0b` | Urgent calling banner and card |
 | `--nt-shadow-popover` | `0 8px 20px -4px rgba(19, 34, 29, 0.1), 0 0 0 1px #d4dcd8` | Floating popovers and menus |
 | `--nt-shadow-modal` | `0 24px 48px -12px rgba(19, 34, 29, 0.18), 0 0 0 1px #d4dcd8` | Modal dialogs and side drawers |
+| `--nt-shadow-skip-link-focus` | `0 0 0 6px var(--nt-surface), var(--nt-shadow-modal)` | Opaque light halo and modal elevation for two-color `SkipLink` focus indicator |
 
 Operational panes stay flat: `1px solid` rules and no drop shadow. Shadows are reserved for active interaction layers.
 

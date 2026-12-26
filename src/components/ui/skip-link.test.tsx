@@ -31,24 +31,18 @@ describe('SkipLink', () => {
     expect(link).toHaveAttribute('href', '#custom-target');
   });
 
-  it('uses a native 2px CSS focus outline for Forced Colors compatibility and supports inverse focusTone', () => {
-    const { rerender } = render(<SkipLink />);
+  it('uses a two-color focus indicator with native 2px CSS outline and opaque light halo for Forced Colors and light/dark surface contrast', () => {
+    render(<SkipLink />);
 
-    const defaultLink = screen.getByRole('link', { name: 'Chuyển đến nội dung chính' });
-    const defaultTokens = defaultLink.className.split(/\s+/);
-    expect(defaultTokens).toContain('focus:outline-2');
-    expect(defaultTokens).toContain('focus:outline-offset-2');
-    expect(defaultTokens).toContain('focus:outline-nt-focus-ring');
-    expect(defaultTokens).not.toContain('focus:outline-none');
-    expect(defaultLink.className).not.toContain('focus:ring-');
-
-    rerender(<SkipLink focusTone="inverse" />);
-    const inverseLink = screen.getByRole('link', { name: 'Chuyển đến nội dung chính' });
-    const inverseTokens = inverseLink.className.split(/\s+/);
-    expect(inverseTokens).toContain('focus:outline-2');
-    expect(inverseTokens).toContain('focus:outline-offset-2');
-    expect(inverseTokens).toContain('focus:outline-nt-focus-ring-inverse');
-    expect(inverseTokens).not.toContain('focus:outline-nt-focus-ring');
-    expect(inverseTokens).not.toContain('focus:outline-none');
+    const link = screen.getByRole('link', { name: 'Chuyển đến nội dung chính' });
+    const tokens = link.className.split(/\s+/);
+    expect(tokens).toContain('focus:outline-2');
+    expect(tokens).toContain('focus:outline-offset-2');
+    expect(tokens).toContain('focus:outline-nt-focus-ring');
+    expect(tokens).toContain('focus:shadow-nt-skip-link-focus');
+    expect(tokens).not.toContain('focus:outline-none');
+    expect(tokens).not.toContain('focus:outline-nt-focus-ring-inverse');
+    expect(tokens).not.toContain('focus:shadow-nt-modal');
+    expect(link.className).not.toContain('focus:ring-');
   });
 });
