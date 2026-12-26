@@ -4,22 +4,7 @@ import { Building2, LayoutDashboard, Shield } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { PortalShell, type PortalNavGroup, type PortalShellTheme } from './portal-shell';
-
-const TEST_THEME: PortalShellTheme = {
-  shellClassName: 'bg-nt-paper text-nt-ink',
-  railClassName: 'border-r border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
-  railHeaderBorderClassName: 'border-nt-on-brand/15',
-  railFooterBorderClassName: 'border-nt-on-brand/15 p-2.5',
-  mobileBarClassName: 'border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
-  mobileBarButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-  collapseButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-  navListClassName: 'px-2 py-3',
-  navItemActiveClassName: 'bg-nt-brand text-nt-on-brand font-semibold',
-  navItemInactiveClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-  navGroupLabelClassName: 'text-nt-on-brand/60',
-  navGroupDividerClassName: 'border-nt-on-brand/15',
-};
+import { PortalShell, type PortalNavGroup } from './portal-shell';
 
 const TEST_GROUPS: PortalNavGroup[] = [
   {
@@ -60,7 +45,7 @@ function CollapsibleHarness() {
       asideLabel="Điều hướng cổng kiểm thử"
       navLabel="Menu chính"
       navGroups={TEST_GROUPS}
-      theme={TEST_THEME}
+      variant="operational"
       collapsible
       collapsed={collapsed}
       onToggleCollapse={() => setCollapsed((prev) => !prev)}
@@ -186,7 +171,7 @@ describe('PortalShell', () => {
         asideLabel="Điều hướng cổng kiểm thử"
         navLabel="Menu chính"
         navGroups={TEST_GROUPS}
-        theme={TEST_THEME}
+        variant="operational"
         dataMode="operational"
         railHeader={() => <span>Cổng kiểm thử</span>}
         railFooter={() => <Button type="button">Đăng xuất</Button>}
@@ -242,7 +227,7 @@ describe('PortalShell', () => {
         asideLabel="Điều hướng cổng kiểm thử"
         navLabel="Menu chính"
         navGroups={TEST_GROUPS}
-        theme={TEST_THEME}
+        variant="operational"
         topBanner={<div data-testid="portal-top-banner">Biểu ngữ hệ thống</div>}
         railHeader={() => <span>Cổng kiểm thử</span>}
         railFooter={() => <Button type="button">Đăng xuất</Button>}
@@ -267,5 +252,28 @@ describe('PortalShell', () => {
       'print:hidden'
     );
     expect(screen.getByTestId('portal-drawer-backdrop')).toHaveClass('print:hidden');
+  });
+
+  it('applies Platform Governance surface tokens when variant="platform"', () => {
+    const { container } = render(
+      <PortalShell
+        asideLabel="Điều hướng quản trị nền tảng"
+        navLabel="Điều hướng nền tảng"
+        navGroups={TEST_GROUPS}
+        variant="platform"
+        expandedWidthClassName="w-60"
+        railHeader={() => <span>Quản trị nền tảng</span>}
+        railFooter={() => <Button type="button">Đăng xuất</Button>}
+      >
+        <div>Nội dung nền tảng</div>
+      </PortalShell>
+    );
+
+    expect(container.firstElementChild).toHaveClass('bg-nt-platform-canvas');
+    const aside = screen.getByLabelText('Điều hướng quản trị nền tảng');
+    expect(aside).toHaveClass('bg-nt-platform-rail', 'w-60');
+    expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveClass('bg-nt-platform-accent');
+    expect(screen.getByRole('main')).toHaveClass('p-4', 'sm:p-6');
+    expect(document.querySelector('[data-pending-badge="true"]')).toHaveTextContent('3');
   });
 });

@@ -5,7 +5,7 @@ import { TableSkeleton } from '@/components/ui/skeleton';
 import { ServiceCatalogScreen } from '@/features/tenant-admin/services/service-catalog-screen';
 
 export const metadata: Metadata = {
-  title: 'Danh mục dịch vụ — NextTurn',
+  title: 'Danh mục dịch vụ',
 };
 
 export interface TenantServicesPageProps {

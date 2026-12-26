@@ -109,6 +109,29 @@ export const counterIntakeAppointmentRequestSchema = z
 
 export type CounterIntakeAppointmentRequest = z.infer<typeof counterIntakeAppointmentRequestSchema>;
 
+export const counterWalkInFormSchema = z.object({
+  serviceId: z.string().trim().min(1, 'Vui lòng chọn dịch vụ.'),
+  customerPhone: z
+    .string()
+    .trim()
+    .regex(COUNTER_WALK_IN_PHONE_PATTERN, 'Vui lòng nhập số điện thoại gồm đúng 10 chữ số.')
+    .refine(
+      (value) => value !== COUNTER_WALK_IN_PLACEHOLDER_PHONE,
+      'Vui lòng nhập số điện thoại thật gồm 10 chữ số (không dùng số giữ chỗ).'
+    ),
+  customerName: z.string().max(150, 'Họ tên không vượt quá 150 ký tự.').optional(),
+});
+
+export type CounterWalkInFormInput = z.input<typeof counterWalkInFormSchema>;
+export type CounterWalkInFormOutput = z.output<typeof counterWalkInFormSchema>;
+
+export const counterAppointmentFormSchema = z.object({
+  appointmentInput: z.string().trim().min(1, 'Vui lòng nhập mã lịch hẹn hoặc mã QR lịch hẹn.'),
+});
+
+export type CounterAppointmentFormInput = z.input<typeof counterAppointmentFormSchema>;
+export type CounterAppointmentFormOutput = z.output<typeof counterAppointmentFormSchema>;
+
 export const counterIntakeWalkInRequestSchema = z.object({
   receptionPointId: z.string().trim().min(1),
   serviceId: z

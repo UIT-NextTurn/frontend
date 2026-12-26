@@ -1,17 +1,34 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useTenantDashboardStream } from '@/features/dashboard/use-tenant-dashboard-stream';
 import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
-import type { SseLifecycleEvent } from '@/lib/sse/lifecycle';
+import {
+  INITIAL_SSE_CONNECTION_SNAPSHOT,
+  LOST_SSE_CONNECTION_SNAPSHOT,
+  SseLifecycle,
+  type SseConnectionSnapshot,
+  type SseEventSourceFactory,
+} from '@/lib/sse/lifecycle';
 import type { SseConnectionState, SseStatusLabel } from '@/lib/sse/types';
 
 import { projectDashboardSseEvent, type DashboardSseProjection } from './overview-model';
+import {
+  DEFAULT_TENANT_DASHBOARD_LOGIN_PATH,
+  TENANT_DASHBOARD_STREAM_EVENT_NAMES,
+  TENANT_DASHBOARD_STREAM_PATH,
+  bootstrapTenantDashboardStream,
+  createTenantDashboardRecoveryPolicy,
+  defaultTenantDashboardNavigate,
+  type TenantDashboardBootstrap,
+  type TenantDashboardBootstrapResult,
+  type TenantDashboardNavigate,
+  type TenantDashboardRecoveryPolicy,
+} from './overview-stream';
 import {
   servicePerformanceAnalyticsSchema,
   tenantDashboardOverviewSchema,
@@ -117,6 +134,13 @@ async function fetchOvertimeAlerts(signal: AbortSignal): Promise<CounterOvertime
   return parsed.data.counterOvertimeAlerts;
 }
 
+export interface UseLiveOverviewOptions {
+  loginPath?: string;
+  bootstrap?: TenantDashboardBootstrap;
+  navigate?: TenantDashboardNavigate;
+  eventSourceFactory?: SseEventSourceFactory;
+}
+
 export interface LiveOverviewResult {
   overview: TenantDashboardOverview | null;
   overtimeAlerts: CounterOvertimeAlert[];
@@ -134,13 +158,22 @@ export interface LiveOverviewResult {
  * Live Operations Overview data hook for `/<tenantSlug>/tenant`.
  *
  * Performs the initial REST paint through the same-origin Tenant Administrator
- * BFF routes, then connects the TRK-02 Tenant Dashboard SSE engine. Every named
+ * BFF routes, then bootstraps the `nt_stream_session` cookie and opens one
+ * authenticated same-origin `EventSource` through `SseLifecycle`. Every named
  * KPI event replaces the overview snapshot wholesale; queries disable focus,
  * reconnect, and interval refetch so no REST polling runs in the background.
  * Manual `Làm mới` resets the stream guard and explicitly refetches both the
  * overview KPIs and today's `counterOvertimeAlerts`.
  */
-export function useLiveOverview(tenantSlug: string): LiveOverviewResult {
+export function useLiveOverview(
+  tenantSlug: string,
+  {
+    loginPath = DEFAULT_TENANT_DASHBOARD_LOGIN_PATH,
+    bootstrap = bootstrapTenantDashboardStream,
+    navigate = defaultTenantDashboardNavigate,
+    eventSourceFactory,
+  }: UseLiveOverviewOptions = {}
+): LiveOverviewResult {
   const overviewQuery = useQuery<TenantDashboardOverview, Error>({
     queryKey: overviewQueryKeys.overview(tenantSlug),
     queryFn: ({ signal }) => fetchOverview(signal),
@@ -160,25 +193,107 @@ export function useLiveOverview(tenantSlug: string): LiveOverviewResult {
   });
 
   const initialFetchCompleted = overviewQuery.isFetched && alertsQuery.isFetched;
-  const stream = useTenantDashboardStream({ enabled: initialFetchCompleted });
+  const [connection, setConnection] = useState<SseConnectionSnapshot>(
+    INITIAL_SSE_CONNECTION_SNAPSHOT
+  );
+  const [projection, setProjection] = useState<DashboardSseProjection | null>(null);
 
-  const [projectionState, setProjectionState] = useState<{
-    source: SseLifecycleEvent | null;
-    projection: DashboardSseProjection | null;
-  }>({ source: null, projection: null });
-  const lastEvent = stream.lastEvent;
+  const bootstrapRef = useRef(bootstrap);
+  const navigateRef = useRef(navigate);
+  const policyRef = useRef<TenantDashboardRecoveryPolicy | null>(null);
+  const openStreamRef = useRef<((priorLabel?: SseStatusLabel) => void) | null>(null);
+  const connectionLabelRef = useRef<SseStatusLabel>(INITIAL_SSE_CONNECTION_SNAPSHOT.label);
 
-  if (lastEvent !== projectionState.source) {
-    const nextProjection = lastEvent
-      ? projectDashboardSseEvent(lastEvent.eventName, lastEvent.payload)
-      : null;
-    setProjectionState({
-      source: lastEvent,
-      projection: nextProjection ?? projectionState.projection,
+  useEffect(() => {
+    bootstrapRef.current = bootstrap;
+    navigateRef.current = navigate;
+  });
+
+  useEffect(() => {
+    if (!initialFetchCompleted) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const runBootstrap = (): Promise<TenantDashboardBootstrapResult> => bootstrapRef.current();
+
+    const updateConnection = (snapshot: SseConnectionSnapshot): void => {
+      connectionLabelRef.current = snapshot.label;
+      setConnection(snapshot);
+    };
+
+    function openStream(priorLabel?: SseStatusLabel): void {
+      if (cancelled) {
+        return;
+      }
+
+      lifecycle.refresh(priorLabel);
+    }
+
+    const policy = createTenantDashboardRecoveryPolicy({
+      loginPath,
+      bootstrap: runBootstrap,
+      navigate: (path) => navigateRef.current(path),
+      onReconnectReady: () => {
+        if (!cancelled) {
+          openStream();
+        }
+      },
     });
-  }
 
-  const projection = projectionState.projection;
+    const lifecycle = new SseLifecycle({
+      url: TENANT_DASHBOARD_STREAM_PATH,
+      eventNames: TENANT_DASHBOARD_STREAM_EVENT_NAMES,
+      recovery: policy,
+      withCredentials: true,
+      eventSourceFactory,
+      onStateChange: (snapshot) => {
+        if (!cancelled) {
+          updateConnection(snapshot);
+        }
+      },
+      onEvent: (event) => {
+        if (cancelled) {
+          return;
+        }
+
+        const nextProjection = projectDashboardSseEvent(event.eventName, event.payload);
+        if (nextProjection) {
+          setProjection(nextProjection);
+        }
+
+        if (event.eventName === 'SESSION_REVOKED') {
+          lifecycle.recoverNow();
+        }
+      },
+    });
+
+    policyRef.current = policy;
+    openStreamRef.current = openStream;
+
+    void (async () => {
+      const outcome = await policy.start();
+      if (cancelled || outcome.outcome === 'cancelled') {
+        return;
+      }
+
+      if (outcome.outcome === 'ready') {
+        openStream();
+        return;
+      }
+
+      updateConnection(LOST_SSE_CONNECTION_SNAPSHOT);
+    })();
+
+    return () => {
+      cancelled = true;
+      policyRef.current = null;
+      openStreamRef.current = null;
+      policy.destroy();
+      lifecycle.destroy();
+    };
+  }, [initialFetchCompleted, loginPath, eventSourceFactory]);
 
   const overviewError = overviewQuery.error
     ? resolveErrorMessage(overviewQuery.error, OVERVIEW_LOAD_ERROR)
@@ -187,17 +302,34 @@ export function useLiveOverview(tenantSlug: string): LiveOverviewResult {
     ? resolveErrorMessage(alertsQuery.error, ALERTS_LOAD_ERROR)
     : null;
 
-  const refreshStream = stream.refresh;
   const refetchOverview = overviewQuery.refetch;
   const refetchAlerts = alertsQuery.refetch;
   const refresh = useCallback(() => {
-    setProjectionState((current) =>
-      current.projection === null ? current : { ...current, projection: null }
-    );
-    refreshStream();
+    setProjection(null);
+
+    const policy = policyRef.current;
+    if (policy) {
+      const priorLabel = connectionLabelRef.current;
+
+      void (async () => {
+        const outcome = await policy.refresh();
+        if (outcome.outcome === 'cancelled' || policyRef.current !== policy) {
+          return;
+        }
+
+        if (outcome.outcome === 'ready') {
+          openStreamRef.current?.(priorLabel);
+          return;
+        }
+
+        connectionLabelRef.current = LOST_SSE_CONNECTION_SNAPSHOT.label;
+        setConnection(LOST_SSE_CONNECTION_SNAPSHOT);
+      })();
+    }
+
     void refetchOverview();
     void refetchAlerts();
-  }, [refreshStream, refetchOverview, refetchAlerts]);
+  }, [refetchOverview, refetchAlerts]);
 
   return {
     overview: projection ? projection.overview : (overviewQuery.data ?? null),
@@ -206,8 +338,8 @@ export function useLiveOverview(tenantSlug: string): LiveOverviewResult {
     alertsError,
     lastEventOccurredAt: projection ? projection.occurredAt : null,
     isLoading: overviewQuery.isPending,
-    connectionState: stream.state,
-    connectionLabel: stream.label,
+    connectionState: connection.state,
+    connectionLabel: connection.label,
     refresh,
   };
 }

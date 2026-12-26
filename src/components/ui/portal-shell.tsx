@@ -17,7 +17,6 @@ export interface PortalNavItem {
   icon: LucideIcon;
   active?: boolean;
   disabled?: boolean;
-  disabledHint?: string;
   badge?: number | string | null;
   badgeDataAttr?: boolean;
 }
@@ -28,7 +27,9 @@ export interface PortalNavGroup {
   items: PortalNavItem[];
 }
 
-export interface PortalShellTheme {
+export type PortalShellVariant = 'operational' | 'platform';
+
+interface PortalShellPreset {
   shellClassName: string;
   railClassName: string;
   railHeaderBorderClassName: string;
@@ -36,18 +37,54 @@ export interface PortalShellTheme {
   mobileBarClassName: string;
   mobileBarButtonClassName: string;
   collapseButtonClassName?: string;
-  navListClassName?: string;
-  navItemBaseClassName?: string;
+  navListClassName: string;
+  navItemBaseClassName: string;
   navItemActiveClassName: string;
   navItemInactiveClassName: string;
-  navItemDisabledClassName?: string;
   navItemIndicatorClassName?: string;
   navGroupLabelClassName?: string;
   navGroupDividerClassName?: string;
   badgeClassName?: string;
-  contentColumnClassName?: string;
+  contentColumnClassName: string;
   mainClassName?: string;
 }
+
+const PORTAL_SHELL_PRESETS: Record<PortalShellVariant, PortalShellPreset> = {
+  operational: {
+    shellClassName: 'bg-nt-paper text-nt-ink',
+    railClassName: 'border-r border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
+    railHeaderBorderClassName: 'border-nt-on-brand/15',
+    railFooterBorderClassName: 'border-nt-on-brand/15',
+    mobileBarClassName: 'border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
+    mobileBarButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
+    collapseButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
+    navListClassName: 'px-2 py-3',
+    navItemBaseClassName: 'text-xs',
+    navItemActiveClassName: 'bg-nt-brand text-nt-on-brand font-semibold',
+    navItemInactiveClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
+    navItemIndicatorClassName: 'bg-nt-brand-border',
+    navGroupLabelClassName: 'text-nt-on-brand/60',
+    navGroupDividerClassName: 'border-nt-on-brand/15',
+    contentColumnClassName: 'overflow-x-auto bg-nt-paper',
+  },
+  platform: {
+    shellClassName: 'bg-nt-platform-canvas text-nt-ink',
+    railClassName: 'bg-nt-platform-rail text-nt-on-brand',
+    railHeaderBorderClassName: 'border-nt-platform-banner',
+    railFooterBorderClassName: 'border-nt-platform-banner p-4',
+    mobileBarClassName: 'border-nt-platform-banner bg-nt-platform-rail text-nt-on-brand',
+    mobileBarButtonClassName:
+      'text-nt-lobby-muted hover:bg-nt-platform-banner hover:text-nt-on-brand',
+    navListClassName: 'p-3',
+    navItemBaseClassName: 'text-sm',
+    navItemActiveClassName: 'bg-nt-platform-accent text-nt-on-brand',
+    navItemInactiveClassName:
+      'text-nt-lobby-muted hover:bg-nt-platform-banner hover:text-nt-on-brand',
+    badgeClassName: 'bg-nt-amber-border text-nt-ink',
+    contentColumnClassName: 'overflow-x-auto',
+    mainClassName: 'p-4 sm:p-6',
+  },
+};
 
 export interface PortalShellProps {
   /** Required accessible name for the sidebar `<aside>` landmark. */
@@ -56,14 +93,12 @@ export interface PortalShellProps {
   navLabel: string;
   /** Navigation groups (use a single group without `label` for flat navigation). */
   navGroups: PortalNavGroup[];
-  /** Visual token classes preserving each portal's identity. */
-  theme: PortalShellTheme;
+  /** Visual preset matching the portal's surface tokens. */
+  variant: PortalShellVariant;
   /** Optional `data-mode` attribute applied to the outer shell container. */
   dataMode?: string;
   /** Expanded desktop rail width class (default `'w-[220px]'`). */
   expandedWidthClassName?: string;
-  /** Collapsed desktop rail width class (default `'w-[56px]'`). */
-  collapsedWidthClassName?: string;
   /** Whether the desktop rail supports collapsing. */
   collapsible?: boolean;
   /** Current desktop collapsed state (only applied when `collapsible` is true). */
@@ -76,34 +111,28 @@ export interface PortalShellProps {
   railSubHeader?: (context: { collapsed: boolean }) => ReactNode;
   /** Footer slot rendered at the bottom of the rail (e.g. account info + LogoutButton). */
   railFooter: (context: { collapsed: boolean }) => ReactNode;
-  /** Optional label shown in the mobile (<768px) header bar. */
-  mobileHeaderTitle?: string;
   /** Optional global banner rendered above `<main>` (e.g. Platform Governance header). */
   topBanner?: ReactNode;
-  /** Optional override for the skip-to-main-content link label. */
-  skipLinkLabel?: string;
-  /** Target id for `<main>` (default `'main-content'`). */
-  mainId?: string;
   children: ReactNode;
 }
 
 function PortalNavContent({
   navLabel,
   navGroups,
-  theme,
+  preset,
   collapsed,
   onNavigate,
 }: {
   navLabel: string;
   navGroups: PortalNavGroup[];
-  theme: PortalShellTheme;
+  preset: PortalShellPreset;
   collapsed: boolean;
   onNavigate?: () => void;
 }) {
   const hasMultipleGroups = navGroups.length > 1 || navGroups.some((group) => Boolean(group.label));
 
   return (
-    <nav aria-label={navLabel} className={cn('flex-1 overflow-y-auto', theme.navListClassName)}>
+    <nav aria-label={navLabel} className={cn('flex-1 overflow-y-auto', preset.navListClassName)}>
       <div className={hasMultipleGroups ? 'space-y-4' : undefined}>
         {navGroups.map((group) => (
           <div key={group.id} className={hasMultipleGroups ? 'space-y-1' : undefined}>
@@ -112,14 +141,14 @@ function PortalNavContent({
                 <p
                   className={cn(
                     'px-2 pb-1 text-[11px] font-semibold tracking-wide',
-                    theme.navGroupLabelClassName
+                    preset.navGroupLabelClassName
                   )}
                 >
                   {group.label}
                 </p>
               ) : (
                 <div
-                  className={cn('mx-2 my-1 border-t', theme.navGroupDividerClassName)}
+                  className={cn('mx-2 my-1 border-t', preset.navGroupDividerClassName)}
                   aria-hidden="true"
                 />
               )
@@ -130,23 +159,19 @@ function PortalNavContent({
                 const Icon = item.icon;
 
                 if (item.disabled) {
-                  const hint = item.disabledHint ?? 'Sắp ra mắt';
                   return (
                     <li key={item.id}>
                       <span
-                        title={
-                          collapsed ? `${item.label} (${hint})` : `Tính năng ${hint.toLowerCase()}`
-                        }
+                        title={collapsed ? `${item.label} (Sắp ra mắt)` : 'Tính năng sắp ra mắt'}
                         className={cn(
-                          'flex cursor-not-allowed items-center rounded-nt-control text-xs font-medium select-none',
-                          theme.navItemDisabledClassName ?? 'text-nt-on-brand/40',
+                          'flex cursor-not-allowed items-center rounded-nt-control text-xs font-medium text-nt-on-brand/40 select-none',
                           collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-2.5 py-2'
                         )}
                       >
                         <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                         <span className={collapsed ? 'sr-only' : 'truncate'}>
                           {item.label}
-                          <span className="sr-only"> ({hint})</span>
+                          <span className="sr-only"> (Sắp ra mắt)</span>
                         </span>
                       </span>
                     </li>
@@ -165,21 +190,21 @@ function PortalNavContent({
                       className={cn(
                         'group relative flex items-center rounded-nt-control font-medium transition-colors',
                         focusRing('inverse'),
-                        theme.navItemBaseClassName ?? 'text-xs',
+                        preset.navItemBaseClassName,
                         collapsed
                           ? 'justify-center px-0 py-2.5'
                           : item.badge !== null && item.badge !== undefined
                             ? 'justify-between gap-2 px-3 py-2.5'
                             : 'gap-2.5 px-2.5 py-2',
-                        active ? theme.navItemActiveClassName : theme.navItemInactiveClassName
+                        active ? preset.navItemActiveClassName : preset.navItemInactiveClassName
                       )}
                     >
-                      {active && theme.navItemIndicatorClassName ? (
+                      {active && preset.navItemIndicatorClassName ? (
                         <span
                           aria-hidden="true"
                           className={cn(
                             'absolute inset-y-1 left-0 w-0.5 rounded-full',
-                            theme.navItemIndicatorClassName
+                            preset.navItemIndicatorClassName
                           )}
                         />
                       ) : null}
@@ -197,7 +222,7 @@ function PortalNavContent({
                           data-pending-badge={item.badgeDataAttr ? 'true' : undefined}
                           className={cn(
                             'font-tabular rounded-full px-2 py-0.5 text-xs font-bold',
-                            theme.badgeClassName
+                            preset.badgeClassName
                           )}
                         >
                           {item.badge}
@@ -226,26 +251,23 @@ export function PortalShell({
   asideLabel,
   navLabel,
   navGroups,
-  theme,
+  variant,
   dataMode,
   expandedWidthClassName = 'w-[220px]',
-  collapsedWidthClassName = 'w-[56px]',
   collapsible = false,
   collapsed = false,
   onToggleCollapse,
   railHeader,
   railSubHeader,
   railFooter,
-  mobileHeaderTitle = 'NextTurn',
   topBanner,
-  skipLinkLabel,
-  mainId = 'main-content',
   children,
 }: PortalShellProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const drawerId = useId();
   const skipRestoreFocusRef = useRef(false);
 
+  const preset = PORTAL_SHELL_PRESETS[variant];
   const isDesktopCollapsed = collapsible && collapsed;
 
   const handleMobileDrawerOpenChange = useCallback((nextOpen: boolean) => {
@@ -265,10 +287,10 @@ export function PortalShell({
       data-mode={dataMode}
       className={cn(
         'flex min-h-screen w-full print:block print:min-h-0 print:bg-nt-surface',
-        theme.shellClassName
+        preset.shellClassName
       )}
     >
-      <SkipLink href={`#${mainId}`} label={skipLinkLabel} className="print:hidden" />
+      <SkipLink href="#main-content" className="print:hidden" />
 
       {/* Desktop Navigation Rail (hidden below md / 768px) */}
       <aside
@@ -276,11 +298,11 @@ export function PortalShell({
         data-collapsed={collapsible ? (isDesktopCollapsed ? 'true' : 'false') : undefined}
         className={cn(
           'hidden shrink-0 flex-col md:sticky md:top-0 md:flex md:h-screen print:hidden',
-          theme.railClassName,
+          preset.railClassName,
           collapsible
             ? cn(
                 'transition-[width] duration-150 motion-reduce:transition-none',
-                isDesktopCollapsed ? collapsedWidthClassName : expandedWidthClassName
+                isDesktopCollapsed ? 'w-[56px]' : expandedWidthClassName
               )
             : expandedWidthClassName
         )}
@@ -288,7 +310,7 @@ export function PortalShell({
         <div
           className={cn(
             'flex items-center border-b',
-            theme.railHeaderBorderClassName,
+            preset.railHeaderBorderClassName,
             collapsible
               ? cn('h-14 px-3', isDesktopCollapsed ? 'justify-center' : 'justify-between gap-2')
               : 'gap-2.5 px-5 py-4'
@@ -308,7 +330,7 @@ export function PortalShell({
                 isDesktopCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'
               }
               title={isDesktopCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
-              className={cn('shrink-0', theme.collapseButtonClassName)}
+              className={cn('shrink-0', preset.collapseButtonClassName)}
             >
               {isDesktopCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
@@ -324,11 +346,11 @@ export function PortalShell({
         <PortalNavContent
           navLabel={navLabel}
           navGroups={navGroups}
-          theme={theme}
+          preset={preset}
           collapsed={isDesktopCollapsed}
         />
 
-        <div className={cn('border-t', theme.railFooterBorderClassName)}>
+        <div className={cn('border-t', preset.railFooterBorderClassName)}>
           {railFooter({ collapsed: isDesktopCollapsed })}
         </div>
       </aside>
@@ -351,14 +373,14 @@ export function PortalShell({
           }}
           className={cn(
             'w-[260px] max-w-[85vw] border-r-0 shadow-nt-modal md:hidden print:hidden',
-            theme.railClassName
+            preset.railClassName
           )}
         >
           <DrawerTitle className="sr-only">{asideLabel}</DrawerTitle>
           <div
             className={cn(
               'flex h-14 items-center justify-between gap-2 border-b px-3',
-              theme.railHeaderBorderClassName
+              preset.railHeaderBorderClassName
             )}
           >
             {railHeader({ collapsed: false })}
@@ -369,7 +391,7 @@ export function PortalShell({
                 focusTone="inverse"
                 size="icon"
                 aria-label="Đóng menu điều hướng"
-                className={cn('h-11 w-11 shrink-0', theme.mobileBarButtonClassName)}
+                className={cn('h-11 w-11 shrink-0', preset.mobileBarButtonClassName)}
               >
                 <X className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
               </Button>
@@ -381,12 +403,12 @@ export function PortalShell({
           <PortalNavContent
             navLabel={navLabel}
             navGroups={navGroups}
-            theme={theme}
+            preset={preset}
             collapsed={false}
             onNavigate={handleMobileNavigate}
           />
 
-          <div className={cn('border-t', theme.railFooterBorderClassName)}>
+          <div className={cn('border-t', preset.railFooterBorderClassName)}>
             {railFooter({ collapsed: false })}
           </div>
         </DrawerContent>
@@ -396,14 +418,14 @@ export function PortalShell({
       <div
         className={cn(
           'flex min-w-0 flex-1 flex-col print:block print:overflow-visible print:bg-nt-surface',
-          theme.contentColumnClassName
+          preset.contentColumnClassName
         )}
       >
         {/* Mobile Top Header Bar (below md / 768px) */}
         <div
           className={cn(
             'flex h-14 shrink-0 items-center gap-2 border-b px-3 md:hidden print:hidden',
-            theme.mobileBarClassName
+            preset.mobileBarClassName
           )}
         >
           <Button
@@ -415,21 +437,21 @@ export function PortalShell({
             aria-expanded={mobileDrawerOpen}
             aria-controls={drawerId}
             onClick={() => handleMobileDrawerOpenChange(true)}
-            className={cn('h-11 w-11 shrink-0', theme.mobileBarButtonClassName)}
+            className={cn('h-11 w-11 shrink-0', preset.mobileBarButtonClassName)}
           >
             <Menu className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
           </Button>
-          <span className="truncate text-sm font-semibold tracking-tight">{mobileHeaderTitle}</span>
+          <span className="truncate text-sm font-semibold tracking-tight">NextTurn</span>
         </div>
 
         {topBanner ? <div className="print:hidden">{topBanner}</div> : null}
 
         <main
-          id={mainId}
+          id="main-content"
           tabIndex={-1}
           className={cn(
             'flex min-w-0 flex-1 flex-col focus:outline-none print:block',
-            theme.mainClassName
+            preset.mainClassName
           )}
         >
           {children}

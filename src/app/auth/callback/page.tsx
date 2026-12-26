@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { CallbackProcessingCard, OidcCallbackClient } from '@/features/auth/oidc-callback-client';
 
 export const metadata: Metadata = {
-  title: 'Đang xác thực đăng nhập — NextTurn',
+  title: 'Đang xác thực đăng nhập',
 };
 
 export default function AuthCallbackPage() {

@@ -152,7 +152,7 @@ Operational panes stay flat: `1px solid` rules and no drop shadow. Shadows are r
 
 ## Typography
 
-`Be Vietnam Pro` and `JetBrains Mono` are self-hosted through `@fontsource` imports in `src/app/layout.tsx`.
+`Be Vietnam Pro` and `JetBrains Mono` are self-hosted at build time through `next/font/google` in `src/app/fonts.ts` and exposed as `--font-sans` and `--font-mono` CSS variables in `src/app/layout.tsx` (and `src/app/global-error.tsx`).
 
 - Global body line height is `1.55` so stacked Vietnamese tone marks never clip.
 - Apply `font-tabular` to metrics, prices, countdowns, and ticket numbers.

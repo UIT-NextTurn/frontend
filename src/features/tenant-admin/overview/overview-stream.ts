@@ -1,9 +1,4 @@
-import type {
-  SseRecoveryDecision,
-  SseRecoveryPolicy,
-  SseTimerApi,
-  SseTimerHandle,
-} from '@/lib/sse/lifecycle';
+import type { SseRecoveryDecision, SseRecoveryPolicy, SseTimerHandle } from '@/lib/sse/lifecycle';
 
 /** Same-origin BFF route that runs the Tenant Dashboard SSE bootstrap. */
 export const TENANT_DASHBOARD_BOOTSTRAP_PATH = '/api/dashboard/overview/bootstrap';
@@ -36,7 +31,7 @@ export const TENANT_DASHBOARD_STREAM_EVENT_NAMES = [
  * Classification of one Tenant Dashboard BFF bootstrap `POST`.
  *
  * `rate-limited` and `unavailable` are surfaced separately so the resilience
- * ticket can add `Retry-After` and backoff handling without changing callers.
+ * policy can apply `Retry-After` and backoff handling without changing callers.
  */
 export type TenantDashboardBootstrapResult =
   | { outcome: 'ready' }
@@ -83,7 +78,7 @@ export function clampTenantDashboardRetryAfter(
   );
 }
 
-/** Default browser navigation used by the hook and the recovery policy. */
+/** Default browser navigation used by the overview hook and the recovery policy. */
 export function defaultTenantDashboardNavigate(path: string): void {
   if (typeof window !== 'undefined') {
     window.location.assign(path);
@@ -136,7 +131,6 @@ export interface TenantDashboardRecoveryOptions {
   loginPath?: string;
   bootstrap?: TenantDashboardBootstrap;
   navigate?: TenantDashboardNavigate;
-  timers?: SseTimerApi;
   /**
    * Called after a delayed automatic cycle succeeds. The caller must open or
    * refresh its `EventSource`; stale in-flight cycles never call it.
@@ -174,11 +168,6 @@ export interface TenantDashboardRecoveryPolicy extends SseRecoveryPolicy {
   destroy(): void;
 }
 
-const defaultTimers: SseTimerApi = {
-  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
-  clearTimeout: (handle) => globalThis.clearTimeout(handle),
-};
-
 interface PendingDashboardDelay {
   handle: SseTimerHandle | null;
   settle(completed: boolean): void;
@@ -203,7 +192,6 @@ export function createTenantDashboardRecoveryPolicy({
   loginPath = DEFAULT_TENANT_DASHBOARD_LOGIN_PATH,
   bootstrap = bootstrapTenantDashboardStream,
   navigate = defaultTenantDashboardNavigate,
-  timers = defaultTimers,
   onReconnectReady,
 }: TenantDashboardRecoveryOptions = {}): TenantDashboardRecoveryPolicy {
   let epoch = 0;
@@ -222,7 +210,7 @@ export function createTenantDashboardRecoveryPolicy({
           resolve(completed);
         },
       };
-      pending.handle = timers.setTimeout(() => {
+      pending.handle = globalThis.setTimeout(() => {
         pending.handle = null;
         pending.settle(true);
       }, delayMs);
@@ -232,7 +220,7 @@ export function createTenantDashboardRecoveryPolicy({
   const cancelDelays = (): void => {
     for (const pending of [...pendingDelays]) {
       if (pending.handle !== null) {
-        timers.clearTimeout(pending.handle);
+        globalThis.clearTimeout(pending.handle);
       }
       pending.settle(false);
     }
@@ -240,7 +228,7 @@ export function createTenantDashboardRecoveryPolicy({
 
   const clearAutomaticTimer = (): void => {
     if (automaticTimer !== null) {
-      timers.clearTimeout(automaticTimer);
+      globalThis.clearTimeout(automaticTimer);
       automaticTimer = null;
     }
   };
@@ -248,7 +236,7 @@ export function createTenantDashboardRecoveryPolicy({
   const scheduleAutomaticCycle = (): void => {
     clearAutomaticTimer();
     const scheduledEpoch = epoch;
-    automaticTimer = timers.setTimeout(() => {
+    automaticTimer = globalThis.setTimeout(() => {
       automaticTimer = null;
       void runAutomaticCycle(scheduledEpoch);
     }, TENANT_DASHBOARD_CYCLE_SPACING_MS);

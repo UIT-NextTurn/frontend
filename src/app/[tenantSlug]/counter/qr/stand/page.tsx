@@ -5,7 +5,7 @@ import { CounterQrStandScreen } from '@/features/counter/counter-qr-stand-screen
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 
 export const metadata: Metadata = {
-  title: 'Màn hình hiển thị QR — NextTurn',
+  title: 'Màn hình hiển thị QR',
 };
 
 export interface CounterQrKioskStandRouteProps {

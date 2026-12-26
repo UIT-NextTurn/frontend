@@ -1,7 +1,10 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { Search } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import type { z } from 'zod';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -14,8 +17,7 @@ import {
   resolveAppointmentErrorMessage,
 } from './appointment-api';
 import {
-  appointmentCodeSchema,
-  customerPhoneSchema,
+  appointmentLookupRequestSchema,
   type AppointmentConfirmationData,
   type AppointmentPresentation,
 } from './appointment.schema';
@@ -28,10 +30,8 @@ export interface AppointmentLookupFormProps {
   onResolved: (data: AppointmentConfirmationData) => void;
 }
 
-interface LookupFieldErrors {
-  appointmentCode?: string;
-  customerPhone?: string;
-}
+type LookupFormInput = z.input<typeof appointmentLookupRequestSchema>;
+type LookupFormOutput = z.output<typeof appointmentLookupRequestSchema>;
 
 /**
  * Standalone `Mã lịch hẹn` plus `Số điện thoại` recovery form. It is reused by
@@ -45,70 +45,54 @@ export function AppointmentLookupForm({
   submitLabel = 'Tra cứu lịch hẹn',
   onResolved,
 }: AppointmentLookupFormProps) {
-  const [appointmentCode, setAppointmentCode] = useState(initialCode);
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<LookupFieldErrors>({});
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    if (isSubmitting) {
-      return;
-    }
+  const {
+    control,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<LookupFormInput, unknown, LookupFormOutput>({
+    resolver: zodResolver(appointmentLookupRequestSchema),
+    defaultValues: {
+      appointmentCode: initialCode,
+      customerPhone: '',
+    },
+  });
 
-    const nextFieldErrors: LookupFieldErrors = {};
-    const parsedCode = appointmentCodeSchema.safeParse(appointmentCode);
-    if (!parsedCode.success) {
-      nextFieldErrors.appointmentCode =
-        parsedCode.error.issues[0]?.message ?? 'Mã lịch hẹn không đúng định dạng.';
-    }
-    const parsedPhone = customerPhoneSchema.safeParse(customerPhone);
-    if (!parsedPhone.success) {
-      nextFieldErrors.customerPhone =
-        parsedPhone.error.issues[0]?.message ?? 'Số điện thoại không hợp lệ.';
-    }
-
-    if (!parsedCode.success || !parsedPhone.success) {
-      setFieldErrors(nextFieldErrors);
-      setErrorText(null);
-      return;
-    }
-
-    setFieldErrors({});
+  const onValidSubmit = async (values: LookupFormOutput): Promise<void> => {
     setErrorText(null);
-    setIsSubmitting(true);
     try {
       const data = await lookupAppointment({
         tenantSlug,
-        appointmentCode: parsedCode.data,
-        customerPhone: parsedPhone.data,
+        appointmentCode: values.appointmentCode,
+        customerPhone: values.customerPhone,
       });
       onResolved(data);
     } catch (error) {
       if (error instanceof AppointmentApiError) {
-        setFieldErrors({
-          ...(error.fieldErrors?.appointmentCode
-            ? { appointmentCode: error.fieldErrors.appointmentCode }
-            : {}),
-          ...(error.fieldErrors?.customerPhone
-            ? { customerPhone: error.fieldErrors.customerPhone }
-            : {}),
-        });
+        if (error.fieldErrors?.appointmentCode) {
+          setError('appointmentCode', {
+            type: 'server',
+            message: error.fieldErrors.appointmentCode,
+          });
+        }
+        if (error.fieldErrors?.customerPhone) {
+          setError('customerPhone', {
+            type: 'server',
+            message: error.fieldErrors.customerPhone,
+          });
+        }
         setErrorText(error.message);
       } else {
         setErrorText(resolveAppointmentErrorMessage(error));
       }
-    } finally {
-      setIsSubmitting(false);
     }
-  }
+  };
 
   return (
     <form
-      onSubmit={(event) => {
-        void handleSubmit(event);
-      }}
+      onSubmit={handleSubmit(onValidSubmit, () => setErrorText(null))}
       noValidate
       data-presentation={presentation}
       className="space-y-4"
@@ -119,56 +103,70 @@ export function AppointmentLookupForm({
         </Alert>
       ) : null}
 
-      <FormField
-        label="Mã lịch hẹn"
-        required
-        error={fieldErrors.appointmentCode}
-        errorClassName="font-semibold"
-        hint={
-          fieldErrors.appointmentCode
-            ? undefined
-            : 'Mã lịch hẹn có dạng APT-20261211-0001 và có trong email xác nhận.'
-        }
-      >
-        <Input
-          name="appointmentCode"
-          type="text"
-          autoComplete="off"
-          autoCapitalize="characters"
-          placeholder="APT-20261211-0001"
-          value={appointmentCode}
-          disabled={isSubmitting}
-          onChange={(event) => {
-            setAppointmentCode(event.target.value.toUpperCase());
-          }}
-          className="min-h-[48px] font-mono"
-        />
-      </FormField>
+      <Controller
+        control={control}
+        name="appointmentCode"
+        render={({ field }) => (
+          <FormField
+            label="Mã lịch hẹn"
+            required
+            error={errors.appointmentCode?.message}
+            errorClassName="font-semibold"
+            hint={
+              errors.appointmentCode
+                ? undefined
+                : 'Mã lịch hẹn có dạng APT-20261211-0001 và có trong email xác nhận.'
+            }
+          >
+            <Input
+              ref={field.ref}
+              name={field.name}
+              type="text"
+              autoComplete="off"
+              autoCapitalize="characters"
+              placeholder="APT-20261211-0001"
+              value={field.value}
+              disabled={isSubmitting}
+              onBlur={field.onBlur}
+              onChange={(event) => {
+                field.onChange(event.target.value.toUpperCase());
+              }}
+              className="min-h-[48px] font-mono"
+            />
+          </FormField>
+        )}
+      />
 
-      <FormField
-        label="Số điện thoại"
-        required
-        error={fieldErrors.customerPhone}
-        errorClassName="font-semibold"
-        hint={
-          fieldErrors.customerPhone ? undefined : 'Nhập số điện thoại đã dùng khi đặt lịch hẹn.'
-        }
-      >
-        <Input
-          name="customerPhone"
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel"
-          maxLength={10}
-          placeholder="0912345678"
-          value={customerPhone}
-          disabled={isSubmitting}
-          onChange={(event) => {
-            setCustomerPhone(event.target.value.replace(/\D/g, '').slice(0, 10));
-          }}
-          className="min-h-[48px]"
-        />
-      </FormField>
+      <Controller
+        control={control}
+        name="customerPhone"
+        render={({ field }) => (
+          <FormField
+            label="Số điện thoại"
+            required
+            error={errors.customerPhone?.message}
+            errorClassName="font-semibold"
+            hint={errors.customerPhone ? undefined : 'Nhập số điện thoại đã dùng khi đặt lịch hẹn.'}
+          >
+            <Input
+              ref={field.ref}
+              name={field.name}
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
+              maxLength={10}
+              placeholder="0912345678"
+              value={field.value}
+              disabled={isSubmitting}
+              onBlur={field.onBlur}
+              onChange={(event) => {
+                field.onChange(event.target.value.replace(/\D/g, '').slice(0, 10));
+              }}
+              className="min-h-[48px]"
+            />
+          </FormField>
+        )}
+      />
 
       <Button
         type="submit"

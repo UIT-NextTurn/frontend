@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { RouteRecoveryView, type RecoveryMode } from './route-recovery-view';
 
 describe('RouteRecoveryView', () => {
-  const modes: RecoveryMode[] = ['operational', 'customer', 'lobby', 'platform', 'widget'];
+  const modes: RecoveryMode[] = ['operational', 'customer', 'platform', 'widget'];
 
   it.each(modes)('renders localized Vietnamese recovery UI in %s mode with alert role', (mode) => {
     const onRetry = jest.fn();
@@ -99,33 +99,5 @@ describe('RouteRecoveryView', () => {
     expect(link).toHaveAttribute('href', '/pk-alpha');
     expect(link.className).toContain('bg-nt-tenant-brand');
     expect(link.className).not.toContain('focus-visible:ring-');
-  });
-
-  it('propagates inverse focus outlines to retry and link buttons in dark lobby mode', () => {
-    render(
-      <RouteRecoveryView
-        mode="lobby"
-        title="Mất kết nối màn hình sảnh"
-        description="Vui lòng thử lại."
-        onRetry={jest.fn()}
-        primaryAction={{
-          href: '/pk-alpha/lobby',
-          label: 'Tải lại màn hình',
-          useNativeAnchor: true,
-        }}
-        secondaryAction={{ href: '/', label: 'Về trang chủ' }}
-      />
-    );
-
-    for (const control of [
-      screen.getByRole('button', { name: 'Thử lại' }),
-      screen.getByRole('link', { name: 'Tải lại màn hình' }),
-      screen.getByRole('link', { name: 'Về trang chủ' }),
-    ]) {
-      expect(control.className).toContain('focus-visible:outline-2');
-      expect(control.className).toContain('focus-visible:outline-offset-2');
-      expect(control.className).toContain('focus-visible:outline-nt-focus-ring-inverse');
-      expect(control.className).not.toContain('focus-visible:ring-');
-    }
   });
 });

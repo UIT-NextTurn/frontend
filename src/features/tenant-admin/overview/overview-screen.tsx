@@ -11,7 +11,7 @@ import {
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
 import { KpiGridSkeleton } from '@/components/ui/skeleton';
-import { TenantDashboardConnectionStatus } from '@/features/dashboard/tenant-dashboard-connection-status';
+import { SseConnectionStatus } from '@/components/ui/sse-connection-status';
 import { OvertimeAlertCard } from '@/features/tenant-admin/components/overtime-alert-card';
 import { BADGE_CLASSNAME } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import {
@@ -291,11 +291,7 @@ export function TenantAdminOverviewScreen({ tenantSlug }: TenantAdminOverviewScr
             ) : null}
           </div>
         </div>
-        <TenantDashboardConnectionStatus
-          state={connectionState}
-          label={connectionLabel}
-          onRefresh={refresh}
-        />
+        <SseConnectionStatus state={connectionState} label={connectionLabel} onRefresh={refresh} />
       </section>
 
       {overviewError ? (

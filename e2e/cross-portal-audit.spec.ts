@@ -826,14 +826,18 @@ async function assertFontsLoaded(page: Page, label: string): Promise<void> {
   expect(fontAudit.jetBrainsMonoLoaded, `${label}: JetBrains Mono loaded`).toBe(true);
   expect(fontAudit.beVietnamProFaceCount, `${label}: Be Vietnam Pro faces`).toBeGreaterThan(0);
   expect(fontAudit.jetBrainsMonoFaceCount, `${label}: JetBrains Mono faces`).toBeGreaterThan(0);
-  expect(fontAudit.bodyFontFamily, `${label}: body font family`).toContain('Be Vietnam Pro');
+  expect(fontAudit.bodyFontFamily, `${label}: body font family`).toMatch(
+    /be[\s_-]*vietnam[\s_-]*pro/i
+  );
   expect(fontAudit.bodyLineHeightRatio, `${label}: body line height`).toBeGreaterThanOrEqual(1.4);
-  expect(fontAudit.diacriticProbeFontFamily, `${label}: diacritic font family`).toContain(
-    'Be Vietnam Pro'
+  expect(fontAudit.diacriticProbeFontFamily, `${label}: diacritic font family`).toMatch(
+    /be[\s_-]*vietnam[\s_-]*pro/i
   );
   expect(fontAudit.diacriticProbeWidth, `${label}: diacritic glyph width`).toBeGreaterThan(0);
   expect(fontAudit.diacriticFontCheck, `${label}: diacritic font check`).toBe(true);
-  expect(fontAudit.monoProbeFontFamily, `${label}: mono font family`).toContain('JetBrains Mono');
+  expect(fontAudit.monoProbeFontFamily, `${label}: mono font family`).toMatch(
+    /jetbrains[\s_-]*mono/i
+  );
   console.log(`[audit:fonts] ${label} ${JSON.stringify(fontAudit)}`);
 }
 

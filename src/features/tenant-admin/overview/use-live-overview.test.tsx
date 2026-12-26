@@ -3,19 +3,17 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 import {
-  useTenantDashboardStream,
-  type TenantDashboardStreamResult,
-} from '@/features/dashboard/use-tenant-dashboard-stream';
-import type { SseLifecycleEvent } from '@/lib/sse/lifecycle';
+  createMockEventSourceHarness,
+  type MockEventSource,
+  type MockEventSourceHarness,
+} from '@/lib/testing/mock-event-source';
 
+import {
+  TENANT_DASHBOARD_STREAM_PATH,
+  type TenantDashboardBootstrapResult,
+} from './overview-stream';
 import type { CounterOvertimeAlert, TenantDashboardOverview } from './overview.schema';
 import { overviewQueryKeys, useLiveOverview } from './use-live-overview';
-
-jest.mock('@/features/dashboard/use-tenant-dashboard-stream', () => ({
-  useTenantDashboardStream: jest.fn(),
-}));
-
-const mockedUseTenantDashboardStream = jest.mocked(useTenantDashboardStream);
 
 const sampleOverview: TenantDashboardOverview = {
   workDate: '2026-12-05',
@@ -66,32 +64,29 @@ const samplePerformance = {
   counterOvertimeAlerts: sampleAlerts,
 };
 
-function makeStream(
-  overrides: Partial<TenantDashboardStreamResult> = {}
-): TenantDashboardStreamResult {
-  return {
-    state: 'live',
-    label: 'syncing',
-    lastEvent: null,
-    refresh: jest.fn(),
-    ...overrides,
-  };
+function latestSource(sources: MockEventSourceHarness['sources']): MockEventSource {
+  const source = sources.at(-1);
+  if (!source) {
+    throw new Error('No EventSource was created.');
+  }
+  return source;
 }
 
-function makeSseEvent(
-  eventName: string,
-  payload: unknown,
-  overrides: Partial<SseLifecycleEvent> = {}
-): SseLifecycleEvent {
+async function flushStreamWork(): Promise<void> {
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(0);
+  });
+}
+
+function createDeferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let settle: ((value: T) => void) | null = null;
+  const promise = new Promise<T>((resolve) => {
+    settle = resolve;
+  });
+
   return {
-    eventName,
-    payload,
-    lastEventId: 'boot.1',
-    cursor: null,
-    isReset: false,
-    resetReason: null,
-    bootIdChanged: false,
-    ...overrides,
+    promise,
+    resolve: (value: T) => settle?.(value),
   };
 }
 
@@ -126,29 +121,51 @@ function createWrapper() {
 }
 
 describe('useLiveOverview', () => {
-  beforeEach(() => {
-    mockedUseTenantDashboardStream.mockReset();
-    mockedUseTenantDashboardStream.mockReturnValue(makeStream());
-  });
-
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
-  it('hydrates overview KPIs and counter overtime alerts from both BFF endpoints once', async () => {
-    const fetchSpy = mockFetchSuccess();
+  it('hydrates overview KPIs and counter overtime alerts from both BFF endpoints once before bootstrapping SSE', async () => {
+    const overviewDeferred = createDeferred<Response>();
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/dashboard/overview') {
+        return overviewDeferred.promise;
+      }
+      if (url === '/api/tenant/analytics/service-performance?preset=TODAY') {
+        return jsonResponse({ success: true, data: samplePerformance });
+      }
+      throw new Error(`Unexpected fetch call: ${url}`);
+    });
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
+    const navigate = jest.fn();
 
-    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate,
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
 
     expect(result.current.isLoading).toBe(true);
     expect(result.current.overview).toBeNull();
-    expect(mockedUseTenantDashboardStream).toHaveBeenCalledWith({ enabled: false });
+    expect(bootstrap).not.toHaveBeenCalled();
+    expect(harness.sources).toHaveLength(0);
+
+    overviewDeferred.resolve(jsonResponse({ success: true, data: sampleOverview }));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    await waitFor(() =>
-      expect(mockedUseTenantDashboardStream).toHaveBeenLastCalledWith({ enabled: true })
-    );
+    await waitFor(() => expect(harness.sources).toHaveLength(1));
+
+    expect(bootstrap).toHaveBeenCalledTimes(1);
+    expect(harness.sources[0]?.url).toBe(TENANT_DASHBOARD_STREAM_PATH);
+    expect(harness.sources[0]?.withCredentials).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
 
     expect(result.current.overview).toEqual(sampleOverview);
     expect(result.current.overtimeAlerts).toEqual(sampleAlerts);
@@ -167,42 +184,66 @@ describe('useLiveOverview', () => {
 
   it('replaces KPI state when a DashboardSseEventResponse event arrives', async () => {
     mockFetchSuccess();
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
-      wrapper: createWrapper(),
-    });
-    await waitFor(() => expect(result.current.overview).not.toBeNull());
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(harness.sources).toHaveLength(1));
 
     const nextOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 99 };
-    const event = makeSseEvent('TICKET_ISSUED', {
-      eventType: 'TICKET_ISSUED',
-      scope: 'TENANT',
-      tenantCode: 'pk-alpha',
-      occurredAt: '2026-12-05T08:00:00',
-      tenantOverview: nextOverview,
+    act(() => {
+      const source = latestSource(harness.sources);
+      source.emitOpen();
+      source.emitEvent(
+        'TICKET_ISSUED',
+        JSON.stringify({
+          eventType: 'TICKET_ISSUED',
+          scope: 'TENANT',
+          tenantCode: 'pk-alpha',
+          occurredAt: '2026-12-05T08:00:00',
+          tenantOverview: nextOverview,
+        }),
+        'boot.1'
+      );
     });
 
-    mockedUseTenantDashboardStream.mockReturnValue(makeStream({ lastEvent: event }));
-    rerender();
-
-    await waitFor(() => expect(result.current.overview).toEqual(nextOverview));
+    expect(result.current.overview).toEqual(nextOverview);
     expect(result.current.lastEventOccurredAt).toBe('2026-12-05T08:00:00');
   });
 
   it('ignores invalid, non-tenant, and non-KPI stream events', async () => {
     mockFetchSuccess();
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
-      wrapper: createWrapper(),
-    });
-    await waitFor(() => expect(result.current.overview).not.toBeNull());
-
-    mockedUseTenantDashboardStream.mockReturnValue(
-      makeStream({
-        lastEvent: makeSseEvent('SESSION_REVOKED', { eventType: 'SESSION_REVOKED' }),
-      })
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
     );
-    rerender();
+    await waitFor(() => expect(harness.sources).toHaveLength(1));
+
+    act(() => {
+      const source = latestSource(harness.sources);
+      source.emitOpen();
+      source.emitEvent(
+        'SESSION_REVOKED',
+        JSON.stringify({ eventType: 'SESSION_REVOKED' }),
+        'boot.1'
+      );
+    });
 
     expect(result.current.overview).toEqual(sampleOverview);
     expect(result.current.lastEventOccurredAt).toBeNull();
@@ -223,8 +264,18 @@ describe('useLiveOverview', () => {
       }
       return jsonResponse({ success: true, data: samplePerformance });
     });
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.overview).toBeNull();
@@ -237,8 +288,18 @@ describe('useLiveOverview', () => {
 
   it('falls back to plain Vietnamese network messages when both fetches reject', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.overviewError).toBe(
@@ -257,8 +318,18 @@ describe('useLiveOverview', () => {
       }
       return jsonResponse({ success: true, data: { totalCompletedServed: 'bad' } });
     });
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.overviewError).toBe(
@@ -271,31 +342,46 @@ describe('useLiveOverview', () => {
 
   it('keeps the latest KPI projection when a non-KPI SESSION_REVOKED event arrives', async () => {
     mockFetchSuccess();
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
-      wrapper: createWrapper(),
-    });
-    await waitFor(() => expect(result.current.overview).toEqual(sampleOverview));
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(harness.sources).toHaveLength(1));
 
     const liveOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 99 };
-    const kpiEvent = makeSseEvent('TICKET_ISSUED', {
-      eventType: 'TICKET_ISSUED',
-      scope: 'TENANT',
-      tenantCode: 'pk-alpha',
-      occurredAt: '2026-12-05T08:00:00',
-      tenantOverview: liveOverview,
+    act(() => {
+      const source = latestSource(harness.sources);
+      source.emitOpen();
+      source.emitEvent(
+        'TICKET_ISSUED',
+        JSON.stringify({
+          eventType: 'TICKET_ISSUED',
+          scope: 'TENANT',
+          tenantCode: 'pk-alpha',
+          occurredAt: '2026-12-05T08:00:00',
+          tenantOverview: liveOverview,
+        }),
+        'boot.1'
+      );
     });
-    mockedUseTenantDashboardStream.mockReturnValue(makeStream({ lastEvent: kpiEvent }));
-    rerender();
-    await waitFor(() => expect(result.current.overview).toEqual(liveOverview));
+    expect(result.current.overview).toEqual(liveOverview);
     expect(result.current.lastEventOccurredAt).toBe('2026-12-05T08:00:00');
 
-    mockedUseTenantDashboardStream.mockReturnValue(
-      makeStream({
-        lastEvent: makeSseEvent('SESSION_REVOKED', { eventType: 'SESSION_REVOKED' }),
-      })
-    );
-    rerender();
+    act(() => {
+      latestSource(harness.sources).emitEvent(
+        'SESSION_REVOKED',
+        JSON.stringify({ eventType: 'SESSION_REVOKED' }),
+        'boot.2'
+      );
+    });
 
     expect(result.current.overview).toEqual(liveOverview);
     expect(result.current.lastEventOccurredAt).toBe('2026-12-05T08:00:00');
@@ -319,49 +405,64 @@ describe('useLiveOverview', () => {
       }
       throw new Error(`Unexpected fetch call: ${url}`);
     });
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
-      wrapper: createWrapper(),
-    });
-    await waitFor(() => expect(result.current.overview).toEqual(sampleOverview));
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(harness.sources).toHaveLength(1));
 
     const liveOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 99 };
-    mockedUseTenantDashboardStream.mockReturnValue(
-      makeStream({
-        lastEvent: makeSseEvent('TICKET_ISSUED', {
+    act(() => {
+      const source = latestSource(harness.sources);
+      source.emitOpen();
+      source.emitEvent(
+        'TICKET_ISSUED',
+        JSON.stringify({
           eventType: 'TICKET_ISSUED',
           scope: 'TENANT',
           tenantCode: 'pk-alpha',
           occurredAt: '2026-12-05T08:00:00',
           tenantOverview: liveOverview,
         }),
-      })
-    );
-    rerender();
-    await waitFor(() => expect(result.current.overview?.totalTickets).toBe(99));
+        'boot.1'
+      );
+    });
+    expect(result.current.overview?.totalTickets).toBe(99);
 
     act(() => {
       result.current.refresh();
     });
 
     await waitFor(() => expect(result.current.overview).toEqual(freshOverview));
+    await waitFor(() => expect(harness.sources).toHaveLength(2));
     expect(result.current.lastEventOccurredAt).toBeNull();
 
     const laterOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 123 };
-    mockedUseTenantDashboardStream.mockReturnValue(
-      makeStream({
-        lastEvent: makeSseEvent('TICKET_SERVING', {
+    act(() => {
+      const source = latestSource(harness.sources);
+      source.emitOpen();
+      source.emitEvent(
+        'TICKET_SERVING',
+        JSON.stringify({
           eventType: 'TICKET_SERVING',
           scope: 'TENANT',
           tenantCode: 'pk-alpha',
           occurredAt: '2026-12-05T09:00:00',
           tenantOverview: laterOverview,
         }),
-      })
-    );
-    rerender();
+        'boot.2'
+      );
+    });
 
-    await waitFor(() => expect(result.current.overview).toEqual(laterOverview));
+    expect(result.current.overview).toEqual(laterOverview);
     expect(result.current.lastEventOccurredAt).toBe('2026-12-05T09:00:00');
   });
 
@@ -381,26 +482,37 @@ describe('useLiveOverview', () => {
       }
       throw new Error(`Unexpected fetch call: ${url}`);
     });
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result, rerender } = renderHook(() => useLiveOverview('pk-alpha'), {
-      wrapper: createWrapper(),
-    });
-    await waitFor(() => expect(result.current.overview).toEqual(sampleOverview));
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(harness.sources).toHaveLength(1));
 
     const liveOverview: TenantDashboardOverview = { ...sampleOverview, totalTickets: 99 };
-    mockedUseTenantDashboardStream.mockReturnValue(
-      makeStream({
-        lastEvent: makeSseEvent('TICKET_ISSUED', {
+    act(() => {
+      const source = latestSource(harness.sources);
+      source.emitOpen();
+      source.emitEvent(
+        'TICKET_ISSUED',
+        JSON.stringify({
           eventType: 'TICKET_ISSUED',
           scope: 'TENANT',
           tenantCode: 'pk-alpha',
           occurredAt: '2026-12-05T08:00:00',
           tenantOverview: liveOverview,
         }),
-      })
-    );
-    rerender();
-    await waitFor(() => expect(result.current.overview?.totalTickets).toBe(99));
+        'boot.1'
+      );
+    });
+    expect(result.current.overview?.totalTickets).toBe(99);
 
     act(() => {
       result.current.refresh();
@@ -415,20 +527,29 @@ describe('useLiveOverview', () => {
   });
 
   it('manual refresh resets the SSE guard and refetches both endpoints exactly once', async () => {
-    const refresh = jest.fn();
-    mockedUseTenantDashboardStream.mockReturnValue(makeStream({ refresh }));
     const fetchSpy = mockFetchSuccess();
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(harness.sources).toHaveLength(1));
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(bootstrap).toHaveBeenCalledTimes(1);
 
     act(() => {
       result.current.refresh();
     });
 
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(4));
-    expect(refresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(bootstrap).toHaveBeenCalledTimes(2));
     const overviewCalls = fetchSpy.mock.calls.filter(
       ([input]) => String(input) === '/api/tenant/dashboard/overview'
     );
@@ -442,8 +563,18 @@ describe('useLiveOverview', () => {
   it('never starts background REST polling after hydration', async () => {
     jest.useFakeTimers();
     const fetchSpy = mockFetchSuccess();
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
 
-    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          navigate: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
     await act(async () => {
       await jest.advanceTimersByTimeAsync(10);
     });
@@ -456,19 +587,6 @@ describe('useLiveOverview', () => {
     });
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it('exposes the connection snapshot from the TRK-02 stream', async () => {
-    mockedUseTenantDashboardStream.mockReturnValue(
-      makeStream({ state: 'lost', label: 'disconnected' })
-    );
-    mockFetchSuccess();
-
-    const { result } = renderHook(() => useLiveOverview('pk-alpha'), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-    expect(result.current.connectionState).toBe('lost');
-    expect(result.current.connectionLabel).toBe('disconnected');
   });
 
   it('scopes overview query keys by tenant slug to prevent cross-tenant cache bleed', () => {
@@ -486,5 +604,639 @@ describe('useLiveOverview', () => {
     expect(overviewQueryKeys.overview('pk-alpha')).not.toEqual(
       overviewQueryKeys.overview('pk-beta')
     );
+  });
+
+  describe('ISS-005 §5 SSE lifecycle and recovery integration', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      mockFetchSuccess();
+    });
+
+    it('routes an initial 401 to the configured loginPath and never opens a stream', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unauthorized' });
+      const navigate = jest.fn();
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate,
+            loginPath: '/pk-alpha/login',
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith('/pk-alpha/login');
+      expect(result.current).toMatchObject({
+        connectionState: 'lost',
+        connectionLabel: 'disconnected',
+      });
+      expect(harness.sources).toHaveLength(0);
+    });
+
+    it('routes an initial 401 to /login by default', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unauthorized' });
+      const navigate = jest.fn();
+
+      renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate,
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+
+      expect(navigate).toHaveBeenCalledWith('/login');
+    });
+
+    it('settles an initial 403 to lost without automatic recovery', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest.fn().mockResolvedValue({ outcome: 'rejected' });
+      const navigate = jest.fn();
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate,
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+
+      expect(result.current).toMatchObject({
+        connectionState: 'lost',
+        connectionLabel: 'disconnected',
+      });
+      expect(navigate).not.toHaveBeenCalled();
+      expect(harness.sources).toHaveLength(0);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(120_000);
+      });
+      expect(bootstrap).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries an initial 429 after the clamped Retry-After and then opens the stream', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest
+        .fn()
+        .mockResolvedValueOnce({ outcome: 'rate-limited', retryAfterMs: 7_000 })
+        .mockResolvedValueOnce({ outcome: 'ready' });
+
+      renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate: jest.fn(),
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      expect(bootstrap).toHaveBeenCalledTimes(1);
+      expect(harness.sources).toHaveLength(0);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(6_999);
+      });
+      expect(harness.sources).toHaveLength(0);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1);
+      });
+      expect(bootstrap).toHaveBeenCalledTimes(2);
+      expect(harness.sources).toHaveLength(1);
+    });
+
+    it('runs the initial 1 s, 2 s, and 4 s backoff, then retries automatically after 60 s', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unavailable' });
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate: jest.fn(),
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      expect(bootstrap).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+      expect(bootstrap).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(2_000);
+      });
+      expect(bootstrap).toHaveBeenCalledTimes(3);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(4_000);
+      });
+      await flushStreamWork();
+
+      expect(bootstrap).toHaveBeenCalledTimes(4);
+      expect(result.current).toMatchObject({
+        connectionState: 'lost',
+        connectionLabel: 'disconnected',
+      });
+      expect(harness.sources).toHaveLength(0);
+
+      bootstrap.mockResolvedValue({ outcome: 'ready' });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(60_000);
+      });
+      await flushStreamWork();
+
+      expect(bootstrap).toHaveBeenCalledTimes(5);
+      expect(harness.sources).toHaveLength(1);
+
+      act(() => {
+        latestSource(harness.sources).emitOpen();
+      });
+      expect(result.current).toMatchObject({
+        connectionState: 'live',
+        connectionLabel: 'syncing',
+      });
+    });
+
+    it('re-bootstraps and opens a fresh authenticated stream after a CLOSED connection', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
+
+      renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate: jest.fn(),
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      expect(harness.sources).toHaveLength(1);
+
+      act(() => {
+        latestSource(harness.sources).emitOpen();
+      });
+
+      await act(async () => {
+        latestSource(harness.sources).emitError(2);
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(bootstrap).toHaveBeenCalledTimes(2);
+      expect(harness.sources).toHaveLength(2);
+      expect(harness.sources[1]?.url).toBe(TENANT_DASHBOARD_STREAM_PATH);
+      expect(harness.sources[1]?.withCredentials).toBe(true);
+    });
+
+    it('settles a recovery 401 to lost and routes to login without another stream', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest
+        .fn()
+        .mockResolvedValueOnce({ outcome: 'ready' })
+        .mockResolvedValueOnce({ outcome: 'unauthorized' });
+      const navigate = jest.fn();
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate,
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      act(() => {
+        latestSource(harness.sources).emitOpen();
+      });
+
+      await act(async () => {
+        latestSource(harness.sources).emitError(2);
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      await flushStreamWork();
+
+      expect(result.current).toMatchObject({
+        connectionState: 'lost',
+        connectionLabel: 'disconnected',
+      });
+      expect(harness.sources).toHaveLength(1);
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith('/login');
+    });
+
+    it('settles a recovery 403 to lost without another stream', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest
+        .fn()
+        .mockResolvedValueOnce({ outcome: 'ready' })
+        .mockResolvedValueOnce({ outcome: 'rejected' });
+      const navigate = jest.fn();
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate,
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      act(() => {
+        latestSource(harness.sources).emitOpen();
+      });
+
+      await act(async () => {
+        latestSource(harness.sources).emitError(2);
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      await flushStreamWork();
+
+      expect(result.current).toMatchObject({
+        connectionState: 'lost',
+        connectionLabel: 'disconnected',
+      });
+      expect(harness.sources).toHaveLength(1);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('retries a recovery 429 once after the clamped Retry-After', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest
+        .fn()
+        .mockResolvedValueOnce({ outcome: 'ready' })
+        .mockResolvedValueOnce({ outcome: 'rate-limited', retryAfterMs: 7_000 })
+        .mockResolvedValueOnce({ outcome: 'ready' });
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate: jest.fn(),
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      act(() => {
+        latestSource(harness.sources).emitOpen();
+      });
+
+      await act(async () => {
+        latestSource(harness.sources).emitError(2);
+        await jest.advanceTimersByTimeAsync(6_999);
+      });
+      expect(harness.sources).toHaveLength(1);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1);
+      });
+      await act(async () => {
+        await jest.runOnlyPendingTimersAsync();
+      });
+      expect(bootstrap).toHaveBeenCalledTimes(3);
+      expect(harness.sources).toHaveLength(2);
+      expect(result.current.connectionState).toBe('reconnecting');
+    });
+
+    it('closes the active source, re-bootstraps, and opens a cold-start source on SESSION_REVOKED', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate: jest.fn(),
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      const first = latestSource(harness.sources);
+      act(() => {
+        first.emitOpen();
+      });
+
+      act(() => {
+        first.emitEvent(
+          'SESSION_REVOKED',
+          JSON.stringify({ eventType: 'SESSION_REVOKED' }),
+          'boot.1'
+        );
+      });
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(first.closed).toBe(true);
+      expect(bootstrap).toHaveBeenCalledTimes(2);
+      expect(harness.sources).toHaveLength(2);
+      expect(result.current.connectionState).toBe('reconnecting');
+    });
+
+    it('routes a revoked session 401 to login without opening another source', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest
+        .fn()
+        .mockResolvedValueOnce({ outcome: 'ready' })
+        .mockResolvedValueOnce({ outcome: 'unauthorized' });
+      const navigate = jest.fn();
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate,
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      const first = latestSource(harness.sources);
+      act(() => {
+        first.emitOpen();
+        first.emitEvent(
+          'SESSION_REVOKED',
+          JSON.stringify({ eventType: 'SESSION_REVOKED' }),
+          'boot.2'
+        );
+      });
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      await flushStreamWork();
+
+      expect(first.closed).toBe(true);
+      expect(harness.sources).toHaveLength(1);
+      expect(navigate).toHaveBeenCalledWith('/login');
+      expect(result.current).toMatchObject({
+        connectionState: 'lost',
+        connectionLabel: 'disconnected',
+      });
+    });
+
+    it('keeps the disconnected badge after Làm mới until the fresh source opens', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unavailable' });
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate: jest.fn(),
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(7_000);
+      });
+      await flushStreamWork();
+
+      expect(result.current).toMatchObject({
+        connectionState: 'lost',
+        connectionLabel: 'disconnected',
+      });
+
+      bootstrap.mockResolvedValue({ outcome: 'ready' });
+      act(() => {
+        result.current.refresh();
+      });
+
+      expect(result.current).toMatchObject({
+        connectionState: 'lost',
+        connectionLabel: 'disconnected',
+      });
+
+      await flushStreamWork();
+
+      expect(harness.sources).toHaveLength(1);
+      expect(result.current).toMatchObject({
+        connectionState: 'reconnecting',
+        connectionLabel: 'disconnected',
+      });
+
+      act(() => {
+        latestSource(harness.sources).emitOpen();
+      });
+
+      expect(result.current).toMatchObject({
+        connectionState: 'live',
+        connectionLabel: 'syncing',
+      });
+    });
+
+    it('cancels the pending 60 s timer on manual refresh and opens a fresh stream', async () => {
+      const harness = createMockEventSourceHarness();
+      const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unavailable' });
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate: jest.fn(),
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(7_000);
+      });
+      await flushStreamWork();
+
+      expect(result.current.connectionState).toBe('lost');
+      expect(bootstrap).toHaveBeenCalledTimes(4);
+
+      bootstrap.mockResolvedValue({ outcome: 'ready' });
+      act(() => {
+        result.current.refresh();
+      });
+      await flushStreamWork();
+
+      expect(bootstrap).toHaveBeenCalledTimes(5);
+      expect(harness.sources).toHaveLength(1);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(120_000);
+      });
+      expect(bootstrap).toHaveBeenCalledTimes(5);
+    });
+
+    it('ignores a stale initial bootstrap completion after refresh', async () => {
+      const harness = createMockEventSourceHarness();
+      const stale = createDeferred<TenantDashboardBootstrapResult>();
+      const fresh = createDeferred<TenantDashboardBootstrapResult>();
+      const bootstrap = jest
+        .fn()
+        .mockReturnValueOnce(stale.promise)
+        .mockReturnValueOnce(fresh.promise);
+      const navigate = jest.fn();
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate,
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      expect(bootstrap).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        result.current.refresh();
+      });
+      expect(bootstrap).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        stale.resolve({ outcome: 'unauthorized' });
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(result.current.connectionState).not.toBe('lost');
+      expect(harness.sources).toHaveLength(0);
+
+      await act(async () => {
+        fresh.resolve({ outcome: 'ready' });
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(harness.sources).toHaveLength(1);
+    });
+
+    it('prevents a stale recovery completion from replacing a newer source', async () => {
+      const harness = createMockEventSourceHarness();
+      const recovery = createDeferred<TenantDashboardBootstrapResult>();
+      const manual = createDeferred<TenantDashboardBootstrapResult>();
+      const bootstrap = jest
+        .fn()
+        .mockResolvedValueOnce({ outcome: 'ready' })
+        .mockReturnValueOnce(recovery.promise)
+        .mockReturnValueOnce(manual.promise);
+      const navigate = jest.fn();
+
+      const { result } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate,
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      const first = latestSource(harness.sources);
+      act(() => {
+        first.emitOpen();
+      });
+
+      await act(async () => {
+        first.emitError(2);
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(bootstrap).toHaveBeenCalledTimes(2);
+
+      act(() => {
+        result.current.refresh();
+      });
+      expect(bootstrap).toHaveBeenCalledTimes(3);
+
+      await act(async () => {
+        manual.resolve({ outcome: 'ready' });
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(harness.sources).toHaveLength(2);
+      act(() => {
+        latestSource(harness.sources).emitOpen();
+      });
+      expect(result.current.connectionState).toBe('live');
+
+      await act(async () => {
+        recovery.resolve({ outcome: 'unauthorized' });
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(harness.sources).toHaveLength(2);
+      expect(result.current.connectionState).toBe('live');
+    });
+
+    it('ignores refresh and bootstrap completions after unmount', async () => {
+      const harness = createMockEventSourceHarness();
+      const pending = createDeferred<TenantDashboardBootstrapResult>();
+      const bootstrap = jest
+        .fn()
+        .mockResolvedValueOnce({ outcome: 'ready' })
+        .mockReturnValueOnce(pending.promise);
+
+      const { result, unmount } = renderHook(
+        () =>
+          useLiveOverview('pk-alpha', {
+            bootstrap,
+            navigate: jest.fn(),
+            eventSourceFactory: harness.factory,
+          }),
+        { wrapper: createWrapper() }
+      );
+
+      await flushStreamWork();
+      const refresh = result.current.refresh;
+      act(() => {
+        refresh();
+      });
+      unmount();
+
+      await act(async () => {
+        pending.resolve({ outcome: 'ready' });
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(harness.sources).toHaveLength(1);
+      expect(harness.sources[0]?.closed).toBe(true);
+
+      refresh();
+      expect(bootstrap).toHaveBeenCalledTimes(2);
+    });
   });
 });

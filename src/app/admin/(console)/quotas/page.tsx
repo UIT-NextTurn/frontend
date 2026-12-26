@@ -7,7 +7,7 @@ import { QuotaWatchboardScreen } from '@/features/platform/quota-watchboard-scre
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Giám sát hạn ngạch — NextTurn',
+  title: 'Giám sát hạn ngạch',
 };
 
 export default function AdminQuotasPage() {

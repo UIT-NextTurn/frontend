@@ -1,7 +1,10 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertTriangle, CalendarX2 } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -12,7 +15,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
+import { FormField } from '@/components/ui/form-field';
 import { Textarea } from '@/components/ui/textarea';
 import {
   sendDelegatedBookingOtp,
@@ -49,6 +52,12 @@ export interface CancelAppointmentSheetProps {
 
 const MAX_CANCEL_REASON_LENGTH = 500;
 
+const cancelAppointmentFormSchema = z.object({
+  reason: z.string().max(MAX_CANCEL_REASON_LENGTH, 'Lý do hủy tối đa 500 ký tự.'),
+});
+
+type CancelAppointmentFormValues = z.infer<typeof cancelAppointmentFormSchema>;
+
 type VerificationStep = 'idle' | 'delegated_otp' | 'phone';
 
 /**
@@ -70,21 +79,40 @@ export function CancelAppointmentSheet({
 }: CancelAppointmentSheetProps) {
   const reasonInputId = useId();
 
-  const [reason, setReason] = useState<string>('');
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [verificationStep, setVerificationStep] = useState<VerificationStep>('idle');
+
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<CancelAppointmentFormValues>({
+    resolver: zodResolver(cancelAppointmentFormSchema),
+    defaultValues: {
+      reason: '',
+    },
+  });
+
+  const reasonValue = useWatch({ control, name: 'reason' }) ?? '';
 
   const isVisible = open && appointment.canModify;
   const preventClose = isSubmitting || verificationStep !== 'idle';
 
-  async function submitCancel(customerPhone?: string): Promise<void> {
-    if (isSubmitting || !appointment.canModify) {
+  useEffect(() => {
+    if (isVisible) {
+      reset({ reason: '' });
+    }
+  }, [isVisible, appointment.appointmentCode, reset]);
+
+  async function submitCancel(reasonText: string, customerPhone?: string): Promise<void> {
+    if (!appointment.canModify) {
       return;
     }
 
-    const trimmedReason = reason.trim();
-    setIsSubmitting(true);
+    const trimmedReason = reasonText.trim();
     setErrorText(null);
 
     try {
@@ -119,19 +147,16 @@ export function CancelAppointmentSheet({
           return;
         }
 
+        const reasonFieldError = error.fieldErrors?.cancellationReason ?? error.fieldErrors?.reason;
+        if (reasonFieldError) {
+          setError('reason', { type: 'server', message: reasonFieldError });
+        }
         setErrorText(error.message);
         return;
       }
 
       setErrorText(resolveAppointmentErrorMessage(error));
-    } finally {
-      setIsSubmitting(false);
     }
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    void submitCancel();
   }
 
   return (
@@ -191,7 +216,9 @@ export function CancelAppointmentSheet({
                 appointmentCode={appointment.appointmentCode}
                 presentation={presentation}
                 submitLabel="Xác minh và hủy lịch"
-                onSubmit={(phone) => submitCancel(phone)}
+                onSubmit={(phone) =>
+                  handleSubmit(async (values) => submitCancel(values.reason, phone))()
+                }
               />
               <Button
                 type="button"
@@ -204,25 +231,30 @@ export function CancelAppointmentSheet({
               </Button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor={reasonInputId}>Lý do hủy (không bắt buộc)</Label>
+            <form
+              onSubmit={handleSubmit(async (values) => submitCancel(values.reason))}
+              noValidate
+              className="space-y-4"
+            >
+              <FormField
+                id={reasonInputId}
+                label="Lý do hủy (không bắt buộc)"
+                labelAction={
                   <span className="font-tabular text-xs text-nt-ink-subtle">
-                    {reason.length}/{MAX_CANCEL_REASON_LENGTH}
+                    {reasonValue.length}/{MAX_CANCEL_REASON_LENGTH}
                   </span>
-                </div>
+                }
+                error={errors.reason?.message}
+              >
                 <Textarea
-                  id={reasonInputId}
                   rows={3}
                   maxLength={MAX_CANCEL_REASON_LENGTH}
                   disabled={isSubmitting}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
                   placeholder="Chia sẻ lý do nếu bạn muốn cơ sở nắm thông tin..."
                   className="min-h-0 bg-nt-customer-card px-3 py-2"
+                  {...register('reason')}
                 />
-              </div>
+              </FormField>
 
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Button
@@ -256,7 +288,7 @@ export function CancelAppointmentSheet({
             onClose={() => setVerificationStep('idle')}
             onVerified={async () => {
               setVerificationStep('idle');
-              await submitCancel();
+              await handleSubmit(async (values) => submitCancel(values.reason))();
             }}
           />
         </DialogContent>
