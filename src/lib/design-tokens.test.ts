@@ -17,6 +17,7 @@ const TOKENS = {
   '--nt-brand-strong': '#094038',
   '--nt-brand-wash': '#e3f1ee',
   '--nt-brand-border': '#86b8b0',
+  '--nt-brand-ink': '#0e5a4f',
   '--nt-on-brand': '#ffffff',
   '--nt-brand-foreground': '#ffffff',
 
@@ -25,7 +26,7 @@ const TOKENS = {
   '--nt-tenant-brand': '#0e5a4f',
   '--nt-tenant-brand-strong': 'var(--nt-tenant-brand)',
   '--nt-tenant-brand-wash': 'var(--nt-well)',
-  '--nt-tenant-brand-border': 'var(--nt-tenant-brand)',
+  '--nt-tenant-brand-border': '#0e5a4f',
   '--nt-tenant-brand-contrast': '#ffffff',
   '--nt-tenant-brand-ink': '#0e5a4f',
   '--nt-tenant-focus-ring': '#0e5a4f',
@@ -184,6 +185,8 @@ describe('design token contract', () => {
     const scopedRule = scopedMatch?.[0] ?? '';
 
     expect(scopedRule).not.toContain('--nt-on-brand:');
+    expect(scopedRule).toContain('--nt-brand-ink: var(--nt-tenant-brand-ink);');
+    expect(scopedRule).toContain('--nt-brand-border: var(--nt-tenant-brand-border);');
     expect(scopedRule).toContain('--nt-brand-foreground: var(--nt-tenant-brand-contrast);');
     expect(scopedRule).toContain('--nt-focus-ring: var(--nt-tenant-focus-ring);');
   });

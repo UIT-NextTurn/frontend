@@ -74,8 +74,8 @@ export function RadioCardItem({
         'group relative flex h-auto min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-nt-control border px-3.5 py-2.5 text-left font-normal text-nt-ink transition-colors duration-150 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
         focusRing(),
         isTenantTone
-          ? 'border-nt-rule-strong bg-nt-customer-card hover:bg-nt-well data-[state=checked]:border-nt-tenant-brand data-[state=checked]:bg-nt-tenant-brand-wash data-[state=checked]:hover:bg-nt-tenant-brand-wash'
-          : 'border-nt-rule-strong bg-nt-surface hover:bg-nt-well data-[state=checked]:border-nt-brand data-[state=checked]:bg-nt-brand-wash data-[state=checked]:hover:bg-nt-brand-wash',
+          ? 'border-nt-rule-strong bg-nt-customer-card hover:bg-nt-well data-[state=checked]:border-nt-tenant-brand-border data-[state=checked]:bg-nt-tenant-brand-wash data-[state=checked]:hover:bg-nt-tenant-brand-wash'
+          : 'border-nt-rule-strong bg-nt-surface hover:bg-nt-well data-[state=checked]:border-nt-brand-border data-[state=checked]:bg-nt-brand-wash data-[state=checked]:hover:bg-nt-brand-wash',
         className
       )}
       {...props}
@@ -86,8 +86,8 @@ export function RadioCardItem({
         className={cn(
           'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 motion-reduce:transition-none',
           isTenantTone
-            ? 'border-nt-rule-strong bg-nt-customer-card group-data-[state=checked]:border-nt-tenant-brand group-data-[state=checked]:bg-nt-tenant-brand group-data-[state=checked]:text-nt-tenant-brand-contrast'
-            : 'border-nt-rule-strong bg-nt-surface group-data-[state=checked]:border-nt-brand group-data-[state=checked]:bg-nt-brand group-data-[state=checked]:text-nt-brand-foreground'
+            ? 'border-nt-rule-strong bg-nt-customer-card group-data-[state=checked]:border-nt-tenant-brand-border group-data-[state=checked]:bg-nt-tenant-brand group-data-[state=checked]:text-nt-tenant-brand-contrast'
+            : 'border-nt-rule-strong bg-nt-surface group-data-[state=checked]:border-nt-brand-border group-data-[state=checked]:bg-nt-brand group-data-[state=checked]:text-nt-brand-foreground'
         )}
       >
         <RadioGroupPrimitive.Indicator asChild>

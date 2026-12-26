@@ -6,6 +6,7 @@ export interface TenantBranding {
   brand: string;
   contrast: string;
   brandInk: string;
+  brandBorder: string;
   focusRing: string;
   logo: string | null;
 }
@@ -14,12 +15,14 @@ export const DEFAULT_TENANT_BRANDING: TenantBranding = {
   brand: '#0E5A4F',
   contrast: '#FFFFFF',
   brandInk: '#0E5A4F',
+  brandBorder: '#0E5A4F',
   focusRing: '#0E5A4F',
   logo: null,
 };
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
-const CUSTOMER_CANVAS_HEX = '#F6F8F7';
+const CUSTOMER_LIGHT_SURFACES = ['#FFFFFF', '#F6F8F7', '#E8ECEA'] as const;
+const BRAND_WASH_WEIGHT = 0.1;
 const WCAG_TEXT_CONTRAST_MIN = 4.5;
 const WCAG_NON_TEXT_CONTRAST_MIN = 3.0;
 
@@ -51,17 +54,48 @@ export function getContrastRatio(hexA: string, hexB: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function resolveBrandInk(brand: string): string {
-  return getContrastRatio(brand, CUSTOMER_CANVAS_HEX) >= WCAG_TEXT_CONTRAST_MIN
+export function computeBrandWashHex(brandHex: string): string {
+  const mixChannel = (offset: number) =>
+    Math.round(
+      Number.parseInt(brandHex.slice(offset, offset + 2), 16) * BRAND_WASH_WEIGHT +
+        255 * (1 - BRAND_WASH_WEIGHT)
+    )
+      .toString(16)
+      .toUpperCase()
+      .padStart(2, '0');
+
+  return `#${mixChannel(1)}${mixChannel(3)}${mixChannel(5)}`;
+}
+
+function meetsContrastOnAllSurfaces(
+  foregroundHex: string,
+  surfaces: readonly string[],
+  minRatio: number
+): boolean {
+  return surfaces.every((surface) => getContrastRatio(foregroundHex, surface) >= minRatio);
+}
+
+function resolveBrandInk(brand: string, surfaces: readonly string[]): string {
+  return meetsContrastOnAllSurfaces(brand, surfaces, WCAG_TEXT_CONTRAST_MIN)
     ? brand
     : DEFAULT_TENANT_BRANDING.brandInk;
 }
 
-function resolveFocusRing(brand: string, contrast: string): string {
-  if (getContrastRatio(brand, CUSTOMER_CANVAS_HEX) >= WCAG_NON_TEXT_CONTRAST_MIN) {
+function resolveBrandBorder(brand: string, contrast: string, surfaces: readonly string[]): string {
+  if (meetsContrastOnAllSurfaces(brand, surfaces, WCAG_NON_TEXT_CONTRAST_MIN)) {
     return brand;
   }
-  if (getContrastRatio(contrast, CUSTOMER_CANVAS_HEX) >= WCAG_NON_TEXT_CONTRAST_MIN) {
+  if (meetsContrastOnAllSurfaces(contrast, surfaces, WCAG_NON_TEXT_CONTRAST_MIN)) {
+    return contrast;
+  }
+  return DEFAULT_TENANT_BRANDING.brandBorder;
+}
+
+function resolveFocusRing(brand: string, contrast: string, surfaces: readonly string[]): string {
+  if (meetsContrastOnAllSurfaces(brand, surfaces, WCAG_NON_TEXT_CONTRAST_MIN)) {
+    return brand;
+  }
+  if (meetsContrastOnAllSurfaces(contrast, surfaces, WCAG_NON_TEXT_CONTRAST_MIN)) {
     return contrast;
   }
   return DEFAULT_TENANT_BRANDING.focusRing;
@@ -136,11 +170,14 @@ export function resolveTenantBranding(
     );
   }
 
+  const lightSurfaces = [...CUSTOMER_LIGHT_SURFACES, computeBrandWashHex(brand)];
+
   return {
     brand,
     contrast,
-    brandInk: resolveBrandInk(brand),
-    focusRing: resolveFocusRing(brand, contrast),
+    brandInk: resolveBrandInk(brand, lightSurfaces),
+    brandBorder: resolveBrandBorder(brand, contrast, lightSurfaces),
+    focusRing: resolveFocusRing(brand, contrast, lightSurfaces),
     logo,
   };
 }

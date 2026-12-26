@@ -231,7 +231,7 @@ export function CheckInLandingShell({
               <h1 className="text-2xl font-bold leading-snug text-nt-ink">{resolved.pointName}</h1>
               {resolved.locationLabel ? (
                 <p className="inline-flex items-center gap-1.5 text-sm text-nt-ink-muted">
-                  <MapPin className="h-4 w-4 shrink-0 text-nt-brand" aria-hidden="true" />
+                  <MapPin className="h-4 w-4 shrink-0 text-nt-brand-ink" aria-hidden="true" />
                   <span>{resolved.locationLabel}</span>
                 </p>
               ) : null}
@@ -347,7 +347,7 @@ export function CheckInLandingShell({
         <div className="flex items-center justify-between px-1">
           <Link
             href={`/${encodeURIComponent(tenantSlug)}/tickets/recover`}
-            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-nt-brand hover:underline"
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-nt-brand-ink hover:underline"
           >
             <Ticket className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Phiếu của bạn</span>

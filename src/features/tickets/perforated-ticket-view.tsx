@@ -405,7 +405,7 @@ export function PerforatedTicketView({
                   className={cn(
                     'min-h-11 min-w-11 w-full',
                     turnAlertsEnabled
-                      ? 'border-nt-brand-border bg-nt-brand-wash text-nt-brand hover:bg-nt-brand-wash'
+                      ? 'border-nt-brand-border bg-nt-brand-wash text-nt-brand-ink hover:bg-nt-brand-wash'
                       : 'border-nt-rule-strong bg-nt-surface text-nt-ink hover:bg-nt-well'
                   )}
                 >
@@ -447,7 +447,7 @@ export function PerforatedTicketView({
                 <dt className="text-xs font-medium text-nt-ink-subtle">Số đang phục vụ tại quầy</dt>
                 <dd
                   data-metric="currentServingNumber"
-                  className="font-tabular mt-1 text-lg font-bold text-nt-brand"
+                  className="font-tabular mt-1 text-lg font-bold text-nt-brand-ink"
                 >
                   {currentServingNumber ?? '—'}
                 </dd>
@@ -487,7 +487,7 @@ export function PerforatedTicketView({
               >
                 {copied ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-nt-brand" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-nt-brand-ink" aria-hidden="true" />
                     <span>Đã sao chép</span>
                   </>
                 ) : (
@@ -504,7 +504,7 @@ export function PerforatedTicketView({
         <div className="flex items-center justify-between gap-3 px-1">
           <Link
             href={`/${encodeURIComponent(tenantSlug)}/tickets/recover`}
-            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-nt-brand hover:underline"
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-nt-brand-ink hover:underline"
           >
             <Ticket className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Phiếu của bạn</span>

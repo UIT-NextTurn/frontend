@@ -60,15 +60,15 @@ export function CheckInRecoveryView({
 
         <ol className="space-y-2.5 rounded-nt-pane border border-nt-rule bg-nt-paper p-4 text-sm text-nt-ink">
           <li className="flex gap-2.5">
-            <span className="font-tabular font-bold text-nt-brand">1.</span>
+            <span className="font-tabular font-bold text-nt-brand-ink">1.</span>
             <span>Mở ứng dụng camera trên điện thoại của bạn.</span>
           </li>
           <li className="flex gap-2.5">
-            <span className="font-tabular font-bold text-nt-brand">2.</span>
+            <span className="font-tabular font-bold text-nt-brand-ink">2.</span>
             <span>Quét lại mã QR mới nhất đang hiển thị tại quầy tiếp đón.</span>
           </li>
           <li className="flex gap-2.5">
-            <span className="font-tabular font-bold text-nt-brand">3.</span>
+            <span className="font-tabular font-bold text-nt-brand-ink">3.</span>
             <span>
               Quay lại trang này — các thông tin bạn đã nhập trên thiết bị này sẽ được khôi phục tự
               động.
@@ -77,7 +77,7 @@ export function CheckInRecoveryView({
         </ol>
 
         {hasSavedDraft ? (
-          <p className="rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-3.5 py-2.5 text-xs font-medium text-nt-brand">
+          <p className="rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-3.5 py-2.5 text-xs font-medium text-nt-brand-ink">
             Thông tin biểu mẫu của bạn đã được lưu tạm cho điểm tiếp đón này và sẽ tự động điền lại
             sau khi quét mã mới.
           </p>
@@ -152,7 +152,7 @@ export function CheckInRecoveryView({
         className="space-y-5 rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-6"
       >
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-nt-control bg-nt-brand-wash text-nt-brand">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-nt-control bg-nt-brand-wash text-nt-brand-ink">
             <QrCode className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">

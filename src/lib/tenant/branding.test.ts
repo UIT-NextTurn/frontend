@@ -1,6 +1,11 @@
 import { readProjectSource } from '@/lib/testing/read-project-source';
 
-import { DEFAULT_TENANT_BRANDING, getContrastRatio, resolveTenantBranding } from './branding';
+import {
+  computeBrandWashHex,
+  DEFAULT_TENANT_BRANDING,
+  getContrastRatio,
+  resolveTenantBranding,
+} from './branding';
 
 describe('resolveTenantBranding', () => {
   let warnSpy: jest.SpyInstance;
@@ -27,13 +32,14 @@ describe('resolveTenantBranding', () => {
       brand: '#123456',
       contrast: '#FEDCBA',
       brandInk: '#123456',
+      brandBorder: '#123456',
       focusRing: '#123456',
       logo: 'https://cdn.example.com/pk-alpha.svg',
     });
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it('preserves a high-contrast light brand pair while computing surface-safe ink and focus tokens', () => {
+  it('preserves a high-contrast light brand pair while computing surface-safe ink, border, and focus tokens', () => {
     const rawValue = JSON.stringify({
       'pk-sun': {
         brand: '#FACC15',
@@ -44,18 +50,47 @@ describe('resolveTenantBranding', () => {
 
     const resolved = resolveTenantBranding('pk-sun', rawValue);
 
+    expect(computeBrandWashHex('#FACC15')).toBe('#FFFAE8');
     expect(getContrastRatio('#FACC15', '#13221D')).toBeGreaterThanOrEqual(4.5);
     expect(resolved).toEqual({
       brand: '#FACC15',
       contrast: '#13221D',
       brandInk: '#0E5A4F',
+      brandBorder: '#13221D',
       focusRing: '#13221D',
       logo: 'https://cdn.example.com/pk-sun.svg',
     });
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it('uses brand for focusRing when it meets 3:1 but falls back to default brandInk when below 4.5:1 on light canvas', () => {
+  it('falls back brandInk to default when a mid-tone brand passes on #F6F8F7 but fails 4.5:1 on its 10% wash or #E8ECEA', () => {
+    const rawValue = JSON.stringify({
+      'pk-teal': {
+        brand: '#2A7D6D',
+        contrast: '#FFFFFF',
+      },
+    });
+
+    const washHex = computeBrandWashHex('#2A7D6D');
+    const resolved = resolveTenantBranding('pk-teal', rawValue);
+
+    expect(washHex).toBe('#EAF2F0');
+    expect(getContrastRatio('#2A7D6D', '#F6F8F7')).toBeGreaterThanOrEqual(4.5);
+    expect(getContrastRatio('#2A7D6D', washHex)).toBeLessThan(4.5);
+    expect(getContrastRatio('#2A7D6D', '#E8ECEA')).toBeLessThan(4.5);
+    expect(getContrastRatio('#2A7D6D', '#E8ECEA')).toBeGreaterThanOrEqual(3.0);
+    expect(resolved).toEqual({
+      brand: '#2A7D6D',
+      contrast: '#FFFFFF',
+      brandInk: '#0E5A4F',
+      brandBorder: '#2A7D6D',
+      focusRing: '#2A7D6D',
+      logo: null,
+    });
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('uses brand for brandBorder and focusRing when it meets 3:1 but falls back to default brandInk when below 4.5:1 on light surfaces', () => {
     const rawValue = JSON.stringify({
       'pk-amber': {
         brand: '#C26B05',
@@ -67,11 +102,13 @@ describe('resolveTenantBranding', () => {
 
     expect(getContrastRatio('#C26B05', '#000000')).toBeGreaterThanOrEqual(4.5);
     expect(getContrastRatio('#C26B05', '#F6F8F7')).toBeGreaterThanOrEqual(3.0);
+    expect(getContrastRatio('#C26B05', '#E8ECEA')).toBeGreaterThanOrEqual(3.0);
     expect(getContrastRatio('#C26B05', '#F6F8F7')).toBeLessThan(4.5);
     expect(resolved).toEqual({
       brand: '#C26B05',
       contrast: '#000000',
       brandInk: '#0E5A4F',
+      brandBorder: '#C26B05',
       focusRing: '#C26B05',
       logo: null,
     });
@@ -183,6 +220,7 @@ describe('resolveTenantBranding', () => {
       brand: '#123456',
       contrast: '#FEDCBA',
       brandInk: '#123456',
+      brandBorder: '#123456',
       focusRing: '#123456',
       logo: null,
     });

@@ -290,15 +290,37 @@ describe('UI primitives', () => {
       expect(control.className).not.toContain('focus-visible:ring-');
     }
 
+    expect(tenantRadioCard.className).toContain(
+      'data-[state=checked]:border-nt-tenant-brand-border'
+    );
     expect(tenantRadioCard.className).toContain('data-[state=checked]:bg-nt-tenant-brand-wash');
     expect(tenantRadioCard.className).not.toContain('data-[state=checked]:bg-nt-brand-wash');
+    expect(brandRadioCard.className).toContain('data-[state=checked]:border-nt-brand-border');
+    expect(dayButton.className).toContain('border-nt-tenant-brand-border');
     expect(dayButton.className).toContain('bg-nt-tenant-brand-wash');
     expect(dayButton.className).not.toContain('bg-nt-brand-wash');
+  });
+
+  it('styles info Alert with contrast-safe brand border and ink tokens', () => {
+    render(
+      <Alert variant="info">
+        <AlertTitle>Thông tin</AlertTitle>
+        <AlertDescription>Chi tiết thông tin</AlertDescription>
+      </Alert>
+    );
+
+    const alert = screen.getByRole('alert');
+    expect(alert.className).toContain('border-nt-brand-border');
+    expect(alert.className).toContain('bg-nt-brand-wash');
+    expect(alert.className).toContain('text-nt-brand-ink');
+    expect(alert.className).toContain('[&>svg]:text-nt-brand-ink');
+    expect(alert.className).not.toContain('text-nt-brand-strong');
   });
 
   it('defines derived tenant tokens and scoped [data-tenant-theme="customer"] inheritance in globals.css', () => {
     const css = readProjectSource('src/app/globals.css');
 
+    expect(css).toContain('--nt-brand-ink:');
     expect(css).toContain('--nt-tenant-brand-strong:');
     expect(css).toContain('--nt-tenant-brand-wash:');
     expect(css).toContain('--nt-tenant-brand-border:');
@@ -306,6 +328,10 @@ describe('UI primitives', () => {
     expect(css).toContain('--nt-tenant-focus-ring:');
     expect(css).toContain('--nt-brand-foreground:');
     expect(css).toContain('color-mix(in srgb, var(--nt-tenant-brand)');
+    expect(css).not.toContain(
+      '--nt-tenant-brand-border: color-mix(in srgb, var(--nt-tenant-brand)'
+    );
+    expect(css).toContain('--color-nt-brand-ink: var(--nt-brand-ink);');
     expect(css).toContain('--color-nt-tenant-brand-strong: var(--nt-tenant-brand-strong);');
     expect(css).toContain('--color-nt-tenant-brand-wash: var(--nt-tenant-brand-wash);');
     expect(css).toContain('--color-nt-tenant-brand-border: var(--nt-tenant-brand-border);');
@@ -320,6 +346,7 @@ describe('UI primitives', () => {
     expect(scopedRule).toContain('--nt-brand-strong: var(--nt-tenant-brand-strong);');
     expect(scopedRule).toContain('--nt-brand-wash: var(--nt-tenant-brand-wash);');
     expect(scopedRule).toContain('--nt-brand-border: var(--nt-tenant-brand-border);');
+    expect(scopedRule).toContain('--nt-brand-ink: var(--nt-tenant-brand-ink);');
     expect(scopedRule).toContain('--nt-brand-foreground: var(--nt-tenant-brand-contrast);');
     expect(scopedRule).toContain('--nt-focus-ring: var(--nt-tenant-focus-ring);');
     expect(scopedRule).not.toContain('--nt-on-brand:');

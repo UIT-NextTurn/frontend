@@ -42,15 +42,27 @@ describe('ConnectionStatusBadge', () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('announces status changes politely and applies the semantic tone tokens', () => {
-    const { rerender } = render(<ConnectionStatusBadge label="syncing" />);
+  it('announces status changes politely and applies contrast-safe semantic tone and focus tokens', () => {
+    const onRefresh = jest.fn();
+    const { rerender } = render(<ConnectionStatusBadge label="syncing" onRefresh={onRefresh} />);
 
     const syncing = screen.getByRole('status');
     expect(syncing).toHaveAttribute('aria-live', 'polite');
+    expect(syncing.className).toContain('border-nt-brand-border');
     expect(syncing.className).toContain('bg-nt-brand-wash');
-    expect(syncing.className).toContain('text-nt-brand');
+    expect(syncing.className).toContain('text-nt-brand-ink');
+    expect(syncing.className).not.toMatch(/\btext-nt-brand\b(?!-)/);
 
-    rerender(<ConnectionStatusBadge label="disconnected" />);
+    const dot = syncing.querySelector('span[aria-hidden="true"]');
+    expect(dot?.className).toContain('bg-nt-brand-ink');
+
+    const refreshButton = screen.getByRole('button', { name: 'Làm mới' });
+    expect(refreshButton.className).toContain('focus-visible:outline-2');
+    expect(refreshButton.className).toContain('focus-visible:outline-offset-2');
+    expect(refreshButton.className).toContain('focus-visible:outline-nt-focus-ring');
+    expect(refreshButton.className).not.toContain('focus-visible:outline-nt-brand');
+
+    rerender(<ConnectionStatusBadge label="disconnected" onRefresh={onRefresh} />);
 
     const disconnected = screen.getByRole('status');
     expect(disconnected.className).toContain('bg-nt-crimson-wash');

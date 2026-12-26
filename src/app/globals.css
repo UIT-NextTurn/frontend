@@ -18,6 +18,7 @@
   --nt-brand-strong: #094038;
   --nt-brand-wash: #e3f1ee;
   --nt-brand-border: #86b8b0;
+  --nt-brand-ink: #0e5a4f;
   --nt-on-brand: #ffffff;
   --nt-brand-foreground: #ffffff;
 
@@ -27,7 +28,7 @@
   --nt-tenant-brand: #0e5a4f;
   --nt-tenant-brand-strong: var(--nt-tenant-brand);
   --nt-tenant-brand-wash: var(--nt-well);
-  --nt-tenant-brand-border: var(--nt-tenant-brand);
+  --nt-tenant-brand-border: #0e5a4f;
   --nt-tenant-brand-contrast: #ffffff;
   --nt-tenant-brand-ink: #0e5a4f;
   --nt-tenant-focus-ring: #0e5a4f;
@@ -88,7 +89,6 @@
 [data-tenant-theme='customer'] {
   --nt-tenant-brand-strong: var(--nt-tenant-brand);
   --nt-tenant-brand-wash: var(--nt-well);
-  --nt-tenant-brand-border: var(--nt-tenant-brand);
 }
 
 @supports (color: color-mix(in srgb, black 50%, white)) {
@@ -97,7 +97,6 @@
   [data-tenant-theme='customer'] {
     --nt-tenant-brand-strong: color-mix(in srgb, var(--nt-tenant-brand) 82%, black);
     --nt-tenant-brand-wash: color-mix(in srgb, var(--nt-tenant-brand) 10%, white);
-    --nt-tenant-brand-border: color-mix(in srgb, var(--nt-tenant-brand) 38%, white);
   }
 }
 
@@ -107,6 +106,7 @@
   --nt-brand-strong: var(--nt-tenant-brand-strong);
   --nt-brand-wash: var(--nt-tenant-brand-wash);
   --nt-brand-border: var(--nt-tenant-brand-border);
+  --nt-brand-ink: var(--nt-tenant-brand-ink);
   --nt-brand-foreground: var(--nt-tenant-brand-contrast);
   --nt-focus-ring: var(--nt-tenant-focus-ring);
 }
@@ -129,6 +129,7 @@
   --color-nt-brand-strong: var(--nt-brand-strong);
   --color-nt-brand-wash: var(--nt-brand-wash);
   --color-nt-brand-border: var(--nt-brand-border);
+  --color-nt-brand-ink: var(--nt-brand-ink);
   --color-nt-on-brand: var(--nt-on-brand);
   --color-nt-brand-foreground: var(--nt-brand-foreground);
 
