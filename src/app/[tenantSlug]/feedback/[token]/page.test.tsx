@@ -18,7 +18,7 @@ describe('/[tenantSlug]/feedback/[token]', () => {
 
   it('opts the token route out of the Referer header', () => {
     expect(metadata.referrer).toBe('no-referrer');
-    expect(metadata.title).toBe('Đánh giá trải nghiệm — NextTurn');
+    expect(metadata.title).toBe('Đánh giá trải nghiệm');
   });
 
   it('renders Customer Feedback inside CustomerWebShell for the route parameters', async () => {

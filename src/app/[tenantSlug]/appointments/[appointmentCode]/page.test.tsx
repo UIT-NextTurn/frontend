@@ -38,7 +38,7 @@ describe('/[tenantSlug]/appointments/[appointmentCode]', () => {
 
   it('opts the Appointment code out of the Referer header', () => {
     expect(metadata.referrer).toBe('no-referrer');
-    expect(metadata.title).toBe('Lịch hẹn — NextTurn');
+    expect(metadata.title).toBe('Lịch hẹn');
   });
 
   it('resolves the Tenant name server-side and flags the post-create banner', async () => {

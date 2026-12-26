@@ -5,7 +5,7 @@ import { TableSkeleton } from '@/components/ui/skeleton';
 import { StaffDirectoryScreen } from '@/features/tenant-admin/staff/staff-directory-screen';
 
 export const metadata: Metadata = {
-  title: 'Nhân sự — NextTurn',
+  title: 'Nhân sự',
 };
 
 export interface TenantStaffPageProps {

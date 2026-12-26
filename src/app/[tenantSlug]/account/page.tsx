@@ -8,7 +8,7 @@ import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 import { resolveTenantBranding } from '@/lib/tenant/branding';
 
 export const metadata: Metadata = {
-  title: 'Tài khoản khách hàng — NextTurn',
+  title: 'Tài khoản khách hàng',
   referrer: 'no-referrer',
 };
 

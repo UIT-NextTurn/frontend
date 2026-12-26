@@ -10,7 +10,10 @@ import { getServerSession, resolveResumeRedirectIfRefreshable } from '@/lib/auth
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Quản trị viên nền tảng — NextTurn',
+  title: {
+    default: 'Quản trị viên nền tảng',
+    template: '%s — NextTurn',
+  },
 };
 
 interface AdminConsoleLayoutProps {
