@@ -46,10 +46,10 @@ When a Booking Customer enables `Đặt cho người khác` before selecting a T
 
 ## Rate-limit persistence
 
-Customer BFF handlers enforce per-IP, per-phone, per-code, and per-email sliding-window limits behind the `RateLimitStore` interface using a bounded in-process `InMemoryRateLimitStore` (`maxKeys = 10,000`, scoped per operation so distinct routes never share buckets), returning HTTP `429` with `Retry-After` and dynamic seconds in plain Vietnamese copy.
+Customer BFF handlers enforce per-IP, per-phone, per-code, and per-email sliding-window limits directly through a bounded in-process `InMemoryRateLimitStore` (`maxKeys = 10,000`, backed by `lru-cache`, scoped per operation so distinct routes never share buckets), returning HTTP `429` with `Retry-After` and dynamic seconds in plain Vietnamese copy.
 
 - **Atomic multi-dimension check:** `checkRateLimits` evaluates every dimension before recording a hit so a blocked IP never consumes another Customer's phone, email, or code quota.
-- **Single-replica deployment boundary:** Keeping the rate-limit store in Next.js process memory avoids adding a mandatory Valkey network dependency inside the frontend container while the deployment stays at one replica (matching [ADR-0002](0002-browser-native-sse.md)). Horizontal scaling beyond one Next.js replica requires swapping `InMemoryRateLimitStore` for a shared Valkey implementation of `RateLimitStore`.
+- **Single-replica deployment boundary:** Keeping the rate-limit store in Next.js process memory avoids adding a mandatory Valkey network dependency inside the frontend container while the deployment stays at one replica (matching [ADR-0002](0002-browser-native-sse.md)). Horizontal scaling beyond one Next.js replica will introduce an async Valkey adapter and update callers accordingly.
 
 ## Widget nonce cache
 
@@ -62,7 +62,7 @@ Customer BFF routes and browser modules must never call `GET /api/v1/appointment
 ## Considered options
 
 - **Single global Customer session cookie:** Overwrites Tenant A when visiting Tenant B, forcing repeated OTP verification for multi-Tenant Customers; rejected in favor of `sessionsByTenant[tenantCode]`.
-- **Direct Valkey rate-limit and nonce dependency in Next.js:** Shares counters across replicas immediately, but blocks local and standalone deployments that run Next.js without Valkey credentials (live `valkey_dev_secret` is absent from this checkout); deferred behind `RateLimitStore` until multi-replica scaling begins.
+- **Direct Valkey rate-limit and nonce dependency in Next.js:** Shares counters across replicas immediately, but blocks local and standalone deployments that run Next.js without Valkey credentials (live `valkey_dev_secret` is absent from this checkout); deferred until multi-replica scaling begins, when an async Valkey adapter will replace `InMemoryRateLimitStore`.
 - **Using backend `END_USER` JWTs and `/appointments/my`:** Fails when `mock-keycloak-*` tokens are emitted and reads empty history for public bookings; rejected in favor of fail-closed validation and BFF-mediated `/api/v1/public/...` ownership checks.
 
 ## Consequences

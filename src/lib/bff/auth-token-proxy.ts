@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { LRUCache } from 'lru-cache';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -27,8 +28,24 @@ const backendTokenSuccessSchema = z.object({
 });
 
 const RECENTLY_REFRESHED_TTL_MS = 5_000;
+export const MAX_RECENTLY_REFRESHED_TOKENS = 10_000;
+const RECENTLY_REFRESHED_STORE_SYMBOL = Symbol.for('nextturn.bff.recentlyRefreshedAccessTokens');
 const inFlightRefreshes = new Map<string, Promise<RefreshServerSessionResult>>();
-const recentlyRefreshedAccessTokens = new Map<string, number>();
+
+interface GlobalWithRecentlyRefreshedStore {
+  [RECENTLY_REFRESHED_STORE_SYMBOL]?: LRUCache<string, number>;
+}
+
+function getRecentlyRefreshedStore(): LRUCache<string, number> {
+  const globalObject = globalThis as GlobalWithRecentlyRefreshedStore;
+  if (!globalObject[RECENTLY_REFRESHED_STORE_SYMBOL]) {
+    globalObject[RECENTLY_REFRESHED_STORE_SYMBOL] = new LRUCache<string, number>({
+      max: MAX_RECENTLY_REFRESHED_TOKENS,
+      ttl: RECENTLY_REFRESHED_TTL_MS,
+    });
+  }
+  return globalObject[RECENTLY_REFRESHED_STORE_SYMBOL];
+}
 
 export interface ProxyAuthTokenOptions {
   endpointPath: '/api/v1/auth/token' | '/api/v1/auth/refresh';
@@ -56,25 +73,34 @@ export interface RefreshServerSessionFailure {
 
 export type RefreshServerSessionResult = RefreshServerSessionSuccess | RefreshServerSessionFailure;
 
-function pruneRecentlyRefreshedTokens(now: number): void {
-  for (const [token, expiresAt] of recentlyRefreshedAccessTokens.entries()) {
-    if (expiresAt <= now) {
-      recentlyRefreshedAccessTokens.delete(token);
-    }
+export function markRecentlyRefreshedAccessToken(
+  accessToken: string,
+  nowMs: number = Date.now()
+): void {
+  getRecentlyRefreshedStore().set(accessToken, nowMs + RECENTLY_REFRESHED_TTL_MS);
+}
+
+export function isRecentlyRefreshedAccessToken(
+  accessToken: string,
+  nowMs: number = Date.now()
+): boolean {
+  const store = getRecentlyRefreshedStore();
+  const expiresAt = store.get(accessToken);
+  if (expiresAt === undefined) {
+    return false;
   }
+  if (expiresAt <= nowMs) {
+    store.delete(accessToken);
+    return false;
+  }
+  return true;
 }
 
-export function markRecentlyRefreshedAccessToken(accessToken: string): void {
-  const now = Date.now();
-  pruneRecentlyRefreshedTokens(now);
-  recentlyRefreshedAccessTokens.set(accessToken, now + RECENTLY_REFRESHED_TTL_MS);
-}
-
-export function isRecentlyRefreshedAccessToken(accessToken: string): boolean {
-  const now = Date.now();
-  pruneRecentlyRefreshedTokens(now);
-  const expiresAt = recentlyRefreshedAccessTokens.get(accessToken);
-  return expiresAt !== undefined && expiresAt > now;
+/**
+ * Clears the in-memory recently-refreshed access token cache (for tests).
+ */
+export function resetRecentlyRefreshedAccessTokens(): void {
+  getRecentlyRefreshedStore().clear();
 }
 
 function maybeClearCookies(

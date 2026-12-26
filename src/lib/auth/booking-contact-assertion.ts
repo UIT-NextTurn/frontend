@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { randomUUID } from 'node:crypto';
+import { LRUCache } from 'lru-cache';
 import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -70,31 +71,17 @@ export type BookingContactVerifyResult =
 const CONSUMED_STORE_SYMBOL = Symbol.for('nextturn.customer.consumedBookingContactStore');
 
 interface GlobalWithConsumedStore {
-  [CONSUMED_STORE_SYMBOL]?: Map<string, number>;
+  [CONSUMED_STORE_SYMBOL]?: LRUCache<string, number>;
 }
 
-function getConsumedAssertionStore(): Map<string, number> {
+function getConsumedAssertionStore(): LRUCache<string, number> {
   const globalObject = globalThis as GlobalWithConsumedStore;
   if (!globalObject[CONSUMED_STORE_SYMBOL]) {
-    globalObject[CONSUMED_STORE_SYMBOL] = new Map<string, number>();
+    globalObject[CONSUMED_STORE_SYMBOL] = new LRUCache<string, number>({
+      max: MAX_CONSUMED_ASSERTIONS,
+    });
   }
   return globalObject[CONSUMED_STORE_SYMBOL];
-}
-
-function pruneConsumedAssertions(store: Map<string, number>, nowMs: number): void {
-  for (const [jti, expiresAtMs] of store.entries()) {
-    if (expiresAtMs <= nowMs) {
-      store.delete(jti);
-    }
-  }
-
-  while (store.size >= MAX_CONSUMED_ASSERTIONS) {
-    const oldestKey = store.keys().next().value;
-    if (!oldestKey) {
-      break;
-    }
-    store.delete(oldestKey);
-  }
 }
 
 /**
@@ -246,13 +233,17 @@ export function markBookingContactAssertionConsumed(
 ): void {
   const nowMs = now.getTime();
   const store = getConsumedAssertionStore();
-  pruneConsumedAssertions(store, nowMs);
 
   const parsedExpiresMs = Date.parse(assertion.expiresAt);
   const expiresAtMs = Number.isFinite(parsedExpiresMs)
     ? parsedExpiresMs
     : nowMs + BOOKING_CONTACT_TTL_SECONDS * 1000;
-  store.set(assertion.jti, expiresAtMs);
+  const ttlMs = expiresAtMs - nowMs;
+  if (ttlMs <= 0) {
+    return;
+  }
+
+  store.set(assertion.jti, expiresAtMs, { ttl: ttlMs });
 }
 
 /**

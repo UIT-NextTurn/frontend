@@ -10,6 +10,7 @@ import {
 import { parseCustomerSessionSecret } from '@/lib/env';
 
 import {
+  isWidgetSessionRevoked,
   resetWidgetRevokedSessionStore,
   resolveServerWidgetSessionForTenant,
   revokeWidgetSession,
@@ -359,5 +360,25 @@ describe('widget-session', () => {
       { secretConfig }
     );
     expect(explicitHeaderMismatch).toEqual({ status: 'invalid', transport: 'memory' });
+  });
+
+  it('expires revoked sessions after expiresAtSec and evicts oldest entries beyond 20,000', () => {
+    const t0Sec = 1_800_000_000;
+    const t0Ms = t0Sec * 1000;
+
+    revokeWidgetSession('sess-short', t0Sec + 30, t0Ms);
+    expect(isWidgetSessionRevoked('sess-short', t0Ms + 29_999)).toBe(true);
+    expect(isWidgetSessionRevoked('sess-short', t0Ms + 30_000)).toBe(false);
+
+    resetWidgetRevokedSessionStore();
+
+    for (let i = 0; i < 20_000; i += 1) {
+      revokeWidgetSession(`sess-${i}`, t0Sec + 1800, t0Ms);
+    }
+
+    revokeWidgetSession('sess-20000', t0Sec + 1800, t0Ms);
+    expect(isWidgetSessionRevoked('sess-0', t0Ms + 1_000)).toBe(false);
+    expect(isWidgetSessionRevoked('sess-19999', t0Ms + 1_000)).toBe(true);
+    expect(isWidgetSessionRevoked('sess-20000', t0Ms + 1_000)).toBe(true);
   });
 });
