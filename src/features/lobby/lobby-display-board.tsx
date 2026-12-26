@@ -217,6 +217,8 @@ export function LobbyDisplayBoard({
 
   const chimeControllerRef = useRef<LobbyChimeController | null>(null);
   const previousEventKeyRef = useRef<string | null>(null);
+  const audioToggleButtonRef = useRef<HTMLButtonElement | null>(null);
+  const shouldFocusAudioToggleRef = useRef(false);
 
   useEffect(() => {
     const controller = new LobbyChimeController({ createAudioContext });
@@ -372,10 +374,27 @@ export function LobbyDisplayBoard({
     return () => window.clearTimeout(clearHandle);
   }, [highlights]);
 
+  // Transfer focus to the persistent footer audio toggle after the prompt bar unmounts.
+  useEffect(() => {
+    if ((!audioUnlocked && !audioPromptDismissed) || !shouldFocusAudioToggleRef.current) {
+      return;
+    }
+
+    shouldFocusAudioToggleRef.current = false;
+    const frameHandle = window.requestAnimationFrame(() => {
+      audioToggleButtonRef.current?.focus();
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frameHandle);
+    };
+  }, [audioPromptDismissed, audioUnlocked]);
+
   const handleEnableAudio = useCallback(async () => {
     const unlocked = (await chimeControllerRef.current?.unlock()) ?? false;
     setAudioUnlocked(unlocked);
     if (unlocked) {
+      shouldFocusAudioToggleRef.current = true;
       setAudioPromptDismissed(true);
     }
     announce(
@@ -386,9 +405,11 @@ export function LobbyDisplayBoard({
 
   const handleDismissAudioPrompt = useCallback(() => {
     chimeControllerRef.current?.mute();
+    shouldFocusAudioToggleRef.current = true;
     setAudioUnlocked(false);
     setAudioPromptDismissed(true);
-  }, []);
+    announce('Đã ẩn thông báo bật âm thanh.', 'polite');
+  }, [announce]);
 
   const handleToggleRotation = useCallback(() => {
     const nextPaused = !isRotationPaused;
@@ -582,6 +603,7 @@ export function LobbyDisplayBoard({
           </Button>
 
           <Button
+            ref={audioToggleButtonRef}
             type="button"
             variant="outline"
             focusTone="inverse"

@@ -25,6 +25,7 @@ import {
 import { AccountScreen } from './account-screen';
 
 const mockPush = jest.fn();
+const mockResetEmailOtpCooldownStore = jest.fn();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -54,6 +55,7 @@ jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
         </button>
       </div>
     ) : null,
+  resetEmailOtpCooldownStore: () => mockResetEmailOtpCooldownStore(),
 }));
 
 jest.mock('@/features/customer-auth/customer-otp-client', () => {
@@ -124,6 +126,7 @@ describe('AccountScreen', () => {
   beforeEach(() => {
     window.localStorage.clear();
     mockPush.mockReset();
+    mockResetEmailOtpCooldownStore.mockReset();
     mockInspectSession.mockReset();
     mockLogout.mockReset();
     mockFetchConfirmation.mockReset();
@@ -319,6 +322,7 @@ describe('AccountScreen', () => {
       expect(mockLogout).toHaveBeenCalledWith({ clearAll: true });
     });
     expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).toBeNull();
+    expect(mockResetEmailOtpCooldownStore).toHaveBeenCalledTimes(1);
     expect(
       await screen.findByText(
         'Đã xóa phiên khách hàng và lịch hẹn lưu trên thiết bị này. Lịch hẹn của bạn vẫn hoạt động và không bị hủy.'
@@ -353,6 +357,7 @@ describe('AccountScreen', () => {
       await screen.findByText('Không thể đăng xuất lúc này. Vui lòng thử lại sau.')
     ).toBeInTheDocument();
     expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).not.toBeNull();
+    expect(mockResetEmailOtpCooldownStore).not.toHaveBeenCalled();
   });
 
   it('renders a native appointment link and sibling retry button without nested interactive controls', async () => {
