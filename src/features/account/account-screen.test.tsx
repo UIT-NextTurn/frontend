@@ -16,6 +16,7 @@ import {
   logoutCustomerSession,
 } from '@/features/customer-auth/customer-otp-client';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
+import { resetEmailOtpCooldownStore } from '@/features/customer-auth/email-otp-sheet';
 import {
   CUSTOMER_LEDGER_STORAGE_KEY,
   type CustomerLedgerEntry,
@@ -54,6 +55,7 @@ jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
         </button>
       </div>
     ) : null,
+  resetEmailOtpCooldownStore: jest.fn(),
 }));
 
 jest.mock('@/features/customer-auth/customer-otp-client', () => {
@@ -78,6 +80,7 @@ const mockInspectSession = jest.mocked(inspectCustomerSession);
 const mockLogout = jest.mocked(logoutCustomerSession);
 const mockFetchConfirmation = jest.mocked(fetchAppointmentConfirmation);
 const mockLookupAppointment = jest.mocked(lookupAppointment);
+const mockResetOtpCooldowns = jest.mocked(resetEmailOtpCooldownStore);
 
 function makeEntry(overrides: Partial<CustomerLedgerEntry> = {}): CustomerLedgerEntry {
   return {
@@ -128,6 +131,7 @@ describe('AccountScreen', () => {
     mockLogout.mockReset();
     mockFetchConfirmation.mockReset();
     mockLookupAppointment.mockReset();
+    mockResetOtpCooldowns.mockReset();
   });
 
   it('auto-syncs only the active Tenant ledger and renders live statuses', async () => {
@@ -318,6 +322,7 @@ describe('AccountScreen', () => {
     await waitFor(() => {
       expect(mockLogout).toHaveBeenCalledWith({ clearAll: true });
     });
+    expect(mockResetOtpCooldowns).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).toBeNull();
     expect(
       await screen.findByText(
@@ -352,6 +357,7 @@ describe('AccountScreen', () => {
     expect(
       await screen.findByText('Không thể đăng xuất lúc này. Vui lòng thử lại sau.')
     ).toBeInTheDocument();
+    expect(mockResetOtpCooldowns).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).not.toBeNull();
   });
 

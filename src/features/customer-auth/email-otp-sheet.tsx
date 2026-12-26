@@ -193,7 +193,8 @@ function computeRemainingCooldownSeconds(cooldownUntilMs: number | null, nowMs: 
 }
 
 /**
- * Clears all persisted Email OTP resend cooldown deadlines (used by unit tests).
+ * Clears all persisted Email OTP resend cooldown deadlines (used when clearing
+ * customer device state via `Xóa thiết bị này` and in unit tests).
  */
 export function resetEmailOtpCooldownStore(): void {
   emailOtpCooldownMap.clear();
