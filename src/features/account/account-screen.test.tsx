@@ -55,9 +55,7 @@ jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
         </button>
       </div>
     ) : null,
-  resetEmailOtpCooldownStore: () => {
-    mockResetEmailOtpCooldownStore();
-  },
+  resetEmailOtpCooldownStore: () => mockResetEmailOtpCooldownStore(),
 }));
 
 jest.mock('@/features/customer-auth/customer-otp-client', () => {
