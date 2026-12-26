@@ -1,5 +1,6 @@
+import { z } from 'zod';
+
 import type { SseRecoveryPolicy } from './lifecycle';
-import { isRecord, readBoolean, readNumber, readString } from './projection';
 
 /** Same-origin Public Queue Ticket stream path (ADR-0002). */
 export const PUBLIC_TICKET_STREAM_PATH = '/api/v1/public/tickets';
@@ -29,43 +30,55 @@ export const PUBLIC_TICKET_STATUSES = [
   'NO_SHOW',
 ] as const;
 
-export type PublicTicketStatus = (typeof PUBLIC_TICKET_STATUSES)[number];
+export const publicTicketStatusSchema = z.enum(PUBLIC_TICKET_STATUSES);
+
+export type PublicTicketStatus = z.infer<typeof publicTicketStatusSchema>;
 
 /** Final states close the stream instead of reconnecting. */
 export const TERMINAL_TICKET_STATUSES = ['COMPLETED', 'NO_SHOW'] as const;
 
-export type TerminalTicketStatus = (typeof TERMINAL_TICKET_STATUSES)[number];
+export const terminalTicketStatusSchema = z.enum(TERMINAL_TICKET_STATUSES);
 
-const PUBLIC_TICKET_STATUS_SET: ReadonlySet<string> = new Set(PUBLIC_TICKET_STATUSES);
-const TERMINAL_TICKET_STATUS_SET: ReadonlySet<string> = new Set(TERMINAL_TICKET_STATUSES);
+export type TerminalTicketStatus = z.infer<typeof terminalTicketStatusSchema>;
 
 /** Narrows an arbitrary value to a Public Queue Ticket status. */
 export function isPublicTicketStatus(value: unknown): value is PublicTicketStatus {
-  return typeof value === 'string' && PUBLIC_TICKET_STATUS_SET.has(value);
+  return publicTicketStatusSchema.safeParse(value).success;
 }
 
 /** Reports whether a Queue Ticket status ends the stream. */
 export function isTerminalTicketStatus(value: unknown): value is TerminalTicketStatus {
-  return typeof value === 'string' && TERMINAL_TICKET_STATUS_SET.has(value);
+  return terminalTicketStatusSchema.safeParse(value).success;
 }
 
+const nullableStringSchema = z.string().nullable().catch(null);
+const nullableNumberSchema = z.number().nullable().catch(null);
+const nullableBooleanSchema = z.boolean().nullable().catch(null);
+
+/** Allowlist schema for a live frame or recovery snapshot Public Queue Ticket projection. */
+export const publicTicketSnapshotSchema = z.object({
+  ticketCode: z.string().refine((value) => value.trim().length > 0),
+  status: publicTicketStatusSchema,
+  currentServingNumber: nullableStringSchema,
+  queuePosition: nullableNumberSchema,
+  peopleAheadCount: nullableNumberSchema,
+  estimatedWaitMinutes: nullableNumberSchema,
+  approachingTurnAlert: nullableBooleanSchema,
+  counterLabel: nullableStringSchema,
+  alertMessage: nullableStringSchema,
+  highPriorityCall: nullableBooleanSchema,
+  vibrateAlert: nullableBooleanSchema,
+  feedbackToken: nullableStringSchema,
+  feedbackExpiresAt: nullableStringSchema,
+  timestamp: nullableStringSchema,
+});
+
 /** The ticket projection a live frame or the one recovery snapshot may render. */
-export interface PublicTicketSnapshot {
-  ticketCode: string;
-  status: PublicTicketStatus;
-  currentServingNumber: string | null;
-  queuePosition: number | null;
-  peopleAheadCount: number | null;
-  estimatedWaitMinutes: number | null;
-  approachingTurnAlert: boolean | null;
-  counterLabel: string | null;
-  alertMessage: string | null;
-  highPriorityCall: boolean | null;
-  vibrateAlert: boolean | null;
-  feedbackToken: string | null;
-  feedbackExpiresAt: string | null;
-  timestamp: string | null;
-}
+export type PublicTicketSnapshot = z.infer<typeof publicTicketSnapshotSchema>;
+
+const restEnvelopeSchema = z.object({
+  data: z.record(z.string(), z.unknown()),
+});
 
 /** The Tenant and Queue Ticket identity used by every public ticket URL. */
 export interface PublicTicketContext {
@@ -119,49 +132,22 @@ export function withPublicTicketCursor(url: string, cursor: string | null): stri
     : parsed.toString();
 }
 
-function readPublicTicketStatus(value: unknown): PublicTicketStatus | null {
-  return isPublicTicketStatus(value) ? value : null;
-}
-
 /**
  * Projects a raw live frame or REST ticket onto the public allowlist. Customer
  * and staff identity, internal ids, and any other unknown field are dropped.
  */
 export function readPublicTicketSnapshot(value: unknown): PublicTicketSnapshot | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  const ticketCode = readString(value, 'ticketCode');
-  const status = readPublicTicketStatus(value.status);
-  if (!ticketCode || ticketCode.trim().length === 0 || !status) {
-    return null;
-  }
-
-  return {
-    ticketCode,
-    status,
-    currentServingNumber: readString(value, 'currentServingNumber'),
-    queuePosition: readNumber(value, 'queuePosition'),
-    peopleAheadCount: readNumber(value, 'peopleAheadCount'),
-    estimatedWaitMinutes: readNumber(value, 'estimatedWaitMinutes'),
-    approachingTurnAlert: readBoolean(value, 'approachingTurnAlert'),
-    counterLabel: readString(value, 'counterLabel'),
-    alertMessage: readString(value, 'alertMessage'),
-    highPriorityCall: readBoolean(value, 'highPriorityCall'),
-    vibrateAlert: readBoolean(value, 'vibrateAlert'),
-    feedbackToken: readString(value, 'feedbackToken'),
-    feedbackExpiresAt: readString(value, 'feedbackExpiresAt'),
-    timestamp: readString(value, 'timestamp'),
-  };
+  const parsed = publicTicketSnapshotSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 /** Unwraps the backend/BFF `data` envelope before projecting the ticket. */
 export function readPublicTicketSnapshotFromRestPayload(
   value: unknown
 ): PublicTicketSnapshot | null {
-  if (isRecord(value) && isRecord(value.data)) {
-    return readPublicTicketSnapshot(value.data);
+  const envelope = restEnvelopeSchema.safeParse(value);
+  if (envelope.success) {
+    return readPublicTicketSnapshot(envelope.data.data);
   }
 
   return readPublicTicketSnapshot(value);

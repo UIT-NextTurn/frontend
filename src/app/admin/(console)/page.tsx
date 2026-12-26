@@ -7,7 +7,7 @@ import { PlatformOverviewScreen } from '@/features/platform/platform-overview-sc
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Tổng quan nền tảng — NextTurn',
+  title: 'Tổng quan nền tảng',
 };
 
 export default function AdminOverviewPage() {

@@ -4,7 +4,7 @@ import { TenantAdminOverviewScreen } from '@/features/tenant-admin/overview/over
 import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
 export const metadata: Metadata = {
-  title: 'Quản trị viên cơ sở — NextTurn',
+  title: 'Quản trị viên cơ sở',
 };
 
 export interface TenantRouteProps {

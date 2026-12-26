@@ -6,7 +6,7 @@ import { FeedbackExperience } from '@/features/feedback/feedback-experience';
 import { resolveTenantBranding } from '@/lib/tenant/branding';
 
 export const metadata: Metadata = {
-  title: 'Đánh giá trải nghiệm — NextTurn',
+  title: 'Đánh giá trải nghiệm',
   referrer: 'no-referrer',
 };
 

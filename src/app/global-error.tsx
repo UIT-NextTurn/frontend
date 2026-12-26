@@ -1,12 +1,8 @@
 'use client';
 
-import '@fontsource/be-vietnam-pro/400.css';
-import '@fontsource/be-vietnam-pro/500.css';
-import '@fontsource/be-vietnam-pro/600.css';
-import '@fontsource/be-vietnam-pro/700.css';
-
 import { RouteRecoveryView } from '@/components/ui/route-recovery-view';
 
+import { beVietnamPro } from './fonts';
 import './globals.css';
 
 export interface GlobalErrorProps {
@@ -21,7 +17,7 @@ export interface GlobalErrorProps {
  */
 export default function GlobalError({ reset }: GlobalErrorProps) {
   return (
-    <html lang="vi">
+    <html lang="vi" className={beVietnamPro.variable}>
       <body className="min-h-screen bg-nt-paper font-sans text-nt-ink antialiased">
         <RouteRecoveryView
           mode="operational"

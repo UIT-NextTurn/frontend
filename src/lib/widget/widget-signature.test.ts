@@ -280,4 +280,102 @@ describe('widget-signature', () => {
 
     expect(verifyWidgetHmacSignature('abc', widgetSecretKey, 'not-hex-or-base64')).toBe(false);
   });
+
+  it('returns exact Vietnamese validation messages for malformed hostOrigin, payload shape, email, and timestamp', () => {
+    expect(
+      verifyWidgetSsoRequestPayload({
+        hostOrigin: '   ',
+        payload: buildSignedPayload(),
+        expectedWidgetApiKey: widgetApiKey,
+        widgetSecretKey,
+        allowedOrigins,
+        nowSec,
+      })
+    ).toEqual({
+      ok: false,
+      status: 400,
+      errorCode: 'WIDGET_VALIDATION_FAILED',
+      message: 'Dữ liệu nguồn tích hợp không hợp lệ.',
+    });
+
+    expect(
+      verifyWidgetSsoRequestPayload({
+        hostOrigin: 'https://portal.business.vn',
+        payload: ['not-an-object'],
+        expectedWidgetApiKey: widgetApiKey,
+        widgetSecretKey,
+        allowedOrigins,
+        nowSec,
+      })
+    ).toEqual({
+      ok: false,
+      status: 400,
+      errorCode: 'WIDGET_VALIDATION_FAILED',
+      message: 'Dữ liệu xác thực không hợp lệ.',
+    });
+
+    expect(
+      verifyWidgetSsoRequestPayload({
+        hostOrigin: 'https://portal.business.vn',
+        payload: buildSignedPayload({ email: 'not-an-email' }),
+        expectedWidgetApiKey: widgetApiKey,
+        widgetSecretKey,
+        allowedOrigins,
+        nowSec,
+      })
+    ).toEqual({
+      ok: false,
+      status: 400,
+      errorCode: 'WIDGET_VALIDATION_FAILED',
+      message: 'Email không đúng định dạng.',
+    });
+
+    expect(
+      verifyWidgetSsoRequestPayload({
+        hostOrigin: 'https://portal.business.vn',
+        payload: buildSignedPayload({ timestamp: nowSec + 0.5 }),
+        expectedWidgetApiKey: widgetApiKey,
+        widgetSecretKey,
+        allowedOrigins,
+        nowSec,
+      })
+    ).toEqual({
+      ok: false,
+      status: 400,
+      errorCode: 'WIDGET_VALIDATION_FAILED',
+      message: 'Mốc thời gian xác thực không hợp lệ.',
+    });
+
+    expect(
+      verifyWidgetSsoRequestPayload({
+        hostOrigin: 'https://portal.business.vn',
+        payload: buildSignedPayload({ externalMemberId: 'M'.repeat(129) }),
+        expectedWidgetApiKey: widgetApiKey,
+        widgetSecretKey,
+        allowedOrigins,
+        nowSec,
+      })
+    ).toEqual({
+      ok: false,
+      status: 400,
+      errorCode: 'WIDGET_VALIDATION_FAILED',
+      message: 'Mã thành viên không hợp lệ.',
+    });
+
+    expect(
+      verifyWidgetSsoRequestPayload({
+        hostOrigin: 'https://portal.business.vn',
+        payload: buildSignedPayload({ fullName: 'A'.repeat(151) }),
+        expectedWidgetApiKey: widgetApiKey,
+        widgetSecretKey,
+        allowedOrigins,
+        nowSec,
+      })
+    ).toEqual({
+      ok: false,
+      status: 400,
+      errorCode: 'WIDGET_VALIDATION_FAILED',
+      message: 'Họ và tên khách hàng không hợp lệ.',
+    });
+  });
 });

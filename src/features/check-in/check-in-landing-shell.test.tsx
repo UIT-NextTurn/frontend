@@ -336,7 +336,7 @@ describe('CheckInLandingShell', () => {
       target: { value: '0000000000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
-    expect(screen.getByText(/không dùng số giữ chỗ/i)).toBeInTheDocument();
+    expect(await screen.findByText(/không dùng số giữ chỗ/i)).toBeInTheDocument();
 
     // Valid phone -> TICKET_011 capacity full
     fireEvent.change(screen.getByLabelText(/Số điện thoại/), {

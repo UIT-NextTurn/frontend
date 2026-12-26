@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 
@@ -315,8 +314,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
     }
   };
 
-  const handleAppointmentFormSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleAppointmentFormSubmit = async (validatedInput: string) => {
     setAppointmentFieldError(null);
     setAppointmentPanel(null);
     if (!selectedPoint) {
@@ -326,12 +324,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
       });
       return;
     }
-    const trimmed = appointmentInput.trim();
-    if (!trimmed) {
-      setAppointmentFieldError('Vui lòng nhập mã lịch hẹn hoặc mã QR lịch hẹn.');
-      return;
-    }
-    void submitAppointmentAttempt(buildDeskAppointmentPayload(trimmed), selectedPoint.id);
+    await submitAppointmentAttempt(buildDeskAppointmentPayload(validatedInput), selectedPoint.id);
   };
 
   const handleRetryAppointment = () => {

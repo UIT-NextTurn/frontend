@@ -6,7 +6,7 @@ import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.sch
 import { ShiftScheduleScreen } from '@/features/tenant-admin/schedule/shift-schedule-screen';
 
 export const metadata: Metadata = {
-  title: 'Lịch ca làm việc — NextTurn',
+  title: 'Lịch ca làm việc',
 };
 
 export interface TenantSchedulePageProps {

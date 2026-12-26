@@ -6,7 +6,7 @@ import { NotificationsScreen } from '@/features/tenant-admin/notifications/notif
 import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
 export const metadata: Metadata = {
-  title: 'Thông báo — NextTurn',
+  title: 'Thông báo',
 };
 
 export interface TenantNotificationsPageProps {

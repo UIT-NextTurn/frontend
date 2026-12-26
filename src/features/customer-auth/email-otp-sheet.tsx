@@ -1,7 +1,10 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { Clock, Mail, RefreshCw, ShieldCheck, X } from 'lucide-react';
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -229,6 +232,13 @@ interface EmailOtpSheetContentProps {
   onVerifyOtp: (payload: EmailOtpVerifyPayload) => Promise<CustomerSessionPublic>;
 }
 
+const otpFormSchema = z.object({
+  otpCode: customerOtpCodeSchema,
+});
+
+type EmailFormValues = { email: string };
+type OtpFormValues = z.infer<typeof otpFormSchema>;
+
 function EmailOtpSheetContent({
   tenantCode,
   purpose,
@@ -245,24 +255,47 @@ function EmailOtpSheetContent({
 }: EmailOtpSheetContentProps) {
   const titleId = useId();
   const errorAlertId = useId();
-  const emailInputRef = useRef<HTMLInputElement>(null);
-  const otpInputRef = useRef<HTMLInputElement>(null);
   const previousStepRef = useRef<'email' | 'verify'>('email');
 
   const [step, setStep] = useState<'email' | 'verify'>('email');
-  const [email, setEmail] = useState<string>(initialEmail);
-  const [otpCode, setOtpCode] = useState<string>('');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [, setCooldownRevision] = useState<number>(0);
   const [expirySeconds, setExpirySeconds] = useState<number>(CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS);
   const [attemptsRemaining, setAttemptsRemaining] = useState<number>(CUSTOMER_OTP_MAX_ATTEMPTS);
   const [lockedEmail24h, setLockedEmail24h] = useState<string | null>(null);
-  const [isSending, setIsSending] = useState<boolean>(false);
-  const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
-  const normalizedDraftEmail = email.trim().toLowerCase();
   const normalizedDisallowedEmail = disallowedEmail?.trim().toLowerCase() || null;
+
+  const emailFormSchema = useMemo(
+    () =>
+      z.object({ email: customerEmailSchema }).superRefine((values, ctx) => {
+        if (normalizedDisallowedEmail && values.email === normalizedDisallowedEmail) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['email'],
+            message: 'Email người nhận phải khác email phiên hiện tại.',
+          });
+        }
+      }),
+    [normalizedDisallowedEmail]
+  );
+
+  const emailForm = useForm<EmailFormValues>({
+    resolver: zodResolver(emailFormSchema),
+    defaultValues: { email: initialEmail },
+  });
+
+  const otpForm = useForm<OtpFormValues>({
+    resolver: zodResolver(otpFormSchema),
+    defaultValues: { otpCode: '' },
+  });
+
+  const email = useWatch({ control: emailForm.control, name: 'email' }) ?? '';
+  const isSending = emailForm.formState.isSubmitting;
+  const isVerifying = otpForm.formState.isSubmitting;
+
+  const normalizedDraftEmail = email.trim().toLowerCase();
   const isDisallowedDraftEmail =
     normalizedDisallowedEmail !== null && normalizedDraftEmail === normalizedDisallowedEmail;
   const activeCooldownUntilMs = isDisallowedDraftEmail
@@ -317,11 +350,11 @@ function EmailOtpSheetContent({
     }
     previousStepRef.current = step;
     if (step === 'verify') {
-      otpInputRef.current?.focus();
+      otpForm.setFocus('otpCode');
     } else {
-      emailInputRef.current?.focus();
+      emailForm.setFocus('email');
     }
-  }, [step]);
+  }, [step, emailForm, otpForm]);
 
   const copy = PURPOSE_COPY[purpose];
   const resolvedTitle = title ?? copy.title;
@@ -333,7 +366,11 @@ function EmailOtpSheetContent({
     codeExpired && !isCurrentEmailLocked24h && attemptsRemaining > 0
       ? 'Mã xác minh đã hết hiệu lực sau 5 phút. Vui lòng yêu cầu gửi mã mới.'
       : null;
-  const displayedError = errorText ?? expiryAlertText;
+  const activeFieldError =
+    step === 'email'
+      ? emailForm.formState.errors.email?.message
+      : otpForm.formState.errors.otpCode?.message;
+  const displayedError = activeFieldError ?? errorText ?? expiryAlertText;
 
   function applyCooldownForEmail(targetEmail: string, seconds: number): void {
     const safeSeconds = Math.max(1, Math.ceil(seconds));
@@ -343,31 +380,19 @@ function EmailOtpSheetContent({
     setCooldownRevision((prev) => prev + 1);
   }
 
-  async function requestOtp(): Promise<void> {
-    if (isSending || isCurrentEmailLocked24h || activeCooldownSeconds > 0) {
+  async function onSendValid(values: EmailFormValues): Promise<void> {
+    if (isCurrentEmailLocked24h || activeCooldownSeconds > 0) {
       return;
     }
 
-    const parsedEmail = customerEmailSchema.safeParse(email);
-    if (!parsedEmail.success) {
-      setErrorText(parsedEmail.error.issues[0]?.message ?? 'Email không đúng định dạng.');
-      return;
-    }
-
-    const normalizedEmail = parsedEmail.data;
-    if (normalizedDisallowedEmail && normalizedEmail === normalizedDisallowedEmail) {
-      setErrorText('Email người nhận phải khác email phiên hiện tại.');
-      return;
-    }
-
-    setEmail(normalizedEmail);
+    const normalizedEmail = values.email;
+    emailForm.setValue('email', normalizedEmail, { shouldValidate: false });
     setErrorText(null);
-    setIsSending(true);
 
     try {
       const result = await onSendOtp({ tenantCode, email: normalizedEmail });
       setStep('verify');
-      setOtpCode('');
+      otpForm.reset({ otpCode: '' });
       setExpirySeconds(result.expiresInSeconds || CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS);
       applyCooldownForEmail(
         normalizedEmail,
@@ -385,48 +410,35 @@ function EmailOtpSheetContent({
               : CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS;
           applyCooldownForEmail(normalizedEmail, retrySeconds);
         }
-        setErrorText(error.fieldErrors?.email ?? error.message);
+        if (error.fieldErrors?.email) {
+          emailForm.setError('email', { type: 'server', message: error.fieldErrors.email });
+          if (step !== 'email') {
+            setErrorText(error.fieldErrors.email);
+          }
+        } else {
+          setErrorText(error.message);
+        }
       } else {
         setErrorText('Không thể gửi mã xác minh lúc này. Vui lòng thử lại sau.');
       }
-    } finally {
-      setIsSending(false);
     }
   }
 
-  async function handleSendSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    await requestOtp();
-  }
-
-  async function handleVerifySubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    if (isVerifying || codeExpired || attemptsRemaining <= 0) {
+  async function onVerifyValid(values: OtpFormValues): Promise<void> {
+    if (codeExpired || attemptsRemaining <= 0) {
       return;
     }
 
-    const parsedEmail = customerEmailSchema.safeParse(email);
-    if (!parsedEmail.success) {
-      setErrorText(parsedEmail.error.issues[0]?.message ?? 'Email không đúng định dạng.');
-      return;
-    }
-
-    const parsedOtp = customerOtpCodeSchema.safeParse(otpCode);
-    if (!parsedOtp.success) {
-      setErrorText(parsedOtp.error.issues[0]?.message ?? 'Mã xác minh phải gồm đúng 6 chữ số.');
-      return;
-    }
-
+    const verifiedEmail = emailForm.getValues('email').trim().toLowerCase();
     setErrorText(null);
-    setIsVerifying(true);
 
     try {
       const session = await onVerifyOtp({
         tenantCode,
-        email: parsedEmail.data,
-        otp: parsedOtp.data,
+        email: verifiedEmail,
+        otp: values.otpCode,
       });
-      await onVerified(session, parsedOtp.data);
+      await onVerified(session, values.otpCode);
     } catch (error) {
       if (error instanceof CustomerAuthApiError) {
         if (error.status === 503) {
@@ -442,14 +454,14 @@ function EmailOtpSheetContent({
             error.remainingAttempts !== undefined ? error.remainingAttempts : Math.max(0, prev - 1)
           );
           setErrorText(error.message);
+        } else if (error.fieldErrors?.otp) {
+          otpForm.setError('otpCode', { type: 'server', message: error.fieldErrors.otp });
         } else {
-          setErrorText(error.fieldErrors?.otp ?? error.message);
+          setErrorText(error.message);
         }
       } else {
         setErrorText(CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE);
       }
-    } finally {
-      setIsVerifying(false);
     }
   }
 
@@ -458,7 +470,8 @@ function EmailOtpSheetContent({
       return;
     }
     setStep('email');
-    setOtpCode('');
+    otpForm.reset({ otpCode: '' });
+    emailForm.clearErrors();
     setErrorText(null);
   }
 
@@ -521,7 +534,11 @@ function EmailOtpSheetContent({
       ) : null}
 
       {step === 'email' ? (
-        <form onSubmit={handleSendSubmit} noValidate className="space-y-4">
+        <form
+          onSubmit={emailForm.handleSubmit(onSendValid, () => setErrorText(null))}
+          noValidate
+          className="space-y-4"
+        >
           <FormField
             label="Email nhận mã"
             required
@@ -537,18 +554,17 @@ function EmailOtpSheetContent({
             }
           >
             <Input
-              ref={emailInputRef}
               type="email"
               autoComplete="email"
               placeholder="khachhang@example.com"
-              value={email}
               readOnly={emailLocked}
               disabled={isSending}
-              onChange={(event) => {
-                setEmail(event.target.value);
-                setNowMs(Date.now());
-              }}
               className="min-h-[48px] pl-10"
+              {...emailForm.register('email', {
+                onChange: () => {
+                  setNowMs(Date.now());
+                },
+              })}
             />
           </FormField>
 
@@ -568,7 +584,11 @@ function EmailOtpSheetContent({
           </Button>
         </form>
       ) : (
-        <form onSubmit={handleVerifySubmit} noValidate className="space-y-4">
+        <form
+          onSubmit={otpForm.handleSubmit(onVerifyValid, () => setErrorText(null))}
+          noValidate
+          className="space-y-4"
+        >
           <div className="flex items-center justify-between gap-2 rounded-nt-control border border-nt-rule bg-nt-well px-3 py-2">
             <div className="min-w-0">
               <p className="text-xs text-nt-ink-subtle">Mã đã gửi tới email</p>
@@ -587,39 +607,47 @@ function EmailOtpSheetContent({
             ) : null}
           </div>
 
-          <FormField
-            label="Mã xác minh (6 chữ số)"
-            labelAction={
-              <span className="inline-flex items-center gap-1 font-tabular text-xs font-semibold text-nt-ink-muted">
-                <Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                <span>{formatCountdown(expirySeconds)}</span>
-              </span>
-            }
-            required
-            invalid={Boolean(displayedError)}
-            externalDescribedBy={displayedError ? errorAlertId : undefined}
-            hint={
-              attemptsRemaining > 0
-                ? `Hiệu lực 5 phút. Còn ${attemptsRemaining} lần thử.`
-                : 'Bạn đã nhập sai mã xác minh 3 lần. Vui lòng yêu cầu mã mới.'
-            }
-          >
-            <Input
-              ref={otpInputRef}
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="123456"
-              value={otpCode}
-              disabled={isVerifying}
-              onChange={(event) => {
-                const digitsOnly = event.target.value.replace(/\D/g, '').slice(0, 6);
-                setOtpCode(digitsOnly);
-              }}
-              className="min-h-[48px] font-tabular text-center text-lg font-semibold tracking-[0.28em]"
-            />
-          </FormField>
+          <Controller
+            control={otpForm.control}
+            name="otpCode"
+            render={({ field }) => (
+              <FormField
+                label="Mã xác minh (6 chữ số)"
+                labelAction={
+                  <span className="inline-flex items-center gap-1 font-tabular text-xs font-semibold text-nt-ink-muted">
+                    <Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>{formatCountdown(expirySeconds)}</span>
+                  </span>
+                }
+                required
+                invalid={Boolean(displayedError)}
+                externalDescribedBy={displayedError ? errorAlertId : undefined}
+                hint={
+                  attemptsRemaining > 0
+                    ? `Hiệu lực 5 phút. Còn ${attemptsRemaining} lần thử.`
+                    : 'Bạn đã nhập sai mã xác minh 3 lần. Vui lòng yêu cầu mã mới.'
+                }
+              >
+                <Input
+                  ref={field.ref}
+                  name={field.name}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={field.value}
+                  disabled={isVerifying}
+                  onBlur={field.onBlur}
+                  onChange={(event) => {
+                    const digitsOnly = event.target.value.replace(/\D/g, '').slice(0, 6);
+                    field.onChange(digitsOnly);
+                  }}
+                  className="min-h-[48px] font-tabular text-center text-lg font-semibold tracking-[0.28em]"
+                />
+              </FormField>
+            )}
+          />
 
           <div className="space-y-2">
             <Button
@@ -637,7 +665,7 @@ function EmailOtpSheetContent({
               size="default"
               disabled={isSending || activeCooldownSeconds > 0 || isCurrentEmailLocked24h}
               onClick={() => {
-                void requestOtp();
+                void emailForm.handleSubmit(onSendValid)();
               }}
               className="w-full min-h-[44px]"
             >

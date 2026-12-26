@@ -1,28 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
-import {
-  useTenantDashboardStream,
-  type TenantDashboardStreamResult,
-} from '@/features/dashboard/use-tenant-dashboard-stream';
 import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.schema';
 import { formatBackendTimestamp } from '@/lib/bff/timestamp';
-import type { SseLifecycleEvent } from '@/lib/sse/lifecycle';
+import {
+  createMockEventSourceHarness,
+  type MockEventSource,
+  type MockEventSourceHarness,
+} from '@/lib/testing/mock-event-source';
 
 import { TenantAdminOverviewScreen } from './overview-screen';
+import { TENANT_DASHBOARD_BOOTSTRAP_PATH } from './overview-stream';
 import {
   DASHBOARD_SSE_EVENT_TYPES,
   type CounterOvertimeAlert,
   type TenantDashboardOverview,
 } from './overview.schema';
-
-jest.mock('@/features/dashboard/use-tenant-dashboard-stream', () => ({
-  useTenantDashboardStream: jest.fn(),
-}));
-
-const mockedUseTenantDashboardStream = jest.mocked(useTenantDashboardStream);
 
 const sampleOverview: TenantDashboardOverview = {
   workDate: '2026-12-05',
@@ -73,27 +68,42 @@ const samplePerformance = {
   counterOvertimeAlerts: sampleAlerts,
 };
 
-function makeStream(
-  overrides: Partial<TenantDashboardStreamResult> = {}
-): TenantDashboardStreamResult {
-  return {
-    state: 'live',
-    label: 'syncing',
-    lastEvent: null,
-    refresh: jest.fn(),
-    ...overrides,
-  };
+function latestSource(sources: MockEventSourceHarness['sources']): MockEventSource {
+  const source = sources.at(-1);
+  if (!source) {
+    throw new Error('No EventSource was created.');
+  }
+  return source;
 }
 
-function makeSseEvent(eventName: string, payload: unknown): SseLifecycleEvent {
+function installEventSourceHarness(): {
+  harness: MockEventSourceHarness;
+  restore: () => void;
+} {
+  const harness = createMockEventSourceHarness();
+  const originalEventSource = globalThis.EventSource;
+
+  class StubEventSource {
+    constructor(url: string, init?: { withCredentials?: boolean }) {
+      return harness.factory(url, Boolean(init?.withCredentials)) as unknown as StubEventSource;
+    }
+  }
+
+  Object.defineProperty(globalThis, 'EventSource', {
+    configurable: true,
+    writable: true,
+    value: StubEventSource,
+  });
+
   return {
-    eventName,
-    payload,
-    lastEventId: 'boot.1',
-    cursor: null,
-    isReset: eventName === 'INITIAL_SNAPSHOT',
-    resetReason: null,
-    bootIdChanged: false,
+    harness,
+    restore: () => {
+      Object.defineProperty(globalThis, 'EventSource', {
+        configurable: true,
+        writable: true,
+        value: originalEventSource,
+      });
+    },
   };
 }
 
@@ -113,7 +123,11 @@ interface MockReadinessOptions {
 }
 
 function mockFetchSuccess(
-  overrides: { alerts?: CounterOvertimeAlert[]; readiness?: MockReadinessOptions } = {}
+  overrides: {
+    alerts?: CounterOvertimeAlert[];
+    readiness?: MockReadinessOptions;
+    bootstrapStatus?: number;
+  } = {}
 ) {
   const performance = {
     ...samplePerformance,
@@ -127,10 +141,14 @@ function mockFetchSuccess(
     failReadiness: false,
     ...overrides.readiness,
   };
+  const bootstrapStatus = overrides.bootstrapStatus ?? 204;
   const todayIso = getTenantTodayIso();
 
   return jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
+    if (url === TENANT_DASHBOARD_BOOTSTRAP_PATH) {
+      return new Response(null, { status: bootstrapStatus });
+    }
     if (url === '/api/tenant/dashboard/overview') {
       return jsonResponse({ success: true, data: sampleOverview });
     }
@@ -256,12 +274,17 @@ function createWrapper() {
 }
 
 describe('TenantAdminOverviewScreen', () => {
+  let sseHarness: MockEventSourceHarness;
+  let restoreEventSource: () => void;
+
   beforeEach(() => {
-    mockedUseTenantDashboardStream.mockReset();
-    mockedUseTenantDashboardStream.mockReturnValue(makeStream());
+    const installed = installEventSourceHarness();
+    sseHarness = installed.harness;
+    restoreEventSource = installed.restore;
   });
 
   afterEach(() => {
+    restoreEventSource();
     jest.restoreAllMocks();
   });
 
@@ -363,28 +386,34 @@ describe('TenantAdminOverviewScreen', () => {
 
   it('updates KPI state for all seven DashboardSseEventResponse event types', async () => {
     mockFetchSuccess();
-    const { rerender } = render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, {
+    render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, {
       wrapper: createWrapper(),
     });
     expect(await screen.findByText('42')).toBeInTheDocument();
+    await waitFor(() => expect(sseHarness.sources).toHaveLength(1));
+
+    act(() => {
+      latestSource(sseHarness.sources).emitOpen();
+    });
 
     for (const [index, eventName] of DASHBOARD_SSE_EVENT_TYPES.entries()) {
       const updatedTotal = 100 + index;
       const occurredAt = `2026-12-05T08:0${index}:00`;
       const overview: TenantDashboardOverview = { ...sampleOverview, totalTickets: updatedTotal };
 
-      mockedUseTenantDashboardStream.mockReturnValue(
-        makeStream({
-          lastEvent: makeSseEvent(eventName, {
+      act(() => {
+        latestSource(sseHarness.sources).emitEvent(
+          eventName,
+          JSON.stringify({
             eventType: eventName,
             scope: 'TENANT',
             tenantCode: 'pk-alpha',
             occurredAt,
             tenantOverview: overview,
           }),
-        })
-      );
-      rerender(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />);
+          `boot.${index + 1}`
+        );
+      });
 
       expect(await screen.findByText(String(updatedTotal))).toBeInTheDocument();
       const formattedOccurredAt = formatBackendTimestamp(occurredAt);
@@ -406,16 +435,12 @@ describe('TenantAdminOverviewScreen', () => {
 
   it('shows Mất kết nối and manual Làm mới, resetting the stream guard and refetching both endpoints once', async () => {
     const user = userEvent.setup();
-    const refresh = jest.fn();
-    mockedUseTenantDashboardStream.mockReturnValue(
-      makeStream({ state: 'lost', label: 'disconnected', refresh })
-    );
-    const fetchSpy = mockFetchSuccess();
+    const fetchSpy = mockFetchSuccess({ bootstrapStatus: 403 });
 
     render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, { wrapper: createWrapper() });
     expect(await screen.findByText('42')).toBeInTheDocument();
 
-    expect(screen.getByText('Mất kết nối')).toBeInTheDocument();
+    expect(await screen.findByText('Mất kết nối')).toBeInTheDocument();
     const refreshButton = screen.getByRole('button', { name: 'Làm mới' });
     await user.click(refreshButton);
 
@@ -426,15 +451,21 @@ describe('TenantAdminOverviewScreen', () => {
       const performanceCalls = fetchSpy.mock.calls.filter(
         ([input]) => String(input) === '/api/tenant/analytics/service-performance?preset=TODAY'
       );
+      const bootstrapCalls = fetchSpy.mock.calls.filter(
+        ([input]) => String(input) === TENANT_DASHBOARD_BOOTSTRAP_PATH
+      );
       expect(overviewCalls).toHaveLength(2);
       expect(performanceCalls).toHaveLength(2);
+      expect(bootstrapCalls).toHaveLength(2);
     });
-    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('renders REST error messages in Vietnamese without exposing raw backend error codes', async () => {
     jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
+      if (url === TENANT_DASHBOARD_BOOTSTRAP_PATH) {
+        return new Response(null, { status: 204 });
+      }
       if (url === '/api/tenant/dashboard/overview') {
         return jsonResponse(
           {

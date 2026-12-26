@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export interface TenantQuotaDto {
   maxStaffs: number;
   dailyTicketQuota: number;
@@ -120,3 +122,42 @@ export function formatQuotaLimit(value: number | null | undefined): string {
   }
   return value.toLocaleString('vi-VN');
 }
+
+function parseQuotaNumber(value: number | string): number {
+  if (typeof value === 'number') {
+    return value;
+  }
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return Number.NaN;
+  }
+  return Number(trimmed);
+}
+
+function createUnlimitedOrPositiveQuotaSchema(message: string) {
+  return z
+    .union([z.number(), z.string()])
+    .transform(parseQuotaNumber)
+    .refine((value) => isValidUnlimitedOrPositiveInt(value), { message });
+}
+
+export const tenantQuotaFormSchema = z.object({
+  maxStaffs: z
+    .union([z.number(), z.string()])
+    .transform(parseQuotaNumber)
+    .refine((value) => Number.isInteger(value) && value >= 1, {
+      message: 'Hạn ngạch nhân sự phải là số nguyên lớn hơn hoặc bằng 1.',
+    }),
+  dailyTicketQuota: createUnlimitedOrPositiveQuotaSchema(
+    'Hạn ngạch vé mỗi ngày phải là số nguyên >= 1 hoặc chọn Không giới hạn.'
+  ),
+  maxServices: createUnlimitedOrPositiveQuotaSchema(
+    'Hạn ngạch dịch vụ phải là số nguyên >= 1 hoặc chọn Không giới hạn.'
+  ),
+  maxAppointments: createUnlimitedOrPositiveQuotaSchema(
+    'Hạn ngạch lịch hẹn phải là số nguyên >= 1 hoặc chọn Không giới hạn.'
+  ),
+});
+
+export type TenantQuotaFormInput = z.input<typeof tenantQuotaFormSchema>;
+export type TenantQuotaFormOutput = z.output<typeof tenantQuotaFormSchema>;

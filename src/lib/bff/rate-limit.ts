@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { LRUCache } from 'lru-cache';
 import { NextResponse } from 'next/server';
 
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
@@ -27,16 +28,8 @@ export interface RateLimitConsumeResult {
   remaining: number;
 }
 
-export interface RateLimitStore {
-  check(key: string, limit: number, windowMs: number, nowMs?: number): RateLimitWindowCheck;
-  record(key: string, windowMs: number, nowMs?: number): void;
-  consume(key: string, limit: number, windowMs: number, nowMs?: number): RateLimitWindowCheck;
-  reset(): void;
-}
-
 interface BucketEntry {
   timestamps: number[];
-  windowMs: number;
 }
 
 export interface InMemoryRateLimitStoreOptions {
@@ -47,20 +40,20 @@ const DEFAULT_MAX_KEYS = 10_000;
 const DEFAULT_STORE_SYMBOL = Symbol.for('nextturn.customer.rateLimitStore');
 
 interface GlobalWithRateLimitStore {
-  [DEFAULT_STORE_SYMBOL]?: RateLimitStore;
+  [DEFAULT_STORE_SYMBOL]?: InMemoryRateLimitStore;
 }
 
 /**
- * Bounded sliding-window rate-limit store backed by in-process memory.
- * Designed behind RateLimitStore so a shared Valkey store can replace it
- * if Next.js scales horizontally past a single standalone replica.
+ * Bounded sliding-window rate-limit store backed by in-process LRU memory.
+ * Targets single-replica deployments; horizontal scaling will introduce an
+ * async Valkey adapter.
  */
-export class InMemoryRateLimitStore implements RateLimitStore {
-  private readonly buckets = new Map<string, BucketEntry>();
-  private readonly maxKeys: number;
+export class InMemoryRateLimitStore {
+  private readonly buckets: LRUCache<string, BucketEntry>;
 
   constructor(options: InMemoryRateLimitStoreOptions = {}) {
-    this.maxKeys = options.maxKeys ?? DEFAULT_MAX_KEYS;
+    const maxKeys = Math.max(1, Math.floor(options.maxKeys ?? DEFAULT_MAX_KEYS));
+    this.buckets = new LRUCache<string, BucketEntry>({ max: maxKeys });
   }
 
   get size(): number {
@@ -95,16 +88,13 @@ export class InMemoryRateLimitStore implements RateLimitStore {
     const active = this.readActiveTimestamps(key, windowMs, nowMs);
     active.push(nowMs);
 
-    if (this.buckets.has(key)) {
-      this.buckets.delete(key);
-    } else if (this.buckets.size >= this.maxKeys) {
-      this.evictIfFull(nowMs);
-    }
-
-    this.buckets.set(key, {
-      timestamps: active,
-      windowMs,
-    });
+    this.buckets.set(
+      key,
+      {
+        timestamps: active,
+      },
+      { ttl: Math.max(1, windowMs) }
+    );
   }
 
   consume(
@@ -131,7 +121,7 @@ export class InMemoryRateLimitStore implements RateLimitStore {
   }
 
   private readActiveTimestamps(key: string, windowMs: number, nowMs: number): number[] {
-    const entry = this.buckets.get(key);
+    const entry = this.buckets.peek(key);
     if (!entry) {
       return [];
     }
@@ -149,23 +139,6 @@ export class InMemoryRateLimitStore implements RateLimitStore {
 
     return [...active];
   }
-
-  private evictIfFull(nowMs: number): void {
-    for (const [candidateKey, entry] of this.buckets.entries()) {
-      const latest = entry.timestamps[entry.timestamps.length - 1];
-      if (latest === undefined || nowMs - latest >= entry.windowMs) {
-        this.buckets.delete(candidateKey);
-      }
-    }
-
-    while (this.buckets.size >= this.maxKeys) {
-      const oldestKey = this.buckets.keys().next().value;
-      if (oldestKey === undefined) {
-        break;
-      }
-      this.buckets.delete(oldestKey);
-    }
-  }
 }
 
 function readGlobalStoreContainer(): GlobalWithRateLimitStore {
@@ -173,9 +146,9 @@ function readGlobalStoreContainer(): GlobalWithRateLimitStore {
 }
 
 /**
- * Returns the process-wide default bounded RateLimitStore singleton.
+ * Returns the process-wide default bounded InMemoryRateLimitStore singleton.
  */
-export function getDefaultRateLimitStore(): RateLimitStore {
+export function getDefaultRateLimitStore(): InMemoryRateLimitStore {
   const globalTarget = readGlobalStoreContainer();
   if (!globalTarget[DEFAULT_STORE_SYMBOL]) {
     globalTarget[DEFAULT_STORE_SYMBOL] = new InMemoryRateLimitStore();
@@ -243,7 +216,7 @@ function buildBucketKey(rule: RateLimitRule): string | null {
 }
 
 export interface CheckRateLimitsOptions {
-  store?: RateLimitStore;
+  store?: InMemoryRateLimitStore;
   nowMs?: number;
 }
 

@@ -8,7 +8,7 @@ import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 import { resolveTenantBranding } from '@/lib/tenant/branding';
 
 export const metadata: Metadata = {
-  title: 'Khám phá dịch vụ — NextTurn',
+  title: 'Khám phá dịch vụ',
 };
 
 export interface TenantDiscoveryPageProps {

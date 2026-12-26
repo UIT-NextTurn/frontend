@@ -1,8 +1,10 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Footprints, HelpCircle, RefreshCw, Search, Users } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -12,14 +14,16 @@ import { Select } from '@/components/ui/select';
 
 import { issueDeskWalkIn } from './counter-intake-api';
 import {
+  counterWalkInFormSchema,
   DESK_MISSING_RECEPTION_POINT_MESSAGE,
   type CounterReceptionPoint,
+  type CounterWalkInFormInput,
+  type CounterWalkInFormOutput,
 } from './counter-intake.schema';
 import {
   buildTicketRecoveryHref,
   readCounterIntakeError,
   resolveWalkInServiceId,
-  validateCounterWalkInPhone,
 } from './counter-intake-view';
 import { resolveCounterErrorMessage } from './counter-queue-view';
 import type { CounterService, CounterTicket } from './counter-snapshot.schema';
@@ -63,14 +67,34 @@ export function CounterWalkInIntakePanel({
   onSubmissionStart,
   onReloadReceptionPoints,
 }: CounterWalkInIntakePanelProps) {
-  const [walkInPhone, setWalkInPhone] = useState('');
-  const [walkInName, setWalkInName] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [serviceError, setServiceError] = useState<string | null>(null);
-  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [showPhoneLessHelp, setShowPhoneLessHelp] = useState(false);
   const [panel, setPanel] = useState<WalkInPanelState | null>(null);
-  const phoneInputRef = useRef<HTMLInputElement | null>(null);
+
+  const effectiveServiceId = selectedPoint
+    ? (resolveWalkInServiceId(selectedPoint, serviceId) ?? '')
+    : serviceId;
+
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    setFocus,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<CounterWalkInFormInput, unknown, CounterWalkInFormOutput>({
+    resolver: zodResolver(counterWalkInFormSchema),
+    defaultValues: {
+      serviceId: effectiveServiceId,
+      customerPhone: '',
+      customerName: '',
+    },
+  });
+
+  useEffect(() => {
+    setValue('serviceId', effectiveServiceId, { shouldValidate: false });
+  }, [effectiveServiceId, setValue]);
 
   const selectedPointId = selectedPoint?.id ?? null;
   const previousPointIdRef = useRef(selectedPointId);
@@ -80,44 +104,37 @@ export function CounterWalkInIntakePanel({
     }
     previousPointIdRef.current = selectedPointId;
     setPanel(null);
-    setPhoneError(null);
-    setServiceError(null);
-  }, [selectedPointId]);
+    reset({
+      serviceId: effectiveServiceId,
+      customerPhone: '',
+      customerName: '',
+    });
+  }, [selectedPointId, effectiveServiceId, reset]);
 
-  const submitWalkIn = async () => {
-    setServiceError(null);
-    setPhoneError(null);
+  const onValidSubmit = async (values: CounterWalkInFormOutput) => {
     setPanel(null);
     onSubmissionStart();
     if (!selectedPoint) {
       setPanel({ kind: 'general', message: DESK_MISSING_RECEPTION_POINT_MESSAGE });
       return;
     }
-    const effectiveServiceId = resolveWalkInServiceId(selectedPoint, serviceId);
-    if (!effectiveServiceId) {
-      setServiceError('Vui lòng chọn dịch vụ.');
-      return;
-    }
-    const validationError = validateCounterWalkInPhone(walkInPhone);
-    if (validationError) {
-      setPhoneError(validationError);
-      phoneInputRef.current?.focus();
-      return;
-    }
 
-    const cleanedPhone = walkInPhone.trim();
-    const cleanedName = walkInName.trim();
-    setIsSubmitting(true);
+    const cleanedPhone = values.customerPhone;
+    const cleanedName = values.customerName?.trim();
+
     try {
       const ticket = await issueDeskWalkIn({
         receptionPointId: selectedPoint.id,
-        serviceId: effectiveServiceId,
+        serviceId: values.serviceId,
         customerPhone: cleanedPhone,
         ...(cleanedName ? { customerName: cleanedName } : {}),
       });
       onIssued(ticket);
-      setWalkInPhone('');
-      setWalkInName('');
+      reset({
+        serviceId: effectiveServiceId,
+        customerPhone: '',
+        customerName: '',
+      });
       setShowPhoneLessHelp(false);
     } catch (caught) {
       const info = readCounterIntakeError(caught);
@@ -154,18 +171,18 @@ export function CounterWalkInIntakePanel({
             info?.message ??
             'Số điện thoại này hiện đã có phiếu thứ tự đang hoạt động cho dịch vụ đã chọn.',
           customerPhone: cleanedPhone,
-          serviceId: effectiveServiceId,
+          serviceId: values.serviceId,
         });
         return;
       }
       const phoneFieldError = info?.fieldErrors?.customerPhone;
       if (phoneFieldError) {
-        setPhoneError(phoneFieldError);
+        setError('customerPhone', { type: 'server', message: phoneFieldError });
         return;
       }
       const serviceFieldError = info?.fieldErrors?.serviceId;
       if (serviceFieldError) {
-        setServiceError(serviceFieldError);
+        setError('serviceId', { type: 'server', message: serviceFieldError });
         return;
       }
       setPanel({
@@ -175,24 +192,32 @@ export function CounterWalkInIntakePanel({
           'Không thể phát hành phiếu vãng lai. Vui lòng thử lại.'
         ),
       });
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
-  const handleWalkInFormSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void submitWalkIn();
+  const handleInvalidSubmit = () => {
+    setPanel(null);
+    onSubmissionStart();
+    if (!selectedPoint) {
+      setPanel({ kind: 'general', message: DESK_MISSING_RECEPTION_POINT_MESSAGE });
+    }
   };
 
   const handleUseCompanionPhone = () => {
     setShowPhoneLessHelp(false);
-    phoneInputRef.current?.focus();
+    setFocus('customerPhone');
   };
+
+  const serviceError = errors.serviceId?.message;
+  const phoneError = errors.customerPhone?.message;
 
   return (
     <>
-      <form onSubmit={handleWalkInFormSubmit} className="space-y-3" noValidate>
+      <form
+        onSubmit={handleSubmit(onValidSubmit, handleInvalidSubmit)}
+        className="space-y-3"
+        noValidate
+      >
         {scopedServiceId ? (
           <div className="space-y-1.5">
             <p className="text-sm font-medium text-nt-ink">Dịch vụ</p>
@@ -214,28 +239,40 @@ export function CounterWalkInIntakePanel({
             ) : null}
           </div>
         ) : (
-          <FormField
-            id="intake-walkin-service"
-            label="Dịch vụ"
-            required
-            error={serviceError}
-            errorRole="alert"
-            labelClassName="text-sm font-medium"
-          >
-            <Select
-              value={serviceId}
-              onChange={(event) => onServiceChange(event.target.value)}
-              disabled={!selectedPoint || isSubmitting}
-              className="min-h-11 px-3 py-2"
-            >
-              <option value="">Chọn dịch vụ</option>
-              {activeServices.map((service) => (
-                <option key={service.id} value={service.id}>
-                  {service.serviceName}
-                </option>
-              ))}
-            </Select>
-          </FormField>
+          <Controller
+            control={control}
+            name="serviceId"
+            render={({ field }) => (
+              <FormField
+                id="intake-walkin-service"
+                label="Dịch vụ"
+                required
+                error={serviceError}
+                errorRole="alert"
+                labelClassName="text-sm font-medium"
+              >
+                <Select
+                  ref={field.ref}
+                  name={field.name}
+                  value={field.value}
+                  onBlur={field.onBlur}
+                  onChange={(event) => {
+                    field.onChange(event.target.value);
+                    onServiceChange(event.target.value);
+                  }}
+                  disabled={!selectedPoint || isSubmitting}
+                  className="min-h-11 px-3 py-2"
+                >
+                  <option value="">Chọn dịch vụ</option>
+                  {activeServices.map((service) => (
+                    <option key={service.id} value={service.id}>
+                      {service.serviceName}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+            )}
+          />
         )}
 
         <FormField
@@ -261,17 +298,14 @@ export function CounterWalkInIntakePanel({
           labelClassName="text-sm font-medium"
         >
           <Input
-            ref={phoneInputRef}
-            name="customerPhone"
             type="tel"
             inputMode="numeric"
             autoComplete="tel"
             maxLength={10}
-            value={walkInPhone}
-            onChange={(event) => setWalkInPhone(event.target.value)}
             disabled={!selectedPoint || isSubmitting}
             placeholder="0901234567"
             className="min-h-11 px-3 py-2"
+            {...register('customerPhone')}
           />
         </FormField>
 
@@ -308,15 +342,13 @@ export function CounterWalkInIntakePanel({
           labelClassName="text-sm font-medium"
         >
           <Input
-            name="customerName"
             type="text"
             autoComplete="name"
             maxLength={150}
-            value={walkInName}
-            onChange={(event) => setWalkInName(event.target.value)}
             disabled={!selectedPoint || isSubmitting}
             placeholder="Nguyễn Văn A"
             className="min-h-11 px-3 py-2"
+            {...register('customerName')}
           />
         </FormField>
 
@@ -375,7 +407,7 @@ export function CounterWalkInIntakePanel({
             type="button"
             variant="outline"
             disabled={isSubmitting}
-            onClick={() => void submitWalkIn()}
+            onClick={() => void handleSubmit(onValidSubmit, handleInvalidSubmit)()}
             className="w-full border-nt-amber-ink bg-nt-surface"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />

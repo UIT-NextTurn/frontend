@@ -8,7 +8,6 @@ import {
   type SseConnectionSnapshot,
   type SseEventSourceFactory,
   type SseLifecycleEvent,
-  type SseTimerApi,
 } from '@/lib/sse/lifecycle';
 import {
   PUBLIC_TICKET_STREAM_EVENT_NAMES,
@@ -36,7 +35,6 @@ export interface UsePublicTicketStreamOptions {
   ticketAccessToken?: string | null;
   enabled?: boolean;
   eventSourceFactory?: SseEventSourceFactory;
-  timers?: SseTimerApi;
   gracePeriodMs?: number;
   fetchSnapshot?: PublicTicketSnapshotFetcher;
 }
@@ -90,7 +88,6 @@ export function usePublicTicketStream({
   ticketAccessToken = null,
   enabled = true,
   eventSourceFactory,
-  timers,
   gracePeriodMs,
   fetchSnapshot,
 }: UsePublicTicketStreamOptions): PublicTicketStreamResult {
@@ -160,7 +157,6 @@ export function usePublicTicketStream({
       eventNames: PUBLIC_TICKET_STREAM_EVENT_NAMES,
       recovery: policy,
       eventSourceFactory,
-      timers,
       gracePeriodMs,
       onStateChange: (connection) => {
         setState((previous) => {
@@ -189,7 +185,6 @@ export function usePublicTicketStream({
     ticketAccessToken,
     enabled,
     eventSourceFactory,
-    timers,
     gracePeriodMs,
     fetchSnapshot,
   ]);

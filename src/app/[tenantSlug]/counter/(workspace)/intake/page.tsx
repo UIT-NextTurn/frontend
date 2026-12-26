@@ -4,7 +4,7 @@ import { authorizeCounterPortal } from '@/features/counter/counter-portal-shell'
 import { CounterIntakeScreen } from '@/features/counter/counter-intake-screen';
 
 export const metadata: Metadata = {
-  title: 'Tiếp nhận tại quầy — NextTurn',
+  title: 'Tiếp nhận tại quầy',
 };
 
 export interface CounterIntakeRouteProps {

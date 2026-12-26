@@ -1,8 +1,11 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, CalendarCheck, Phone, Search, Ticket } from 'lucide-react';
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
@@ -30,7 +33,16 @@ interface RecoverSuccessPayload {
   data: ProjectedPublicTicket[];
 }
 
-const PHONE_REGEX = /^[0-9]{10}$/;
+const ticketRecoveryFormSchema = z.object({
+  customerPhone: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{10}$/, 'Vui lòng nhập số điện thoại gồm đúng 10 chữ số.'),
+});
+
+type TicketRecoveryFormInput = z.input<typeof ticketRecoveryFormSchema>;
+type TicketRecoveryFormOutput = z.output<typeof ticketRecoveryFormSchema>;
+
 const EMPTY_RECOVERY_ANNOUNCEMENT = 'Không tìm thấy phiếu đang hoạt động hôm nay.';
 
 /**
@@ -48,28 +60,27 @@ export function TicketRecoveryScreen({
   const [deviceTickets] = useState<TicketLedgerEntry[]>(() =>
     readTicketLedger(tenantSlug, { todayWorkDate })
   );
-  const [phone, setPhone] = useState('');
-  const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isEmptyResult, setIsEmptyResult] = useState(false);
-  const [isSearching, setIsSearching] = useState(false);
   const [recoveredTickets, setRecoveredTickets] = useState<ProjectedPublicTicket[]>([]);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const cleaned = phone.trim();
-    setFieldError(null);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<TicketRecoveryFormInput, unknown, TicketRecoveryFormOutput>({
+    resolver: zodResolver(ticketRecoveryFormSchema),
+    defaultValues: {
+      customerPhone: '',
+    },
+  });
+
+  const onValidSubmit = async (values: TicketRecoveryFormOutput) => {
     setSubmitError(null);
     setIsEmptyResult(false);
 
-    if (!PHONE_REGEX.test(cleaned)) {
-      setFieldError('Vui lòng nhập số điện thoại gồm đúng 10 chữ số.');
-      return;
-    }
-
-    setIsSearching(true);
     try {
-      const search = new URLSearchParams({ customerPhone: cleaned });
+      const search = new URLSearchParams({ customerPhone: values.customerPhone });
       const response = await fetch(
         `/api/public/${encodeURIComponent(tenantSlug)}/tickets/recover?${search.toString()}`,
         {
@@ -110,9 +121,12 @@ export function TicketRecoveryScreen({
     } catch {
       setRecoveredTickets([]);
       setSubmitError('Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.');
-    } finally {
-      setIsSearching(false);
     }
+  };
+
+  const handleInvalidSubmit = () => {
+    setSubmitError(null);
+    setIsEmptyResult(false);
   };
 
   return (
@@ -189,36 +203,38 @@ export function TicketRecoveryScreen({
             </h2>
           </div>
 
-          <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4" noValidate>
+          <form
+            onSubmit={handleSubmit(onValidSubmit, handleInvalidSubmit)}
+            className="mt-4 space-y-4"
+            noValidate
+          >
             <FormField
               id="recover-phone"
               label="Số điện thoại (10 chữ số)"
               required
-              error={fieldError}
+              error={errors.customerPhone?.message}
               errorRole="alert"
               labelClassName="text-sm font-medium"
             >
               <Input
-                name="customerPhone"
                 type="tel"
                 inputMode="numeric"
                 autoComplete="tel"
                 maxLength={10}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
                 placeholder="0901234567"
                 className="min-h-12 text-base"
+                {...register('customerPhone')}
               />
             </FormField>
 
             <Button
               type="submit"
               size="lg"
-              disabled={isSearching}
+              disabled={isSubmitting}
               className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
             >
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{isSearching ? 'Đang tìm phiếu...' : 'Tìm phiếu đang hoạt động'}</span>
+              <span>{isSubmitting ? 'Đang tìm phiếu...' : 'Tìm phiếu đang hoạt động'}</span>
             </Button>
           </form>
 

@@ -10,7 +10,7 @@ import { getServerAuthCookies, getServerSession } from '@/lib/auth/session-cooki
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Đăng nhập nhân sự — NextTurn',
+  title: 'Đăng nhập nhân sự',
 };
 
 const railLinkClassName =

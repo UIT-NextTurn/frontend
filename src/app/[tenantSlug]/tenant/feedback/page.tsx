@@ -6,7 +6,7 @@ import { TenantFeedbackScreen } from '@/features/tenant-admin/feedback/feedback-
 import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
 export const metadata: Metadata = {
-  title: 'Đánh giá trải nghiệm — NextTurn',
+  title: 'Đánh giá trải nghiệm',
 };
 
 export interface TenantFeedbackPageProps {

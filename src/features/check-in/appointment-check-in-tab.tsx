@@ -1,11 +1,18 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import {
+  appointmentCheckInFormSchema,
+  type AppointmentCheckInFormInput,
+  type AppointmentCheckInFormOutput,
+} from '@/features/check-in/check-in.schema';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatBackendTimestamp } from '@/lib/bff/timestamp';
 
@@ -77,25 +84,33 @@ export function AppointmentCheckInTab({
   onDynamicQrExpired,
   onSwitchToWalkIn,
 }: AppointmentCheckInTabProps) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [fieldError, setFieldError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [earlyState, setEarlyState] = useState<EarlyCheckInState | null>(null);
   const [lateState, setLateState] = useState<LateCheckInState | null>(null);
 
-  const submitCheckIn = async () => {
-    const trimmed = appointmentInput.trim();
-    setFieldError(null);
+  const {
+    control,
+    handleSubmit,
+    setError,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<AppointmentCheckInFormInput, unknown, AppointmentCheckInFormOutput>({
+    resolver: zodResolver(appointmentCheckInFormSchema),
+    defaultValues: {
+      appointmentInput,
+    },
+  });
+
+  useEffect(() => {
+    setValue('appointmentInput', appointmentInput, { shouldValidate: false });
+  }, [appointmentInput, setValue]);
+
+  const onValidSubmit = async (values: AppointmentCheckInFormOutput) => {
+    const trimmed = values.appointmentInput;
     setGeneralError(null);
     setEarlyState(null);
     setLateState(null);
 
-    if (!trimmed) {
-      setFieldError('Vui lòng nhập mã lịch hẹn hoặc mã QR lịch hẹn của bạn.');
-      return;
-    }
-
-    setIsSubmitting(true);
     try {
       const payloadBody = isLikelyAppointmentQrToken(trimmed)
         ? { qrToken: trimmed, receptionQrToken }
@@ -140,8 +155,9 @@ export function AppointmentCheckInTab({
           return;
         }
 
-        if (err.data?.appointmentId || err.data?.qrToken) {
-          setFieldError(err.data.appointmentId ?? err.data.qrToken ?? null);
+        const fieldMessage = err.data?.appointmentId ?? err.data?.qrToken;
+        if (fieldMessage) {
+          setError('appointmentInput', { type: 'server', message: fieldMessage });
           return;
         }
 
@@ -156,37 +172,51 @@ export function AppointmentCheckInTab({
       onIssuedTicket(issued);
     } catch {
       setGeneralError('Không thể kết nối đến nền tảng tiếp đón. Vui lòng thử lại.');
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void submitCheckIn();
+  const handleInvalidSubmit = () => {
+    setGeneralError(null);
+    setEarlyState(null);
+    setLateState(null);
   };
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <FormField
-          id="checkin-appointment-input"
-          label="Mã lịch hẹn hoặc mã QR lịch hẹn"
-          required
-          hint="Bạn có thể làm thủ tục tiếp đón từ 15 phút trước đến 10 phút sau giờ hẹn."
-          error={fieldError}
-          errorRole="alert"
-          labelClassName="text-sm font-medium"
-        >
-          <Input
-            name="appointmentId"
-            type="text"
-            value={appointmentInput}
-            onChange={(e) => onAppointmentInputChange(e.target.value)}
-            placeholder="Ví dụ: APT-20261217-0001"
-            className="min-h-12 text-base"
-          />
-        </FormField>
+      <form
+        onSubmit={handleSubmit(onValidSubmit, handleInvalidSubmit)}
+        className="space-y-4"
+        noValidate
+      >
+        <Controller
+          control={control}
+          name="appointmentInput"
+          render={({ field }) => (
+            <FormField
+              id="checkin-appointment-input"
+              label="Mã lịch hẹn hoặc mã QR lịch hẹn"
+              required
+              hint="Bạn có thể làm thủ tục tiếp đón từ 15 phút trước đến 10 phút sau giờ hẹn."
+              error={errors.appointmentInput?.message}
+              errorRole="alert"
+              labelClassName="text-sm font-medium"
+            >
+              <Input
+                ref={field.ref}
+                name="appointmentId"
+                type="text"
+                value={field.value}
+                onBlur={field.onBlur}
+                onChange={(e) => {
+                  field.onChange(e.target.value);
+                  onAppointmentInputChange(e.target.value);
+                }}
+                placeholder="Ví dụ: APT-20261217-0001"
+                className="min-h-12 text-base"
+              />
+            </FormField>
+          )}
+        />
 
         <Button
           type="submit"
@@ -225,7 +255,7 @@ export function AppointmentCheckInTab({
             type="button"
             variant="outline"
             disabled={isSubmitting}
-            onClick={() => void submitCheckIn()}
+            onClick={() => void handleSubmit(onValidSubmit, handleInvalidSubmit)()}
             className="w-full border-nt-amber-ink bg-nt-surface text-nt-ink hover:bg-nt-well"
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />

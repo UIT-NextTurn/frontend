@@ -74,3 +74,41 @@ export function toFeedbackSubmitRequest(draft: FeedbackDraft): FeedbackSubmitReq
     ...(trimmedComment.length > 0 ? { comment: trimmedComment } : {}),
   };
 }
+
+export const feedbackDraftFormSchema = z.object({
+  ratingScore: z
+    .number()
+    .int()
+    .min(FEEDBACK_RATING_MIN)
+    .max(FEEDBACK_RATING_MAX)
+    .nullable()
+    .refine((value): value is number => value !== null, {
+      message: 'Vui lòng chọn số sao hài lòng trước khi gửi đánh giá.',
+    }),
+  criteriaTags: z.array(z.string()),
+  comment: z.string().max(FEEDBACK_COMMENT_MAX_LENGTH),
+});
+
+export type FeedbackDraftFormInput = z.input<typeof feedbackDraftFormSchema>;
+export type FeedbackDraftFormOutput = z.output<typeof feedbackDraftFormSchema>;
+
+const feedbackSuccessEnvelopeSchema = z.object({
+  success: z.literal(true),
+  data: feedbackFormSchema,
+});
+
+const feedbackErrorEnvelopeSchema = z.object({
+  success: z.literal(false),
+  errorCode: z.string().optional(),
+  message: z.string().optional(),
+});
+
+export function parseFeedbackSuccessEnvelope(payload: unknown): FeedbackForm | null {
+  const parsed = feedbackSuccessEnvelopeSchema.safeParse(payload);
+  return parsed.success ? parsed.data.data : null;
+}
+
+export function parseFeedbackErrorCode(payload: unknown): string | undefined {
+  const parsed = feedbackErrorEnvelopeSchema.safeParse(payload);
+  return parsed.success ? parsed.data.errorCode : undefined;
+}

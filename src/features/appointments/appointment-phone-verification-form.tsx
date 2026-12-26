@@ -1,7 +1,10 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { ShieldCheck } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { useId, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -10,6 +13,13 @@ import { Input } from '@/components/ui/input';
 
 import { AppointmentApiError, resolveAppointmentErrorMessage } from './appointment-api';
 import { customerPhoneSchema, type AppointmentPresentation } from './appointment.schema';
+
+const phoneVerificationFormSchema = z.object({
+  customerPhone: customerPhoneSchema,
+});
+
+type PhoneVerificationFormInput = z.input<typeof phoneVerificationFormSchema>;
+type PhoneVerificationFormOutput = z.output<typeof phoneVerificationFormSchema>;
 
 export interface AppointmentPhoneVerificationFormProps {
   appointmentCode: string;
@@ -30,46 +40,42 @@ export function AppointmentPhoneVerificationForm({
   presentation = 'web',
 }: AppointmentPhoneVerificationFormProps) {
   const phoneInputId = useId();
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [fieldError, setFieldError] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    if (isSubmitting) {
-      return;
-    }
+  const {
+    control,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<PhoneVerificationFormInput, unknown, PhoneVerificationFormOutput>({
+    resolver: zodResolver(phoneVerificationFormSchema),
+    defaultValues: {
+      customerPhone: '',
+    },
+  });
 
-    const parsedPhone = customerPhoneSchema.safeParse(customerPhone);
-    if (!parsedPhone.success) {
-      setFieldError(parsedPhone.error.issues[0]?.message ?? 'Số điện thoại không hợp lệ.');
-      setErrorText(null);
-      return;
-    }
-
-    setFieldError(null);
+  const onValidSubmit = async (values: PhoneVerificationFormOutput): Promise<void> => {
     setErrorText(null);
-    setIsSubmitting(true);
     try {
-      await onSubmit(parsedPhone.data);
+      await onSubmit(values.customerPhone);
     } catch (error) {
       if (error instanceof AppointmentApiError) {
-        setFieldError(error.fieldErrors?.customerPhone ?? null);
+        if (error.fieldErrors?.customerPhone) {
+          setError('customerPhone', {
+            type: 'server',
+            message: error.fieldErrors.customerPhone,
+          });
+        }
         setErrorText(error.message);
       } else {
         setErrorText(resolveAppointmentErrorMessage(error));
       }
-    } finally {
-      setIsSubmitting(false);
     }
-  }
+  };
 
   return (
     <form
-      onSubmit={(event) => {
-        void handleSubmit(event);
-      }}
+      onSubmit={handleSubmit(onValidSubmit, () => setErrorText(null))}
       noValidate
       data-presentation={presentation}
       className="space-y-3"
@@ -85,27 +91,36 @@ export function AppointmentPhoneVerificationForm({
         </Alert>
       ) : null}
 
-      <FormField
-        id={phoneInputId}
-        label="Số điện thoại"
-        hint="Nhập số điện thoại đã dùng khi đặt lịch hẹn này."
-        error={fieldError}
-        errorClassName="font-semibold"
-      >
-        <Input
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel"
-          maxLength={10}
-          placeholder="0912345678"
-          value={customerPhone}
-          disabled={isSubmitting}
-          onChange={(event) => {
-            setCustomerPhone(event.target.value.replace(/\D/g, '').slice(0, 10));
-          }}
-          className="min-h-[48px]"
-        />
-      </FormField>
+      <Controller
+        control={control}
+        name="customerPhone"
+        render={({ field }) => (
+          <FormField
+            id={phoneInputId}
+            label="Số điện thoại"
+            hint="Nhập số điện thoại đã dùng khi đặt lịch hẹn này."
+            error={errors.customerPhone?.message}
+            errorClassName="font-semibold"
+          >
+            <Input
+              ref={field.ref}
+              name={field.name}
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
+              maxLength={10}
+              placeholder="0912345678"
+              value={field.value}
+              disabled={isSubmitting}
+              onBlur={field.onBlur}
+              onChange={(event) => {
+                field.onChange(event.target.value.replace(/\D/g, '').slice(0, 10));
+              }}
+              className="min-h-[48px]"
+            />
+          </FormField>
+        )}
+      />
 
       <Button
         type="submit"

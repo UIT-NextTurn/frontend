@@ -13,7 +13,7 @@ import { getServerAuthCookies, getServerSession } from '@/lib/auth/session-cooki
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Đăng nhập Quản trị viên nền tảng — NextTurn',
+  title: 'Đăng nhập Quản trị viên nền tảng',
 };
 
 export interface AdminLoginPageProps {
