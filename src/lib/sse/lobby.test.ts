@@ -187,6 +187,58 @@ describe('readLobbyDisplay', () => {
     expect(display?.callingTickets.map((ticket) => ticket.status)).toEqual(['CALLING', null]);
     expect(display?.servingTickets[0]?.status).toBe('SERVING');
   });
+
+  it('coerces non-finite numbers, wrong-typed optional fields, and non-array lists safely', () => {
+    const display = readLobbyDisplay({
+      tenantCode: 123,
+      workDate: false,
+      generatedAt: {},
+      callingTickets: [
+        {
+          ticketCode: 'A001',
+          serviceName: 'Khám tổng quát',
+          counterLabel: 42,
+          status: 99,
+          recallCount: Number.NaN,
+          calledAt: true,
+          servedAt: [],
+        },
+        {
+          ticketCode: 'A002',
+          serviceName: 'Tiêm chủng',
+          recallCount: Number.POSITIVE_INFINITY,
+        },
+      ],
+      servingTickets: 'not-an-array',
+    });
+
+    expect(display).toEqual({
+      tenantCode: null,
+      workDate: null,
+      generatedAt: null,
+      callingTickets: [
+        {
+          ticketCode: 'A001',
+          serviceName: 'Khám tổng quát',
+          counterLabel: null,
+          status: null,
+          recallCount: null,
+          calledAt: null,
+          servedAt: null,
+        },
+        {
+          ticketCode: 'A002',
+          serviceName: 'Tiêm chủng',
+          counterLabel: null,
+          status: null,
+          recallCount: null,
+          calledAt: null,
+          servedAt: null,
+        },
+      ],
+      servingTickets: [],
+    });
+  });
 });
 
 describe('readLobbyDisplayFromPayload', () => {

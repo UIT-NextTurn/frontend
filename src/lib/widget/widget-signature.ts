@@ -14,19 +14,96 @@ const BASE64_SHA256_PATTERN = /^[A-Za-z0-9+/]{43}=$/;
 
 const optionalEmailSchema = z.email({ error: 'Email không đúng định dạng.' });
 
-export interface WidgetBridgeFields {
-  widgetApiKey: string;
-  externalMemberId: string;
-  email: string;
-  phoneNumber: string;
-  fullName: string;
-  timestamp: number;
-}
+const hostOriginSchema = z
+  .string()
+  .refine((value) => !DELIMITER_PATTERN.test(value))
+  .transform((value) => value.trim())
+  .refine((value) => value.length > 0);
 
-export interface VerifiedWidgetSsoPayload extends WidgetBridgeFields {
-  originDomain: string;
-  nonce: string;
-}
+const delimiterFreeStringFieldSchema = z.preprocess(
+  (value) => (value === undefined || value === null ? '' : value),
+  z
+    .string({ error: 'Dữ liệu xác thực chứa ký tự không hợp lệ.' })
+    .refine((value) => !DELIMITER_PATTERN.test(value), {
+      error: 'Dữ liệu xác thực chứa ký tự không hợp lệ.',
+    })
+    .transform((value) => value.trim())
+);
+
+const widgetSsoPayloadSchema = z
+  .object(
+    {
+      widgetApiKey: delimiterFreeStringFieldSchema,
+      externalMemberId: delimiterFreeStringFieldSchema,
+      email: delimiterFreeStringFieldSchema.transform((value) => value.toLowerCase()),
+      phoneNumber: delimiterFreeStringFieldSchema,
+      fullName: delimiterFreeStringFieldSchema,
+      originDomain: delimiterFreeStringFieldSchema,
+      nonce: delimiterFreeStringFieldSchema,
+      signature: delimiterFreeStringFieldSchema,
+      timestamp: z
+        .int({ error: 'Mốc thời gian xác thực không hợp lệ.' })
+        .min(1, { error: 'Mốc thời gian xác thực không hợp lệ.' })
+        .max(MAX_EPOCH_SECONDS, { error: 'Mốc thời gian xác thực không hợp lệ.' }),
+    },
+    { error: 'Dữ liệu xác thực không hợp lệ.' }
+  )
+  .superRefine((data, ctx) => {
+    if (!data.widgetApiKey || !data.signature || !data.originDomain) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Thiếu thông tin xác thực tích hợp.',
+      });
+      return;
+    }
+
+    if (!data.externalMemberId || data.externalMemberId.length > 128) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['externalMemberId'],
+        message: 'Mã thành viên không hợp lệ.',
+      });
+      return;
+    }
+
+    if (!data.fullName || data.fullName.length > 150) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fullName'],
+        message: 'Họ và tên khách hàng không hợp lệ.',
+      });
+      return;
+    }
+
+    if (!data.email && !data.phoneNumber) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Cần cung cấp ít nhất email hoặc số điện thoại.',
+      });
+      return;
+    }
+
+    if (data.email && !optionalEmailSchema.safeParse(data.email).success) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['email'],
+        message: 'Email không đúng định dạng.',
+      });
+      return;
+    }
+
+    if (!NONCE_PATTERN.test(data.nonce)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['nonce'],
+        message: 'Mã phiên xác thực không hợp lệ.',
+      });
+    }
+  });
+
+export type VerifiedWidgetSsoPayload = Omit<z.infer<typeof widgetSsoPayloadSchema>, 'signature'>;
+
+export type WidgetBridgeFields = Omit<VerifiedWidgetSsoPayload, 'originDomain' | 'nonce'>;
 
 export interface VerifyWidgetSsoInput {
   hostOrigin: unknown;
@@ -56,24 +133,6 @@ export type VerifyWidgetSsoResult =
       errorCode: WidgetSsoFailureCode;
       message: string;
     };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function readStringField(
-  record: Record<string, unknown>,
-  key: string
-): { ok: true; value: string } | { ok: false } {
-  const raw = record[key];
-  if (raw === undefined || raw === null) {
-    return { ok: true, value: '' };
-  }
-  if (typeof raw !== 'string' || DELIMITER_PATTERN.test(raw)) {
-    return { ok: false };
-  }
-  return { ok: true, value: raw.trim() };
-}
 
 function validationFailed(message: string): VerifyWidgetSsoResult {
   return {
@@ -173,82 +232,29 @@ export function verifyWidgetHmacSignature(
  * and produces the re-signed 6-field backend bridge signature.
  */
 export function verifyWidgetSsoRequestPayload(input: VerifyWidgetSsoInput): VerifyWidgetSsoResult {
-  if (
-    typeof input.hostOrigin !== 'string' ||
-    DELIMITER_PATTERN.test(input.hostOrigin) ||
-    !input.hostOrigin.trim()
-  ) {
+  const parsedHostOrigin = hostOriginSchema.safeParse(input.hostOrigin);
+  if (!parsedHostOrigin.success) {
     return validationFailed('Dữ liệu nguồn tích hợp không hợp lệ.');
   }
 
-  if (!isRecord(input.payload)) {
-    return validationFailed('Dữ liệu xác thực không hợp lệ.');
+  const parsedPayload = widgetSsoPayloadSchema.safeParse(input.payload);
+  if (!parsedPayload.success) {
+    return validationFailed(
+      parsedPayload.error.issues[0]?.message ?? 'Dữ liệu xác thực không hợp lệ.'
+    );
   }
 
-  const widgetApiKeyField = readStringField(input.payload, 'widgetApiKey');
-  const memberIdField = readStringField(input.payload, 'externalMemberId');
-  const emailField = readStringField(input.payload, 'email');
-  const phoneField = readStringField(input.payload, 'phoneNumber');
-  const fullNameField = readStringField(input.payload, 'fullName');
-  const originField = readStringField(input.payload, 'originDomain');
-  const nonceField = readStringField(input.payload, 'nonce');
-  const signatureField = readStringField(input.payload, 'signature');
-
-  if (
-    !widgetApiKeyField.ok ||
-    !memberIdField.ok ||
-    !emailField.ok ||
-    !phoneField.ok ||
-    !fullNameField.ok ||
-    !originField.ok ||
-    !nonceField.ok ||
-    !signatureField.ok
-  ) {
-    return validationFailed('Dữ liệu xác thực chứa ký tự không hợp lệ.');
-  }
-
-  const widgetApiKey = widgetApiKeyField.value;
-  const externalMemberId = memberIdField.value;
-  const email = emailField.value.toLowerCase();
-  const phoneNumber = phoneField.value;
-  const fullName = fullNameField.value;
-  const rawOriginDomain = originField.value;
-  const nonce = nonceField.value;
-  const signature = signatureField.value;
-  const rawTimestamp = input.payload.timestamp;
-
-  if (!widgetApiKey || !signature || !rawOriginDomain) {
-    return validationFailed('Thiếu thông tin xác thực tích hợp.');
-  }
-
-  if (!externalMemberId || externalMemberId.length > 128) {
-    return validationFailed('Mã thành viên không hợp lệ.');
-  }
-
-  if (!fullName || fullName.length > 150) {
-    return validationFailed('Họ và tên khách hàng không hợp lệ.');
-  }
-
-  if (!email && !phoneNumber) {
-    return validationFailed('Cần cung cấp ít nhất email hoặc số điện thoại.');
-  }
-
-  if (email && !optionalEmailSchema.safeParse(email).success) {
-    return validationFailed('Email không đúng định dạng.');
-  }
-
-  if (!NONCE_PATTERN.test(nonce)) {
-    return validationFailed('Mã phiên xác thực không hợp lệ.');
-  }
-
-  if (
-    typeof rawTimestamp !== 'number' ||
-    !Number.isSafeInteger(rawTimestamp) ||
-    rawTimestamp <= 0 ||
-    rawTimestamp > MAX_EPOCH_SECONDS
-  ) {
-    return validationFailed('Mốc thời gian xác thực không hợp lệ.');
-  }
+  const {
+    widgetApiKey,
+    externalMemberId,
+    email,
+    phoneNumber,
+    fullName,
+    originDomain: rawOriginDomain,
+    nonce,
+    signature,
+    timestamp: rawTimestamp,
+  } = parsedPayload.data;
 
   if (widgetApiKey !== input.expectedWidgetApiKey) {
     return {
@@ -259,7 +265,7 @@ export function verifyWidgetSsoRequestPayload(input: VerifyWidgetSsoInput): Veri
     };
   }
 
-  const normalizedHostOrigin = normalizeWidgetOrigin(input.hostOrigin);
+  const normalizedHostOrigin = normalizeWidgetOrigin(parsedHostOrigin.data);
   const normalizedPayloadOrigin = normalizeWidgetOrigin(rawOriginDomain);
 
   if (

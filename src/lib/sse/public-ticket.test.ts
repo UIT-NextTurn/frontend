@@ -174,15 +174,53 @@ describe('readPublicTicketSnapshot', () => {
   it('returns null when the ticket code or status is missing or invalid', () => {
     expect(readPublicTicketSnapshot(null)).toBeNull();
     expect(readPublicTicketSnapshot('snapshot')).toBeNull();
+    expect(readPublicTicketSnapshot([])).toBeNull();
     expect(readPublicTicketSnapshot({})).toBeNull();
     expect(readPublicTicketSnapshot({ ticketCode: TICKET_CODE })).toBeNull();
     expect(readPublicTicketSnapshot({ status: 'WAITING' })).toBeNull();
     expect(readPublicTicketSnapshot({ ticketCode: '', status: 'WAITING' })).toBeNull();
+    expect(readPublicTicketSnapshot({ ticketCode: '   ', status: 'WAITING' })).toBeNull();
     expect(readPublicTicketSnapshot({ ticketCode: TICKET_CODE, status: 'CANCELLED' })).toBeNull();
   });
 
   it('tolerates missing optional counters and flags', () => {
     expect(readPublicTicketSnapshot({ ticketCode: TICKET_CODE, status: 'WAITING' })).toEqual({
+      ticketCode: TICKET_CODE,
+      status: 'WAITING',
+      currentServingNumber: null,
+      queuePosition: null,
+      peopleAheadCount: null,
+      estimatedWaitMinutes: null,
+      approachingTurnAlert: null,
+      counterLabel: null,
+      alertMessage: null,
+      highPriorityCall: null,
+      vibrateAlert: null,
+      feedbackToken: null,
+      feedbackExpiresAt: null,
+      timestamp: null,
+    });
+  });
+
+  it('coerces non-finite numbers and wrong-typed optional fields to null instead of rejecting the snapshot', () => {
+    expect(
+      readPublicTicketSnapshot({
+        ticketCode: TICKET_CODE,
+        status: 'WAITING',
+        currentServingNumber: 123,
+        queuePosition: Number.NaN,
+        peopleAheadCount: Number.POSITIVE_INFINITY,
+        estimatedWaitMinutes: '5',
+        approachingTurnAlert: 'yes',
+        counterLabel: false,
+        alertMessage: { text: 'hello' },
+        highPriorityCall: 1,
+        vibrateAlert: 'true',
+        feedbackToken: 999,
+        feedbackExpiresAt: [],
+        timestamp: 1700000000,
+      })
+    ).toEqual({
       ticketCode: TICKET_CODE,
       status: 'WAITING',
       currentServingNumber: null,
