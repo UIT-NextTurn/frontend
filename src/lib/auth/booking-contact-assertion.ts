@@ -13,9 +13,10 @@ import {
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
 
 import { computeLedgerScope } from './customer-session';
-import { signHmacToken, verifyHmacToken } from './signed-token';
+import { signSignedToken, verifySignedToken } from './signed-token';
 
 export const BOOKING_CONTACT_COOKIE_NAME = 'nt_booking_contact';
+export const BOOKING_CONTACT_DOMAIN = 'nt.booking-contact.v1' as const;
 export const BOOKING_CONTACT_TTL_SECONDS = 15 * 60;
 const BOOKING_CONTACT_VERSION = 1 as const;
 const MAX_CONSUMED_ASSERTIONS = 10_000;
@@ -39,8 +40,8 @@ const bookingContactAssertionSchema = z.object({
   userId: z.string().trim().min(1),
   ledgerScope: z.string().min(1),
   verifiedEmail: customerEmailSchema,
-  issuedAt: z.string().min(1),
-  expiresAt: z.string().min(1),
+  issuedAt: z.number().int().positive(),
+  expiresAt: z.number().int().positive(),
 });
 
 export type BookingContactAssertion = z.infer<typeof bookingContactAssertionSchema>;
@@ -125,7 +126,8 @@ function buildBookingContactAssertion(
 ): BookingContactAssertion {
   const now = input.now ?? new Date();
   const normalizedEmail = input.verifiedEmail.trim().toLowerCase();
-  const expiresAt = new Date(now.getTime() + BOOKING_CONTACT_TTL_SECONDS * 1000);
+  const issuedAt = Math.floor(now.getTime() / 1000);
+  const expiresAt = issuedAt + BOOKING_CONTACT_TTL_SECONDS;
 
   return {
     v: BOOKING_CONTACT_VERSION,
@@ -134,22 +136,27 @@ function buildBookingContactAssertion(
     userId: input.userId,
     ledgerScope: computeLedgerScope(input.userId, input.tenantCode, config.activeSecret),
     verifiedEmail: normalizedEmail,
-    issuedAt: now.toISOString(),
-    expiresAt: expiresAt.toISOString(),
+    issuedAt,
+    expiresAt,
   };
 }
 
 /**
- * Serializes and HMAC-signs a 15-minute, single-use `nt_booking_contact` payload
- * using the active key version from `CUSTOMER_SESSION_SECRET`.
+ * Serializes and signs a 15-minute, single-use `nt_booking_contact` payload as
+ * a domain-separated HS256 JWS using the active key version from `CUSTOMER_SESSION_SECRET`.
  */
-export function signBookingContactAssertion(
+export async function signBookingContactAssertion(
   input: IssueBookingContactAssertionInput,
   secretConfig?: CustomerSessionSecretConfig
-): string {
+): Promise<string> {
   const config = resolveSecretConfig(secretConfig);
   const assertion = buildBookingContactAssertion(input, config);
-  return signHmacToken(assertion, { secretConfig: config });
+  return signSignedToken(assertion, {
+    secretConfig: config,
+    domain: BOOKING_CONTACT_DOMAIN,
+    issuedAtSec: assertion.issuedAt,
+    expiresAtSec: assertion.expiresAt,
+  });
 }
 
 /**
@@ -157,14 +164,19 @@ export function signBookingContactAssertion(
  * `httpOnly` cookie onto a BFF response without reading or mutating any
  * initiating Customer session cookies.
  */
-export function issueBookingContactAssertion(
+export async function issueBookingContactAssertion(
   response: NextResponse,
   input: IssueBookingContactAssertionInput
-): BookingContactAssertion {
+): Promise<BookingContactAssertion> {
   const cookieName = getBookingContactCookieName(input.tenantCode);
   const config = resolveSecretConfig(input.secretConfig);
   const assertion = buildBookingContactAssertion(input, config);
-  const signedValue = signHmacToken(assertion, { secretConfig: config });
+  const signedValue = await signSignedToken(assertion, {
+    secretConfig: config,
+    domain: BOOKING_CONTACT_DOMAIN,
+    issuedAtSec: assertion.issuedAt,
+    expiresAtSec: assertion.expiresAt,
+  });
 
   response.cookies.set(cookieName, signedValue, {
     ...getBookingContactCookieOptions(),
@@ -176,14 +188,18 @@ export function issueBookingContactAssertion(
 
 /**
  * Verifies a signed `nt_booking_contact` cookie value without consuming it.
- * Checks HMAC signature, schema, Tenant scope, expiry, optional email match,
- * and single-use replay status.
+ * Checks JWS signature, domain separation, `exp` claim, schema, Tenant scope,
+ * optional email match, and single-use replay status.
  */
-export function verifyBookingContactAssertion(
+export async function verifyBookingContactAssertion(
   rawCookie: string | undefined,
   options: VerifyBookingContactAssertionOptions
-): BookingContactVerifyResult {
-  const verified = verifyHmacToken(rawCookie, { secretConfig: options.secretConfig });
+): Promise<BookingContactVerifyResult> {
+  const verified = await verifySignedToken(rawCookie, {
+    secretConfig: options.secretConfig,
+    domain: BOOKING_CONTACT_DOMAIN,
+    now: options.now,
+  });
   if (!verified.ok) {
     return { ok: false, reason: verified.reason };
   }
@@ -199,11 +215,6 @@ export function verifyBookingContactAssertion(
   }
 
   const nowMs = (options.now ?? new Date()).getTime();
-  const expiresMs = Date.parse(assertion.expiresAt);
-  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) {
-    return { ok: false, reason: 'expired' };
-  }
-
   const consumedStore = getConsumedAssertionStore();
   const consumedUntil = consumedStore.get(assertion.jti);
   if (consumedUntil !== undefined && consumedUntil > nowMs) {
@@ -248,9 +259,8 @@ export function markBookingContactAssertionConsumed(
   const store = getConsumedAssertionStore();
   pruneConsumedAssertions(store, nowMs);
 
-  const parsedExpiresMs = Date.parse(assertion.expiresAt);
-  const expiresAtMs = Number.isFinite(parsedExpiresMs)
-    ? parsedExpiresMs
+  const expiresAtMs = Number.isFinite(assertion.expiresAt)
+    ? assertion.expiresAt * 1000
     : nowMs + BOOKING_CONTACT_TTL_SECONDS * 1000;
   store.set(assertion.jti, expiresAtMs);
 }
@@ -272,20 +282,35 @@ export function clearBookingContactAssertion(response: NextResponse, tenantCode?
   });
 }
 
+const bookingContactTenantCheckSchema = z.object({
+  v: z.literal(BOOKING_CONTACT_VERSION),
+  jti: z.string().trim().min(1),
+  tenantCode: tenantCodeSchema,
+});
+
 /**
  * Checks whether a raw legacy global `nt_booking_contact` cookie payload is
  * bound to `tenantCode` (used to clean up legacy cookies during single-tenant logout).
  */
-export function isBookingContactAssertionForTenant(
+export async function isBookingContactAssertionForTenant(
   rawCookie: string | undefined,
   tenantCode: string,
   secretConfig?: CustomerSessionSecretConfig
-): boolean {
-  const verified = verifyHmacToken(rawCookie, { secretConfig });
-  if (!verified.ok) {
+): Promise<boolean> {
+  const verified = await verifySignedToken(rawCookie, {
+    secretConfig,
+    domain: BOOKING_CONTACT_DOMAIN,
+    allowLegacy: true,
+  });
+  const payload = verified.ok
+    ? verified.payload
+    : verified.reason === 'expired'
+      ? verified.expiredPayload
+      : undefined;
+  if (!payload) {
     return false;
   }
-  const parsedAssertion = bookingContactAssertionSchema.safeParse(verified.payload);
+  const parsedAssertion = bookingContactTenantCheckSchema.safeParse(payload);
   return parsedAssertion.success && parsedAssertion.data.tenantCode === tenantCode;
 }
 
@@ -293,12 +318,12 @@ export function isBookingContactAssertionForTenant(
  * Atomically verifies, marks consumed, and clears `nt_booking_contact_<tenantCode>` in one step.
  * Reusable by Ticket 07 for delegated Cancel/Reschedule ownership verification.
  */
-export function consumeBookingContactAssertion(
+export async function consumeBookingContactAssertion(
   rawCookie: string | undefined,
   response: NextResponse,
   options: VerifyBookingContactAssertionOptions
-): BookingContactVerifyResult {
-  const result = verifyBookingContactAssertion(rawCookie, options);
+): Promise<BookingContactVerifyResult> {
+  const result = await verifyBookingContactAssertion(rawCookie, options);
   if (!result.ok) {
     return result;
   }
@@ -320,7 +345,7 @@ export function toPublicBookingContactSession(
     ledgerScope: assertion.ledgerScope,
     verifiedEmail: assertion.verifiedEmail,
     source: 'otp',
-    issuedAt: assertion.issuedAt,
-    expiresAt: assertion.expiresAt,
+    issuedAt: new Date(assertion.issuedAt * 1000).toISOString(),
+    expiresAt: new Date(assertion.expiresAt * 1000).toISOString(),
   };
 }

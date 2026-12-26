@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { decodeJwt } from 'jose';
 import { cookies, headers } from 'next/headers';
 import type { NextResponse } from 'next/server';
 
@@ -193,15 +194,8 @@ export function isJwtExpired(
   token: string,
   nowSeconds: number = Math.floor(Date.now() / 1000)
 ): boolean {
-  const parts = token.split('.');
-  if (parts.length !== 3 || !parts[1]) {
-    return false;
-  }
-
   try {
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
-      exp?: unknown;
-    };
+    const payload = decodeJwt(token);
     return (
       typeof payload.exp === 'number' && Number.isFinite(payload.exp) && payload.exp <= nowSeconds
     );

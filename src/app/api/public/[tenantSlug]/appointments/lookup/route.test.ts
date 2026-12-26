@@ -72,10 +72,10 @@ function routeContext(tenantSlug = 'pk-alpha'): { params: Promise<{ tenantSlug: 
   return { params: Promise.resolve({ tenantSlug }) };
 }
 
-function sessionCookieValue(
+async function sessionCookieValue(
   verifiedEmail = 'guest@example.vn',
   claimedPhone: string | undefined = '0912345678'
-): string {
+): Promise<string> {
   const store: CustomerSessionStore = {
     v: 1,
     sessionsByTenant: {
@@ -87,8 +87,8 @@ function sessionCookieValue(
         verifiedEmail,
         ...(claimedPhone ? { claimedPhone } : {}),
         source: 'otp',
-        issuedAt: '2026-12-01T10:00:00.000Z',
-        expiresAt: '2099-01-15T10:00:00.000Z',
+        issuedAt: Math.floor(Date.parse('2026-12-01T10:00:00.000Z') / 1000),
+        expiresAt: Math.floor(Date.parse('2099-01-15T10:00:00.000Z') / 1000),
       },
     },
   };
@@ -232,7 +232,10 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
   it('allows explicit code-and-phone lookup for delegated and legacy email-less Appointments even when an unrelated session cookie is present', async () => {
     mockBackendSuccess();
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('other@example.vn', '0900000000'),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue(
+        'other@example.vn',
+        '0900000000'
+      ),
     });
 
     const delegated = await POST(lookupRequest(buildBody()), routeContext());
@@ -254,7 +257,10 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
       )
     );
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('email-only@example.vn', undefined),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue(
+        'email-only@example.vn',
+        undefined
+      ),
     });
 
     const legacy = await POST(lookupRequest(buildBody()), routeContext());
@@ -268,7 +274,7 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
 
   it('resolves successfully for a matching authenticated session', async () => {
     mockBackendSuccess();
-    setCookieState({ [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue() });
+    setCookieState({ [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue() });
 
     const response = await POST(lookupRequest(buildBody()), routeContext());
 
@@ -336,7 +342,7 @@ describe('POST /api/public/[tenantSlug]/appointments/lookup', () => {
   it('does not depend on the attestation cookie for lookup', async () => {
     mockBackendSuccess();
     setCookieState({
-      [getLookupAttestationCookieName('pk-alpha')]: signLookupAttestation({
+      [getLookupAttestationCookieName('pk-alpha')]: await signLookupAttestation({
         tenantCode: 'pk-alpha',
         appointmentCode: 'APT-20261211-0007',
         customerPhone: '0912345678',

@@ -120,7 +120,7 @@ describe('POST /api/auth/customer/logout', () => {
   it('revokes only the target Tenant tokens, clears its assertion/attestation cookies, preserves other Tenants, and never touches Staff cookies', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
     const seedRes = NextResponse.json({ ok: true });
-    const afterA = upsertCustomerTenantSession(seedRes, {
+    const afterA = await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-1',
       verifiedEmail: 'alpha@example.vn',
@@ -128,7 +128,7 @@ describe('POST /api/auth/customer/logout', () => {
       refreshToken: 'custRefreshA',
       secretConfig: config,
     });
-    const afterB = upsertCustomerTenantSession(seedRes, {
+    const afterB = await upsertCustomerTenantSession(seedRes, {
       existingStore: afterA.store,
       tenantCode: 'pk-beta',
       userId: 'user-1',
@@ -142,7 +142,7 @@ describe('POST /api/auth/customer/logout', () => {
     );
     const alphaTokens = getCustomerTokenCookieNames('pk-alpha');
     const betaTokens = getCustomerTokenCookieNames('pk-beta');
-    const legacyAlphaAssertion = signBookingContactAssertion(
+    const legacyAlphaAssertion = await signBookingContactAssertion(
       {
         tenantCode: 'pk-alpha',
         userId: 'recipient-1',
@@ -151,7 +151,7 @@ describe('POST /api/auth/customer/logout', () => {
       },
       config
     );
-    const legacyAlphaAttestation = signLookupAttestation(
+    const legacyAlphaAttestation = await signLookupAttestation(
       {
         tenantCode: 'pk-alpha',
         appointmentCode: 'APT-20261211-0001',
@@ -205,7 +205,7 @@ describe('POST /api/auth/customer/logout', () => {
     const setCookies = response.headers.getSetCookie();
     const updatedMeta = findSetCookie(setCookies, CUSTOMER_COOKIE_NAMES.sessionMeta);
     expect(updatedMeta).not.toContain('Max-Age=0');
-    const decoded = verifyCustomerSessionStore(extractCookieValue(updatedMeta ?? ''), config);
+    const decoded = await verifyCustomerSessionStore(extractCookieValue(updatedMeta ?? ''), config);
     expect(Object.keys(decoded?.sessionsByTenant ?? {})).toEqual(['pk-beta']);
     expect(decoded?.sessionsByTenant['pk-beta']).toEqual(afterB.session);
 
@@ -237,7 +237,7 @@ describe('POST /api/auth/customer/logout', () => {
   it('revokes all tenant-scoped and legacy tokens on backend and expires all Customer cookies on last-tenant logout or clearAll', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
     const seedRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(seedRes, {
+    await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-1',
       verifiedEmail: 'alpha@example.vn',

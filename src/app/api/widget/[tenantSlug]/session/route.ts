@@ -62,7 +62,7 @@ export async function GET(request: Request, context: WidgetSessionRouteContext) 
     return buildWidgetSessionExpiredResponse();
   }
 
-  const verification = verifyWidgetSessionToken(rawToken, {
+  const verification = await verifyWidgetSessionToken(rawToken, {
     tenantCode,
     secretConfig,
   });

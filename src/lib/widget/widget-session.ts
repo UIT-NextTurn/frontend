@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
 import { computeLedgerScope } from '@/lib/auth/customer-session';
-import { signHmacToken, verifyHmacToken } from '@/lib/auth/signed-token';
+import { signSignedToken, verifySignedToken } from '@/lib/auth/signed-token';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
 
@@ -145,13 +145,13 @@ function resolveSecretConfig(
 }
 
 /**
- * Signs a domain-separated 30-minute Widget session token for both `nt_widget_session`
+ * Signs a domain-separated 30-minute Widget session JWS token for both `nt_widget_session`
  * and `ephemeralToken`, preserving `ledgerScope` parity with Customer OTP sessions.
  */
-export function signWidgetSessionToken(
+export async function signWidgetSessionToken(
   input: SignWidgetSessionInput,
   secretConfig?: CustomerSessionSecretConfig
-): { token: string; session: WidgetSessionPayload } {
+): Promise<{ token: string; session: WidgetSessionPayload }> {
   const config = resolveSecretConfig(secretConfig);
   const issuedAt = input.nowSec ?? Math.floor(Date.now() / 1000);
   const expiresAt = issuedAt + WIDGET_SESSION_TTL_SECONDS;
@@ -172,9 +172,11 @@ export function signWidgetSessionToken(
     expiresAt,
   };
 
-  const token = signHmacToken(session, {
+  const token = await signSignedToken(session, {
     secretConfig: config,
-    domainPrefix: WIDGET_SESSION_DOMAIN,
+    domain: WIDGET_SESSION_DOMAIN,
+    issuedAtSec: issuedAt,
+    expiresAtSec: expiresAt,
   });
 
   return {
@@ -184,17 +186,18 @@ export function signWidgetSessionToken(
 }
 
 /**
- * Verifies a signed Widget session token from either `nt_widget_session` or
- * `X-NextTurn-Widget-Session`, checking domain separation, Tenant match, expiry,
- * and revocation.
+ * Verifies a signed Widget session JWS token from either `nt_widget_session` or
+ * `X-NextTurn-Widget-Session`, checking domain separation, `exp` claim, Tenant
+ * match, and revocation.
  */
-export function verifyWidgetSessionToken(
+export async function verifyWidgetSessionToken(
   rawToken: string | undefined,
   options: VerifyWidgetSessionOptions
-): VerifyWidgetSessionResult {
-  const verified = verifyHmacToken(rawToken, {
+): Promise<VerifyWidgetSessionResult> {
+  const verified = await verifySignedToken(rawToken, {
     secretConfig: options.secretConfig,
-    domainPrefix: WIDGET_SESSION_DOMAIN,
+    domain: WIDGET_SESSION_DOMAIN,
+    now: options.nowSec !== undefined ? new Date(options.nowSec * 1000) : undefined,
   });
   if (!verified.ok) {
     return { ok: false, reason: verified.reason };
@@ -211,10 +214,6 @@ export function verifyWidgetSessionToken(
   }
 
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000);
-  if (session.expiresAt <= nowSec) {
-    return { ok: false, reason: 'expired' };
-  }
-
   if (isWidgetSessionRevoked(session.sessionId, nowSec * 1000)) {
     return { ok: false, reason: 'revoked' };
   }
@@ -337,7 +336,7 @@ export async function resolveServerWidgetSessionForTenant(
   const headerToken = request.headers.get(WIDGET_SESSION_HEADER_NAME)?.trim();
 
   if (cookieToken) {
-    const cookieVerification = verifyWidgetSessionToken(cookieToken, {
+    const cookieVerification = await verifyWidgetSessionToken(cookieToken, {
       tenantCode,
       nowSec: options.nowSec,
       secretConfig: options.secretConfig,
@@ -365,7 +364,7 @@ export async function resolveServerWidgetSessionForTenant(
     return { status: 'absent' };
   }
 
-  const headerVerification = verifyWidgetSessionToken(headerToken, {
+  const headerVerification = await verifyWidgetSessionToken(headerToken, {
     tenantCode,
     nowSec: options.nowSec,
     secretConfig: options.secretConfig,

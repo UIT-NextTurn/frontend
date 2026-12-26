@@ -87,8 +87,9 @@ export async function GET(request: Request) {
 
   const cookieStaging = new NextResponse(null);
   const slidSession =
-    slideCustomerTenantSession(cookieStaging, lookup.store, tenantCode, { secretConfig }) ??
-    lookup.session;
+    (await slideCustomerTenantSession(cookieStaging, lookup.store, tenantCode, {
+      secretConfig,
+    })) ?? lookup.session;
 
   const response = NextResponse.json(
     {

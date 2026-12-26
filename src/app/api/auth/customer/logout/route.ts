@@ -115,9 +115,14 @@ export async function POST(request: Request) {
     try {
       const secretConfig = getCustomerSessionSecretConfig();
       const store = await getServerCustomerSessionStore(secretConfig);
-      const { remainingTenantCount } = clearCustomerTenantSession(response, store, tenantCode, {
-        secretConfig,
-      });
+      const { remainingTenantCount } = await clearCustomerTenantSession(
+        response,
+        store,
+        tenantCode,
+        {
+          secretConfig,
+        }
+      );
 
       if (remainingTenantCount === 0) {
         const legacyTokens = await getServerCustomerTokens();
@@ -132,11 +137,13 @@ export async function POST(request: Request) {
       } else {
         const cookieStore = await cookies();
         const legacyBookingContact = cookieStore.get(BOOKING_CONTACT_COOKIE_NAME)?.value;
-        if (isBookingContactAssertionForTenant(legacyBookingContact, tenantCode, secretConfig)) {
+        if (
+          await isBookingContactAssertionForTenant(legacyBookingContact, tenantCode, secretConfig)
+        ) {
           clearBookingContactAssertion(response);
         }
         const legacyLookupAttestation = cookieStore.get(LOOKUP_ATTESTATION_COOKIE_NAME)?.value;
-        if (isLookupAttestationForTenant(legacyLookupAttestation, tenantCode, secretConfig)) {
+        if (await isLookupAttestationForTenant(legacyLookupAttestation, tenantCode, secretConfig)) {
           clearLookupAttestation(response);
         }
       }
