@@ -346,9 +346,6 @@ export function CounterAppointmentLookupList({
           const manageUnavailable = manageBlocked || rowBusyId !== null;
           const rowAction =
             activeRowAction?.appointmentId === appointment.id ? activeRowAction : null;
-          const checkInTooltipId = `appointment-checkin-tooltip-${appointment.id}`;
-          const cancelTooltipId = `appointment-cancel-tooltip-${appointment.id}`;
-          const rescheduleTooltipId = `appointment-reschedule-tooltip-${appointment.id}`;
           return (
             <li
               key={appointment.id}
@@ -377,16 +374,14 @@ export function CounterAppointmentLookupList({
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <Tooltip
-                    id={checkInTooltipId}
                     content={checkInBlockReason}
                     disabled={!checkInBlocked}
-                    testId={checkInTooltipId}
+                    testId={`appointment-checkin-tooltip-${appointment.id}`}
                   >
                     <Button
                       type="button"
                       size="sm"
                       aria-disabled={checkInUnavailable ? 'true' : undefined}
-                      aria-describedby={checkInBlocked ? checkInTooltipId : undefined}
                       onClick={(event) => {
                         if (checkInUnavailable) {
                           event.preventDefault();
@@ -401,10 +396,9 @@ export function CounterAppointmentLookupList({
                     </Button>
                   </Tooltip>
                   <Tooltip
-                    id={cancelTooltipId}
                     content={MANAGE_APPOINTMENT_BLOCK_REASON}
                     disabled={!manageBlocked}
-                    testId={cancelTooltipId}
+                    testId={`appointment-cancel-tooltip-${appointment.id}`}
                   >
                     <Button
                       type="button"
@@ -412,7 +406,6 @@ export function CounterAppointmentLookupList({
                       size="sm"
                       aria-expanded={rowAction?.kind === 'cancel'}
                       aria-disabled={manageUnavailable ? 'true' : undefined}
-                      aria-describedby={manageBlocked ? cancelTooltipId : undefined}
                       onClick={(event) => {
                         if (manageUnavailable) {
                           event.preventDefault();
@@ -426,10 +419,9 @@ export function CounterAppointmentLookupList({
                     </Button>
                   </Tooltip>
                   <Tooltip
-                    id={rescheduleTooltipId}
                     content={MANAGE_APPOINTMENT_BLOCK_REASON}
                     disabled={!manageBlocked}
-                    testId={rescheduleTooltipId}
+                    testId={`appointment-reschedule-tooltip-${appointment.id}`}
                   >
                     <Button
                       type="button"
@@ -437,7 +429,6 @@ export function CounterAppointmentLookupList({
                       size="sm"
                       aria-expanded={rowAction?.kind === 'reschedule'}
                       aria-disabled={manageUnavailable ? 'true' : undefined}
-                      aria-describedby={manageBlocked ? rescheduleTooltipId : undefined}
                       onClick={(event) => {
                         if (manageUnavailable) {
                           event.preventDefault();

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { toUtcWorkDate } from '@/lib/bff/server-clock';
 
 import {
@@ -277,13 +278,15 @@ function renderScreen(
   options: { searchParams?: string; onUrlUpdate?: (event: { queryString: string }) => void } = {}
 ) {
   return render(
-    <NuqsTestingAdapter
-      searchParams={options.searchParams ?? ''}
-      onUrlUpdate={options.onUrlUpdate}
-      hasMemory
-    >
-      <CounterIntakeScreen tenantSlug="pk-alpha" tenantCode="pk-alpha" userId="cs-1" {...props} />
-    </NuqsTestingAdapter>
+    <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+      <NuqsTestingAdapter
+        searchParams={options.searchParams ?? ''}
+        onUrlUpdate={options.onUrlUpdate}
+        hasMemory
+      >
+        <CounterIntakeScreen tenantSlug="pk-alpha" tenantCode="pk-alpha" userId="cs-1" {...props} />
+      </NuqsTestingAdapter>
+    </TooltipProvider>
   );
 }
 
@@ -520,23 +523,25 @@ describe('CounterIntakeScreen', () => {
     expect(blockedCheckInButton).not.toBeDisabled();
     expect(blockedCheckInButton).toHaveAttribute('aria-disabled', 'true');
     expect(blockedCheckInButton).not.toHaveAttribute('title');
-    const checkInTooltipId = blockedCheckInButton.getAttribute('aria-describedby');
-    expect(checkInTooltipId).toBeTruthy();
-    const checkInTooltip = document.getElementById(checkInTooltipId!);
-    expect(checkInTooltip).toHaveAttribute('role', 'tooltip');
-    expect(checkInTooltip).toHaveTextContent('Lịch hẹn không thuộc dịch vụ gắn với Điểm tiếp đón.');
-    expect(checkInTooltip).toHaveAttribute('data-state', 'closed');
+    expect(blockedCheckInButton).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 
     act(() => {
       blockedCheckInButton.focus();
     });
     expect(blockedCheckInButton).toHaveFocus();
-    expect(checkInTooltip).toHaveAttribute('data-state', 'open');
+    const checkInTooltip = await screen.findByRole('tooltip');
+    expect(checkInTooltip).toHaveTextContent('Lịch hẹn không thuộc dịch vụ gắn với Điểm tiếp đón.');
+    expect(blockedCheckInButton).toHaveAttribute('aria-describedby', checkInTooltip.id);
     await user.keyboard('{Escape}');
-    expect(checkInTooltip).toHaveAttribute('data-state', 'closed');
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
 
     await user.hover(blockedCheckInButton);
-    expect(checkInTooltip).toHaveAttribute('data-state', 'open');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Lịch hẹn không thuộc dịch vụ gắn với Điểm tiếp đón.'
+    );
     await user.click(blockedCheckInButton);
     await user.keyboard('{Enter}');
     await user.keyboard(' ');
@@ -961,18 +966,16 @@ describe('CounterIntakeScreen', () => {
       expect(blockedButton).not.toBeDisabled();
       expect(blockedButton).toHaveAttribute('aria-disabled', 'true');
       expect(blockedButton).not.toHaveAttribute('title');
-      const tooltipId = blockedButton.getAttribute('aria-describedby');
-      expect(tooltipId).toBeTruthy();
-      const tooltipEl = document.getElementById(tooltipId!);
-      expect(tooltipEl).toHaveAttribute('role', 'tooltip');
-      expect(tooltipEl).toHaveTextContent(
-        'Chỉ lịch hẹn đã xác nhận mới có thể hủy hoặc đổi khung giờ.'
-      );
+      expect(blockedButton).not.toHaveAttribute('aria-describedby');
       act(() => {
         blockedButton.focus();
       });
       expect(blockedButton).toHaveFocus();
-      expect(tooltipEl).toHaveAttribute('data-state', 'open');
+      const tooltipEl = await screen.findByRole('tooltip');
+      expect(tooltipEl).toHaveTextContent(
+        'Chỉ lịch hẹn đã xác nhận mới có thể hủy hoặc đổi khung giờ.'
+      );
+      expect(blockedButton).toHaveAttribute('aria-describedby', tooltipEl.id);
       await user.click(blockedButton);
       await user.keyboard('{Enter}');
     }
