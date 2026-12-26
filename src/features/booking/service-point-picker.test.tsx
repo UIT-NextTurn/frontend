@@ -14,6 +14,33 @@ describe('BookingStepper and ServicePointDirectoryPicker', () => {
     expect(step1).not.toHaveAttribute('aria-current');
   });
 
+  it('stacks BookingStepper into one column below sm and wraps step labels without line-clamp-2', () => {
+    render(<BookingStepper currentStep={1} />);
+
+    const list = screen.getByRole('list');
+    const listClasses = list.className.split(/\s+/);
+    expect(listClasses).toContain('grid-cols-1');
+    expect(listClasses).toContain('sm:grid-cols-3');
+    expect(listClasses).not.toContain('grid-cols-3');
+
+    const labels = [
+      screen.getByText('Dịch vụ & điểm phục vụ'),
+      screen.getByText('Chọn khung giờ'),
+      screen.getByText('Thông tin liên hệ'),
+    ];
+
+    for (const label of labels) {
+      const labelClasses = label.className.split(/\s+/);
+      expect(labelClasses).not.toContain('line-clamp-2');
+      expect(labelClasses).toContain('min-w-0');
+      expect(labelClasses).toContain('break-words');
+
+      const item = label.closest('li');
+      expect(item).not.toBeNull();
+      expect(item?.className.split(/\s+/)).toContain('min-h-[44px]');
+    }
+  });
+
   it('hides the Điểm phục vụ picker completely when specialistSelectionMode is NONE', () => {
     const { container } = render(
       <ServicePointDirectoryPicker

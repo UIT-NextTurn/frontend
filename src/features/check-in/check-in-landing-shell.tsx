@@ -278,9 +278,10 @@ export function CheckInLandingShell({
                 }}
                 className="space-y-5"
               >
+                {/* Stacks vertically below sm for 320px reflow while preserving horizontal ArrowLeft/ArrowRight Radix tab navigation */}
                 <TabsList
                   aria-label="Hình thức tiếp đón"
-                  className="grid w-full grid-cols-2 gap-2 rounded-nt-control bg-nt-well p-1"
+                  className="grid w-full grid-cols-1 gap-2 rounded-nt-control bg-nt-well p-1 sm:grid-cols-2"
                 >
                   {resolved.supportsAppointmentCheckIn ? (
                     <TabsTrigger

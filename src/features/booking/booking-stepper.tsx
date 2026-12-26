@@ -22,7 +22,7 @@ const BOOKING_STEPS: ReadonlyArray<{ step: BookingStepNumber; label: string }> =
 export function BookingStepper({ currentStep, hasHold = false }: BookingStepperProps) {
   return (
     <nav aria-label="Các bước đặt lịch hẹn" className="w-full">
-      <ol className="grid grid-cols-3 gap-2">
+      <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {BOOKING_STEPS.map(({ step, label }) => {
           const isCurrent = currentStep === step;
           const isDone = currentStep > step || (step === 2 && hasHold && currentStep === 3);
@@ -52,7 +52,7 @@ export function BookingStepper({ currentStep, hasHold = false }: BookingStepperP
               >
                 {isDone ? <Check className="h-3 w-3" aria-hidden="true" /> : step}
               </span>
-              <span className="line-clamp-2">{label}</span>
+              <span className="min-w-0 break-words">{label}</span>
             </li>
           );
         })}
