@@ -81,7 +81,7 @@ describe('POST /api/widget/[tenantSlug]/logout', () => {
 
   it('revokes nt_widget_session cookie sessionId until expiresAt and expires nt_widget_session with Max-Age=0 without touching customer/staff cookies', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const { token, session } = signWidgetSessionToken(
+    const { token, session } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',
@@ -141,7 +141,7 @@ describe('POST /api/widget/[tenantSlug]/logout', () => {
 
   it('revokes X-NextTurn-Widget-Session memory token when no cookie is present', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const { token, session } = signWidgetSessionToken(
+    const { token, session } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',

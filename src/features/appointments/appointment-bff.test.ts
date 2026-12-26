@@ -141,8 +141,8 @@ describe('appointment BFF helpers', () => {
       ledgerScope: 'scope-1',
       verifiedEmail: 'email-only@example.vn',
       source: 'otp' as const,
-      issuedAt: '2026-12-01T10:00:00.000Z',
-      expiresAt: '2099-01-15T10:00:00.000Z',
+      issuedAt: Math.floor(Date.parse('2026-12-01T10:00:00.000Z') / 1000),
+      expiresAt: Math.floor(Date.parse('2099-01-15T10:00:00.000Z') / 1000),
     };
 
     const withoutProof = await authorizeAppointmentMutation({
@@ -157,8 +157,8 @@ describe('appointment BFF helpers', () => {
       tenantCode: 'pk-alpha',
       appointmentCode: 'APT-20261211-0007',
       customerPhone: '0912345678',
-      issuedAt: '2026-12-01T10:00:00.000Z',
-      expiresAt: '2099-01-15T10:00:00.000Z',
+      issuedAt: Math.floor(Date.parse('2026-12-01T10:00:00.000Z') / 1000),
+      expiresAt: Math.floor(Date.parse('2099-01-15T10:00:00.000Z') / 1000),
     };
     const withAttestation = await authorizeAppointmentMutation({
       tenantCode: 'pk-alpha',
@@ -176,7 +176,7 @@ describe('appointment BFF helpers', () => {
     const config = parseCustomerSessionSecret(secret);
 
     const seedRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(seedRes, {
+    await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-beta',
       userId: 'user-beta-1',
       verifiedEmail: 'beta@example.vn',
@@ -194,7 +194,7 @@ describe('appointment BFF helpers', () => {
       semiIndex >= 0 ? metaHeader.slice(eqIndex + 1, semiIndex) : metaHeader.slice(eqIndex + 1)
     );
 
-    const attestation = signLookupAttestation(
+    const attestation = await signLookupAttestation(
       {
         tenantCode: 'pk-beta',
         appointmentCode: 'APT-20261211-0007',
@@ -203,7 +203,7 @@ describe('appointment BFF helpers', () => {
       config
     );
 
-    const { token: alphaToken } = signWidgetSessionToken(
+    const { token: alphaToken } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-a',
@@ -216,7 +216,7 @@ describe('appointment BFF helpers', () => {
       config
     );
 
-    const { token: expiredBetaToken, session: expiredBetaSession } = signWidgetSessionToken(
+    const { token: expiredBetaToken, session: expiredBetaSession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-beta',
         userId: 'usr-b',

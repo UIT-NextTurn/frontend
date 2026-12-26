@@ -1,5 +1,8 @@
 /** @jest-environment node */
 
+import { createHmac } from 'node:crypto';
+
+import { decodeProtectedHeader } from 'jose';
 import { NextResponse } from 'next/server';
 
 import { parseCustomerSessionSecret } from '@/lib/env';
@@ -91,7 +94,10 @@ describe('signCustomerSessionStore and verifyCustomerSessionStore', () => {
   const configV1 = parseCustomerSessionSecret(SECRET_V1);
   const configV2 = parseCustomerSessionSecret(SECRET_V2_WITH_V1);
 
-  it('round-trips signed multi-Tenant session stores and supports key rotation', () => {
+  it('round-trips signed multi-Tenant session stores as HS256 JWS and supports key rotation', async () => {
+    const issuedAt = Math.floor(Date.parse('2026-12-11T10:00:00.000Z') / 1000);
+    const expiresAt = Math.floor(Date.parse('2028-01-15T10:00:00.000Z') / 1000);
+    const now = new Date('2026-12-12T10:00:00.000Z');
     const store = {
       v: 1 as const,
       sessionsByTenant: {
@@ -102,41 +108,103 @@ describe('signCustomerSessionStore and verifyCustomerSessionStore', () => {
           ledgerScope: computeLedgerScope('user-1', 'pk-alpha', configV1.activeSecret),
           verifiedEmail: 'guest@example.vn',
           source: 'otp' as const,
-          issuedAt: '2026-12-11T10:00:00.000Z',
-          expiresAt: '2028-01-15T10:00:00.000Z',
+          issuedAt,
+          expiresAt,
         },
       },
     };
 
-    const signedWithV1 = signCustomerSessionStore(store, configV1);
-    expect(signedWithV1.startsWith('v1.')).toBe(true);
-    expect(verifyCustomerSessionStore(signedWithV1, configV1)).toEqual(store);
-    expect(verifyCustomerSessionStore(signedWithV1, configV2)).toEqual(store);
+    const signedWithV1 = await signCustomerSessionStore(store, configV1, now);
+    expect(decodeProtectedHeader(signedWithV1)).toEqual({
+      alg: 'HS256',
+      kid: 'v1',
+      typ: 'nt.customer.v1',
+    });
+    expect(await verifyCustomerSessionStore(signedWithV1, configV1, now)).toEqual(store);
+    expect(await verifyCustomerSessionStore(signedWithV1, configV2, now)).toEqual(store);
 
-    const reSignedWithV2 = signCustomerSessionStore(store, configV2);
-    expect(reSignedWithV2.startsWith('v2.')).toBe(true);
-    expect(verifyCustomerSessionStore(reSignedWithV2, configV2)).toEqual(store);
-    expect(verifyCustomerSessionStore(reSignedWithV2, configV1)).toBeNull();
+    const reSignedWithV2 = await signCustomerSessionStore(store, configV2, now);
+    expect(decodeProtectedHeader(reSignedWithV2).kid).toBe('v2');
+    expect(await verifyCustomerSessionStore(reSignedWithV2, configV2, now)).toEqual(store);
+    expect(await verifyCustomerSessionStore(reSignedWithV2, configV1, now)).toBeNull();
   });
 
-  it('returns null when payload, signature, key id, or structure is tampered or malformed', () => {
+  it('returns null when payload, signature, key id, or structure is tampered or malformed', async () => {
     const store = {
       v: 1 as const,
       sessionsByTenant: {},
     };
-    const signed = signCustomerSessionStore(store, configV1);
-    const [kid, payload, sig] = signed.split('.');
+    const signed = await signCustomerSessionStore(store, configV1);
+    const [header, payload, sig] = signed.split('.');
 
-    expect(verifyCustomerSessionStore(undefined, configV1)).toBeNull();
-    expect(verifyCustomerSessionStore('not-a-valid-cookie', configV1)).toBeNull();
-    expect(verifyCustomerSessionStore(`unknown.${payload}.${sig}`, configV1)).toBeNull();
-    expect(verifyCustomerSessionStore(`${kid}.${payload}.tampered`, configV1)).toBeNull();
+    expect(await verifyCustomerSessionStore(undefined, configV1)).toBeNull();
+    expect(await verifyCustomerSessionStore('not-a-valid-cookie', configV1)).toBeNull();
+    expect(await verifyCustomerSessionStore(`unknown.${payload}.${sig}`, configV1)).toBeNull();
+    expect(await verifyCustomerSessionStore(`${header}.${payload}.tampered`, configV1)).toBeNull();
     expect(
-      verifyCustomerSessionStore(
-        `${kid}.${Buffer.from('{"v":2}', 'utf8').toString('base64url')}.${sig}`,
+      await verifyCustomerSessionStore(
+        `${header}.${Buffer.from('{"v":2}', 'utf8').toString('base64url')}.${sig}`,
         configV1
       )
     ).toBeNull();
+  });
+
+  it('authenticates legacy kid.payload.sig cookies and upgrades them to JWS on slideCustomerTenantSession', async () => {
+    const issuedAtIso = '2026-12-01T00:00:00.000Z';
+    const expiresAtIso = '2028-01-05T00:00:00.000Z';
+    const legacyStore = {
+      v: 1,
+      sessionsByTenant: {
+        'pk-alpha': {
+          v: 1,
+          userId: 'user-legacy',
+          tenantCode: 'pk-alpha',
+          ledgerScope: computeLedgerScope('user-legacy', 'pk-alpha', configV1.activeSecret),
+          verifiedEmail: 'legacy@example.vn',
+          source: 'otp',
+          issuedAt: issuedAtIso,
+          expiresAt: expiresAtIso,
+        },
+      },
+    };
+    const payloadB64 = Buffer.from(JSON.stringify(legacyStore), 'utf8').toString('base64url');
+    const legacySig = createHmac('sha256', configV1.activeSecret)
+      .update(`v1.${payloadB64}`, 'utf8')
+      .digest('base64url');
+    const legacyCookie = `v1.${payloadB64}.${legacySig}`;
+
+    stubCookies({ nt_customer_session_meta: legacyCookie });
+    const now = new Date('2026-12-15T12:00:00.000Z');
+    const lookup = await getServerCustomerSessionForTenant('pk-alpha', {
+      now,
+      secretConfig: configV2,
+    });
+    expect(lookup.status).toBe('authenticated');
+    expect(lookup.session?.issuedAt).toBe(Math.floor(Date.parse(issuedAtIso) / 1000));
+    expect(lookup.session?.expiresAt).toBe(Math.floor(Date.parse(expiresAtIso) / 1000));
+
+    const slideRes = NextResponse.json({ ok: true });
+    const slid = await slideCustomerTenantSession(slideRes, lookup.store, 'pk-alpha', {
+      now,
+      secretConfig: configV2,
+    });
+    expect(slid).not.toBeNull();
+
+    const upgradedHeader = findSetCookie(
+      slideRes.headers.getSetCookie(),
+      CUSTOMER_COOKIE_NAMES.sessionMeta
+    );
+    expect(upgradedHeader).toBeDefined();
+    const upgradedCookieValue = extractCookieValue(upgradedHeader ?? '');
+    expect(upgradedCookieValue.startsWith('v2.')).toBe(false);
+    expect(decodeProtectedHeader(upgradedCookieValue)).toEqual({
+      alg: 'HS256',
+      kid: 'v2',
+      typ: 'nt.customer.v1',
+    });
+
+    const verifiedUpgraded = await verifyCustomerSessionStore(upgradedCookieValue, configV2, now);
+    expect(verifiedUpgraded?.sessionsByTenant['pk-alpha']?.verifiedEmail).toBe('legacy@example.vn');
   });
 });
 
@@ -154,11 +222,11 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     process.env = originalEnv;
   });
 
-  it('partitions sessionsByTenant so Tenant B sign-in preserves Tenant A and isolates Staff cookies', () => {
+  it('partitions sessionsByTenant so Tenant B sign-in preserves Tenant A and isolates Staff cookies', async () => {
     const nowA = new Date('2026-12-11T10:00:00.000Z');
     const responseA = NextResponse.json({ ok: true });
 
-    const resultA = upsertCustomerTenantSession(responseA, {
+    const resultA = await upsertCustomerTenantSession(responseA, {
       tenantCode: 'pk-alpha',
       userId: 'user-a',
       verifiedEmail: 'Alpha@Example.VN',
@@ -189,7 +257,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     // Now sign in on Tenant B using existingStore from Tenant A
     const nowB = new Date('2026-12-11T11:00:00.000Z');
     const responseB = NextResponse.json({ ok: true });
-    const resultB = upsertCustomerTenantSession(responseB, {
+    const resultB = await upsertCustomerTenantSession(responseB, {
       existingStore: resultA.store,
       tenantCode: 'pk-beta',
       userId: 'user-a',
@@ -214,7 +282,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     expect(findSetCookie(cookiesB, alphaTokenCookies.refreshToken)).toBeUndefined();
   });
 
-  it('sets Secure attribute in production, bounds stored Tenants, and expires evicted Tenant token cookies', () => {
+  it('sets Secure attribute in production, bounds stored Tenants, and expires evicted Tenant token cookies', async () => {
     process.env = { ...originalEnv, NODE_ENV: 'production', CUSTOMER_SESSION_SECRET: SECRET_V1 };
 
     let store: CustomerSessionStore = { v: 1, sessionsByTenant: {} };
@@ -223,7 +291,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
 
     for (let i = 0; i < MAX_TENANT_SESSIONS + 3; i += 1) {
       const response = NextResponse.json({ ok: true });
-      const res = upsertCustomerTenantSession(response, {
+      const res = await upsertCustomerTenantSession(response, {
         existingStore: store,
         tenantCode: `tenant-${String(i).padStart(2, '0')}`,
         userId: `user-${i}`,
@@ -261,7 +329,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
   it('distinguishes authenticated, expired, and unauthenticated Tenant sessions and reads tenant-scoped and legacy tokens safely', async () => {
     const response = NextResponse.json({ ok: true });
     const issuedAt = new Date('2026-01-01T00:00:00.000Z');
-    const created = upsertCustomerTenantSession(response, {
+    const created = await upsertCustomerTenantSession(response, {
       tenantCode: 'pk-alpha',
       userId: 'user-1',
       verifiedEmail: 'guest@example.vn',
@@ -329,7 +397,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     expect(mockCookieGet).not.toHaveBeenCalledWith('nt_refresh_token');
     expect(mockCookieGet).not.toHaveBeenCalledWith('nt_session_meta');
 
-    // Public projection omits userId and v
+    // Public projection omits userId and v and projects ISO-8601 timestamps
     if (active.session) {
       const publicView = toPublicCustomerSession(active.session);
       expect(publicView).toEqual({
@@ -338,8 +406,8 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
         verifiedEmail: 'guest@example.vn',
         claimedPhone: '0912345678',
         source: 'otp',
-        issuedAt: created.session.issuedAt,
-        expiresAt: created.session.expiresAt,
+        issuedAt: new Date(created.session.issuedAt * 1000).toISOString(),
+        expiresAt: new Date(created.session.expiresAt * 1000).toISOString(),
       });
       expect(Object.keys(publicView)).not.toContain('userId');
     }
@@ -366,10 +434,10 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     expect((await getServerCustomerSessionStore(config)).sessionsByTenant).toEqual({});
   });
 
-  it('slides TTL, updates claimedPhone, and clears single Tenant or all Customer cookies without touching Staff cookies', () => {
+  it('slides TTL, updates claimedPhone, and clears single Tenant or all Customer cookies without touching Staff cookies', async () => {
     const t0 = new Date('2026-12-01T00:00:00.000Z');
     const setupRes = NextResponse.json({ ok: true });
-    const afterA = upsertCustomerTenantSession(setupRes, {
+    const afterA = await upsertCustomerTenantSession(setupRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-1',
       verifiedEmail: 'a@example.vn',
@@ -377,7 +445,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
       now: t0,
       secretConfig: config,
     });
-    const afterB = upsertCustomerTenantSession(setupRes, {
+    const afterB = await upsertCustomerTenantSession(setupRes, {
       existingStore: afterA.store,
       tenantCode: 'pk-beta',
       userId: 'user-1',
@@ -389,29 +457,33 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
 
     const t1 = new Date('2026-12-11T12:00:00.000Z');
     const slideRes = NextResponse.json({ ok: true });
-    const slid = slideCustomerTenantSession(slideRes, afterB.store, 'pk-alpha', {
+    const slid = await slideCustomerTenantSession(slideRes, afterB.store, 'pk-alpha', {
       now: t1,
       secretConfig: config,
     });
-    expect(slid?.issuedAt).toBe(t0.toISOString());
-    expect(slid?.expiresAt).toBe(
-      new Date(t1.getTime() + CUSTOMER_SESSION_TTL_SECONDS * 1000).toISOString()
-    );
+    expect(slid?.issuedAt).toBe(Math.floor(t0.getTime() / 1000));
+    expect(slid?.expiresAt).toBe(Math.floor(t1.getTime() / 1000) + CUSTOMER_SESSION_TTL_SECONDS);
     expect(
-      slideCustomerTenantSession(slideRes, afterB.store, 'missing', {
+      await slideCustomerTenantSession(slideRes, afterB.store, 'missing', {
         now: t1,
         secretConfig: config,
       })
     ).toBeNull();
 
     const phoneRes = NextResponse.json({ ok: true });
-    const withPhone = setCustomerClaimedPhone(phoneRes, afterB.store, 'pk-alpha', '0987654321', {
-      now: t1,
-      secretConfig: config,
-    });
+    const withPhone = await setCustomerClaimedPhone(
+      phoneRes,
+      afterB.store,
+      'pk-alpha',
+      '0987654321',
+      {
+        now: t1,
+        secretConfig: config,
+      }
+    );
     expect(withPhone?.claimedPhone).toBe('0987654321');
     expect(
-      setCustomerClaimedPhone(phoneRes, afterB.store, 'missing', '0987654321', {
+      await setCustomerClaimedPhone(phoneRes, afterB.store, 'missing', '0987654321', {
         now: t1,
         secretConfig: config,
       })
@@ -421,7 +493,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     const alphaNames = getCustomerTokenCookieNames('pk-alpha');
     const betaNames = getCustomerTokenCookieNames('pk-beta');
     const logoutARes = NextResponse.json({ ok: true });
-    const clearedA = clearCustomerTenantSession(logoutARes, afterB.store, 'pk-alpha', {
+    const clearedA = await clearCustomerTenantSession(logoutARes, afterB.store, 'pk-alpha', {
       secretConfig: config,
     });
     expect(clearedA.remainingTenantCount).toBe(1);
@@ -433,12 +505,12 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     const metaAfterLogoutA = extractCookieValue(
       findSetCookie(logoutACookies, CUSTOMER_COOKIE_NAMES.sessionMeta) ?? ''
     );
-    const storeAfterLogoutA = verifyCustomerSessionStore(metaAfterLogoutA, config);
+    const storeAfterLogoutA = await verifyCustomerSessionStore(metaAfterLogoutA, config);
     expect(Object.keys(storeAfterLogoutA?.sessionsByTenant ?? {})).toEqual(['pk-beta']);
 
     // Clear last remaining Tenant -> expires pk-beta token cookies and all legacy global Customer cookies
     const logoutBRes = NextResponse.json({ ok: true });
-    const clearedB = clearCustomerTenantSession(
+    const clearedB = await clearCustomerTenantSession(
       logoutBRes,
       storeAfterLogoutA ?? afterB.store,
       'pk-beta',

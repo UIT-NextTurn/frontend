@@ -57,9 +57,10 @@ describe('booking-contact-assertion', () => {
     const configV1 = parseCustomerSessionSecret(SECRET_V1);
     const configV2 = parseCustomerSessionSecret(SECRET_V2_WITH_V1);
     const issuedAt = new Date('2026-12-12T08:00:00.000Z');
+    const issuedAtSec = Math.floor(issuedAt.getTime() / 1000);
 
     const response = NextResponse.json({ ok: true });
-    const assertion = issueBookingContactAssertion(response, {
+    const assertion = await issueBookingContactAssertion(response, {
       tenantCode: 'pk-alpha',
       userId: 'recipient-user-1',
       verifiedEmail: 'Recipient@Example.VN ',
@@ -72,9 +73,8 @@ describe('booking-contact-assertion', () => {
     expect(assertion.ledgerScope).toBe(
       computeLedgerScope('recipient-user-1', 'pk-alpha', configV1.activeSecret)
     );
-    expect(assertion.expiresAt).toBe(
-      new Date(issuedAt.getTime() + BOOKING_CONTACT_TTL_SECONDS * 1000).toISOString()
-    );
+    expect(assertion.issuedAt).toBe(issuedAtSec);
+    expect(assertion.expiresAt).toBe(issuedAtSec + BOOKING_CONTACT_TTL_SECONDS);
 
     const alphaCookieName = getBookingContactCookieName('pk-alpha');
     const cookieHeader = response.headers
@@ -99,8 +99,8 @@ describe('booking-contact-assertion', () => {
     });
 
     expect(verified.ok).toBe(true);
-    expect(isBookingContactAssertionForTenant(rawCookie, 'pk-alpha', configV2)).toBe(true);
-    expect(isBookingContactAssertionForTenant(rawCookie, 'pk-beta', configV2)).toBe(false);
+    expect(await isBookingContactAssertionForTenant(rawCookie, 'pk-alpha', configV2)).toBe(true);
+    expect(await isBookingContactAssertionForTenant(rawCookie, 'pk-beta', configV2)).toBe(false);
 
     // Tenant B does not read Tenant A's cookie
     const otherTenant = await getServerBookingContactAssertion({
@@ -119,18 +119,18 @@ describe('booking-contact-assertion', () => {
         ledgerScope: assertion.ledgerScope,
         verifiedEmail: 'recipient@example.vn',
         source: 'otp',
-        issuedAt: assertion.issuedAt,
-        expiresAt: assertion.expiresAt,
+        issuedAt: issuedAt.toISOString(),
+        expiresAt: new Date((issuedAtSec + BOOKING_CONTACT_TTL_SECONDS) * 1000).toISOString(),
       });
       expect(publicSession).not.toHaveProperty('userId');
       expect(publicSession).not.toHaveProperty('claimedPhone');
     }
   });
 
-  it('rejects missing, malformed, tampered, expired, cross-tenant, and email-mismatched assertions', () => {
+  it('rejects missing, malformed, tampered, expired, cross-tenant, and email-mismatched assertions', async () => {
     const configV1 = parseCustomerSessionSecret(SECRET_V1);
     const issuedAt = new Date('2026-12-12T08:00:00.000Z');
-    const signed = signBookingContactAssertion(
+    const signed = await signBookingContactAssertion(
       {
         tenantCode: 'pk-alpha',
         userId: 'recipient-user-1',
@@ -142,14 +142,14 @@ describe('booking-contact-assertion', () => {
     );
 
     expect(
-      verifyBookingContactAssertion(undefined, {
+      await verifyBookingContactAssertion(undefined, {
         tenantCode: 'pk-alpha',
         secretConfig: configV1,
       })
     ).toEqual({ ok: false, reason: 'missing' });
 
     expect(
-      verifyBookingContactAssertion('malformed.cookie', {
+      await verifyBookingContactAssertion('malformed.cookie', {
         tenantCode: 'pk-alpha',
         secretConfig: configV1,
       })
@@ -158,14 +158,14 @@ describe('booking-contact-assertion', () => {
     const parts = signed.split('.');
     const tampered = `${parts[0]}.${parts[1]}.tampered-signature`;
     expect(
-      verifyBookingContactAssertion(tampered, {
+      await verifyBookingContactAssertion(tampered, {
         tenantCode: 'pk-alpha',
         secretConfig: configV1,
       })
     ).toEqual({ ok: false, reason: 'invalid' });
 
     expect(
-      verifyBookingContactAssertion(signed, {
+      await verifyBookingContactAssertion(signed, {
         tenantCode: 'pk-beta',
         now: new Date('2026-12-12T08:05:00.000Z'),
         secretConfig: configV1,
@@ -173,7 +173,7 @@ describe('booking-contact-assertion', () => {
     ).toEqual({ ok: false, reason: 'tenant_mismatch' });
 
     expect(
-      verifyBookingContactAssertion(signed, {
+      await verifyBookingContactAssertion(signed, {
         tenantCode: 'pk-alpha',
         expectedEmail: 'other@example.vn',
         now: new Date('2026-12-12T08:05:00.000Z'),
@@ -182,7 +182,7 @@ describe('booking-contact-assertion', () => {
     ).toEqual({ ok: false, reason: 'email_mismatch' });
 
     expect(
-      verifyBookingContactAssertion(signed, {
+      await verifyBookingContactAssertion(signed, {
         tenantCode: 'pk-alpha',
         now: new Date('2026-12-12T08:15:01.000Z'),
         secretConfig: configV1,
@@ -190,10 +190,10 @@ describe('booking-contact-assertion', () => {
     ).toEqual({ ok: false, reason: 'expired' });
   });
 
-  it('consumes single-use assertion, clears the cookie, and rejects replay', () => {
+  it('consumes single-use assertion, clears the cookie, and rejects replay', async () => {
     const configV1 = parseCustomerSessionSecret(SECRET_V1);
     const now = new Date('2026-12-12T08:00:00.000Z');
-    const signed = signBookingContactAssertion(
+    const signed = await signBookingContactAssertion(
       {
         tenantCode: 'pk-alpha',
         userId: 'recipient-user-1',
@@ -205,7 +205,7 @@ describe('booking-contact-assertion', () => {
     );
 
     const firstResponse = NextResponse.json({ ok: true });
-    const firstConsume = consumeBookingContactAssertion(signed, firstResponse, {
+    const firstConsume = await consumeBookingContactAssertion(signed, firstResponse, {
       tenantCode: 'pk-alpha',
       expectedEmail: 'recipient@example.vn',
       now: new Date('2026-12-12T08:02:00.000Z'),
@@ -220,7 +220,7 @@ describe('booking-contact-assertion', () => {
     expect(clearedHeader).toContain('Max-Age=0');
 
     const secondResponse = NextResponse.json({ ok: true });
-    const replayConsume = consumeBookingContactAssertion(signed, secondResponse, {
+    const replayConsume = await consumeBookingContactAssertion(signed, secondResponse, {
       tenantCode: 'pk-alpha',
       expectedEmail: 'recipient@example.vn',
       now: new Date('2026-12-12T08:03:00.000Z'),
@@ -229,10 +229,10 @@ describe('booking-contact-assertion', () => {
     expect(replayConsume).toEqual({ ok: false, reason: 'replayed' });
   });
 
-  it('supports markBookingContactAssertionConsumed and clearBookingContactAssertion independently', () => {
+  it('supports markBookingContactAssertionConsumed and clearBookingContactAssertion independently', async () => {
     const configV1 = parseCustomerSessionSecret(SECRET_V1);
     const now = new Date('2026-12-12T08:00:00.000Z');
-    const signed = signBookingContactAssertion(
+    const signed = await signBookingContactAssertion(
       {
         tenantCode: 'pk-alpha',
         userId: 'recipient-user-1',
@@ -243,7 +243,7 @@ describe('booking-contact-assertion', () => {
       configV1
     );
 
-    const verified = verifyBookingContactAssertion(signed, {
+    const verified = await verifyBookingContactAssertion(signed, {
       tenantCode: 'pk-alpha',
       now,
       secretConfig: configV1,
@@ -270,7 +270,7 @@ describe('booking-contact-assertion', () => {
     ).toContain('Max-Age=0');
 
     expect(
-      verifyBookingContactAssertion(signed, {
+      await verifyBookingContactAssertion(signed, {
         tenantCode: 'pk-alpha',
         now,
         secretConfig: configV1,
@@ -278,10 +278,10 @@ describe('booking-contact-assertion', () => {
     ).toEqual({ ok: false, reason: 'replayed' });
   });
 
-  it('evicts the oldest consumed assertion once the 10,000-entry bound is exceeded and skips already-expired assertions', () => {
+  it('evicts the oldest consumed assertion once the 10,000-entry bound is exceeded and skips already-expired assertions', async () => {
     const configV1 = parseCustomerSessionSecret(SECRET_V1);
     const now = new Date('2026-12-12T08:00:00.000Z');
-    const signedFirst = signBookingContactAssertion(
+    const signedFirst = await signBookingContactAssertion(
       {
         tenantCode: 'pk-alpha',
         userId: 'recipient-user-first',
@@ -291,7 +291,7 @@ describe('booking-contact-assertion', () => {
       },
       configV1
     );
-    const firstVerified = verifyBookingContactAssertion(signedFirst, {
+    const firstVerified = await verifyBookingContactAssertion(signedFirst, {
       tenantCode: 'pk-alpha',
       now,
       secretConfig: configV1,
@@ -305,16 +305,18 @@ describe('booking-contact-assertion', () => {
     markBookingContactAssertionConsumed(
       {
         ...firstVerified.assertion,
-        expiresAt: new Date(now.getTime() - 1000).toISOString(),
+        expiresAt: Math.floor(now.getTime() / 1000) - 1,
       },
       now
     );
     expect(
-      verifyBookingContactAssertion(signedFirst, {
-        tenantCode: 'pk-alpha',
-        now,
-        secretConfig: configV1,
-      }).ok
+      (
+        await verifyBookingContactAssertion(signedFirst, {
+          tenantCode: 'pk-alpha',
+          now,
+          secretConfig: configV1,
+        })
+      ).ok
     ).toBe(true);
 
     // Fill the 10,000-entry cache starting with firstVerified.assertion.
@@ -331,7 +333,7 @@ describe('booking-contact-assertion', () => {
 
     // Still replayed while within the 10,000-entry bound.
     expect(
-      verifyBookingContactAssertion(signedFirst, {
+      await verifyBookingContactAssertion(signedFirst, {
         tenantCode: 'pk-alpha',
         now: new Date(now.getTime() + 1_000),
         secretConfig: configV1,
@@ -352,11 +354,13 @@ describe('booking-contact-assertion', () => {
     }
 
     expect(
-      verifyBookingContactAssertion(signedFirst, {
-        tenantCode: 'pk-alpha',
-        now: new Date(now.getTime() + 1_000),
-        secretConfig: configV1,
-      }).ok
+      (
+        await verifyBookingContactAssertion(signedFirst, {
+          tenantCode: 'pk-alpha',
+          now: new Date(now.getTime() + 1_000),
+          secretConfig: configV1,
+        })
+      ).ok
     ).toBe(true);
   });
 });

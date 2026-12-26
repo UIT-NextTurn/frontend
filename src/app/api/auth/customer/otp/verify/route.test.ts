@@ -269,7 +269,7 @@ describe('POST /api/auth/customer/otp/verify', () => {
   it('establishes a Tenant-partitioned session on Tenant B while preserving Tenant A and ignoring Staff cookies', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
     const seedResponse = NextResponse.json({ ok: true });
-    const seededA = upsertCustomerTenantSession(seedResponse, {
+    const seededA = await upsertCustomerTenantSession(seedResponse, {
       tenantCode: 'pk-alpha',
       userId: 'user-shared',
       verifiedEmail: 'alpha@example.vn',
@@ -344,7 +344,10 @@ describe('POST /api/auth/customer/otp/verify', () => {
     expect(metaCookie).toContain(`Max-Age=${CUSTOMER_SESSION_TTL_SECONDS}`);
 
     // Verify Tenant A remained intact inside nt_customer_session_meta
-    const decodedStore = verifyCustomerSessionStore(extractCookieValue(metaCookie ?? ''), config);
+    const decodedStore = await verifyCustomerSessionStore(
+      extractCookieValue(metaCookie ?? ''),
+      config
+    );
     expect(decodedStore?.sessionsByTenant['pk-alpha']).toEqual(seededA.session);
     expect(decodedStore?.sessionsByTenant['pk-beta']?.verifiedEmail).toBe('beta@example.vn');
 
@@ -496,7 +499,7 @@ describe('POST /api/auth/customer/otp/verify', () => {
     // Re-authenticating with the same userId and verifiedEmail preserves claimedPhone
     const config = parseCustomerSessionSecret(SECRET_V1);
     const seedRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(seedRes, {
+    await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-same',
       verifiedEmail: 'same@example.vn',
@@ -576,7 +579,7 @@ describe('POST /api/auth/customer/otp/verify', () => {
     const body = await trusted.json();
     expect(typeof body.data.ephemeralToken).toBe('string');
 
-    const verified = verifyWidgetSessionToken(body.data.ephemeralToken, {
+    const verified = await verifyWidgetSessionToken(body.data.ephemeralToken, {
       tenantCode: 'pk-alpha',
       secretConfig: parseCustomerSessionSecret(SECRET_V1),
     });

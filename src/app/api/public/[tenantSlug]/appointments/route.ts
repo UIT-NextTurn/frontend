@@ -303,7 +303,7 @@ export async function POST(
       verifiedEmail: widgetSession.email.trim() || input.customerEmail,
       claimedPhone: input.customerPhone,
     });
-    lookupAttestationToken = signLookupAttestation(
+    lookupAttestationToken = await signLookupAttestation(
       {
         tenantCode,
         appointmentCode: parsedCreated.data.data.appointmentCode,
@@ -314,9 +314,15 @@ export async function POST(
     );
   } else if (sessionLookup.status === 'authenticated') {
     const updatedSession =
-      setCustomerClaimedPhone(cookieStaging, sessionLookup.store, tenantCode, input.customerPhone, {
-        secretConfig,
-      }) ?? sessionLookup.session;
+      (await setCustomerClaimedPhone(
+        cookieStaging,
+        sessionLookup.store,
+        tenantCode,
+        input.customerPhone,
+        {
+          secretConfig,
+        }
+      )) ?? sessionLookup.session;
     responseSession = toPublicCustomerSession(updatedSession);
   } else {
     return buildBffErrorResponse(
@@ -326,7 +332,7 @@ export async function POST(
     );
   }
 
-  issueLookupAttestation(cookieStaging, {
+  await issueLookupAttestation(cookieStaging, {
     tenantCode,
     appointmentCode: parsedCreated.data.data.appointmentCode,
     customerPhone: parsedCreated.data.data.customerPhone,

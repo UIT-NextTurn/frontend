@@ -189,7 +189,7 @@ export async function POST(request: Request) {
       : undefined;
 
   const cookieStaging = new NextResponse(null);
-  const { session } = upsertCustomerTenantSession(cookieStaging, {
+  const { session } = await upsertCustomerTenantSession(cookieStaging, {
     existingStore,
     tenantCode,
     userId: validation.userId,
@@ -201,17 +201,19 @@ export async function POST(request: Request) {
   });
 
   const widgetToken = verifiedWidgetOrigin
-    ? signWidgetSessionToken(
-        {
-          tenantCode,
-          userId: validation.userId,
-          externalMemberId: `otp:${validation.userId}`,
-          fullName: email,
-          email,
-          phoneNumber: preservedPhone ?? '',
-          originDomain: verifiedWidgetOrigin,
-        },
-        secretConfig
+    ? (
+        await signWidgetSessionToken(
+          {
+            tenantCode,
+            userId: validation.userId,
+            externalMemberId: `otp:${validation.userId}`,
+            fullName: email,
+            email,
+            phoneNumber: preservedPhone ?? '',
+            originDomain: verifiedWidgetOrigin,
+          },
+          secretConfig
+        )
       ).token
     : null;
 

@@ -1,5 +1,23 @@
+import { TextDecoder, TextEncoder } from 'node:util';
+
 import { configure } from '@testing-library/dom';
 import '@testing-library/jest-dom';
+
+if (typeof globalThis.TextEncoder === 'undefined') {
+  Object.defineProperty(globalThis, 'TextEncoder', {
+    value: TextEncoder,
+    configurable: true,
+    writable: true,
+  });
+}
+
+if (typeof globalThis.TextDecoder === 'undefined') {
+  Object.defineProperty(globalThis, 'TextDecoder', {
+    value: TextDecoder,
+    configurable: true,
+    writable: true,
+  });
+}
 
 if (typeof window !== 'undefined') {
   configure({ asyncUtilTimeout: 3_000 });

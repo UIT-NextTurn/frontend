@@ -27,4 +27,14 @@ const customJestConfig: Config = {
   },
 };
 
-export default createJestConfig(customJestConfig);
+const getNextJestConfig = createJestConfig(customJestConfig);
+
+export default async function jestConfig(): Promise<Config> {
+  const resolved = await getNextJestConfig();
+  return {
+    ...resolved,
+    transformIgnorePatterns: (resolved.transformIgnorePatterns ?? []).map((pattern) =>
+      pattern.replace('(nuqs|', '(jose|nuqs|')
+    ),
+  };
+}
