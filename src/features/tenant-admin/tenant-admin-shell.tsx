@@ -16,11 +16,7 @@ import {
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useSyncExternalStore } from 'react';
 
-import {
-  PortalShell,
-  type PortalNavGroup,
-  type PortalShellTheme,
-} from '@/components/ui/portal-shell';
+import { PortalShell, type PortalNavGroup } from '@/components/ui/portal-shell';
 import { LogoutButton } from '@/features/auth/logout-button';
 import {
   buildTenantAdminNavGroups,
@@ -45,24 +41,6 @@ const NAV_ICON_MAP: Record<TenantAdminNavIcon, LucideIcon> = {
   bell: Bell,
   code: Code2,
   shieldCheck: ShieldCheck,
-};
-
-const TENANT_ADMIN_PORTAL_THEME: PortalShellTheme = {
-  shellClassName: 'bg-nt-paper text-nt-ink',
-  railClassName: 'border-r border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
-  railHeaderBorderClassName: 'border-nt-on-brand/15',
-  railFooterBorderClassName: 'border-nt-on-brand/15',
-  mobileBarClassName: 'border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
-  mobileBarButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-  collapseButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-  navListClassName: 'px-2 py-3',
-  navItemActiveClassName: 'bg-nt-brand text-nt-on-brand font-semibold',
-  navItemInactiveClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-  navItemDisabledClassName: 'text-nt-on-brand/40',
-  navItemIndicatorClassName: 'bg-nt-brand-border',
-  navGroupLabelClassName: 'text-nt-on-brand/60',
-  navGroupDividerClassName: 'border-nt-on-brand/15',
-  contentColumnClassName: 'overflow-x-auto bg-nt-paper',
 };
 
 export interface TenantAdminShellProps {
@@ -191,7 +169,7 @@ export function TenantAdminShell({
       asideLabel="Điều hướng quản trị cơ sở"
       navLabel="Phân hệ quản trị cơ sở"
       navGroups={navGroups}
-      theme={TENANT_ADMIN_PORTAL_THEME}
+      variant="operational"
       collapsible
       collapsed={collapsed}
       onToggleCollapse={handleToggleCollapse}

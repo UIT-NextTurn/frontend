@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 import {
   callNextTicket,
@@ -301,13 +302,15 @@ function renderConsole(
   const queryClient = createTestQueryClient();
   return render(
     <QueryClientProvider client={queryClient}>
-      <NuqsTestingAdapter
-        searchParams={options.searchParams ?? '?serviceId=svc-1'}
-        onUrlUpdate={options.onUrlUpdate}
-        hasMemory
-      >
-        <CounterConsole tenantCode="pk-alpha" userId="user-1" {...options.props} />
-      </NuqsTestingAdapter>
+      <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+        <NuqsTestingAdapter
+          searchParams={options.searchParams ?? '?serviceId=svc-1'}
+          onUrlUpdate={options.onUrlUpdate}
+          hasMemory
+        >
+          <CounterConsole tenantCode="pk-alpha" userId="user-1" {...options.props} />
+        </NuqsTestingAdapter>
+      </TooltipProvider>
     </QueryClientProvider>
   );
 }
@@ -1367,21 +1370,18 @@ describe('CounterConsole', () => {
     renderConsole();
 
     const card = await screen.findByTestId('calling-card-t-call-1');
-    expect(within(card).getByTestId('no-show-wrapper-t-call-1')).not.toHaveAttribute(
-      'aria-disabled'
-    );
     const noShowButton = within(card).getByRole('button', { name: 'Vắng mặt' });
     expect(noShowButton).toHaveAttribute('aria-disabled', 'true');
     expect(noShowButton).not.toBeDisabled();
-    expect(noShowButton).toHaveAttribute('aria-describedby', 'no-show-tooltip-t-call-1');
-    const tooltip = within(card).getByRole('tooltip');
-    expect(tooltip).toHaveAttribute('id', 'no-show-tooltip-t-call-1');
-    expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    expect(noShowButton).not.toHaveAttribute('aria-describedby');
 
     act(() => {
       noShowButton.focus();
     });
     expect(noShowButton).toHaveFocus();
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    expect(noShowButton).toHaveAttribute('aria-describedby', tooltip.id);
 
     await user.click(noShowButton);
 
@@ -1415,14 +1415,11 @@ describe('CounterConsole', () => {
     renderConsole();
 
     const card = await screen.findByTestId('calling-card-t-call-1');
-    expect(within(card).getByTestId('no-show-wrapper-t-call-1')).not.toHaveAttribute(
-      'aria-disabled'
-    );
     const noShowButton = within(card).getByRole('button', { name: 'Vắng mặt' });
     expect(noShowButton).toBeEnabled();
     expect(noShowButton).not.toHaveAttribute('aria-disabled');
     expect(noShowButton).not.toHaveAttribute('aria-describedby');
-    expect(within(card).queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'n', altKey: true });
     const confirmDialog = await screen.findByRole('alertdialog');
@@ -1461,9 +1458,6 @@ describe('CounterConsole', () => {
     renderConsole();
 
     const slowCard = await screen.findByTestId('calling-card-t-call-1');
-    expect(within(slowCard).getByTestId('no-show-wrapper-t-call-1')).not.toHaveAttribute(
-      'aria-disabled'
-    );
     expect(within(slowCard).getByRole('button', { name: 'Vắng mặt' })).toBeEnabled();
   });
 
@@ -1493,13 +1487,14 @@ describe('CounterConsole', () => {
     renderConsole();
 
     const fastCard = await screen.findByTestId('calling-card-t-call-1');
-    expect(within(fastCard).getByTestId('no-show-wrapper-t-call-1')).not.toHaveAttribute(
-      'aria-disabled'
-    );
     const fastButton = within(fastCard).getByRole('button', { name: 'Vắng mặt' });
     expect(fastButton).toHaveAttribute('aria-disabled', 'true');
     expect(fastButton).not.toBeDisabled();
-    expect(fastButton).toHaveAttribute('aria-describedby', 'no-show-tooltip-t-call-1');
+    act(() => {
+      fastButton.focus();
+    });
+    const fastTooltip = await screen.findByRole('tooltip');
+    expect(fastButton).toHaveAttribute('aria-describedby', fastTooltip.id);
   });
 
   it('renders a live serving timer that turns amber at 100% and crimson at 150%', async () => {
@@ -2680,11 +2675,13 @@ describe('CounterConsole', () => {
 
       render(
         <QueryClientProvider client={createTestQueryClient()}>
-          <LiveAnnouncerProvider politeQueueDelayMs={0}>
-            <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
-              <CounterConsole tenantCode="pk-alpha" userId="user-1" />
-            </NuqsTestingAdapter>
-          </LiveAnnouncerProvider>
+          <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+            <LiveAnnouncerProvider politeQueueDelayMs={0}>
+              <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+                <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+              </NuqsTestingAdapter>
+            </LiveAnnouncerProvider>
+          </TooltipProvider>
         </QueryClientProvider>
       );
 
@@ -2787,11 +2784,13 @@ describe('CounterConsole', () => {
 
     render(
       <QueryClientProvider client={createTestQueryClient()}>
-        <LiveAnnouncerProvider politeQueueDelayMs={0}>
-          <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
-            <CounterConsole tenantCode="pk-alpha" userId="user-1" />
-          </NuqsTestingAdapter>
-        </LiveAnnouncerProvider>
+        <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+          <LiveAnnouncerProvider politeQueueDelayMs={0}>
+            <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+              <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+            </NuqsTestingAdapter>
+          </LiveAnnouncerProvider>
+        </TooltipProvider>
       </QueryClientProvider>
     );
 
@@ -2865,11 +2864,13 @@ describe('CounterConsole', () => {
 
     render(
       <QueryClientProvider client={createTestQueryClient()}>
-        <LiveAnnouncerProvider politeQueueDelayMs={0}>
-          <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
-            <CounterConsole tenantCode="pk-alpha" userId="user-1" />
-          </NuqsTestingAdapter>
-        </LiveAnnouncerProvider>
+        <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+          <LiveAnnouncerProvider politeQueueDelayMs={0}>
+            <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+              <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+            </NuqsTestingAdapter>
+          </LiveAnnouncerProvider>
+        </TooltipProvider>
       </QueryClientProvider>
     );
 

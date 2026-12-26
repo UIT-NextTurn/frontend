@@ -229,12 +229,9 @@ export function CallingTicketCard({
             </Button>
           </div>
           <Tooltip
-            id={`no-show-tooltip-${ticket.id}`}
             content={noShowGate.lockedMessage}
             disabled={!noShowLocked}
             testId={`no-show-tooltip-${ticket.id}`}
-            wrapperTestId={`no-show-wrapper-${ticket.id}`}
-            className="w-full"
             contentClassName="max-w-xs whitespace-normal"
           >
             <Button
@@ -244,7 +241,6 @@ export function CallingTicketCard({
               disabled={isBusy}
               aria-busy={isNoShowPending ? 'true' : undefined}
               aria-disabled={noShowLocked ? 'true' : undefined}
-              aria-describedby={noShowLocked ? `no-show-tooltip-${ticket.id}` : undefined}
               aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.noShow : undefined}
               data-recommended={isNoShowRecommended ? 'true' : 'false'}
               className={cn(

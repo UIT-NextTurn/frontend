@@ -4,11 +4,7 @@ import { ClipboardList, LayoutDashboard, QrCode, type LucideIcon } from 'lucide-
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useCallback, useSyncExternalStore } from 'react';
 
-import {
-  PortalShell,
-  type PortalNavGroup,
-  type PortalShellTheme,
-} from '@/components/ui/portal-shell';
+import { PortalShell, type PortalNavGroup } from '@/components/ui/portal-shell';
 import { LogoutButton } from '@/features/auth/logout-button';
 import {
   buildCounterNavItems,
@@ -28,21 +24,6 @@ const NAV_ICON_MAP: Record<CounterNavIcon, LucideIcon> = {
   console: LayoutDashboard,
   intake: ClipboardList,
   qr: QrCode,
-};
-
-const COUNTER_PORTAL_THEME: PortalShellTheme = {
-  shellClassName: 'bg-nt-paper text-nt-ink',
-  railClassName: 'border-r border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
-  railHeaderBorderClassName: 'border-nt-on-brand/15',
-  railFooterBorderClassName: 'border-nt-on-brand/15 p-2.5',
-  mobileBarClassName: 'border-nt-rule bg-nt-rail-tenant text-nt-on-brand',
-  mobileBarButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-  collapseButtonClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-  navListClassName: 'px-2 py-3',
-  navItemActiveClassName: 'bg-nt-brand text-nt-on-brand font-semibold',
-  navItemInactiveClassName: 'text-nt-on-brand/80 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-  navItemIndicatorClassName: 'bg-nt-brand-border',
-  contentColumnClassName: 'bg-nt-paper',
 };
 
 export interface CounterShellProps {
@@ -142,7 +123,7 @@ export function CounterShell({
       asideLabel="Điều hướng nhân viên quầy"
       navLabel="Phân hệ quầy phục vụ"
       navGroups={navGroups}
-      theme={COUNTER_PORTAL_THEME}
+      variant="operational"
       collapsible
       collapsed={collapsed}
       onToggleCollapse={handleToggleCollapse}
@@ -169,7 +150,7 @@ export function CounterShell({
         ) : null
       }
       railFooter={({ collapsed: isCollapsed }) => (
-        <>
+        <div className="p-2.5">
           {!isCollapsed && (
             <div className="mb-2.5 min-w-0 px-1">
               <p className="truncate text-xs font-semibold text-nt-on-brand">{fullName}</p>
@@ -186,7 +167,7 @@ export function CounterShell({
                 : 'w-full justify-start border border-nt-on-brand/50'
             )}
           />
-        </>
+        </div>
       )}
     >
       {children}
