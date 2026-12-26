@@ -386,6 +386,45 @@ describe('POST /api/auth/token', () => {
     expect(response.status).toBe(200);
   });
 
+  it('accepts HTTPS redirectUri with Host and X-Forwarded-Proto when X-Forwarded-Host is omitted', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            accessToken: 'fwd-access-no-xfh',
+            refreshToken: 'fwd-refresh-no-xfh',
+            userId: 'u-fwd-2',
+            email: 'admin@pk-alpha.vn',
+            fullName: 'Nguyễn Văn An',
+            roles: ['TENANT_ADMIN'],
+            primaryRole: 'TENANT_ADMIN',
+            tenantCode: 'pk-alpha',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const response = await POST(
+      new Request('http://127.0.0.1:3000/api/auth/token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Host: 'app.example.com',
+          'X-Forwarded-Proto': 'https',
+        },
+        body: JSON.stringify({
+          code: 'fwd-code-no-xfh',
+          redirectUri: 'https://app.example.com/auth/callback',
+        }),
+      })
+    );
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(200);
+  });
+
   it('returns 400 SYS_002 on malformed JSON body and 503 SYS_001 when NEXTTURN_BACKEND_URL is missing', async () => {
     const badJsonResponse = await POST(
       new Request('http://localhost:3000/api/auth/token', {

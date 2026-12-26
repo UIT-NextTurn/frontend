@@ -43,6 +43,21 @@ describe('validateCsrfHeaders', () => {
     });
   });
 
+  it('accepts HTTPS same-origin requests with Host and X-Forwarded-Proto when X-Forwarded-Host is omitted', () => {
+    const request = makeRequest('http://127.0.0.1:3000/api/auth/customer/otp/send', {
+      origin: 'https://app.example.com',
+      host: 'app.example.com',
+      'x-forwarded-proto': 'https',
+      'sec-fetch-site': 'same-origin',
+    });
+
+    expect(validateCsrfHeaders(request)).toEqual({
+      ok: true,
+      origin: 'https://app.example.com',
+    });
+    expect(enforceCsrfProtection(request)).toBeNull();
+  });
+
   it('accepts a matching Origin when Sec-Fetch-Site header is absent', () => {
     const result = validateCsrfHeaders(
       makeRequest('http://localhost:3000/api/auth/customer/logout', {

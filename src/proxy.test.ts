@@ -108,6 +108,38 @@ describe('src/proxy.ts', () => {
     expect(nonWidgetRes.headers.get('Content-Security-Policy')).toBeNull();
   });
 
+  it('allows same-origin HTTPS widget loads with Host and X-Forwarded-Proto when X-Forwarded-Host is omitted and still rejects untrusted origins', async () => {
+    const sameOriginReq = new NextRequest('http://127.0.0.1:3000/pk-alpha/widget', {
+      headers: {
+        host: 'app.example.com',
+        'x-forwarded-proto': 'https',
+        origin: 'https://app.example.com',
+        referer: 'https://app.example.com/pk-alpha',
+      },
+    });
+
+    const sameOriginRes = await proxy(sameOriginReq);
+    expect(sameOriginRes.status).toBe(200);
+    expect(sameOriginRes.headers.get('Content-Security-Policy')).toBe(
+      "frame-ancestors 'self' https://portal.business.vn https://app.business.vn:8443"
+    );
+
+    const untrustedReq = new NextRequest('http://127.0.0.1:3000/pk-alpha/widget', {
+      headers: {
+        host: 'app.example.com',
+        'x-forwarded-proto': 'https',
+        origin: 'https://evil.example',
+      },
+    });
+
+    const untrustedRes = await proxy(untrustedReq);
+    expect(untrustedRes.status).toBe(403);
+    expect(await untrustedRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
+    });
+  });
+
   it('emits frame-ancestors CSP on /<tenantSlug>/appointments/[appointmentCode] and allows normal top-level web loads while blocking untrusted iframe embedding', async () => {
     const inIframeReq = new NextRequest(
       'https://nextturn.example/pk-alpha/appointments/APT-20261220-0001?presentation=widget',

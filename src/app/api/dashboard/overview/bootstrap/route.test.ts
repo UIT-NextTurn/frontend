@@ -188,6 +188,35 @@ describe('POST /api/dashboard/overview/bootstrap', () => {
     expect(response.status).toBe(204);
   });
 
+  it('accepts an HTTPS same-origin request with Host and X-Forwarded-Proto when X-Forwarded-Host is omitted', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { streamToken: STREAM_TOKEN } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(null, { status: 204, headers: { 'set-cookie': STREAM_SESSION_COOKIE } })
+      );
+
+    const response = await POST(
+      new Request('http://127.0.0.1:3000/api/dashboard/overview/bootstrap', {
+        method: 'POST',
+        headers: {
+          origin: 'https://app.example.com',
+          host: 'app.example.com',
+          'x-forwarded-proto': 'https',
+        },
+      })
+    );
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(readHeaders(fetchSpy.mock.calls[0]?.[1]).get('origin')).toBe('https://app.example.com');
+    expect(response.status).toBe(204);
+  });
+
   it('returns 401 without a staff session and 403 for a Platform Administrator session', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch');
 
