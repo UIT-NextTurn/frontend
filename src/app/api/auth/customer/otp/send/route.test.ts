@@ -185,8 +185,73 @@ describe('POST /api/auth/customer/otp/send', () => {
     expect(response.headers.get('Retry-After')).toBe('42');
     const body = await response.json();
     expect(body.errorCode).toBe('AUTH_017');
+    expect(body.retryAfterSeconds).toBe(42);
     expect(body.message).toContain('42 giây');
     expect(body.message).not.toMatch(INTERNAL_CODE_PATTERN);
+  });
+
+  it('extracts structured retryAfterSeconds/cooldownSeconds and Vietnamese cooldown durations on AUTH_017', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Cooldown active',
+          retryAfterSeconds: 75,
+        }),
+        { status: 429, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const structuredRes = await POST(
+      makeSendRequest({ tenantCode: 'pk-alpha', email: 'structured@example.vn' })
+    );
+    expect(structuredRes.status).toBe(429);
+    expect(structuredRes.headers.get('Retry-After')).toBe('75');
+    const structuredBody = await structuredRes.json();
+    expect(structuredBody.retryAfterSeconds).toBe(75);
+    expect(structuredBody.message).toContain('75 giây');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Cooldown active',
+          data: { cooldownSeconds: '53' },
+        }),
+        { status: 429, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const nestedRes = await POST(
+      makeSendRequest({ tenantCode: 'pk-alpha', email: 'nested@example.vn' })
+    );
+    expect(nestedRes.status).toBe(429);
+    expect(nestedRes.headers.get('Retry-After')).toBe('53');
+    const nestedBody = await nestedRes.json();
+    expect(nestedBody.retryAfterSeconds).toBe(53);
+    expect(nestedBody.message).toContain('53 giây');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Vui lòng chờ 28 giây trước khi yêu cầu mã mới.',
+        }),
+        { status: 429, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const vnRes = await POST(
+      makeSendRequest({ tenantCode: 'pk-alpha', email: 'vietnamese@example.vn' })
+    );
+    expect(vnRes.status).toBe(429);
+    expect(vnRes.headers.get('Retry-After')).toBe('28');
+    const vnBody = await vnRes.json();
+    expect(vnBody.retryAfterSeconds).toBe(28);
+    expect(vnBody.message).toContain('28 giây');
   });
 
   it('maps upstream AUTH_018 5-sends-per-24h cap and 503 network failures safely', async () => {
@@ -253,6 +318,9 @@ describe('POST /api/auth/customer/otp/send', () => {
       makeSendRequest({ tenantCode: 'pk-alpha', email: 'cd@example.vn' })
     );
     expect(genericCooldown.status).toBe(429);
+    expect(genericCooldown.headers.get('Retry-After')).toBe('60');
+    const genericCooldownBody = await genericCooldown.json();
+    expect(genericCooldownBody.retryAfterSeconds).toBe(60);
 
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ success: true, data: { expiresInSeconds: -5 } }), {

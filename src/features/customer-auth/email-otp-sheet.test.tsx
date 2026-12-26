@@ -7,7 +7,7 @@ import {
   CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
   type CustomerSessionPublic,
 } from './customer-otp.schema';
-import { EmailOtpSheet } from './email-otp-sheet';
+import { EmailOtpSheet, resetEmailOtpCooldownStore } from './email-otp-sheet';
 
 function buildSession(overrides: Partial<CustomerSessionPublic> = {}): CustomerSessionPublic {
   return {
@@ -23,6 +23,7 @@ function buildSession(overrides: Partial<CustomerSessionPublic> = {}): CustomerS
 
 describe('EmailOtpSheet', () => {
   afterEach(() => {
+    resetEmailOtpCooldownStore();
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
@@ -85,6 +86,52 @@ describe('EmailOtpSheet', () => {
       'Email người nhận phải khác email phiên hiện tại.'
     );
     expect(onSendOtp).not.toHaveBeenCalled();
+  });
+
+  it('does not mask disallowedEmail validation with a persisted cooldown from a prior session OTP send', async () => {
+    const user = userEvent.setup();
+    const onSendOtp = jest.fn().mockResolvedValue({
+      email: 'initiator@example.vn',
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+    });
+
+    const { rerender } = render(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        purpose="session"
+        onSendOtp={onSendOtp}
+        onVerified={jest.fn()}
+      />
+    );
+
+    await user.type(screen.getByLabelText('Email nhận mã'), 'initiator@example.vn');
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    await screen.findByLabelText(/Mã xác minh/i);
+    expect(onSendOtp).toHaveBeenCalledTimes(1);
+
+    // Reopen in delegated mode where initiator@example.vn is disallowed.
+    rerender(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        purpose="delegated"
+        disallowedEmail="initiator@example.vn"
+        onSendOtp={onSendOtp}
+        onVerified={jest.fn()}
+      />
+    );
+
+    await user.type(screen.getByLabelText('Email nhận mã'), 'initiator@example.vn');
+    const sendButton = screen.getByRole('button', { name: 'Gửi mã xác minh' });
+    expect(sendButton).toBeEnabled();
+
+    await user.click(sendButton);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Email người nhận phải khác email phiên hiện tại.'
+    );
+    expect(onSendOtp).toHaveBeenCalledTimes(1);
   });
 
   it('completes send -> verify flow, strips non-digits, and handles 60s resend cooldown', async () => {
@@ -287,7 +334,7 @@ describe('EmailOtpSheet', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('35 giây');
     expect(screen.getByRole('button', { name: /Gửi lại mã sau 35 giây/i })).toBeDisabled();
 
-    // Reset with a fresh instance to test AUTH_018 cap
+    // Closing and reopening the sheet preserves the active cooldown for the same email.
     rerender(
       <EmailOtpSheet
         open={false}
@@ -306,10 +353,112 @@ describe('EmailOtpSheet', () => {
         onVerified={jest.fn()}
       />
     );
+    expect(screen.getByRole('button', { name: /Gửi lại mã sau 3[45] giây/i })).toBeDisabled();
+
+    // Switching to another email clears the cooldown and allows testing the AUTH_018 cap.
+    rerender(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        initialEmail="capped@example.vn"
+        onSendOtp={onSendOtp}
+        onVerified={jest.fn()}
+      />
+    );
 
     await user.click(screen.getByRole('button', { name: /Gửi mã xác minh/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('24 giờ');
     expect(screen.getByRole('button', { name: /5 lần\/24 giờ/i })).toBeDisabled();
+  });
+
+  it('preserves long 429 cooldowns across retries, sheet reopens, and backgrounded tabs, and falls back to default cooldown when retryAfterSeconds is missing', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T10:00:00.000Z'));
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+
+    const onSendOtp = jest
+      .fn()
+      .mockResolvedValueOnce({
+        email: 'burst@example.vn',
+        expiresInSeconds: 300,
+        resendCooldownSeconds: 60,
+      })
+      .mockRejectedValueOnce(
+        new CustomerAuthApiError({
+          status: 429,
+          errorCode: 'SYS_001',
+          message: 'Bạn đã thực hiện quá nhiều yêu cầu. Vui lòng thử lại sau 240 giây.',
+          retryAfterSeconds: 240,
+        })
+      )
+      .mockRejectedValueOnce(
+        new CustomerAuthApiError({
+          status: 429,
+          errorCode: 'AUTH_017',
+          message: 'Vui lòng chờ một chút trước khi yêu cầu mã xác thực mới.',
+        })
+      );
+
+    const { rerender } = render(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        initialEmail="burst@example.vn"
+        onSendOtp={onSendOtp}
+        onVerified={jest.fn()}
+      />
+    );
+
+    // First send succeeds with 60s cooldown.
+    await user.click(screen.getByRole('button', { name: /Gửi mã xác minh/i }));
+    await screen.findByLabelText(/Mã xác minh/i);
+    expect(screen.getByRole('button', { name: /Gửi lại mã sau 60 giây/i })).toBeDisabled();
+
+    // Advance 60s so resend unlocks, then trigger a 240s BFF rate-limit 429.
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+    await user.click(screen.getByRole('button', { name: 'Gửi lại mã xác minh' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('240 giây');
+    expect(screen.getByRole('button', { name: /Gửi lại mã sau 240 giây/i })).toBeDisabled();
+
+    // Simulate a backgrounded tab jumping ahead 100s without firing every interval tick.
+    act(() => {
+      jest.setSystemTime(Date.now() + 100_000);
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(screen.getByRole('button', { name: /Gửi lại mã sau 140 giây/i })).toBeDisabled();
+
+    // Close and reopen the sheet; remaining 140s cooldown must still be enforced.
+    rerender(
+      <EmailOtpSheet
+        open={false}
+        tenantCode="pk-alpha"
+        initialEmail="burst@example.vn"
+        onSendOtp={onSendOtp}
+        onVerified={jest.fn()}
+      />
+    );
+    rerender(
+      <EmailOtpSheet
+        open={true}
+        tenantCode="pk-alpha"
+        initialEmail="burst@example.vn"
+        onSendOtp={onSendOtp}
+        onVerified={jest.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: /Gửi lại mã sau 140 giây/i })).toBeDisabled();
+
+    // Editing to a new email clears the cooldown and a 429 without retryAfterSeconds falls back to 60s.
+    const emailInput = screen.getByLabelText('Email nhận mã');
+    await user.clear(emailInput);
+    await user.type(emailInput, 'fallback429@example.vn');
+    const sendButton = screen.getByRole('button', { name: 'Gửi mã xác minh' });
+    expect(sendButton).toBeEnabled();
+
+    await user.click(sendButton);
+    expect(await screen.findByRole('button', { name: /Gửi lại mã sau 60 giây/i })).toBeDisabled();
   });
 
   it('fails closed on 503 without calling onVerified or burning attempts', async () => {

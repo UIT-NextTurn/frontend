@@ -305,6 +305,75 @@ describe('customer-otp-client', () => {
       sendCustomerOtp({ tenantCode: 'pk-alpha', email: 'guest@example.vn' })
     ).rejects.toMatchObject({ status: 429, retryAfterSeconds: undefined });
 
+    const futureDateHeader = new Date(Date.now() + 90_000).toUTCString();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Vui lòng chờ một chút trước khi yêu cầu mã xác thực mới.',
+        }),
+        {
+          status: 429,
+          headers: { 'content-type': 'application/json', 'Retry-After': futureDateHeader },
+        }
+      )
+    );
+    try {
+      await sendCustomerOtp({ tenantCode: 'pk-alpha', email: 'guest@example.vn' });
+      throw new Error('Expected 429 rejection');
+    } catch (error) {
+      expect(error).toBeInstanceOf(CustomerAuthApiError);
+      const apiError = error as CustomerAuthApiError;
+      expect(apiError.status).toBe(429);
+      expect(apiError.retryAfterSeconds).toBeGreaterThanOrEqual(88);
+      expect(apiError.retryAfterSeconds).toBeLessThanOrEqual(92);
+    }
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'SYS_001',
+          message: 'Bạn đã thực hiện quá nhiều yêu cầu. Vui lòng thử lại sau 240 giây.',
+          retryAfterSeconds: 60,
+        }),
+        {
+          status: 429,
+          headers: { 'content-type': 'application/json', 'Retry-After': '120' },
+        }
+      )
+    );
+    await expect(
+      sendCustomerOtp({ tenantCode: 'pk-alpha', email: 'guest@example.vn' })
+    ).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 240,
+    });
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Vui lòng chờ 48 giây trước khi yêu cầu mã xác thực mới.',
+        }),
+        {
+          status: 429,
+          headers: {
+            'content-type': 'application/json',
+            'Retry-After': 'Wed, 21 Oct 2015 07:28:00 GMT',
+          },
+        }
+      )
+    );
+    await expect(
+      sendCustomerOtp({ tenantCode: 'pk-alpha', email: 'guest@example.vn' })
+    ).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 48,
+    });
+
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ success: true, data: { status: 'authenticated' } }), {
         status: 200,

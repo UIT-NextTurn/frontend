@@ -379,4 +379,53 @@ describe('booking-client', () => {
     );
     clearWidgetClosureToken('pk-alpha');
   });
+
+  it('parses future HTTP-date Retry-After and resolves max 429 cooldown seconds on delegated OTP send', async () => {
+    const futureDateHeader = new Date(Date.now() + 75_000).toUTCString();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Vui lòng chờ một chút trước khi yêu cầu mã xác thực mới.',
+        }),
+        {
+          status: 429,
+          headers: { 'content-type': 'application/json', 'Retry-After': futureDateHeader },
+        }
+      )
+    );
+
+    try {
+      await sendDelegatedBookingOtp({ tenantCode: 'pk-alpha', email: 'ban@example.vn' });
+      throw new Error('Expected 429 rejection');
+    } catch (error) {
+      expect(error).toMatchObject({ status: 429, errorCode: 'AUTH_017' });
+      const retryAfter = (error as { retryAfterSeconds?: number }).retryAfterSeconds;
+      expect(retryAfter).toBeGreaterThanOrEqual(73);
+      expect(retryAfter).toBeLessThanOrEqual(77);
+    }
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'SYS_001',
+          message: 'Bạn đã thực hiện quá nhiều yêu cầu. Vui lòng thử lại sau 180 giây.',
+          retryAfterSeconds: 45,
+        }),
+        {
+          status: 429,
+          headers: { 'content-type': 'application/json', 'Retry-After': '90' },
+        }
+      )
+    );
+
+    await expect(
+      sendDelegatedBookingOtp({ tenantCode: 'pk-alpha', email: 'ban@example.vn' })
+    ).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 180,
+    });
+  });
 });
