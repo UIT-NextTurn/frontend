@@ -1,14 +1,21 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 
-import type { CounterReceptionPoint } from './counter-intake.schema';
+import {
+  counterAppointmentFormSchema,
+  type CounterAppointmentFormInput,
+  type CounterAppointmentFormOutput,
+  type CounterReceptionPoint,
+} from './counter-intake.schema';
 
 export type AppointmentPanelState =
   | { kind: 'checkin003'; message: string }
@@ -35,7 +42,7 @@ export interface CounterAppointmentIntakePanelProps {
   isSubmitting: boolean;
   fieldError: string | null;
   panel: AppointmentPanelState | null;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onSubmit: (appointmentInput: string) => void | Promise<void>;
   onRetry: () => void;
   onSwitchToWalkIn: (preselectedServiceId?: string | null) => void;
   onReloadReceptionPoints: () => void;
@@ -57,31 +64,95 @@ export function CounterAppointmentIntakePanel({
   onSwitchToWalkIn,
   onReloadReceptionPoints,
 }: CounterAppointmentIntakePanelProps) {
+  const {
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    clearErrors,
+    setValue,
+    formState: { errors, isSubmitting: isFormSubmitting },
+  } = useForm<CounterAppointmentFormInput, unknown, CounterAppointmentFormOutput>({
+    resolver: zodResolver(counterAppointmentFormSchema),
+    defaultValues: {
+      appointmentInput,
+    },
+  });
+
+  useEffect(() => {
+    setValue('appointmentInput', appointmentInput, { shouldValidate: false });
+  }, [appointmentInput, setValue]);
+
+  useEffect(() => {
+    if (fieldError) {
+      setError('appointmentInput', { type: 'server', message: fieldError });
+    } else {
+      clearErrors('appointmentInput');
+    }
+  }, [fieldError, setError, clearErrors]);
+
+  const selectedPointId = selectedPoint?.id ?? null;
+  const previousPointIdRef = useRef(selectedPointId);
+  useEffect(() => {
+    if (previousPointIdRef.current === selectedPointId) {
+      return;
+    }
+    previousPointIdRef.current = selectedPointId;
+    reset({ appointmentInput });
+  }, [selectedPointId, appointmentInput, reset]);
+
+  const busy = isSubmitting || isFormSubmitting;
+
   return (
     <>
-      <form onSubmit={onSubmit} className="space-y-3" noValidate>
-        <FormField
-          id="intake-appointment-input"
-          label="Mã lịch hẹn hoặc mã QR lịch hẹn"
-          hint="Nhập mã lịch hẹn hoặc quét mã QR lịch hẹn của khách."
-          error={fieldError}
-          errorRole="alert"
-          labelClassName="text-sm font-medium"
-        >
-          <Input
-            name="appointmentId"
-            type="text"
-            value={appointmentInput}
-            onChange={(event) => onAppointmentInputChange(event.target.value)}
-            disabled={!selectedPoint || isSubmitting}
-            placeholder="Ví dụ: APT-20261220-0001"
-            className="min-h-11 px-3 py-2"
-          />
-        </FormField>
+      <form
+        onSubmit={handleSubmit(
+          async (values) => {
+            await onSubmit(values.appointmentInput);
+          },
+          async () => {
+            if (!selectedPoint) {
+              clearErrors('appointmentInput');
+              await onSubmit('');
+            }
+          }
+        )}
+        className="space-y-3"
+        noValidate
+      >
+        <Controller
+          control={control}
+          name="appointmentInput"
+          render={({ field }) => (
+            <FormField
+              id="intake-appointment-input"
+              label="Mã lịch hẹn hoặc mã QR lịch hẹn"
+              hint="Nhập mã lịch hẹn hoặc quét mã QR lịch hẹn của khách."
+              error={errors.appointmentInput?.message}
+              errorRole="alert"
+              labelClassName="text-sm font-medium"
+            >
+              <Input
+                ref={field.ref}
+                name="appointmentId"
+                type="text"
+                value={field.value}
+                onBlur={field.onBlur}
+                onChange={(event) => {
+                  field.onChange(event.target.value);
+                  onAppointmentInputChange(event.target.value);
+                }}
+                disabled={!selectedPoint || busy}
+                placeholder="Ví dụ: APT-20261220-0001"
+                className="min-h-11 px-3 py-2"
+              />
+            </FormField>
+          )}
+        />
 
-        <Button type="submit" disabled={!selectedPoint || isSubmitting} className="w-full">
+        <Button type="submit" disabled={!selectedPoint || busy} className="w-full">
           <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{isSubmitting ? 'Đang check-in...' : 'Check-in lịch hẹn'}</span>
+          <span>{busy ? 'Đang check-in...' : 'Check-in lịch hẹn'}</span>
         </Button>
       </form>
 
@@ -109,7 +180,7 @@ export function CounterAppointmentIntakePanel({
           <Button
             type="button"
             variant="outline"
-            disabled={isSubmitting}
+            disabled={busy}
             onClick={onRetry}
             className="w-full border-nt-amber-ink bg-nt-surface"
           >
@@ -149,7 +220,7 @@ export function CounterAppointmentIntakePanel({
           <Button
             type="button"
             variant="outline"
-            disabled={isSubmitting}
+            disabled={busy}
             onClick={onRetry}
             className="w-full border-nt-amber-ink bg-nt-surface"
           >

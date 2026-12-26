@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { CounterWalkInIntakePanel } from './counter-walk-in-intake-panel';
 import type { CounterReceptionPoint } from './counter-intake.schema';
@@ -33,7 +33,7 @@ const SERVICES: CounterService[] = [
 ];
 
 describe('CounterWalkInIntakePanel accessibility', () => {
-  it('associates the service selector with a programmatic label htmlFor and wires aria-describedby on errors', () => {
+  it('associates the service selector with a programmatic label htmlFor and wires aria-describedby on errors', async () => {
     render(
       <CounterWalkInIntakePanel
         tenantSlug="pk-alpha"
@@ -60,7 +60,9 @@ describe('CounterWalkInIntakePanel accessibility', () => {
 
     // Submit without selecting a service -> inline error linked via aria-describedby
     fireEvent.click(screen.getByRole('button', { name: 'Lấy số vãng lai' }));
-    expect(serviceSelect).toHaveAttribute('aria-invalid', 'true');
+    await waitFor(() => {
+      expect(serviceSelect).toHaveAttribute('aria-invalid', 'true');
+    });
     const describedBy = serviceSelect.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
     expect(document.getElementById(describedBy!)).toHaveTextContent('Vui lòng chọn dịch vụ.');

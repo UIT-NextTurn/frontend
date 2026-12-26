@@ -1,13 +1,20 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, CalendarCheck, Footprints, HelpCircle, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
+import {
+  walkInCheckInFormSchema,
+  type WalkInCheckInFormInput,
+  type WalkInCheckInFormOutput,
+} from '@/features/check-in/check-in.schema';
 import type { CheckInServiceOption } from '@/features/check-in/check-in.types';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatVnd } from '@/lib/format/vnd';
@@ -38,8 +45,6 @@ interface DuplicateRecoveryState {
   existingTicketCode: string | null;
 }
 
-const PHONE_REGEX = /^[0-9]{10}$/;
-
 /**
  * `Lấy số vãng lai` tab on `/<tenantSlug>/check-in` (Ticket 05, ISS-010 §C5–§C7,
  * ISS-015). Sole public Walk-in Customer entry point; enforces real 10-digit
@@ -62,10 +67,6 @@ export function WalkInCheckInTab({
   onDynamicQrExpired,
 }: WalkInCheckInTabProps) {
   const serviceErrorId = useId();
-  const phoneInputRef = useRef<HTMLInputElement | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [serviceError, setServiceError] = useState<string | null>(null);
-  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [capacityFull, setCapacityFull] = useState(false);
   const [duplicateState, setDuplicateState] = useState<DuplicateRecoveryState | null>(null);
@@ -73,6 +74,34 @@ export function WalkInCheckInTab({
   const [showStaffPhoneLessNotice, setShowStaffPhoneLessNotice] = useState(false);
 
   const effectiveServiceId = scopedService ? scopedService.id : selectedServiceId;
+
+  const {
+    control,
+    handleSubmit,
+    setError,
+    setFocus,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<WalkInCheckInFormInput, unknown, WalkInCheckInFormOutput>({
+    resolver: zodResolver(walkInCheckInFormSchema),
+    defaultValues: {
+      serviceId: effectiveServiceId,
+      customerPhone,
+      customerName,
+    },
+  });
+
+  useEffect(() => {
+    setValue('serviceId', effectiveServiceId, { shouldValidate: false });
+  }, [effectiveServiceId, setValue]);
+
+  useEffect(() => {
+    setValue('customerPhone', customerPhone, { shouldValidate: false });
+  }, [customerPhone, setValue]);
+
+  useEffect(() => {
+    setValue('customerName', customerName, { shouldValidate: false });
+  }, [customerName, setValue]);
 
   const lookupExistingWalkInTicket = async (phone: string, serviceId: string) => {
     setDuplicateState({ status: 'loading', existingTicketCode: null });
@@ -108,30 +137,13 @@ export function WalkInCheckInTab({
     }
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setServiceError(null);
-    setPhoneError(null);
+  const onValidSubmit = async (values: WalkInCheckInFormOutput) => {
     setGeneralError(null);
     setCapacityFull(false);
     setDuplicateState(null);
 
-    if (!effectiveServiceId) {
-      setServiceError('Vui lòng chọn dịch vụ bạn cần thực hiện.');
-      return;
-    }
+    const trimmedName = values.customerName?.trim();
 
-    const cleanedPhone = customerPhone.trim();
-    if (!PHONE_REGEX.test(cleanedPhone)) {
-      setPhoneError('Vui lòng nhập số điện thoại gồm đúng 10 chữ số.');
-      return;
-    }
-    if (cleanedPhone === '0000000000') {
-      setPhoneError('Vui lòng nhập số điện thoại thật gồm 10 chữ số (không dùng số giữ chỗ).');
-      return;
-    }
-
-    setIsSubmitting(true);
     try {
       const response = await fetch(
         `/api/public/${encodeURIComponent(tenantSlug)}/check-in/walk-in`,
@@ -139,9 +151,9 @@ export function WalkInCheckInTab({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            serviceId: effectiveServiceId,
-            customerPhone: cleanedPhone,
-            ...(customerName.trim() ? { customerName: customerName.trim() } : {}),
+            serviceId: values.serviceId,
+            customerPhone: values.customerPhone,
+            ...(trimmedName ? { customerName: trimmedName } : {}),
             receptionQrToken,
           }),
         }
@@ -159,7 +171,7 @@ export function WalkInCheckInTab({
         }
 
         if (err.errorCode === 'TICKET_015') {
-          await lookupExistingWalkInTicket(cleanedPhone, effectiveServiceId);
+          await lookupExistingWalkInTicket(values.customerPhone, values.serviceId);
           return;
         }
 
@@ -169,7 +181,12 @@ export function WalkInCheckInTab({
         }
 
         if (err.data?.customerPhone) {
-          setPhoneError(err.data.customerPhone);
+          setError('customerPhone', { type: 'server', message: err.data.customerPhone });
+          return;
+        }
+
+        if (err.data?.serviceId) {
+          setError('serviceId', { type: 'server', message: err.data.serviceId });
           return;
         }
 
@@ -181,20 +198,30 @@ export function WalkInCheckInTab({
       onIssuedTicket(issued);
     } catch {
       setGeneralError('Không thể kết nối đến nền tảng lấy số trực tiếp. Vui lòng thử lại.');
-    } finally {
-      setIsSubmitting(false);
     }
+  };
+
+  const handleInvalidSubmit = () => {
+    setGeneralError(null);
+    setCapacityFull(false);
+    setDuplicateState(null);
   };
 
   const handleUseCompanionPhone = () => {
     setShowPhoneLessHelp(false);
     setShowStaffPhoneLessNotice(false);
-    phoneInputRef.current?.focus();
+    setFocus('customerPhone');
   };
+
+  const serviceError = errors.serviceId?.message;
 
   return (
     <div className="space-y-4">
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
+      <form
+        onSubmit={handleSubmit(onValidSubmit, handleInvalidSubmit)}
+        className="space-y-4"
+        noValidate
+      >
         {/* Service Picker or Locked Scoped Service */}
         <div className="space-y-2">
           <p className="text-sm font-medium text-nt-ink">Dịch vụ</p>
@@ -216,39 +243,48 @@ export function WalkInCheckInTab({
               Hiện chưa có dịch vụ khả dụng tại điểm tiếp đón này.
             </p>
           ) : (
-            <RadioCardGroup
-              aria-label="Chọn dịch vụ"
-              aria-invalid={serviceError ? true : undefined}
-              aria-describedby={serviceError ? serviceErrorId : undefined}
-              value={selectedServiceId}
-              onValueChange={onSelectServiceId}
-              className="gap-2"
-            >
-              {availableServices.map((service) => (
-                <RadioCardItem
-                  key={service.id}
-                  value={service.id}
-                  tone="tenant"
-                  className="min-h-12"
+            <Controller
+              control={control}
+              name="serviceId"
+              render={({ field }) => (
+                <RadioCardGroup
+                  aria-label="Chọn dịch vụ"
+                  aria-invalid={serviceError ? true : undefined}
+                  aria-describedby={serviceError ? serviceErrorId : undefined}
+                  value={field.value}
+                  onValueChange={(nextValue) => {
+                    field.onChange(nextValue);
+                    onSelectServiceId(nextValue);
+                  }}
+                  className="gap-2"
                 >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">
-                      {service.serviceName}
-                    </span>
-                    {service.standardDuration !== null ? (
-                      <span className="block text-xs text-nt-ink-muted">
-                        {service.standardDuration} phút
+                  {availableServices.map((service) => (
+                    <RadioCardItem
+                      key={service.id}
+                      value={service.id}
+                      tone="tenant"
+                      className="min-h-12"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold">
+                          {service.serviceName}
+                        </span>
+                        {service.standardDuration !== null ? (
+                          <span className="block text-xs text-nt-ink-muted">
+                            {service.standardDuration} phút
+                          </span>
+                        ) : null}
                       </span>
-                    ) : null}
-                  </span>
-                  {service.price !== null ? (
-                    <span className="font-tabular shrink-0 text-xs font-semibold text-nt-brand-ink">
-                      {formatVnd(service.price)}
-                    </span>
-                  ) : null}
-                </RadioCardItem>
-              ))}
-            </RadioCardGroup>
+                      {service.price !== null ? (
+                        <span className="font-tabular shrink-0 text-xs font-semibold text-nt-brand-ink">
+                          {formatVnd(service.price)}
+                        </span>
+                      ) : null}
+                    </RadioCardItem>
+                  ))}
+                </RadioCardGroup>
+              )}
+            />
           )}
           {serviceError ? (
             <p id={serviceErrorId} role="alert" className="text-xs font-medium text-nt-crimson-ink">
@@ -258,40 +294,50 @@ export function WalkInCheckInTab({
         </div>
 
         {/* Phone Field */}
-        <FormField
-          id="walkin-phone"
-          label="Số điện thoại (bắt buộc, 10 chữ số)"
-          labelAction={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-expanded={showPhoneLessHelp}
-              onClick={() => setShowPhoneLessHelp((open) => !open)}
-              className="gap-1 px-2 text-xs text-nt-brand-ink hover:underline"
+        <Controller
+          control={control}
+          name="customerPhone"
+          render={({ field }) => (
+            <FormField
+              id="walkin-phone"
+              label="Số điện thoại (bắt buộc, 10 chữ số)"
+              labelAction={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={showPhoneLessHelp}
+                  onClick={() => setShowPhoneLessHelp((open) => !open)}
+                  className="gap-1 px-2 text-xs text-nt-brand-ink hover:underline"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Không có số điện thoại?</span>
+                </Button>
+              }
+              required
+              error={errors.customerPhone?.message}
+              errorRole="alert"
+              labelClassName="text-sm font-medium"
             >
-              <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Không có số điện thoại?</span>
-            </Button>
-          }
-          required
-          error={phoneError}
-          errorRole="alert"
-          labelClassName="text-sm font-medium"
-        >
-          <Input
-            ref={phoneInputRef}
-            name="customerPhone"
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel"
-            maxLength={10}
-            value={customerPhone}
-            onChange={(e) => onCustomerPhoneChange(e.target.value)}
-            placeholder="0901234567"
-            className="min-h-12 text-base"
-          />
-        </FormField>
+              <Input
+                ref={field.ref}
+                name={field.name}
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel"
+                maxLength={10}
+                value={field.value}
+                onBlur={field.onBlur}
+                onChange={(e) => {
+                  field.onChange(e.target.value);
+                  onCustomerPhoneChange(e.target.value);
+                }}
+                placeholder="0901234567"
+                className="min-h-12 text-base"
+              />
+            </FormField>
+          )}
+        />
 
         {/* Phone-less Walk-in Guidance (ISS-010 §C7) */}
         {showPhoneLessHelp ? (
@@ -339,22 +385,33 @@ export function WalkInCheckInTab({
         ) : null}
 
         {/* Optional Name Field */}
-        <FormField
-          id="walkin-name"
-          label="Họ và tên (không bắt buộc)"
-          labelClassName="text-sm font-medium"
-        >
-          <Input
-            name="customerName"
-            type="text"
-            autoComplete="name"
-            maxLength={150}
-            value={customerName}
-            onChange={(e) => onCustomerNameChange(e.target.value)}
-            placeholder="Nguyễn Văn A"
-            className="min-h-12 text-base"
-          />
-        </FormField>
+        <Controller
+          control={control}
+          name="customerName"
+          render={({ field }) => (
+            <FormField
+              id="walkin-name"
+              label="Họ và tên (không bắt buộc)"
+              labelClassName="text-sm font-medium"
+            >
+              <Input
+                ref={field.ref}
+                name={field.name}
+                type="text"
+                autoComplete="name"
+                maxLength={150}
+                value={field.value ?? ''}
+                onBlur={field.onBlur}
+                onChange={(e) => {
+                  field.onChange(e.target.value);
+                  onCustomerNameChange(e.target.value);
+                }}
+                placeholder="Nguyễn Văn A"
+                className="min-h-12 text-base"
+              />
+            </FormField>
+          )}
+        />
 
         <Button
           type="submit"
