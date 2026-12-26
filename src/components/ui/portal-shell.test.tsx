@@ -75,16 +75,24 @@ function CollapsibleHarness() {
 }
 
 describe('PortalShell', () => {
-  it('renders a SkipLink targeting #main-content on <main tabIndex={-1}> and an accessible <aside>', () => {
+  it('renders a SkipLink with two-color focus indicator targeting #main-content in expanded and collapsed states', async () => {
+    const user = userEvent.setup();
     render(<CollapsibleHarness />);
 
-    const skipLink = screen.getByRole('link', { name: 'Chuyển đến nội dung chính' });
-    expect(skipLink).toHaveAttribute('href', '#main-content');
-    expect(skipLink.className).toContain('focus:outline-2');
-    expect(skipLink.className).toContain('focus:outline-offset-2');
-    expect(skipLink.className).toContain('focus:outline-nt-focus-ring-inverse');
-    expect(skipLink.className).not.toContain('focus:outline-none');
-    expect(skipLink.className).not.toContain('focus:ring-');
+    const assertTwoColorSkipLink = () => {
+      const skipLink = screen.getByRole('link', { name: 'Chuyển đến nội dung chính' });
+      const tokens = skipLink.className.split(/\s+/);
+      expect(skipLink).toHaveAttribute('href', '#main-content');
+      expect(tokens).toContain('focus:outline-2');
+      expect(tokens).toContain('focus:outline-offset-2');
+      expect(tokens).toContain('focus:outline-nt-focus-ring');
+      expect(tokens).toContain('focus:shadow-nt-skip-link-focus');
+      expect(tokens).not.toContain('focus:outline-none');
+      expect(tokens).not.toContain('focus:outline-nt-focus-ring-inverse');
+      expect(skipLink.className).not.toContain('focus:ring-');
+    };
+
+    assertTwoColorSkipLink();
 
     const main = screen.getByRole('main');
     expect(main).toHaveAttribute('id', 'main-content');
@@ -92,6 +100,11 @@ describe('PortalShell', () => {
 
     const aside = screen.getByLabelText('Điều hướng cổng kiểm thử');
     expect(aside.tagName).toBe('ASIDE');
+    expect(aside).toHaveAttribute('data-collapsed', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' }));
+    expect(aside).toHaveAttribute('data-collapsed', 'true');
+    assertTwoColorSkipLink();
   });
 
   it('keeps collapsed nav link labels in the DOM via sr-only and omits aria-disabled on generic spans', async () => {
