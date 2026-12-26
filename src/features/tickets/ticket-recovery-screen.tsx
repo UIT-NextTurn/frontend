@@ -7,6 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
@@ -30,6 +31,7 @@ interface RecoverSuccessPayload {
 }
 
 const PHONE_REGEX = /^[0-9]{10}$/;
+const EMPTY_RECOVERY_ANNOUNCEMENT = 'Không tìm thấy phiếu đang hoạt động hôm nay.';
 
 /**
  * Queue Ticket recovery screen (`/<tenantSlug>/tickets/recover`).
@@ -42,6 +44,7 @@ export function TicketRecoveryScreen({
   tenantName,
   todayWorkDate,
 }: TicketRecoveryScreenProps) {
+  const { announce } = useLiveAnnouncer();
   const [deviceTickets] = useState<TicketLedgerEntry[]>(() =>
     readTicketLedger(tenantSlug, { todayWorkDate })
   );
@@ -82,6 +85,7 @@ export function TicketRecoveryScreen({
         if (response.status === 404 || err.errorCode === 'TICKET_009') {
           setRecoveredTickets([]);
           setIsEmptyResult(true);
+          announce(EMPTY_RECOVERY_ANNOUNCEMENT, 'polite');
           return;
         }
         setRecoveredTickets([]);
@@ -97,6 +101,12 @@ export function TicketRecoveryScreen({
       }
       setRecoveredTickets(list);
       setIsEmptyResult(list.length === 0);
+      announce(
+        list.length === 0
+          ? EMPTY_RECOVERY_ANNOUNCEMENT
+          : `Tìm thấy ${list.length} phiếu đang hoạt động hôm nay.`,
+        'polite'
+      );
     } catch {
       setRecoveredTickets([]);
       setSubmitError('Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.');
