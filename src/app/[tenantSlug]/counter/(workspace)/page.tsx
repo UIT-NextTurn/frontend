@@ -4,7 +4,7 @@ import { CounterConsole } from '@/features/counter/counter-console';
 import { authorizeCounterPortal } from '@/features/counter/counter-portal-shell';
 
 export const metadata: Metadata = {
-  title: 'Nhân viên quầy — NextTurn',
+  title: 'Nhân viên quầy',
 };
 
 export interface CounterRouteProps {

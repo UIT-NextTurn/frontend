@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { IdpSettingsScreen } from '@/features/tenant-admin/sso/idp-settings-screen';
 
 export const metadata: Metadata = {
-  title: 'Đăng nhập doanh nghiệp — NextTurn',
+  title: 'Đăng nhập doanh nghiệp',
 };
 
 export interface TenantSsoPageProps {

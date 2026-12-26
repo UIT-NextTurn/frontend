@@ -6,7 +6,7 @@ import { TenantAnalyticsScreen } from '@/features/tenant-admin/analytics/analyti
 import { getServerAuthCookies } from '@/lib/auth/session-cookies';
 
 export const metadata: Metadata = {
-  title: 'Phân tích và báo cáo — NextTurn',
+  title: 'Phân tích và báo cáo',
 };
 
 export interface TenantAnalyticsPageProps {

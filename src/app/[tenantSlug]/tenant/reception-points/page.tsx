@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { ReceptionPointsScreen } from '@/features/tenant-admin/reception-points/reception-points-screen';
 
 export const metadata: Metadata = {
-  title: 'Điểm tiếp đón — NextTurn',
+  title: 'Điểm tiếp đón',
 };
 
 export interface TenantReceptionPointsPageProps {

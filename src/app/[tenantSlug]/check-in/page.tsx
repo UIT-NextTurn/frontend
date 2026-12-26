@@ -8,7 +8,7 @@ import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Check-in tại điểm tiếp đón — NextTurn',
+  title: 'Check-in tại điểm tiếp đón',
 };
 
 interface CheckInPageProps {

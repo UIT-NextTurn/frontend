@@ -26,9 +26,7 @@ export async function generateMetadata({ params }: PublicTicketPageProps): Promi
   const normalizedCode = decodedCode.trim();
 
   return {
-    title: normalizedCode
-      ? `Phiếu thứ tự ${normalizedCode} — NextTurn`
-      : 'Theo dõi phiếu thứ tự — NextTurn',
+    title: normalizedCode ? `Phiếu thứ tự ${normalizedCode}` : 'Theo dõi phiếu thứ tự',
   };
 }
 

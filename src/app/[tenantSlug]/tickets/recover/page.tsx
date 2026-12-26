@@ -10,7 +10,7 @@ import { resolveTenantBranding } from '@/lib/tenant/branding';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Tra cứu phiếu thứ tự — NextTurn',
+  title: 'Tra cứu phiếu thứ tự',
 };
 
 interface TicketRecoverPageProps {

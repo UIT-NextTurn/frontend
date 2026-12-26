@@ -15,7 +15,10 @@ import { AppProviders } from '@/components/providers';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'NextTurn — Quản lý hàng đợi & Đặt lịch hẹn',
+  title: {
+    default: 'NextTurn — Quản lý hàng đợi & Đặt lịch hẹn',
+    template: '%s — NextTurn',
+  },
   description: 'Cổng quản lý hàng đợi và đặt lịch hẹn đa cơ sở NextTurn.',
 };
 

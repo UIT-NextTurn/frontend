@@ -10,7 +10,7 @@ import { fetchInitialLobbyDisplay } from '@/features/lobby/lobby-display-snapsho
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Bảng hiển thị hàng đợi — NextTurn',
+  title: 'Bảng hiển thị hàng đợi',
 };
 
 interface LobbyDisplayPageProps {
