@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect, useRef } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 
 import {
   AlertDialog,
@@ -241,6 +244,17 @@ export interface RejectTenantDialogProps {
   onConfirm: (reason: string) => void;
 }
 
+const rejectTenantFormSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập lý do từ chối hồ sơ.')
+    .max(500, 'Lý do từ chối không vượt quá 500 ký tự.'),
+});
+
+type RejectTenantFormInput = z.input<typeof rejectTenantFormSchema>;
+type RejectTenantFormOutput = z.output<typeof rejectTenantFormSchema>;
+
 export function RejectTenantDialog({
   tenant,
   isBusy,
@@ -248,23 +262,24 @@ export function RejectTenantDialog({
   onClose,
   onConfirm,
 }: RejectTenantDialogProps) {
-  const [reason, setReason] = useState('');
-  const [localError, setLocalError] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<RejectTenantFormInput, unknown, RejectTenantFormOutput>({
+    resolver: zodResolver(rejectTenantFormSchema),
+    defaultValues: { reason: '' },
+  });
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = reason.trim();
-    if (!trimmed) {
-      setLocalError('Vui lòng nhập lý do từ chối hồ sơ.');
+  const previousTenantIdRef = useRef(tenant.id);
+  useEffect(() => {
+    if (previousTenantIdRef.current === tenant.id) {
       return;
     }
-    if (trimmed.length > 500) {
-      setLocalError('Lý do từ chối không vượt quá 500 ký tự.');
-      return;
-    }
-    setLocalError(null);
-    onConfirm(trimmed);
-  };
+    previousTenantIdRef.current = tenant.id;
+    reset({ reason: '' });
+  }, [tenant.id, reset]);
 
   return (
     <Dialog
@@ -281,7 +296,11 @@ export function RejectTenantDialog({
         overlayClassName="bg-nt-platform-rail/60"
         className="bg-nt-platform-surface p-6"
       >
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form
+          onSubmit={handleSubmit((values) => onConfirm(values.reason))}
+          className="space-y-4"
+          noValidate
+        >
           <DialogTitle className="text-lg font-bold text-nt-ink">Từ chối hồ sơ cơ sở</DialogTitle>
           <DialogDescription>
             Từ chối hồ sơ <strong className="text-nt-ink">{tenant.tenantName}</strong>. Lý do sẽ
@@ -292,17 +311,11 @@ export function RejectTenantDialog({
             id="reject-reason"
             label="Lý do từ chối (tối đa 500 ký tự) *"
             required
-            error={localError ?? serverError}
+            error={errors.reason?.message ?? serverError}
             errorRole="alert"
             labelClassName="text-xs font-semibold"
           >
-            <Textarea
-              rows={4}
-              maxLength={500}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="p-3"
-            />
+            <Textarea {...register('reason')} rows={4} maxLength={500} className="p-3" />
           </FormField>
 
           <DialogFooter>
