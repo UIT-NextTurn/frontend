@@ -1479,4 +1479,35 @@ describe('AppointmentBookingScreen', () => {
     expect(screen.getByRole('button', { name: 'Đổi dịch vụ' })).toHaveFocus();
     expect(screen.getByText('Xét nghiệm máu')).toBeInTheDocument();
   });
+
+  it('applies high-contrast tokens to the delegated booking switch thumb and track in OFF and ON states', async () => {
+    const user = userEvent.setup();
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+
+    const delegatedSwitch = await screen.findByRole('switch', { name: /Đặt cho người khác/i });
+    const track = delegatedSwitch.firstElementChild;
+    const thumb = track?.firstElementChild;
+
+    expect(delegatedSwitch).toHaveAttribute('aria-checked', 'false');
+    expect(track).toHaveClass('border-nt-rule-strong', 'bg-nt-well');
+    expect(thumb).toHaveClass('bg-nt-ink-muted');
+    expect(thumb).not.toHaveClass('bg-nt-customer-card', 'bg-nt-tenant-brand-contrast');
+
+    await user.click(delegatedSwitch);
+
+    expect(delegatedSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(track).toHaveClass('border-nt-tenant-brand-ink', 'bg-nt-tenant-brand');
+    expect(track).not.toHaveClass('border-nt-tenant-brand');
+    expect(thumb).toHaveClass('bg-nt-tenant-brand-contrast');
+    expect(thumb).not.toHaveClass('bg-nt-customer-card', 'bg-nt-ink-muted');
+  });
 });
