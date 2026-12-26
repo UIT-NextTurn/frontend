@@ -149,6 +149,12 @@ function buildErrorFromResponse(response: Response, payload: unknown): Appointme
   });
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+  );
+}
+
 async function performFetch(
   tenantSlug: string,
   input: string,
@@ -171,7 +177,10 @@ async function performFetch(
       },
       appointmentCode ? { appointmentCode } : undefined
     );
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
     throw new AppointmentApiError({
       status: 503,
       errorCode: 'SYS_001',
@@ -223,12 +232,13 @@ export async function lookupAppointment(
  * attestation. A `401` with `requiresVerification` asks the surface to verify.
  */
 export async function fetchAppointmentConfirmation(
-  payload: AppointmentConfirmationPayload
+  payload: AppointmentConfirmationPayload,
+  signal?: AbortSignal
 ): Promise<AppointmentConfirmationData> {
   const response = await performFetch(
     payload.tenantSlug,
     buildConfirmationPath(payload.tenantSlug, payload.appointmentCode),
-    { method: 'GET' },
+    { method: 'GET', signal },
     APPOINTMENT_CONNECTION_ERROR_MESSAGE,
     payload.appointmentCode
   );

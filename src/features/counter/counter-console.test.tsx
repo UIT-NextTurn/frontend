@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
@@ -281,6 +282,16 @@ function setSnapshotFetcher(): void {
   }));
 }
 
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
+}
+
 function renderConsole(
   options: {
     searchParams?: string;
@@ -288,16 +299,19 @@ function renderConsole(
     onUrlUpdate?: (event: { queryString: string }) => void;
   } = {}
 ) {
+  const queryClient = createTestQueryClient();
   return render(
-    <TooltipProvider delayDuration={0} disableHoverableContent={false}>
-      <NuqsTestingAdapter
-        searchParams={options.searchParams ?? '?serviceId=svc-1'}
-        onUrlUpdate={options.onUrlUpdate}
-        hasMemory
-      >
-        <CounterConsole tenantCode="pk-alpha" userId="user-1" {...options.props} />
-      </NuqsTestingAdapter>
-    </TooltipProvider>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+        <NuqsTestingAdapter
+          searchParams={options.searchParams ?? '?serviceId=svc-1'}
+          onUrlUpdate={options.onUrlUpdate}
+          hasMemory
+        >
+          <CounterConsole tenantCode="pk-alpha" userId="user-1" {...options.props} />
+        </NuqsTestingAdapter>
+      </TooltipProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -2660,13 +2674,15 @@ describe('CounterConsole', () => {
       });
 
       render(
-        <TooltipProvider delayDuration={0} disableHoverableContent={false}>
-          <LiveAnnouncerProvider politeQueueDelayMs={0}>
-            <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
-              <CounterConsole tenantCode="pk-alpha" userId="user-1" />
-            </NuqsTestingAdapter>
-          </LiveAnnouncerProvider>
-        </TooltipProvider>
+        <QueryClientProvider client={createTestQueryClient()}>
+          <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+            <LiveAnnouncerProvider politeQueueDelayMs={0}>
+              <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+                <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+              </NuqsTestingAdapter>
+            </LiveAnnouncerProvider>
+          </TooltipProvider>
+        </QueryClientProvider>
       );
 
       const card = await screen.findByTestId('calling-card-t-call-locked');
@@ -2767,13 +2783,15 @@ describe('CounterConsole', () => {
     });
 
     render(
-      <TooltipProvider delayDuration={0} disableHoverableContent={false}>
-        <LiveAnnouncerProvider politeQueueDelayMs={0}>
-          <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
-            <CounterConsole tenantCode="pk-alpha" userId="user-1" />
-          </NuqsTestingAdapter>
-        </LiveAnnouncerProvider>
-      </TooltipProvider>
+      <QueryClientProvider client={createTestQueryClient()}>
+        <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+          <LiveAnnouncerProvider politeQueueDelayMs={0}>
+            <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+              <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+            </NuqsTestingAdapter>
+          </LiveAnnouncerProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
     );
 
     await screen.findByTestId('calling-column');
@@ -2845,13 +2863,15 @@ describe('CounterConsole', () => {
     });
 
     render(
-      <TooltipProvider delayDuration={0} disableHoverableContent={false}>
-        <LiveAnnouncerProvider politeQueueDelayMs={0}>
-          <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
-            <CounterConsole tenantCode="pk-alpha" userId="user-1" />
-          </NuqsTestingAdapter>
-        </LiveAnnouncerProvider>
-      </TooltipProvider>
+      <QueryClientProvider client={createTestQueryClient()}>
+        <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+          <LiveAnnouncerProvider politeQueueDelayMs={0}>
+            <NuqsTestingAdapter searchParams="?serviceId=svc-1" hasMemory>
+              <CounterConsole tenantCode="pk-alpha" userId="user-1" />
+            </NuqsTestingAdapter>
+          </LiveAnnouncerProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
     );
 
     const firstCard = await screen.findByTestId('serving-card-t-serve-1');

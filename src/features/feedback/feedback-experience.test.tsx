@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -23,7 +24,18 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function renderExperience() {
-  return render(<FeedbackExperience tenantSlug="pk-alpha" token="tok-1" />);
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <FeedbackExperience tenantSlug="pk-alpha" token="tok-1" />
+    </QueryClientProvider>
+  );
 }
 
 describe('FeedbackExperience', () => {
