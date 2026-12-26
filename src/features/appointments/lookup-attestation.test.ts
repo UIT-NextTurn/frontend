@@ -6,6 +6,8 @@ import {
   LOOKUP_ATTESTATION_COOKIE_NAME,
   LOOKUP_ATTESTATION_TTL_SECONDS,
   clearLookupAttestation,
+  getLookupAttestationCookieName,
+  isLookupAttestationForTenant,
   issueLookupAttestation,
   readLookupAttestation,
   signLookupAttestation,
@@ -88,25 +90,36 @@ describe('lookup attestation', () => {
     ).toBeNull();
   });
 
-  it('writes an httpOnly, short-lived cookie and can clear it', () => {
+  it('writes a tenant-scoped httpOnly, short-lived cookie and can clear tenant and legacy cookies', () => {
     const response = NextResponse.json({ success: true });
+    const alphaCookieName = getLookupAttestationCookieName('pk-alpha');
 
     const attestation = issueLookupAttestation(response, baseInput);
     expect(attestation.appointmentCode).toBe('APT-20261211-0007');
 
     const setCookie = response.headers.getSetCookie().find((header) => {
-      return header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`);
+      return header.startsWith(`${alphaCookieName}=`);
     });
     expect(setCookie).toBeDefined();
     expect(setCookie).toContain('Max-Age=900');
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('SameSite=lax');
 
-    clearLookupAttestation(response);
+    const raw = signLookupAttestation(baseInput);
+    expect(isLookupAttestationForTenant(raw, 'pk-alpha')).toBe(true);
+    expect(isLookupAttestationForTenant(raw, 'pk-beta')).toBe(false);
+
+    clearLookupAttestation(response, 'pk-alpha');
     const cleared = response.headers.getSetCookie().find((header) => {
-      return header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`);
+      return header.startsWith(`${alphaCookieName}=`);
     });
     expect(cleared).toContain('Max-Age=0');
+
+    clearLookupAttestation(response);
+    const clearedLegacy = response.headers.getSetCookie().find((header) => {
+      return header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`);
+    });
+    expect(clearedLegacy).toContain('Max-Age=0');
   });
 
   it('returns null when cookies are empty or the secret is unavailable', () => {

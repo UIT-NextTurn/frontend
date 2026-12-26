@@ -21,7 +21,7 @@ import {
 } from './appointment-bff';
 import type { BackendAppointment } from './appointment-lookup-service';
 import {
-  LOOKUP_ATTESTATION_COOKIE_NAME,
+  getLookupAttestationCookieName,
   signLookupAttestation,
   type LookupAttestation,
 } from './lookup-attestation';
@@ -260,7 +260,9 @@ describe('appointment BFF helpers', () => {
     // 3. Expired same-Tenant widget cookie + attestation OR explicitCustomerPhone -> widgetExpired: false
     mockCookieGet.mockImplementation((name: string) => {
       if (name === WIDGET_SESSION_COOKIE_NAME) return { name, value: expiredBetaToken };
-      if (name === LOOKUP_ATTESTATION_COOKIE_NAME) return { name, value: attestation };
+      if (name === getLookupAttestationCookieName('pk-beta')) {
+        return { name, value: attestation };
+      }
       return undefined;
     });
     const staleCookieWithAttestation = await readServerLookupCredentials(
@@ -293,7 +295,9 @@ describe('appointment BFF helpers', () => {
     // 5. Explicit X-NextTurn-Widget-Session header failure -> ALWAYS widgetExpired: true
     mockCookieGet.mockImplementation((name: string) => {
       if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) return { name, value: rawBetaMeta };
-      if (name === LOOKUP_ATTESTATION_COOKIE_NAME) return { name, value: attestation };
+      if (name === getLookupAttestationCookieName('pk-beta')) {
+        return { name, value: attestation };
+      }
       return undefined;
     });
     const failedHeader = await readServerLookupCredentials(

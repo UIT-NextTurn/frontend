@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import {
   CUSTOMER_COOKIE_NAMES,
   CUSTOMER_SESSION_TTL_SECONDS,
+  getCustomerTokenCookieNames,
   upsertCustomerTenantSession,
   verifyCustomerSessionStore,
 } from '@/lib/auth/customer-session';
@@ -218,7 +219,10 @@ describe('POST /api/auth/customer/otp/verify', () => {
     });
 
     const setCookies = response.headers.getSetCookie();
-    const accessCookie = findSetCookie(setCookies, CUSTOMER_COOKIE_NAMES.accessToken);
+    const accessCookie = findSetCookie(
+      setCookies,
+      getCustomerTokenCookieNames('pk-alpha').accessToken
+    );
     expect(accessCookie).toBeDefined();
     expect(extractCookieValue(accessCookie ?? '')).toBe(
       'mock-keycloak-customer-access-token-secret.user@example.vn'

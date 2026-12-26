@@ -3,7 +3,18 @@
 import { NextResponse } from 'next/server';
 
 import {
+  getLookupAttestationCookieName,
+  LOOKUP_ATTESTATION_COOKIE_NAME,
+  signLookupAttestation,
+} from '@/features/appointments/lookup-attestation';
+import {
+  BOOKING_CONTACT_COOKIE_NAME,
+  getBookingContactCookieName,
+  signBookingContactAssertion,
+} from '@/lib/auth/booking-contact-assertion';
+import {
   CUSTOMER_COOKIE_NAMES,
+  getCustomerTokenCookieNames,
   upsertCustomerTenantSession,
   verifyCustomerSessionStore,
 } from '@/lib/auth/customer-session';
@@ -13,10 +24,12 @@ import { parseCustomerSessionSecret } from '@/lib/env';
 import { POST } from './route';
 
 const mockCookieGet = jest.fn();
+const mockCookieGetAll = jest.fn();
 
 jest.mock('next/headers', () => ({
   cookies: jest.fn(async () => ({
     get: mockCookieGet,
+    getAll: mockCookieGetAll,
   })),
 }));
 
@@ -64,12 +77,15 @@ describe('POST /api/auth/customer/logout', () => {
       CUSTOMER_SESSION_SECRET: SECRET_V1,
     };
     mockCookieGet.mockReset();
+    mockCookieGetAll.mockReset();
+    mockCookieGetAll.mockReturnValue([]);
     resetDefaultRateLimitStore();
   });
 
   afterEach(() => {
     process.env = originalEnv;
     mockCookieGet.mockReset();
+    mockCookieGetAll.mockReset();
     resetDefaultRateLimitStore();
     jest.restoreAllMocks();
   });
@@ -101,15 +117,15 @@ describe('POST /api/auth/customer/logout', () => {
     expect(extraField.status).toBe(400);
   });
 
-  it('removes only the requested Tenant when another Tenant session exists and never touches Staff cookies', async () => {
+  it('revokes only the target Tenant tokens, clears its assertion/attestation cookies, preserves other Tenants, and never touches Staff cookies', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
     const seedRes = NextResponse.json({ ok: true });
     const afterA = upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-1',
       verifiedEmail: 'alpha@example.vn',
-      accessToken: 'eyJ.custAccess',
-      refreshToken: 'custRefresh',
+      accessToken: 'eyJ.custAccessA',
+      refreshToken: 'custRefreshA',
       secretConfig: config,
     });
     const afterB = upsertCustomerTenantSession(seedRes, {
@@ -124,16 +140,50 @@ describe('POST /api/auth/customer/logout', () => {
     const rawMeta = extractCookieValue(
       findSetCookie(seedRes.headers.getSetCookie(), CUSTOMER_COOKIE_NAMES.sessionMeta) ?? ''
     );
+    const alphaTokens = getCustomerTokenCookieNames('pk-alpha');
+    const betaTokens = getCustomerTokenCookieNames('pk-beta');
+    const legacyAlphaAssertion = signBookingContactAssertion(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'recipient-1',
+        verifiedEmail: 'recipient@example.vn',
+        secretConfig: config,
+      },
+      config
+    );
+    const legacyAlphaAttestation = signLookupAttestation(
+      {
+        tenantCode: 'pk-alpha',
+        appointmentCode: 'APT-20261211-0001',
+        customerPhone: '0912345678',
+        secretConfig: config,
+      },
+      config
+    );
 
-    mockCookieGet.mockImplementation((name: string) => {
-      if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) return { name, value: rawMeta };
-      if (name === CUSTOMER_COOKIE_NAMES.accessToken) return { name, value: 'eyJ.custAccessB' };
-      if (name === CUSTOMER_COOKIE_NAMES.refreshToken) return { name, value: 'custRefreshB' };
-      if (name === 'nt_access_token') return { name, value: 'staff-token' };
-      return undefined;
-    });
+    const cookieMap: Record<string, string> = {
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: rawMeta,
+      [alphaTokens.accessToken]: 'eyJ.custAccessA',
+      [alphaTokens.refreshToken]: 'custRefreshA',
+      [betaTokens.accessToken]: 'eyJ.custAccessB',
+      [betaTokens.refreshToken]: 'custRefreshB',
+      [BOOKING_CONTACT_COOKIE_NAME]: legacyAlphaAssertion,
+      [LOOKUP_ATTESTATION_COOKIE_NAME]: legacyAlphaAttestation,
+      nt_access_token: 'staff-token',
+    };
+    mockCookieGet.mockImplementation((name: string) =>
+      cookieMap[name] ? { name, value: cookieMap[name] } : undefined
+    );
+    mockCookieGetAll.mockImplementation(() =>
+      Object.entries(cookieMap).map(([name, value]) => ({ name, value }))
+    );
 
-    const fetchSpy = jest.spyOn(global, 'fetch');
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
     const response = await POST(makeLogoutRequest({ tenantCode: 'pk-alpha' }));
 
     expect(response.status).toBe(200);
@@ -146,7 +196,11 @@ describe('POST /api/auth/customer/logout', () => {
         tenantCode: 'pk-alpha',
       },
     });
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0] ?? [];
+    expect(url).toBe('http://backend.internal:8080/api/v1/auth/customer/logout');
+    expect(init?.body).toBe(JSON.stringify({ refreshToken: 'custRefreshA' }));
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer eyJ.custAccessA');
 
     const setCookies = response.headers.getSetCookie();
     const updatedMeta = findSetCookie(setCookies, CUSTOMER_COOKIE_NAMES.sessionMeta);
@@ -155,13 +209,32 @@ describe('POST /api/auth/customer/logout', () => {
     expect(Object.keys(decoded?.sessionsByTenant ?? {})).toEqual(['pk-beta']);
     expect(decoded?.sessionsByTenant['pk-beta']).toEqual(afterB.session);
 
+    // Target tenant's token, assertion, attestation, and matching legacy global cookies are expired
+    expect(findSetCookie(setCookies, alphaTokens.accessToken)).toContain('Max-Age=0');
+    expect(findSetCookie(setCookies, alphaTokens.refreshToken)).toContain('Max-Age=0');
+    expect(findSetCookie(setCookies, getBookingContactCookieName('pk-alpha'))).toContain(
+      'Max-Age=0'
+    );
+    expect(findSetCookie(setCookies, getLookupAttestationCookieName('pk-alpha'))).toContain(
+      'Max-Age=0'
+    );
+    expect(findSetCookie(setCookies, BOOKING_CONTACT_COOKIE_NAME)).toContain('Max-Age=0');
+    expect(findSetCookie(setCookies, LOOKUP_ATTESTATION_COOKIE_NAME)).toContain('Max-Age=0');
+
+    // Other tenant's cookies are untouched
+    expect(findSetCookie(setCookies, betaTokens.accessToken)).toBeUndefined();
+    expect(findSetCookie(setCookies, betaTokens.refreshToken)).toBeUndefined();
+    expect(findSetCookie(setCookies, getBookingContactCookieName('pk-beta'))).toBeUndefined();
+    expect(findSetCookie(setCookies, getLookupAttestationCookieName('pk-beta'))).toBeUndefined();
+
+    // Staff OIDC cookies are untouched
     expect(mockCookieGet).not.toHaveBeenCalledWith('nt_access_token');
     expect(findSetCookie(setCookies, 'nt_access_token')).toBeUndefined();
     expect(findSetCookie(setCookies, 'nt_refresh_token')).toBeUndefined();
     expect(findSetCookie(setCookies, 'nt_session_meta')).toBeUndefined();
   });
 
-  it('revokes tokens on backend and expires all Customer cookies on last-tenant logout or clearAll', async () => {
+  it('revokes all tenant-scoped and legacy tokens on backend and expires all Customer cookies on last-tenant logout or clearAll', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
     const seedRes = NextResponse.json({ ok: true });
     upsertCustomerTenantSession(seedRes, {
@@ -175,13 +248,20 @@ describe('POST /api/auth/customer/logout', () => {
     const rawMeta = extractCookieValue(
       findSetCookie(seedRes.headers.getSetCookie(), CUSTOMER_COOKIE_NAMES.sessionMeta) ?? ''
     );
+    const alphaTokens = getCustomerTokenCookieNames('pk-alpha');
+    const betaTokens = getCustomerTokenCookieNames('pk-beta');
 
-    mockCookieGet.mockImplementation((name: string) => {
-      if (name === CUSTOMER_COOKIE_NAMES.sessionMeta) return { name, value: rawMeta };
-      if (name === CUSTOMER_COOKIE_NAMES.accessToken) return { name, value: 'eyJ.realAccess' };
-      if (name === CUSTOMER_COOKIE_NAMES.refreshToken) return { name, value: 'realRefreshToken' };
-      return undefined;
-    });
+    const lastTenantCookies: Record<string, string> = {
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: rawMeta,
+      [alphaTokens.accessToken]: 'eyJ.realAccess',
+      [alphaTokens.refreshToken]: 'realRefreshToken',
+    };
+    mockCookieGet.mockImplementation((name: string) =>
+      lastTenantCookies[name] ? { name, value: lastTenantCookies[name] } : undefined
+    );
+    mockCookieGetAll.mockImplementation(() =>
+      Object.entries(lastTenantCookies).map(([name, value]) => ({ name, value }))
+    );
 
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ success: true }), {
@@ -199,14 +279,40 @@ describe('POST /api/auth/customer/logout', () => {
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer eyJ.realAccess');
 
     const setCookies = response.headers.getSetCookie();
-    for (const cookieName of Object.values(CUSTOMER_COOKIE_NAMES)) {
+    for (const cookieName of [
+      ...Object.values(CUSTOMER_COOKIE_NAMES),
+      alphaTokens.accessToken,
+      alphaTokens.refreshToken,
+      getBookingContactCookieName('pk-alpha'),
+      getLookupAttestationCookieName('pk-alpha'),
+      BOOKING_CONTACT_COOKIE_NAME,
+      LOOKUP_ATTESTATION_COOKIE_NAME,
+    ]) {
       expect(findSetCookie(setCookies, cookieName)).toContain('Max-Age=0');
     }
 
-    // Also test empty body (clearAll fallback) when backend fails -> still clears cookies
-    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Network down'));
+    // Also test clearAll / empty body with multi-tenant + legacy global cookies when backend fails -> still clears all cookies
+    const clearAllCookieMap: Record<string, string> = {
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: rawMeta,
+      [alphaTokens.accessToken]: 'eyJ.realAccess',
+      [alphaTokens.refreshToken]: 'realRefreshToken',
+      [betaTokens.accessToken]: 'eyJ.betaAccess',
+      [CUSTOMER_COOKIE_NAMES.accessToken]: 'eyJ.legacyAccess',
+      [CUSTOMER_COOKIE_NAMES.refreshToken]: 'legacyRefresh',
+    };
+    mockCookieGet.mockImplementation((name: string) =>
+      clearAllCookieMap[name] ? { name, value: clearAllCookieMap[name] } : undefined
+    );
+    mockCookieGetAll.mockImplementation(() =>
+      Object.entries(clearAllCookieMap).map(([name, value]) => ({ name, value }))
+    );
+
+    fetchSpy.mockClear();
+    fetchSpy.mockRejectedValue(new Error('Network down'));
     const clearAllRes = await POST(makeLogoutRequest());
     expect(clearAllRes.status).toBe(200);
+    // Revokes pk-alpha, pk-beta, and legacy global token pairs
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
     expect(await clearAllRes.json()).toEqual({
       success: true,
       data: {
@@ -215,14 +321,21 @@ describe('POST /api/auth/customer/logout', () => {
         tenantCode: null,
       },
     });
-    for (const cookieName of Object.values(CUSTOMER_COOKIE_NAMES)) {
-      expect(findSetCookie(clearAllRes.headers.getSetCookie(), cookieName)).toContain('Max-Age=0');
+    const clearAllSetCookies = clearAllRes.headers.getSetCookie();
+    for (const cookieName of [
+      ...Object.values(CUSTOMER_COOKIE_NAMES),
+      alphaTokens.accessToken,
+      alphaTokens.refreshToken,
+      betaTokens.accessToken,
+      betaTokens.refreshToken,
+      getBookingContactCookieName('pk-alpha'),
+      getBookingContactCookieName('pk-beta'),
+      getLookupAttestationCookieName('pk-alpha'),
+      getLookupAttestationCookieName('pk-beta'),
+      BOOKING_CONTACT_COOKIE_NAME,
+      LOOKUP_ATTESTATION_COOKIE_NAME,
+    ]) {
+      expect(findSetCookie(clearAllSetCookies, cookieName)).toContain('Max-Age=0');
     }
-    expect(findSetCookie(clearAllRes.headers.getSetCookie(), 'nt_booking_contact')).toContain(
-      'Max-Age=0'
-    );
-    expect(
-      findSetCookie(clearAllRes.headers.getSetCookie(), 'nt_appointment_lookup_attestation')
-    ).toContain('Max-Age=0');
   });
 });

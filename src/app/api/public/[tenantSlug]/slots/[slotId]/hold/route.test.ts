@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 
 import {
-  BOOKING_CONTACT_COOKIE_NAME,
+  getBookingContactCookieName,
   resetConsumedBookingContactStore,
   signBookingContactAssertion,
   verifyBookingContactAssertion,
@@ -203,7 +203,9 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
       config
     );
     mockCookieGet.mockImplementation((name: string) =>
-      name === BOOKING_CONTACT_COOKIE_NAME ? { name, value: signedAssertion } : undefined
+      name === getBookingContactCookieName('pk-alpha')
+        ? { name, value: signedAssertion }
+        : undefined
     );
 
     fetchSpy.mockResolvedValueOnce(

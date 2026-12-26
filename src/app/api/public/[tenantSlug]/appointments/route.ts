@@ -174,7 +174,7 @@ export async function POST(
           ? 'Phiên xác minh người nhận đã được sử dụng. Vui lòng xác minh lại email người nhận.'
           : 'Vui lòng xác minh email người nhận trước khi đặt lịch hẹn.';
       const errorResponse = buildBffErrorResponse(401, 'AUTH_008', errorMessage);
-      clearBookingContactAssertion(errorResponse);
+      clearBookingContactAssertion(errorResponse, tenantCode);
       return errorResponse;
     }
 
@@ -296,7 +296,7 @@ export async function POST(
   let lookupAttestationToken: string | undefined;
   if (isDelegated && delegatedAssertion) {
     markBookingContactAssertionConsumed(delegatedAssertion);
-    clearBookingContactAssertion(cookieStaging);
+    clearBookingContactAssertion(cookieStaging, tenantCode);
     responseSession = toPublicBookingContactSession(delegatedAssertion);
   } else if (widgetSession) {
     responseSession = toPublicWidgetCustomerSession(widgetSession, {

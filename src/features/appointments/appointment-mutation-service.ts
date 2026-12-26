@@ -349,7 +349,7 @@ export async function executeAppointmentMutation<TBody extends { customerPhone?:
 
   if (authResult.assertionToConsume) {
     markBookingContactAssertionConsumed(authResult.assertionToConsume);
-    clearBookingContactAssertion(response);
+    clearBookingContactAssertion(response, tenantCode);
   }
 
   return response;

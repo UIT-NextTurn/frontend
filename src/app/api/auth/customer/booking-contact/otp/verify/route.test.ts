@@ -3,8 +3,8 @@
 import { NextResponse } from 'next/server';
 
 import {
-  BOOKING_CONTACT_COOKIE_NAME,
   BOOKING_CONTACT_TTL_SECONDS,
+  getBookingContactCookieName,
   verifyBookingContactAssertion,
 } from '@/lib/auth/booking-contact-assertion';
 import { CUSTOMER_COOKIE_NAMES, upsertCustomerTenantSession } from '@/lib/auth/customer-session';
@@ -204,7 +204,7 @@ describe('POST /api/auth/customer/booking-contact/otp/verify', () => {
 
     const contactCookie = res.headers
       .getSetCookie()
-      .find((item) => item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`));
+      .find((item) => item.startsWith(`${getBookingContactCookieName('pk-alpha')}=`));
     expect(contactCookie).toBeDefined();
     expect(consoleSpy).not.toHaveBeenCalled();
   });
@@ -235,7 +235,7 @@ describe('POST /api/auth/customer/booking-contact/otp/verify', () => {
     expect(setCookies).toHaveLength(1);
 
     const contactCookie = setCookies.find((item) =>
-      item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`)
+      item.startsWith(`${getBookingContactCookieName('pk-alpha')}=`)
     );
     expect(contactCookie).toBeDefined();
     expect(contactCookie).toContain('HttpOnly');

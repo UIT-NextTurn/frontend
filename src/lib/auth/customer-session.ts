@@ -67,6 +67,48 @@ export interface ServerCustomerTokens {
   refreshToken: string | null;
 }
 
+export interface TenantServerCustomerTokens extends ServerCustomerTokens {
+  tenantCode: string | null;
+}
+
+export interface CustomerTokenCookieNames {
+  accessToken: string;
+  refreshToken: string;
+}
+
+function assertValidTenantCode(tenantCode: string): string {
+  const parsed = tenantCodeSchema.safeParse(tenantCode);
+  if (!parsed.success) {
+    throw new Error(`Invalid tenantCode for customer cookie namespace: "${tenantCode}"`);
+  }
+  return parsed.data;
+}
+
+/**
+ * Builds RFC 6265-safe tenant-namespaced Customer token cookie names from a
+ * validated `tenantCode`.
+ */
+export function getCustomerTokenCookieNames(tenantCode: string): CustomerTokenCookieNames {
+  const safeTenantCode = assertValidTenantCode(tenantCode);
+  return {
+    accessToken: `${CUSTOMER_COOKIE_NAMES.accessToken}_${safeTenantCode}`,
+    refreshToken: `${CUSTOMER_COOKIE_NAMES.refreshToken}_${safeTenantCode}`,
+  };
+}
+
+function extractTenantCodeFromPrefixedCookieName(
+  cookieName: string,
+  prefix: string
+): string | null {
+  const fullPrefix = `${prefix}_`;
+  if (!cookieName.startsWith(fullPrefix)) {
+    return null;
+  }
+  const suffix = cookieName.slice(fullPrefix.length);
+  const parsed = tenantCodeSchema.safeParse(suffix);
+  return parsed.success ? parsed.data : null;
+}
+
 function getBaseCustomerCookieOptions() {
   return {
     httpOnly: true,
@@ -318,24 +360,160 @@ export async function getServerCustomerSessionForTenant(
 }
 
 /**
- * Reads logout-only Customer backend tokens from `nt_customer_*` httpOnly cookies.
+ * Reads logout-only Customer backend tokens from tenant-scoped
+ * `nt_customer_*_<tenantCode>` httpOnly cookies (or legacy global
+ * `nt_customer_*` cookies when `tenantCode` is omitted).
  */
-export async function getServerCustomerTokens(): Promise<ServerCustomerTokens> {
+export async function getServerCustomerTokens(tenantCode?: string): Promise<ServerCustomerTokens> {
   const cookieStore = await cookies();
+  if (tenantCode !== undefined) {
+    const parsed = tenantCodeSchema.safeParse(tenantCode);
+    if (!parsed.success) {
+      return { accessToken: null, refreshToken: null };
+    }
+    const cookieNames = getCustomerTokenCookieNames(parsed.data);
+    const accessToken = cookieStore.get(cookieNames.accessToken)?.value?.trim() || null;
+    const refreshToken = cookieStore.get(cookieNames.refreshToken)?.value?.trim() || null;
+    return { accessToken, refreshToken };
+  }
+
   const accessToken = cookieStore.get(CUSTOMER_COOKIE_NAMES.accessToken)?.value?.trim() || null;
   const refreshToken = cookieStore.get(CUSTOMER_COOKIE_NAMES.refreshToken)?.value?.trim() || null;
   return { accessToken, refreshToken };
+}
+
+/**
+ * Discovers validated `tenantCode` suffixes from request cookies matching any
+ * of the provided customer cookie prefixes without reading Staff OIDC cookies.
+ */
+export async function getServerCustomerCookieTenantCodes(
+  prefixes: ReadonlyArray<string> = [
+    CUSTOMER_COOKIE_NAMES.accessToken,
+    CUSTOMER_COOKIE_NAMES.refreshToken,
+  ]
+): Promise<string[]> {
+  const cookieStore = await cookies();
+  if (typeof cookieStore.getAll !== 'function') {
+    return [];
+  }
+
+  const tenantCodes = new Set<string>();
+  for (const cookie of cookieStore.getAll()) {
+    for (const prefix of prefixes) {
+      const tenantCode = extractTenantCodeFromPrefixedCookieName(cookie.name, prefix);
+      if (tenantCode) {
+        tenantCodes.add(tenantCode);
+      }
+    }
+  }
+
+  return Array.from(tenantCodes);
+}
+
+/**
+ * Collects all tenant-scoped and legacy global Customer backend token pairs
+ * present on the request for full logout revocation without touching Staff OIDC cookies.
+ */
+export async function getAllServerCustomerTokens(
+  knownTenantCodes: ReadonlyArray<string> = []
+): Promise<TenantServerCustomerTokens[]> {
+  const cookieStore = await cookies();
+  const tokensByTenant = new Map<string | null, ServerCustomerTokens>();
+
+  const recordToken = (
+    tenantCode: string | null,
+    kind: 'accessToken' | 'refreshToken',
+    rawValue: string | undefined
+  ) => {
+    const value = rawValue?.trim() || null;
+    if (!value) {
+      return;
+    }
+    const existing = tokensByTenant.get(tenantCode) ?? { accessToken: null, refreshToken: null };
+    existing[kind] = value;
+    tokensByTenant.set(tenantCode, existing);
+  };
+
+  const tenantCodeSet = new Set<string>();
+  for (const tenantCode of knownTenantCodes) {
+    const parsed = tenantCodeSchema.safeParse(tenantCode);
+    if (parsed.success) {
+      tenantCodeSet.add(parsed.data);
+    }
+  }
+
+  if (typeof cookieStore.getAll === 'function') {
+    for (const cookie of cookieStore.getAll()) {
+      const accessTenant = extractTenantCodeFromPrefixedCookieName(
+        cookie.name,
+        CUSTOMER_COOKIE_NAMES.accessToken
+      );
+      if (accessTenant) {
+        tenantCodeSet.add(accessTenant);
+        recordToken(accessTenant, 'accessToken', cookie.value);
+        continue;
+      }
+      const refreshTenant = extractTenantCodeFromPrefixedCookieName(
+        cookie.name,
+        CUSTOMER_COOKIE_NAMES.refreshToken
+      );
+      if (refreshTenant) {
+        tenantCodeSet.add(refreshTenant);
+        recordToken(refreshTenant, 'refreshToken', cookie.value);
+      }
+    }
+  }
+
+  for (const tenantCode of tenantCodeSet) {
+    const cookieNames = getCustomerTokenCookieNames(tenantCode);
+    recordToken(tenantCode, 'accessToken', cookieStore.get(cookieNames.accessToken)?.value);
+    recordToken(tenantCode, 'refreshToken', cookieStore.get(cookieNames.refreshToken)?.value);
+  }
+
+  recordToken(null, 'accessToken', cookieStore.get(CUSTOMER_COOKIE_NAMES.accessToken)?.value);
+  recordToken(null, 'refreshToken', cookieStore.get(CUSTOMER_COOKIE_NAMES.refreshToken)?.value);
+
+  const results: TenantServerCustomerTokens[] = [];
+  for (const [tenantCode, tokens] of tokensByTenant.entries()) {
+    if (tokens.accessToken || tokens.refreshToken) {
+      results.push({
+        tenantCode,
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      });
+    }
+  }
+
+  return results;
+}
+
+function expireCustomerTenantTokenCookies(response: NextResponse, tenantCode: string): void {
+  const parsed = tenantCodeSchema.safeParse(tenantCode);
+  if (!parsed.success) {
+    return;
+  }
+
+  const cookieNames = getCustomerTokenCookieNames(parsed.data);
+  const expiredOptions = {
+    ...getBaseCustomerCookieOptions(),
+    maxAge: 0,
+    expires: new Date(0),
+  };
+
+  response.cookies.set(cookieNames.accessToken, '', expiredOptions);
+  response.cookies.set(cookieNames.refreshToken, '', expiredOptions);
 }
 
 function pruneStoreToBounds(
   sessionsByTenant: Record<string, CustomerTenantSession>,
   protectedTenantCode: string,
   config: CustomerSessionSecretConfig
-): { store: CustomerSessionStore; signedValue: string } {
+): { store: CustomerSessionStore; signedValue: string; evictedTenantCodes: string[] } {
   const nextSessions = cloneSessionsMap(sessionsByTenant);
   const candidates = Object.values(nextSessions)
     .filter((entry) => entry.tenantCode !== protectedTenantCode)
     .sort((left, right) => Date.parse(left.issuedAt) - Date.parse(right.issuedAt));
+  const evictedTenantCodes: string[] = [];
 
   let store: CustomerSessionStore = {
     v: CUSTOMER_SESSION_VERSION,
@@ -353,6 +531,7 @@ function pruneStoreToBounds(
       break;
     }
     delete nextSessions[oldest.tenantCode];
+    evictedTenantCodes.push(oldest.tenantCode);
     store = {
       v: CUSTOMER_SESSION_VERSION,
       sessionsByTenant: nextSessions,
@@ -360,7 +539,7 @@ function pruneStoreToBounds(
     signedValue = signCustomerSessionStore(store, config);
   }
 
-  return { store, signedValue };
+  return { store, signedValue, evictedTenantCodes };
 }
 
 function writeSessionMetaCookie(response: NextResponse, signedValue: string): void {
@@ -395,11 +574,14 @@ export function upsertCustomerTenantSession(
   const expiresAt = new Date(now.getTime() + CUSTOMER_SESSION_TTL_SECONDS * 1000);
   const normalizedEmail = options.verifiedEmail.trim().toLowerCase();
 
+  const safeTenantCode = assertValidTenantCode(options.tenantCode);
+  const tokenCookieNames = getCustomerTokenCookieNames(safeTenantCode);
+
   const session: CustomerTenantSession = {
     v: CUSTOMER_SESSION_VERSION,
     userId: options.userId,
-    tenantCode: options.tenantCode,
-    ledgerScope: computeLedgerScope(options.userId, options.tenantCode, config.activeSecret),
+    tenantCode: safeTenantCode,
+    ledgerScope: computeLedgerScope(options.userId, safeTenantCode, config.activeSecret),
     verifiedEmail: normalizedEmail,
     ...(options.claimedPhone ? { claimedPhone: options.claimedPhone } : {}),
     source: 'otp',
@@ -408,28 +590,36 @@ export function upsertCustomerTenantSession(
   };
 
   const nextSessions = cloneSessionsMap(options.existingStore?.sessionsByTenant ?? {});
-  nextSessions[options.tenantCode] = session;
+  nextSessions[safeTenantCode] = session;
 
-  const { store, signedValue } = pruneStoreToBounds(nextSessions, options.tenantCode, config);
+  const { store, signedValue, evictedTenantCodes } = pruneStoreToBounds(
+    nextSessions,
+    safeTenantCode,
+    config
+  );
   const baseOptions = getBaseCustomerCookieOptions();
 
   writeSessionMetaCookie(response, signedValue);
-  response.cookies.set(CUSTOMER_COOKIE_NAMES.accessToken, options.accessToken, {
+  response.cookies.set(tokenCookieNames.accessToken, options.accessToken, {
     ...baseOptions,
     maxAge: CUSTOMER_SESSION_TTL_SECONDS,
   });
 
   if (options.refreshToken) {
-    response.cookies.set(CUSTOMER_COOKIE_NAMES.refreshToken, options.refreshToken, {
+    response.cookies.set(tokenCookieNames.refreshToken, options.refreshToken, {
       ...baseOptions,
       maxAge: CUSTOMER_SESSION_TTL_SECONDS,
     });
   } else {
-    response.cookies.set(CUSTOMER_COOKIE_NAMES.refreshToken, '', {
+    response.cookies.set(tokenCookieNames.refreshToken, '', {
       ...baseOptions,
       maxAge: 0,
       expires: new Date(0),
     });
+  }
+
+  for (const evictedTenantCode of evictedTenantCodes) {
+    expireCustomerTenantTokenCookies(response, evictedTenantCode);
   }
 
   return { store, session };
@@ -465,8 +655,11 @@ export function slideCustomerTenantSession(
 
   const nextSessions = cloneSessionsMap(store.sessionsByTenant);
   nextSessions[tenantCode] = updated;
-  const { signedValue } = pruneStoreToBounds(nextSessions, tenantCode, config);
+  const { signedValue, evictedTenantCodes } = pruneStoreToBounds(nextSessions, tenantCode, config);
   writeSessionMetaCookie(response, signedValue);
+  for (const evictedTenantCode of evictedTenantCodes) {
+    expireCustomerTenantTokenCookies(response, evictedTenantCode);
+  }
 
   return updated;
 }
@@ -498,15 +691,19 @@ export function setCustomerClaimedPhone(
 
   const nextSessions = cloneSessionsMap(store.sessionsByTenant);
   nextSessions[tenantCode] = updated;
-  const { signedValue } = pruneStoreToBounds(nextSessions, tenantCode, config);
+  const { signedValue, evictedTenantCodes } = pruneStoreToBounds(nextSessions, tenantCode, config);
   writeSessionMetaCookie(response, signedValue);
+  for (const evictedTenantCode of evictedTenantCodes) {
+    expireCustomerTenantTokenCookies(response, evictedTenantCode);
+  }
 
   return updated;
 }
 
 /**
- * Removes a single Tenant entry from `nt_customer_session_meta`. When no Tenants
- * remain, expires all `nt_customer_*` cookies cleanly.
+ * Removes a single Tenant entry from `nt_customer_session_meta` and expires that
+ * Tenant's token cookies. When no Tenants remain, expires all `nt_customer_*`
+ * cookies (including legacy global token cookies) cleanly.
  */
 export function clearCustomerTenantSession(
   response: NextResponse,
@@ -519,9 +716,11 @@ export function clearCustomerTenantSession(
 
   const remainingKeys = Object.keys(nextSessions);
   if (remainingKeys.length === 0) {
-    clearAllCustomerSessionCookies(response);
+    clearAllCustomerSessionCookies(response, { tenantCodes: [tenantCode] });
     return { remainingTenantCount: 0 };
   }
+
+  expireCustomerTenantTokenCookies(response, tenantCode);
 
   const config = resolveSecretConfig(options.secretConfig);
   const signedValue = signCustomerSessionStore(
@@ -532,11 +731,18 @@ export function clearCustomerTenantSession(
   return { remainingTenantCount: remainingKeys.length };
 }
 
+export interface ClearAllCustomerSessionCookiesOptions {
+  tenantCodes?: ReadonlyArray<string>;
+}
+
 /**
- * Expires all `nt_customer_*` httpOnly cookies without reading or modifying
- * Tenant Staff OIDC cookies.
+ * Expires all specified tenant-scoped and legacy global `nt_customer_*` httpOnly
+ * cookies without reading or modifying Tenant Staff OIDC cookies.
  */
-export function clearAllCustomerSessionCookies(response: NextResponse): void {
+export function clearAllCustomerSessionCookies(
+  response: NextResponse,
+  options: ClearAllCustomerSessionCookiesOptions = {}
+): void {
   const expiredOptions = {
     ...getBaseCustomerCookieOptions(),
     maxAge: 0,
@@ -546,4 +752,16 @@ export function clearAllCustomerSessionCookies(response: NextResponse): void {
   response.cookies.set(CUSTOMER_COOKIE_NAMES.accessToken, '', expiredOptions);
   response.cookies.set(CUSTOMER_COOKIE_NAMES.refreshToken, '', expiredOptions);
   response.cookies.set(CUSTOMER_COOKIE_NAMES.sessionMeta, '', expiredOptions);
+
+  const uniqueTenants = new Set<string>();
+  for (const tenantCode of options.tenantCodes ?? []) {
+    const parsed = tenantCodeSchema.safeParse(tenantCode);
+    if (parsed.success) {
+      uniqueTenants.add(parsed.data);
+    }
+  }
+
+  for (const tenantCode of uniqueTenants) {
+    expireCustomerTenantTokenCookies(response, tenantCode);
+  }
 }

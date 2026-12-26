@@ -11,6 +11,9 @@ import {
   CUSTOMER_COOKIE_NAMES,
   CUSTOMER_SESSION_TTL_SECONDS,
   type CustomerSessionStore,
+  getAllServerCustomerTokens,
+  getCustomerTokenCookieNames,
+  getServerCustomerCookieTenantCodes,
   getServerCustomerSessionForTenant,
   getServerCustomerSessionStore,
   getServerCustomerTokens,
@@ -29,10 +32,12 @@ import {
 } from './customer-session';
 
 const mockCookieGet = jest.fn();
+const mockCookieGetAll = jest.fn();
 
 jest.mock('next/headers', () => ({
   cookies: jest.fn(async () => ({
     get: mockCookieGet,
+    getAll: mockCookieGetAll,
   })),
 }));
 
@@ -44,6 +49,11 @@ function stubCookies(values: Record<string, string | undefined>) {
     const value = values[name];
     return value === undefined ? undefined : { name, value };
   });
+  mockCookieGetAll.mockImplementation(() =>
+    Object.entries(values)
+      .filter((entry): entry is [string, string] => entry[1] !== undefined)
+      .map(([name, value]) => ({ name, value }))
+  );
 }
 
 function findSetCookie(setCookies: string[], name: string): string | undefined {
@@ -137,6 +147,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
   beforeEach(() => {
     process.env = { ...originalEnv, CUSTOMER_SESSION_SECRET: SECRET_V1 };
     mockCookieGet.mockReset();
+    mockCookieGetAll.mockReset();
   });
 
   afterEach(() => {
@@ -158,13 +169,17 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     });
 
     const cookiesA = responseA.headers.getSetCookie();
+    const alphaTokenCookies = getCustomerTokenCookieNames('pk-alpha');
+    const betaTokenCookies = getCustomerTokenCookieNames('pk-beta');
     const metaHeaderA = findSetCookie(cookiesA, CUSTOMER_COOKIE_NAMES.sessionMeta);
     expect(metaHeaderA).toContain('HttpOnly');
     expect(metaHeaderA?.toLowerCase()).toContain('samesite=lax');
     expect(metaHeaderA).toContain('Path=/');
     expect(metaHeaderA).toContain(`Max-Age=${CUSTOMER_SESSION_TTL_SECONDS}`);
-    expect(findSetCookie(cookiesA, CUSTOMER_COOKIE_NAMES.accessToken)).toContain('HttpOnly');
-    expect(findSetCookie(cookiesA, CUSTOMER_COOKIE_NAMES.refreshToken)).toContain('HttpOnly');
+    expect(findSetCookie(cookiesA, alphaTokenCookies.accessToken)).toContain('HttpOnly');
+    expect(findSetCookie(cookiesA, alphaTokenCookies.refreshToken)).toContain('HttpOnly');
+    expect(findSetCookie(cookiesA, CUSTOMER_COOKIE_NAMES.accessToken)).toBeUndefined();
+    expect(findSetCookie(cookiesA, CUSTOMER_COOKIE_NAMES.refreshToken)).toBeUndefined();
 
     // Verify zero Staff cookies are touched
     expect(findSetCookie(cookiesA, 'nt_access_token')).toBeUndefined();
@@ -185,20 +200,26 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
       secretConfig: config,
     });
 
+    const cookiesB = responseB.headers.getSetCookie();
     expect(Object.keys(resultB.store.sessionsByTenant).sort()).toEqual(['pk-alpha', 'pk-beta']);
     expect(resultB.store.sessionsByTenant['pk-alpha']).toEqual(resultA.session);
     expect(resultB.session.verifiedEmail).toBe('beta@example.vn');
     expect(resultB.session.ledgerScope).not.toBe(resultA.session.ledgerScope);
-    expect(
-      findSetCookie(responseB.headers.getSetCookie(), CUSTOMER_COOKIE_NAMES.refreshToken)
-    ).toContain('Max-Age=0');
+    expect(findSetCookie(cookiesB, betaTokenCookies.accessToken)).toContain(
+      'eyJhbGciOiJSUzI1NiJ9.real.tokenB'
+    );
+    expect(findSetCookie(cookiesB, betaTokenCookies.refreshToken)).toContain('Max-Age=0');
+    // Tenant A's token cookies are untouched when signing into Tenant B
+    expect(findSetCookie(cookiesB, alphaTokenCookies.accessToken)).toBeUndefined();
+    expect(findSetCookie(cookiesB, alphaTokenCookies.refreshToken)).toBeUndefined();
   });
 
-  it('sets Secure attribute in production and bounds stored Tenants to MAX_TENANT_SESSIONS and MAX_SESSION_COOKIE_BYTES', () => {
+  it('sets Secure attribute in production, bounds stored Tenants, and expires evicted Tenant token cookies', () => {
     process.env = { ...originalEnv, NODE_ENV: 'production', CUSTOMER_SESSION_SECRET: SECRET_V1 };
 
     let store: CustomerSessionStore = { v: 1, sessionsByTenant: {} };
     let lastCookieHeader: string | undefined;
+    const evictedHeaders: string[] = [];
 
     for (let i = 0; i < MAX_TENANT_SESSIONS + 3; i += 1) {
       const response = NextResponse.json({ ok: true });
@@ -212,10 +233,11 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
         secretConfig: config,
       });
       store = res.store;
-      lastCookieHeader = findSetCookie(
-        response.headers.getSetCookie(),
-        CUSTOMER_COOKIE_NAMES.sessionMeta
-      );
+      const setCookies = response.headers.getSetCookie();
+      lastCookieHeader = findSetCookie(setCookies, CUSTOMER_COOKIE_NAMES.sessionMeta);
+      if (i === MAX_TENANT_SESSIONS) {
+        evictedHeaders.push(...setCookies);
+      }
     }
 
     expect(lastCookieHeader).toContain('Secure');
@@ -225,13 +247,18 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
       store.sessionsByTenant[`tenant-${String(MAX_TENANT_SESSIONS + 2).padStart(2, '0')}`]
     ).toBeDefined();
 
+    // Evicted tenant-00 token cookies must be explicitly expired
+    const evictedNames = getCustomerTokenCookieNames('tenant-00');
+    expect(findSetCookie(evictedHeaders, evictedNames.accessToken)).toContain('Max-Age=0');
+    expect(findSetCookie(evictedHeaders, evictedNames.refreshToken)).toContain('Max-Age=0');
+
     const encodedCookieValue = extractCookieValue(lastCookieHeader ?? '');
     expect(Buffer.byteLength(encodedCookieValue, 'utf8')).toBeLessThanOrEqual(
       MAX_SESSION_COOKIE_BYTES
     );
   });
 
-  it('distinguishes authenticated, expired, and unauthenticated Tenant sessions and reads tokens safely', async () => {
+  it('distinguishes authenticated, expired, and unauthenticated Tenant sessions and reads tenant-scoped and legacy tokens safely', async () => {
     const response = NextResponse.json({ ok: true });
     const issuedAt = new Date('2026-01-01T00:00:00.000Z');
     const created = upsertCustomerTenantSession(response, {
@@ -248,18 +275,49 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     const metaCookieValue = extractCookieValue(
       findSetCookie(response.headers.getSetCookie(), CUSTOMER_COOKIE_NAMES.sessionMeta) ?? ''
     );
+    const alphaNames = getCustomerTokenCookieNames('pk-alpha');
+    const betaNames = getCustomerTokenCookieNames('pk-beta');
 
     stubCookies({
       nt_customer_session_meta: metaCookieValue,
-      nt_customer_access_token: 'eyJhbGciOiJSUzI1NiJ9.access',
-      nt_customer_refresh_token: 'refresh-xyz',
+      [alphaNames.accessToken]: 'eyJhbGciOiJSUzI1NiJ9.access',
+      [alphaNames.refreshToken]: 'refresh-xyz',
+      [betaNames.accessToken]: 'eyJhbGciOiJSUzI1NiJ9.betaAccess',
+      nt_customer_access_token: 'eyJhbGciOiJSUzI1NiJ9.legacyAccess',
+      nt_customer_refresh_token: 'legacy-refresh',
       nt_access_token: 'staff-token-ignored',
     });
 
-    expect(await getServerCustomerTokens()).toEqual({
+    expect(await getServerCustomerTokens('pk-alpha')).toEqual({
       accessToken: 'eyJhbGciOiJSUzI1NiJ9.access',
       refreshToken: 'refresh-xyz',
     });
+    expect(await getServerCustomerTokens('pk-beta')).toEqual({
+      accessToken: 'eyJhbGciOiJSUzI1NiJ9.betaAccess',
+      refreshToken: null,
+    });
+    expect(await getServerCustomerTokens()).toEqual({
+      accessToken: 'eyJhbGciOiJSUzI1NiJ9.legacyAccess',
+      refreshToken: 'legacy-refresh',
+    });
+    expect(await getServerCustomerCookieTenantCodes()).toEqual(['pk-alpha', 'pk-beta']);
+    expect(await getAllServerCustomerTokens(['pk-alpha'])).toEqual([
+      {
+        tenantCode: 'pk-alpha',
+        accessToken: 'eyJhbGciOiJSUzI1NiJ9.access',
+        refreshToken: 'refresh-xyz',
+      },
+      {
+        tenantCode: 'pk-beta',
+        accessToken: 'eyJhbGciOiJSUzI1NiJ9.betaAccess',
+        refreshToken: null,
+      },
+      {
+        tenantCode: null,
+        accessToken: 'eyJhbGciOiJSUzI1NiJ9.legacyAccess',
+        refreshToken: 'legacy-refresh',
+      },
+    ]);
 
     const active = await getServerCustomerSessionForTenant('pk-alpha', {
       now: new Date('2026-06-01T00:00:00.000Z'),
@@ -359,19 +417,26 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
       })
     ).toBeNull();
 
-    // Clear only pk-alpha -> pk-beta remains intact
+    // Clear only pk-alpha -> expires pk-alpha token cookies while pk-beta remains intact
+    const alphaNames = getCustomerTokenCookieNames('pk-alpha');
+    const betaNames = getCustomerTokenCookieNames('pk-beta');
     const logoutARes = NextResponse.json({ ok: true });
     const clearedA = clearCustomerTenantSession(logoutARes, afterB.store, 'pk-alpha', {
       secretConfig: config,
     });
     expect(clearedA.remainingTenantCount).toBe(1);
+    const logoutACookies = logoutARes.headers.getSetCookie();
+    expect(findSetCookie(logoutACookies, alphaNames.accessToken)).toContain('Max-Age=0');
+    expect(findSetCookie(logoutACookies, alphaNames.refreshToken)).toContain('Max-Age=0');
+    expect(findSetCookie(logoutACookies, betaNames.accessToken)).toBeUndefined();
+    expect(findSetCookie(logoutACookies, betaNames.refreshToken)).toBeUndefined();
     const metaAfterLogoutA = extractCookieValue(
-      findSetCookie(logoutARes.headers.getSetCookie(), CUSTOMER_COOKIE_NAMES.sessionMeta) ?? ''
+      findSetCookie(logoutACookies, CUSTOMER_COOKIE_NAMES.sessionMeta) ?? ''
     );
     const storeAfterLogoutA = verifyCustomerSessionStore(metaAfterLogoutA, config);
     expect(Object.keys(storeAfterLogoutA?.sessionsByTenant ?? {})).toEqual(['pk-beta']);
 
-    // Clear last remaining Tenant -> expires all 3 Customer cookies
+    // Clear last remaining Tenant -> expires pk-beta token cookies and all legacy global Customer cookies
     const logoutBRes = NextResponse.json({ ok: true });
     const clearedB = clearCustomerTenantSession(
       logoutBRes,
@@ -382,14 +447,24 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
       }
     );
     expect(clearedB.remainingTenantCount).toBe(0);
-    for (const cookieName of Object.values(CUSTOMER_COOKIE_NAMES)) {
-      expect(findSetCookie(logoutBRes.headers.getSetCookie(), cookieName)).toContain('Max-Age=0');
+    const logoutBCookies = logoutBRes.headers.getSetCookie();
+    for (const cookieName of [
+      ...Object.values(CUSTOMER_COOKIE_NAMES),
+      betaNames.accessToken,
+      betaNames.refreshToken,
+    ]) {
+      expect(findSetCookie(logoutBCookies, cookieName)).toContain('Max-Age=0');
     }
 
-    // Explicit clearAllCustomerSessionCookies leaves Staff cookies untouched
+    // Explicit clearAllCustomerSessionCookies expires tenant-scoped + legacy cookies and leaves Staff cookies untouched
     const clearAllRes = NextResponse.json({ ok: true });
-    clearAllCustomerSessionCookies(clearAllRes);
+    clearAllCustomerSessionCookies(clearAllRes, { tenantCodes: ['pk-alpha', 'pk-beta'] });
     const clearAllCookies = clearAllRes.headers.getSetCookie();
+    expect(findSetCookie(clearAllCookies, alphaNames.accessToken)).toContain('Max-Age=0');
+    expect(findSetCookie(clearAllCookies, betaNames.refreshToken)).toContain('Max-Age=0');
+    expect(findSetCookie(clearAllCookies, CUSTOMER_COOKIE_NAMES.accessToken)).toContain(
+      'Max-Age=0'
+    );
     expect(findSetCookie(clearAllCookies, 'nt_access_token')).toBeUndefined();
     expect(findSetCookie(clearAllCookies, 'nt_refresh_token')).toBeUndefined();
     expect(findSetCookie(clearAllCookies, 'nt_session_meta')).toBeUndefined();
