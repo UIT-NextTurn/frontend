@@ -5,6 +5,7 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { type ReactNode, useState } from 'react';
 
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 interface AppProvidersProps {
   children: ReactNode;
@@ -26,7 +27,9 @@ export function AppProviders({ children }: AppProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <NuqsAdapter>
-        <LiveAnnouncerProvider>{children}</LiveAnnouncerProvider>
+        <TooltipProvider disableHoverableContent={false}>
+          <LiveAnnouncerProvider>{children}</LiveAnnouncerProvider>
+        </TooltipProvider>
       </NuqsAdapter>
     </QueryClientProvider>
   );

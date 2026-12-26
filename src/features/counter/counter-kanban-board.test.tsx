@@ -1,9 +1,30 @@
-import { render, screen, within } from '@testing-library/react';
+import {
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+  type RenderOptions,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement, ReactNode } from 'react';
+
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 import type { CounterBoardTicket } from './counter-snapshot.schema';
 import { CallingTicketCard, ServingTicketCard, WaitingTicketCard } from './counter-ticket-cards';
 import { CounterKanbanBoard, type CounterKanbanBoardProps } from './counter-kanban-board';
+
+function TooltipWrapper({ children }: { children: ReactNode }) {
+  return (
+    <TooltipProvider delayDuration={0} disableHoverableContent={false}>
+      {children}
+    </TooltipProvider>
+  );
+}
+
+function render(ui: ReactElement, options?: RenderOptions) {
+  return rtlRender(ui, { wrapper: TooltipWrapper, ...options });
+}
 
 function makeTicket(overrides: Partial<CounterBoardTicket> = {}): CounterBoardTicket {
   return {
@@ -343,34 +364,31 @@ describe('CounterKanbanBoard', () => {
     );
 
     const lockedCard = screen.getByTestId('calling-card-t-call-locked');
-    const lockedWrapper = within(lockedCard).getByTestId('no-show-wrapper-t-call-locked');
-    expect(lockedWrapper).not.toHaveAttribute('aria-disabled');
     const lockedButton = within(lockedCard).getByRole('button', { name: 'Vắng mặt' });
     expect(lockedButton).toHaveAttribute('aria-disabled', 'true');
     expect(lockedButton).toBeEnabled();
-    expect(lockedButton).toHaveAttribute('aria-describedby', 'no-show-tooltip-t-call-locked');
-    const tooltip = within(lockedCard).getByRole('tooltip');
-    expect(tooltip).toHaveAttribute('id', 'no-show-tooltip-t-call-locked');
-    expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
-    expect(tooltip).toHaveAttribute('data-state', 'closed');
-    expect(tooltip.className).toContain('hidden');
-    expect(tooltip.className).not.toContain('pointer-events-none');
+    expect(lockedButton).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     expect(
       within(lockedCard).queryByText('Chưa đủ điều kiện vắng mặt', { selector: 'p' })
     ).toBeNull();
 
     await user.hover(lockedButton);
-    expect(tooltip).toHaveAttribute('data-state', 'open');
-    expect(tooltip.className).toContain('block');
+    const tooltip = await screen.findByRole('tooltip');
+    const tooltipContent = screen.getByTestId('no-show-tooltip-t-call-locked');
+    expect(tooltip).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    expect(lockedButton).toHaveAttribute('aria-describedby', tooltip.id);
+    expect(tooltipContent.className).not.toContain('pointer-events-none');
 
-    await user.hover(tooltip);
-    expect(tooltip).toHaveAttribute('data-state', 'open');
+    await user.hover(tooltipContent);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
-    expect(tooltip).toHaveAttribute('data-state', 'closed');
-    expect(tooltip.className).toContain('hidden');
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
 
-    await user.unhover(tooltip);
+    await user.unhover(lockedButton);
 
     rerender(
       <CounterKanbanBoard
@@ -380,19 +398,16 @@ describe('CounterKanbanBoard', () => {
         })}
       />
     );
-    expect(
-      within(screen.getByTestId('calling-card-t-call-locked')).getByTestId(
-        'no-show-wrapper-t-call-locked'
-      )
-    ).not.toHaveAttribute('aria-disabled');
-    expect(
-      within(screen.getByTestId('calling-card-t-call-locked')).getByRole('button', {
+    const unlockedButton = within(screen.getByTestId('calling-card-t-call-locked')).getByRole(
+      'button',
+      {
         name: 'Vắng mặt',
-      })
-    ).toBeEnabled();
-    expect(
-      within(screen.getByTestId('calling-card-t-call-locked')).queryByRole('tooltip')
-    ).not.toBeInTheDocument();
+      }
+    );
+    expect(unlockedButton).toBeEnabled();
+    expect(unlockedButton).not.toHaveAttribute('aria-disabled');
+    await user.hover(unlockedButton);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('exposes Alt+ aria-keyshortcuts when enabled, omits them when disabled, and keeps visible focus rings', () => {
@@ -455,7 +470,8 @@ describe('CounterKanbanBoard', () => {
     ).not.toHaveAttribute('aria-keyshortcuts');
   });
 
-  it('styles Vắng mặt with the destructive variant while keeping locked state and tooltip intact', () => {
+  it('styles Vắng mặt with the destructive variant while keeping locked state and tooltip intact', async () => {
+    const user = userEvent.setup();
     const lockedCall = makeTicket({
       id: 't-call-locked',
       ticketCode: 'B-020',
@@ -482,7 +498,8 @@ describe('CounterKanbanBoard', () => {
     const lockedNoShow = within(lockedCard).getByRole('button', { name: 'Vắng mặt' });
     expect(lockedNoShow.className).toContain('bg-nt-crimson-ink');
     expect(lockedNoShow).toHaveAttribute('aria-disabled', 'true');
-    expect(within(lockedCard).getByRole('tooltip')).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
+    await user.hover(lockedNoShow);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Chưa đủ điều kiện vắng mặt');
   });
 
   it('shows spinner, pending label, and aria-busy only on the active pending button while disabling siblings', () => {
@@ -548,7 +565,8 @@ describe('CounterKanbanBoard', () => {
     expect(completeBtn.querySelector('svg.animate-spin')).not.toBeNull();
   });
 
-  it('renders a guided CALLING action footer that emphasizes Gọi lại while locked and Vắng mặt once unlocked', () => {
+  it('renders a guided CALLING action footer that emphasizes Gọi lại while locked and Vắng mặt once unlocked', async () => {
+    const user = userEvent.setup();
     const callingProgress = makeTicket({
       id: 't-call-progress',
       ticketCode: 'A014',
@@ -580,11 +598,10 @@ describe('CounterKanbanBoard', () => {
       'data-recommended',
       'true'
     );
-    expect(within(card).getByRole('button', { name: 'Vắng mặt' })).toHaveAttribute(
-      'data-recommended',
-      'false'
-    );
-    expect(within(card).getByRole('tooltip')).toHaveTextContent(
+    const noShowButton = within(card).getByRole('button', { name: 'Vắng mặt' });
+    expect(noShowButton).toHaveAttribute('data-recommended', 'false');
+    await user.hover(noShowButton);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
       'Chưa đủ điều kiện vắng mặt. Gọi lại thêm 2 lần hoặc chờ 01:45 để mở khóa.'
     );
 
