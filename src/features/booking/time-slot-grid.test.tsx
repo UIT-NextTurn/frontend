@@ -119,4 +119,58 @@ describe('TimeSlotGrid', () => {
       screen.getByText('Dịch vụ hiện không còn khung giờ trống cho ngày đã chọn.')
     ).toBeInTheDocument();
   });
+
+  it('renders non-color selection indicators only on the selected slot button', () => {
+    const slots = [
+      makeSlot({ id: 'slot-1', slotStart: '09:00:00', slotEnd: '09:30:00' }),
+      makeSlot({ id: 'slot-2', slotStart: '10:00:00', slotEnd: '10:30:00' }),
+    ];
+
+    const { rerender } = render(
+      <TimeSlotGrid
+        slots={slots}
+        selectedSlotId="slot-1"
+        selectedServicePointId={null}
+        onSelectSlot={jest.fn()}
+      />
+    );
+
+    const firstButton = screen.getByRole('button', { name: /09:00 - 09:30/i });
+    const secondButton = screen.getByRole('button', { name: /10:00 - 10:30/i });
+
+    expect(firstButton).toHaveAttribute('aria-pressed', 'true');
+    expect(firstButton.className).toMatch(/\bring-1\b/);
+    expect(firstButton.className).toMatch(/\bring-inset\b/);
+    expect(firstButton.className).toMatch(/\bring-nt-tenant-brand\b/);
+    expect(firstButton.className).toMatch(/\bforced-colors:border-2\b/);
+
+    const firstIndicator = firstButton.querySelector('[data-selected-indicator="true"]');
+    expect(firstIndicator).not.toBeNull();
+    expect(firstIndicator).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('09:00 - 09:30').parentElement?.className).toMatch(/\bfont-bold\b/);
+
+    expect(secondButton).toHaveAttribute('aria-pressed', 'false');
+    expect(secondButton.className).not.toMatch(/\bring-1\b/);
+    expect(secondButton.querySelector('[data-selected-indicator="true"]')).toBeNull();
+    expect(screen.getByText('10:00 - 10:30').parentElement?.className).toMatch(/\bfont-medium\b/);
+
+    rerender(
+      <TimeSlotGrid
+        slots={slots}
+        selectedSlotId="slot-2"
+        selectedServicePointId={null}
+        onSelectSlot={jest.fn()}
+      />
+    );
+
+    expect(firstButton).toHaveAttribute('aria-pressed', 'false');
+    expect(firstButton.querySelector('[data-selected-indicator="true"]')).toBeNull();
+    expect(screen.getByText('09:00 - 09:30').parentElement?.className).toMatch(/\bfont-medium\b/);
+
+    expect(secondButton).toHaveAttribute('aria-pressed', 'true');
+    const secondIndicator = secondButton.querySelector('[data-selected-indicator="true"]');
+    expect(secondIndicator).not.toBeNull();
+    expect(secondIndicator).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('10:00 - 10:30').parentElement?.className).toMatch(/\bfont-bold\b/);
+  });
 });
