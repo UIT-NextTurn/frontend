@@ -18,7 +18,7 @@ import { usePublicTicketStream } from '@/features/tickets/use-public-ticket-stre
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatLocalWorkDate, recordTicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
 import { readTicketAccessToken } from '@/lib/tickets/ticket-access-token';
-import type { SseEventSourceFactory, SseTimerApi } from '@/lib/sse/lifecycle';
+import type { SseEventSourceFactory } from '@/lib/sse/lifecycle';
 import {
   isTerminalTicketStatus,
   type PublicTicketSnapshotFetcher,
@@ -33,7 +33,6 @@ export interface PerforatedTicketViewProps {
   tenantName: string;
   initialTicket: ProjectedPublicTicket;
   eventSourceFactory?: SseEventSourceFactory;
-  timers?: SseTimerApi;
   gracePeriodMs?: number;
   fetchSnapshot?: PublicTicketSnapshotFetcher;
 }
@@ -92,7 +91,6 @@ export function PerforatedTicketView({
   tenantName,
   initialTicket,
   eventSourceFactory,
-  timers,
   gracePeriodMs,
   fetchSnapshot,
 }: PerforatedTicketViewProps) {
@@ -113,7 +111,6 @@ export function PerforatedTicketView({
     ticketAccessToken,
     enabled: !initialTerminal,
     eventSourceFactory,
-    timers,
     gracePeriodMs,
     fetchSnapshot,
   });
