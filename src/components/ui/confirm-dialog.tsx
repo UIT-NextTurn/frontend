@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertCircle, Loader2 } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 
 import {
   AlertDialog,
@@ -28,12 +28,11 @@ export interface ConfirmDialogProps {
   onCloseAutoFocus?: (event: Event) => void;
 }
 
-const ENTER_PASSTHROUGH_SELECTOR = 'input, textarea, select, a[href], [contenteditable]';
-
 /**
  * Operational confirmation modal supporting `role="alertdialog"`, the ISS-008
  * Signal Amber warning circle (`40px` `--nt-amber-border` circle with white `!`),
- * initial confirm-button focus, `Enter` confirmation, and `Escape` cancellation.
+ * initial confirm-button focus (enabling native `Enter` activation on the focused
+ * button), and `Escape` cancellation via Radix `AlertDialog`.
  */
 export function ConfirmDialog({
   open,
@@ -52,45 +51,6 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.repeat) {
-        return;
-      }
-      if (event.key === 'Escape' && event.target === window) {
-        if (!isPending) {
-          event.preventDefault();
-          onCancel();
-        }
-        return;
-      }
-      if (event.key === 'Enter') {
-        if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
-          return;
-        }
-        if (isPending || confirmDisabled) {
-          return;
-        }
-        const activeElement = document.activeElement;
-        if (
-          activeElement === cancelButtonRef.current ||
-          (activeElement instanceof Element &&
-            activeElement.closest(ENTER_PASSTHROUGH_SELECTOR) !== null)
-        ) {
-          return;
-        }
-        event.preventDefault();
-        onConfirm();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, isPending, confirmDisabled, onCancel, onConfirm]);
 
   return (
     <AlertDialog
