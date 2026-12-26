@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
+import { syncVerifiedAppointmentToLedger } from '@/lib/ledger/customer-ledger';
 
 import { AppointmentLookupForm } from './appointment-lookup-form';
 import type { AppointmentPresentation } from './appointment.schema';
@@ -50,6 +51,7 @@ export function AppointmentLookupExperience({
             presentation={presentation}
             {...(initialCode ? { initialCode } : {})}
             onResolved={(data) => {
+              void syncVerifiedAppointmentToLedger(tenantSlug, data.appointment);
               router.push(
                 `/${encodeURIComponent(tenantSlug)}/appointments/${encodeURIComponent(
                   data.appointment.appointmentCode

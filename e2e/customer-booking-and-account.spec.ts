@@ -466,6 +466,33 @@ test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, an
       c.name.startsWith('nt_customer_')
     );
     expect(remainingCustomerCookies).toHaveLength(0);
+
+    // 6. Re-authenticate via inline Email OTP on /account, look up the Appointment, and verify /account restores it.
+    await page.getByLabel('Email nhận mã').fill('account.sync@example.vn');
+    await page.getByRole('button', { name: 'Gửi mã xác minh' }).click();
+    await page.getByLabel('Mã xác minh (6 chữ số)').fill('222222');
+    await page.getByRole('button', { name: 'Xác nhận mã' }).click();
+    await expect(page.getByText('Chưa có lịch hẹn nào trên thiết bị này.')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await page.getByLabel('Mã lịch hẹn').fill('APT-20261220-0001');
+    await page.getByLabel('Số điện thoại').fill('0905556666');
+    await page.getByRole('button', { name: 'Tra cứu lịch hẹn', exact: true }).click();
+    await page.waitForURL('**/pk-alpha/appointments/APT-20261220-0001');
+    await expect(page.getByText('Khám tổng quát')).toBeVisible({ timeout: 15_000 });
+
+    await page.waitForFunction(() => {
+      const raw = window.localStorage.getItem('nt.ledger.v1');
+      return Boolean(raw && raw.includes('APT-20261220-0001'));
+    });
+
+    await page.getByRole('link', { name: 'Xem tài khoản' }).click();
+    await page.waitForURL('**/pk-alpha/account');
+
+    const restoredCard = page.getByTestId('ledger-card-APT-20261220-0001');
+    await expect(restoredCard).toBeVisible({ timeout: 15_000 });
+    await expect(restoredCard).toContainText('Đã xác nhận', { timeout: 15_000 });
   });
 
   test('selects bookable calendar dates, blocks no-slot dates, and reschedules on appointment detail without horizontal overflow', async ({

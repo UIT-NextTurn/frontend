@@ -1,5 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+
+import { inspectCustomerSession } from '@/features/customer-auth/customer-otp-client';
+import { readLedgerEntries } from '@/lib/ledger/customer-ledger';
 
 import { lookupAppointment } from './appointment-api';
 import { AppointmentLookupExperience } from './appointment-lookup-experience';
@@ -19,7 +22,16 @@ jest.mock('./appointment-api', () => {
   };
 });
 
+jest.mock('@/features/customer-auth/customer-otp-client', () => {
+  const actual = jest.requireActual('@/features/customer-auth/customer-otp-client');
+  return {
+    ...actual,
+    inspectCustomerSession: jest.fn(),
+  };
+});
+
 const mockLookup = jest.mocked(lookupAppointment);
+const mockInspectSession = jest.mocked(inspectCustomerSession);
 
 const confirmationData: AppointmentConfirmationData = {
   appointment: {
@@ -41,13 +53,33 @@ const confirmationData: AppointmentConfirmationData = {
 
 describe('AppointmentLookupExperience', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     mockLookup.mockReset();
     mockPush.mockReset();
+    mockInspectSession.mockReset();
+    mockInspectSession.mockResolvedValue({
+      status: 'unauthenticated',
+      tenantCode: 'pk-alpha',
+      session: null,
+    });
   });
 
-  it('navigates to the confirmation route after a successful lookup', async () => {
+  it('navigates to the confirmation route after a successful lookup and syncs to ledger when authenticated', async () => {
     const user = userEvent.setup();
     mockLookup.mockResolvedValue(confirmationData);
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: {
+        tenantCode: 'pk-alpha',
+        ledgerScope: 'scope-lookup',
+        verifiedEmail: 'guest@example.vn',
+        claimedPhone: '0912345678',
+        source: 'otp',
+        issuedAt: '2026-12-01T10:00:00.000Z',
+        expiresAt: '2099-01-15T10:00:00.000Z',
+      },
+    });
 
     render(<AppointmentLookupExperience tenantSlug="pk-alpha" />);
 
@@ -58,6 +90,9 @@ describe('AppointmentLookupExperience', () => {
     await user.click(screen.getByRole('button', { name: 'Tra cứu lịch hẹn' }));
 
     expect(mockPush).toHaveBeenCalledWith('/pk-alpha/appointments/APT-20261211-0007');
+    await waitFor(() => {
+      expect(readLedgerEntries('scope-lookup')).toHaveLength(1);
+    });
   });
 
   it('keeps Widget mode free of web-only navigation', () => {
