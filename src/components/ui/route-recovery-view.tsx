@@ -1,13 +1,12 @@
 import { AlertTriangle, FileQuestion, Home, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
-export type RecoveryMode = 'operational' | 'customer' | 'lobby' | 'platform' | 'widget';
+export type RecoveryMode = 'operational' | 'customer' | 'platform' | 'widget';
 export type RecoveryKind = 'error' | 'not-found';
 
 export interface RecoveryLinkAction {
@@ -29,7 +28,6 @@ export interface RouteRecoveryViewProps {
   onRetry?: () => void;
   primaryAction?: RecoveryLinkAction;
   secondaryAction?: RecoveryLinkAction;
-  footerNote?: ReactNode;
 }
 
 function getContainerClassName(mode: RecoveryMode, contained: boolean): string {
@@ -40,11 +38,6 @@ function getContainerClassName(mode: RecoveryMode, contained: boolean): string {
   const heightClass = contained ? 'min-h-[60vh]' : 'min-h-screen';
 
   switch (mode) {
-    case 'lobby':
-      return cn(
-        'flex flex-col items-center justify-center bg-nt-lobby-bg px-6 py-12 text-nt-lobby-ink',
-        heightClass
-      );
     case 'platform':
       return cn(
         'flex flex-col items-center justify-center bg-nt-platform-canvas px-4 py-10 text-nt-ink sm:px-6',
@@ -66,8 +59,6 @@ function getContainerClassName(mode: RecoveryMode, contained: boolean): string {
 
 function getCardClassName(mode: RecoveryMode): string {
   switch (mode) {
-    case 'lobby':
-      return 'w-full max-w-xl border-nt-lobby-divider bg-nt-lobby-panel text-nt-lobby-ink';
     case 'platform':
       return 'w-full max-w-[500px] border-nt-rule bg-nt-platform-surface text-nt-ink';
     case 'customer':
@@ -81,9 +72,6 @@ function getCardClassName(mode: RecoveryMode): string {
 }
 
 function getEyebrowClassName(mode: RecoveryMode, kind: RecoveryKind): string {
-  if (mode === 'lobby') {
-    return 'bg-nt-lobby-call-beacon text-nt-ink';
-  }
   if (mode === 'platform') {
     return 'bg-nt-platform-accent-wash text-nt-platform-accent-strong';
   }
@@ -104,17 +92,13 @@ function getPrimaryButtonClassName(mode: RecoveryMode): string | undefined {
   if (mode === 'customer' || mode === 'widget') {
     return 'bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand hover:opacity-90';
   }
-  if (mode === 'lobby') {
-    return 'bg-nt-lobby-call-beacon text-nt-ink hover:bg-nt-lobby-call-beacon hover:opacity-90';
-  }
   return undefined;
 }
 
 function renderActionLink(
   action: RecoveryLinkAction,
   variant: ButtonProps['variant'],
-  extraClassName?: string,
-  focusTone?: ButtonProps['focusTone']
+  extraClassName?: string
 ) {
   const content = (
     <>
@@ -125,24 +109,14 @@ function renderActionLink(
 
   if (action.useNativeAnchor) {
     return (
-      <Button
-        asChild
-        variant={variant}
-        focusTone={focusTone}
-        className={cn('w-full sm:w-auto', extraClassName)}
-      >
+      <Button asChild variant={variant} className={cn('w-full sm:w-auto', extraClassName)}>
         <a href={action.href}>{content}</a>
       </Button>
     );
   }
 
   return (
-    <Button
-      asChild
-      variant={variant}
-      focusTone={focusTone}
-      className={cn('w-full sm:w-auto', extraClassName)}
-    >
+    <Button asChild variant={variant} className={cn('w-full sm:w-auto', extraClassName)}>
       <Link href={action.href}>{content}</Link>
     </Button>
   );
@@ -150,8 +124,8 @@ function renderActionLink(
 
 /**
  * Shared Vietnamese recovery surface for App Router error/404 boundaries and
- * client ErrorBoundary fallbacks across Operational, Customer, Lobby TV,
- * Platform Governance, and embedded Widget modes.
+ * client ErrorBoundary fallbacks across Operational, Customer, Platform
+ * Governance, and embedded Widget modes.
  */
 export function RouteRecoveryView({
   mode,
@@ -166,9 +140,7 @@ export function RouteRecoveryView({
   onRetry,
   primaryAction,
   secondaryAction,
-  footerNote,
 }: RouteRecoveryViewProps) {
-  const isLobby = mode === 'lobby';
   const isWidget = mode === 'widget';
   const isNotFound = kind === 'not-found';
   const resolvedEyebrow = eyebrow ?? (isNotFound ? 'Mã 404' : 'Sự cố hiển thị');
@@ -204,25 +176,14 @@ export function RouteRecoveryView({
           >
             {resolvedEyebrow}
           </span>
-          <CardTitle
-            as={contained ? 'h2' : 'h1'}
-            className={cn(isWidget ? 'text-lg' : 'text-2xl', isLobby && 'text-nt-lobby-ink')}
-          >
+          <CardTitle as={contained ? 'h2' : 'h1'} className={isWidget ? 'text-lg' : 'text-2xl'}>
             {title}
           </CardTitle>
-          <CardDescription className={cn(isLobby && 'text-nt-lobby-muted')}>
-            {description}
-          </CardDescription>
+          <CardDescription>{description}</CardDescription>
         </CardHeader>
 
         <CardContent className={cn('space-y-5', isWidget && 'px-5 pb-5')}>
-          <Alert
-            variant={isNotFound ? 'warning' : 'destructive'}
-            className={cn(
-              isLobby &&
-                'border-nt-lobby-call-beacon bg-nt-lobby-bg text-nt-lobby-ink [&>svg]:text-nt-lobby-call-beacon'
-            )}
-          >
+          <Alert variant={isNotFound ? 'warning' : 'destructive'}>
             {isNotFound ? (
               <FileQuestion className="h-4 w-4" aria-hidden="true" />
             ) : (
@@ -237,7 +198,6 @@ export function RouteRecoveryView({
               <Button
                 type="button"
                 variant={primaryVariant}
-                focusTone={isLobby ? 'inverse' : undefined}
                 className={cn('w-full sm:w-auto', primaryClassName)}
                 onClick={onRetry}
               >
@@ -250,26 +210,14 @@ export function RouteRecoveryView({
               ? renderActionLink(
                   effectivePrimaryAction,
                   onRetry ? 'secondary' : primaryVariant,
-                  onRetry ? undefined : primaryClassName,
-                  isLobby ? 'inverse' : undefined
+                  onRetry ? undefined : primaryClassName
                 )
               : null}
 
             {effectiveSecondaryAction
-              ? renderActionLink(
-                  effectiveSecondaryAction,
-                  'secondary',
-                  undefined,
-                  isLobby ? 'inverse' : undefined
-                )
+              ? renderActionLink(effectiveSecondaryAction, 'secondary')
               : null}
           </div>
-
-          {footerNote ? (
-            <div className={cn('text-xs text-nt-ink-muted', isLobby && 'text-nt-lobby-muted')}>
-              {footerNote}
-            </div>
-          ) : null}
         </CardContent>
       </Card>
     </Wrapper>
