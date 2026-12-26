@@ -17,6 +17,8 @@ function backendError(errorCode: string, message: string, data?: unknown) {
 
 describe('counter-intake-errors', () => {
   it.each([
+    ['APPT_001', 404, 'Không tìm thấy lịch hẹn'],
+    ['APPT_013', 400, 'không ở trạng thái cho phép check-in'],
     ['CHECKIN_003', 400, 'tạm ngưng'],
     ['CHECKIN_005', 400, 'hết hạn'],
     ['TICKET_011', 400, 'chưa thể lấy số'],
