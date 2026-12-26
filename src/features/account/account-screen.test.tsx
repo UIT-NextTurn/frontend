@@ -16,7 +16,6 @@ import {
   logoutCustomerSession,
 } from '@/features/customer-auth/customer-otp-client';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
-import { resetEmailOtpCooldownStore } from '@/features/customer-auth/email-otp-sheet';
 import {
   CUSTOMER_LEDGER_STORAGE_KEY,
   type CustomerLedgerEntry,
@@ -26,6 +25,7 @@ import {
 import { AccountScreen } from './account-screen';
 
 const mockPush = jest.fn();
+const mockResetEmailOtpCooldownStore = jest.fn();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -55,7 +55,7 @@ jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
         </button>
       </div>
     ) : null,
-  resetEmailOtpCooldownStore: jest.fn(),
+  resetEmailOtpCooldownStore: () => mockResetEmailOtpCooldownStore(),
 }));
 
 jest.mock('@/features/customer-auth/customer-otp-client', () => {
@@ -80,7 +80,6 @@ const mockInspectSession = jest.mocked(inspectCustomerSession);
 const mockLogout = jest.mocked(logoutCustomerSession);
 const mockFetchConfirmation = jest.mocked(fetchAppointmentConfirmation);
 const mockLookupAppointment = jest.mocked(lookupAppointment);
-const mockResetOtpCooldowns = jest.mocked(resetEmailOtpCooldownStore);
 
 function makeEntry(overrides: Partial<CustomerLedgerEntry> = {}): CustomerLedgerEntry {
   return {
@@ -127,11 +126,11 @@ describe('AccountScreen', () => {
   beforeEach(() => {
     window.localStorage.clear();
     mockPush.mockReset();
+    mockResetEmailOtpCooldownStore.mockReset();
     mockInspectSession.mockReset();
     mockLogout.mockReset();
     mockFetchConfirmation.mockReset();
     mockLookupAppointment.mockReset();
-    mockResetOtpCooldowns.mockReset();
   });
 
   it('auto-syncs only the active Tenant ledger and renders live statuses', async () => {
@@ -322,8 +321,8 @@ describe('AccountScreen', () => {
     await waitFor(() => {
       expect(mockLogout).toHaveBeenCalledWith({ clearAll: true });
     });
-    expect(mockResetOtpCooldowns).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).toBeNull();
+    expect(mockResetEmailOtpCooldownStore).toHaveBeenCalledTimes(1);
     expect(
       await screen.findByText(
         'Đã xóa phiên khách hàng và lịch hẹn lưu trên thiết bị này. Lịch hẹn của bạn vẫn hoạt động và không bị hủy.'
@@ -357,8 +356,8 @@ describe('AccountScreen', () => {
     expect(
       await screen.findByText('Không thể đăng xuất lúc này. Vui lòng thử lại sau.')
     ).toBeInTheDocument();
-    expect(mockResetOtpCooldowns).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).not.toBeNull();
+    expect(mockResetEmailOtpCooldownStore).not.toHaveBeenCalled();
   });
 
   it('renders a native appointment link and sibling retry button without nested interactive controls', async () => {

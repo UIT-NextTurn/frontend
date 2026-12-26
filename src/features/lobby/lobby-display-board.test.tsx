@@ -456,6 +456,9 @@ describe('LobbyDisplayBoard', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Ẩn thông báo' }));
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
     const source = mockSse.sources[mockSse.sources.length - 1];
 
     await act(async () => {
@@ -704,5 +707,154 @@ describe('LobbyDisplayBoard', () => {
       document.querySelector('[data-ticket-code="A-001"]')?.getAttribute('data-highlight')
     ).toBeNull();
     expect(screen.queryByText('Gọi lại')).not.toBeInTheDocument();
+  });
+
+  it('transfers focus to the footer audio toggle and announces politely when dismissing the audio prompt bar', async () => {
+    jest.useRealTimers();
+    const user = userEvent.setup();
+    const mockSse = createMockEventSourceHarness();
+
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={makeDisplay(1, 1)}
+          eventSourceFactory={mockSse.factory}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const hideButton = screen.getByRole('button', { name: 'Ẩn thông báo' });
+    const footerAudioToggle = screen.getByRole('button', { name: 'Âm thanh: Tắt' });
+
+    hideButton.focus();
+    expect(document.activeElement).toBe(hideButton);
+
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('region', { name: 'Thông báo bật âm thanh' })
+      ).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(footerAudioToggle);
+    });
+    expect(document.querySelector('[data-live-announcer="polite"]')).toHaveTextContent(
+      'Đã ẩn thông báo bật âm thanh.'
+    );
+  });
+
+  it('transfers focus to the footer audio toggle when unlocking audio from the prompt bar', async () => {
+    jest.useRealTimers();
+    const user = userEvent.setup();
+    const mockSse = createMockEventSourceHarness();
+    let audioState: string = 'suspended';
+    const fakeContext: WebAudioContextLike = {
+      get state() {
+        return audioState;
+      },
+      currentTime: 0,
+      destination: {},
+      resume: jest.fn(async () => {
+        audioState = 'running';
+      }),
+      createOscillator: jest.fn(),
+      createGain: jest.fn(),
+    };
+
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={makeDisplay(1, 1)}
+          eventSourceFactory={mockSse.factory}
+          createAudioContext={() => fakeContext}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const enableButton = screen.getByRole('button', { name: 'Bật âm thanh' });
+    enableButton.focus();
+    expect(document.activeElement).toBe(enableButton);
+
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('region', { name: 'Thông báo bật âm thanh' })
+      ).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Âm thanh: Bật' }));
+    });
+    expect(document.querySelector('[data-live-announcer="polite"]')).toHaveTextContent(
+      'Đã bật âm thanh thông báo.'
+    );
+  });
+
+  it('keeps focus on the prompt button when audio unlock fails', async () => {
+    jest.useRealTimers();
+    const user = userEvent.setup();
+    const mockSse = createMockEventSourceHarness();
+
+    render(
+      <LiveAnnouncerProvider>
+        <LobbyDisplayBoard
+          tenantCode="clinic-sai-gon"
+          tenantName="Phòng khám Sài Gòn"
+          initialDisplay={makeDisplay(1, 1)}
+          eventSourceFactory={mockSse.factory}
+          createAudioContext={() => null}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const enableButton = screen.getByRole('button', { name: 'Bật âm thanh' });
+    enableButton.focus();
+    expect(document.activeElement).toBe(enableButton);
+
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-live-announcer="polite"]')).toHaveTextContent(
+        'Chưa thể bật âm thanh thông báo.'
+      );
+    });
+    // Wait a couple of frames to verify focus does not move away to the footer toggle.
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => resolve());
+      });
+    });
+
+    expect(screen.getByRole('region', { name: 'Thông báo bật âm thanh' })).toBeInTheDocument();
+    expect(document.activeElement).toBe(enableButton);
+  });
+
+  it('cancels pending focus handoff animation frame on unmount', () => {
+    const mockSse = createMockEventSourceHarness();
+    const rafSpy = jest.spyOn(window, 'requestAnimationFrame').mockReturnValue(42);
+    const cafSpy = jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+
+    try {
+      const { unmount } = render(
+        <LiveAnnouncerProvider>
+          <LobbyDisplayBoard
+            tenantCode="clinic-sai-gon"
+            tenantName="Phòng khám Sài Gòn"
+            initialDisplay={makeDisplay(1, 1)}
+            eventSourceFactory={mockSse.factory}
+          />
+        </LiveAnnouncerProvider>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ẩn thông báo' }));
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      unmount();
+      expect(cafSpy).toHaveBeenCalledWith(42);
+    } finally {
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
+    }
   });
 });
