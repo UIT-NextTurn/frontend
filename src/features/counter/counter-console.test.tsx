@@ -1376,6 +1376,7 @@ describe('CounterConsole', () => {
   });
 
   it('unlocks Vắng mặt after three recalls and routes N to the sole CALLING card', async () => {
+    const user = userEvent.setup();
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
@@ -1414,7 +1415,7 @@ describe('CounterConsole', () => {
     expect(confirmDialog).toHaveTextContent('B-001');
     expect(mockedNoShow).not.toHaveBeenCalled();
 
-    fireEvent.keyDown(window, { key: 'Enter' });
+    await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(mockedNoShow).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
     });
@@ -1844,7 +1845,7 @@ describe('CounterConsole', () => {
     const confirmDialog = await screen.findByRole('alertdialog');
     expect(confirmDialog).toHaveTextContent('B-001');
     expect(mockedNoShow).not.toHaveBeenCalled();
-    fireEvent.keyDown(window, { key: 'Enter' });
+    await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(mockedNoShow).toHaveBeenCalledWith('t-call-1', { expectedVersion: 4 });
     });
@@ -2483,7 +2484,7 @@ describe('CounterConsole', () => {
     expect(mockedNoShow).not.toHaveBeenCalled();
 
     // Pressing Escape cancels and restores focus to the calling card.
-    fireEvent.keyDown(window, { key: 'Escape' });
+    await user.keyboard('{Escape}');
     await waitFor(() => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
@@ -2534,7 +2535,7 @@ describe('CounterConsole', () => {
     expect(within(dialog).getByRole('button', { name: 'Hủy' })).toBeDisabled();
 
     // Escape and backdrop clicks must not close the dialog while in flight.
-    fireEvent.keyDown(window, { key: 'Escape' });
+    await user.keyboard('{Escape}');
     fireEvent.click(dialog.parentElement!);
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
 

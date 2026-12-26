@@ -277,4 +277,90 @@ describe('booking-contact-assertion', () => {
       })
     ).toEqual({ ok: false, reason: 'replayed' });
   });
+
+  it('evicts the oldest consumed assertion once the 10,000-entry bound is exceeded and skips already-expired assertions', async () => {
+    const configV1 = parseCustomerSessionSecret(SECRET_V1);
+    const now = new Date('2026-12-12T08:00:00.000Z');
+    const signedFirst = await signBookingContactAssertion(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'recipient-user-first',
+        verifiedEmail: 'first@example.vn',
+        now,
+        secretConfig: configV1,
+      },
+      configV1
+    );
+    const firstVerified = await verifyBookingContactAssertion(signedFirst, {
+      tenantCode: 'pk-alpha',
+      now,
+      secretConfig: configV1,
+    });
+    expect(firstVerified.ok).toBe(true);
+    if (!firstVerified.ok) {
+      return;
+    }
+
+    // Already-expired assertions are not cached with ttl: 0.
+    markBookingContactAssertionConsumed(
+      {
+        ...firstVerified.assertion,
+        expiresAt: Math.floor(now.getTime() / 1000) - 1,
+      },
+      now
+    );
+    expect(
+      (
+        await verifyBookingContactAssertion(signedFirst, {
+          tenantCode: 'pk-alpha',
+          now,
+          secretConfig: configV1,
+        })
+      ).ok
+    ).toBe(true);
+
+    // Fill the 10,000-entry cache starting with firstVerified.assertion.
+    markBookingContactAssertionConsumed(firstVerified.assertion, now);
+    for (let i = 1; i < 10_000; i += 1) {
+      markBookingContactAssertionConsumed(
+        {
+          ...firstVerified.assertion,
+          jti: `jti-fill-${i}`,
+        },
+        now
+      );
+    }
+
+    // Still replayed while within the 10,000-entry bound.
+    expect(
+      await verifyBookingContactAssertion(signedFirst, {
+        tenantCode: 'pk-alpha',
+        now: new Date(now.getTime() + 1_000),
+        secretConfig: configV1,
+      })
+    ).toEqual({ ok: false, reason: 'replayed' });
+
+    // Re-insert cleanly without touching signedFirst, then overflow by 1 to verify LRU eviction.
+    resetConsumedBookingContactStore();
+    markBookingContactAssertionConsumed(firstVerified.assertion, now);
+    for (let i = 1; i <= 10_000; i += 1) {
+      markBookingContactAssertionConsumed(
+        {
+          ...firstVerified.assertion,
+          jti: `jti-overflow-${i}`,
+        },
+        now
+      );
+    }
+
+    expect(
+      (
+        await verifyBookingContactAssertion(signedFirst, {
+          tenantCode: 'pk-alpha',
+          now: new Date(now.getTime() + 1_000),
+          secretConfig: configV1,
+        })
+      ).ok
+    ).toBe(true);
+  });
 });

@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { z } from 'zod';
+
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import {
   normalizeWidgetOriginList,
@@ -7,6 +9,18 @@ import {
 } from '@/lib/widget/widget-origin';
 
 const DELIMITER_PATTERN = /[|\r\n]/;
+
+const widgetTenantsMapSchema = z.record(z.string(), z.unknown());
+
+const widgetTenantEntrySchema = z.object({
+  widgetApiKey: z
+    .string()
+    .trim()
+    .min(1)
+    .refine((value) => !DELIMITER_PATTERN.test(value)),
+  widgetSecretKey: z.string().trim().min(1),
+  allowedOrigins: z.unknown(),
+});
 
 export interface WidgetTenantConfig {
   tenantCode: string;
@@ -27,10 +41,6 @@ export type WidgetConfigFailureReason =
 
 export type WidgetConfigParseResult =
   { ok: true; config: WidgetTenantConfig } | { ok: false; reason: WidgetConfigFailureReason };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * Resolves and validates the server-only Widget integration configuration for
@@ -59,7 +69,8 @@ export function resolveWidgetTenantConfig(
     return { ok: false, reason: 'malformed_json' };
   }
 
-  if (!isRecord(parsed)) {
+  const parsedMap = widgetTenantsMapSchema.safeParse(parsed);
+  if (!parsedMap.success) {
     console.warn(
       '[widget-config] WIDGET_TENANTS_CONFIG must be a JSON object keyed by tenant slug.'
     );
@@ -67,26 +78,18 @@ export function resolveWidgetTenantConfig(
   }
 
   const tenantCode = parsedSlug.data;
-  if (!Object.hasOwn(parsed, tenantCode)) {
+  if (!Object.hasOwn(parsedMap.data, tenantCode)) {
     return { ok: false, reason: 'not_configured' };
   }
 
-  const entry = parsed[tenantCode];
-  if (!isRecord(entry)) {
-    console.warn(`[widget-config] Invalid config entry for tenant "${tenantCode}".`);
-    return { ok: false, reason: 'invalid_entry' };
-  }
-
-  const widgetApiKey = typeof entry.widgetApiKey === 'string' ? entry.widgetApiKey.trim() : '';
-  const widgetSecretKey =
-    typeof entry.widgetSecretKey === 'string' ? entry.widgetSecretKey.trim() : '';
-
-  if (!widgetApiKey || DELIMITER_PATTERN.test(widgetApiKey) || !widgetSecretKey) {
+  const parsedEntry = widgetTenantEntrySchema.safeParse(parsedMap.data[tenantCode]);
+  if (!parsedEntry.success) {
     console.warn(`[widget-config] Invalid widget credentials for tenant "${tenantCode}".`);
     return { ok: false, reason: 'invalid_entry' };
   }
 
-  const allowedOrigins = normalizeWidgetOriginList(entry.allowedOrigins, originOptions);
+  const { widgetApiKey, widgetSecretKey } = parsedEntry.data;
+  const allowedOrigins = normalizeWidgetOriginList(parsedEntry.data.allowedOrigins, originOptions);
   if (!allowedOrigins) {
     console.warn(`[widget-config] Invalid allowedOrigins for tenant "${tenantCode}".`);
     return { ok: false, reason: 'invalid_entry' };

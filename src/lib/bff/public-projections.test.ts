@@ -160,4 +160,32 @@ describe('public-projections', () => {
     expect(projected?.ticketAccessToken).toBe('NTTK.issued.signature');
     expect(projected).not.toHaveProperty('customerPhone');
   });
+
+  it('omits ticketAccessToken when absent or empty and coerces malformed optional fields to null', () => {
+    const projected = projectPublicTicketResponse({
+      ticketCode: 'A-011',
+      status: 'WAITING',
+      sequenceNumber: Number.NaN,
+      serviceStandardDuration: Number.POSITIVE_INFINITY,
+      autoCompleted: 'no',
+      customerType: 'VIP',
+      queuePosition: 'first',
+      approachingTurnAlert: 1,
+      ticketAccessToken: '',
+      customerName: 'Nguyễn Văn B',
+    });
+
+    expect(projected).not.toBeNull();
+    expect(projected).not.toHaveProperty('ticketAccessToken');
+    expect(projected).not.toHaveProperty('customerName');
+    expect(projected?.sequenceNumber).toBeNull();
+    expect(projected?.serviceStandardDuration).toBeNull();
+    expect(projected?.autoCompleted).toBeNull();
+    expect(projected?.customerType).toBeNull();
+    expect(projected?.queuePosition).toBeNull();
+    expect(projected?.approachingTurnAlert).toBeNull();
+
+    expect(projectPublicTicketResponse({ ticketCode: '   ', status: 'WAITING' })).toBeNull();
+    expect(projectPublicTicketResponse([])).toBeNull();
+  });
 });

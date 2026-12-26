@@ -1,6 +1,7 @@
+import { z } from 'zod';
+
 import type { SseRecoveryPolicy } from './lifecycle';
-import { isPublicTicketStatus, type PublicTicketStatus } from './public-ticket';
-import { isRecord, readNumber, readString } from './projection';
+import { publicTicketStatusSchema } from './public-ticket';
 
 /** Same-origin public Lobby Display stream path (ADR-0002). */
 export const LOBBY_STREAM_PATH = '/api/v1/public/queue/display/stream';
@@ -23,25 +24,56 @@ export const LOBBY_RECOVERY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 /** After the retry budget is spent the Lobby retries every 60 s indefinitely. */
 export const LOBBY_LOST_RETRY_DELAY_MS = 60_000;
 
+const nullableStringSchema = z.string().nullable().catch(null);
+const nullableNumberSchema = z.number().nullable().catch(null);
+
+/** Allowlist schema for a Lobby card carrying only the fields the board may render or order by. */
+export const lobbyTicketSchema = z.object({
+  ticketCode: z.string().min(1),
+  serviceName: z.string().min(1),
+  counterLabel: nullableStringSchema,
+  status: publicTicketStatusSchema.nullable().catch(null),
+  recallCount: nullableNumberSchema,
+  calledAt: nullableStringSchema,
+  servedAt: nullableStringSchema,
+});
+
 /** A Lobby card carrying only the fields the board may render or order by. */
-export interface LobbyTicket {
-  ticketCode: string;
-  serviceName: string;
-  counterLabel: string | null;
-  status: PublicTicketStatus | null;
-  recallCount: number | null;
-  calledAt: string | null;
-  servedAt: string | null;
-}
+export type LobbyTicket = z.infer<typeof lobbyTicketSchema>;
+
+const lobbyTicketListSchema = z
+  .array(z.unknown())
+  .transform((rows): LobbyTicket[] =>
+    rows.flatMap((row) => {
+      const parsed = lobbyTicketSchema.safeParse(row);
+      return parsed.success ? [parsed.data] : [];
+    })
+  )
+  .catch([]);
+
+/** Allowlist schema for the projected Lobby board state; customer identity is never carried. */
+export const lobbyDisplaySchema = z.object({
+  tenantCode: nullableStringSchema,
+  workDate: nullableStringSchema,
+  callingTickets: lobbyTicketListSchema,
+  servingTickets: lobbyTicketListSchema,
+  generatedAt: nullableStringSchema,
+});
 
 /** The projected Lobby board state; customer identity is never carried. */
-export interface LobbyDisplay {
-  tenantCode: string | null;
-  workDate: string | null;
-  callingTickets: LobbyTicket[];
-  servingTickets: LobbyTicket[];
-  generatedAt: string | null;
-}
+export type LobbyDisplay = z.infer<typeof lobbyDisplaySchema>;
+
+const lobbyDisplayPayloadSchema = z.object({
+  display: lobbyDisplaySchema,
+});
+
+const lobbyTicketPayloadSchema = z.object({
+  ticket: lobbyTicketSchema,
+});
+
+const lobbyAnnouncementPayloadSchema = z.object({
+  announcementMessage: z.string(),
+});
 
 export interface LobbyStreamUpdate {
   isReset: boolean;
@@ -74,73 +106,19 @@ export function createLobbyRecoveryPolicy(): SseRecoveryPolicy {
   };
 }
 
-function readTicketStatus(record: Record<string, unknown>): PublicTicketStatus | null {
-  const status = readString(record, 'status');
-  return isPublicTicketStatus(status) ? status : null;
-}
-
-function readTicket(value: unknown): LobbyTicket | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  const ticketCode = readString(value, 'ticketCode');
-  const serviceName = readString(value, 'serviceName');
-  if (!ticketCode || !serviceName) {
-    return null;
-  }
-
-  return {
-    ticketCode,
-    serviceName,
-    counterLabel: readString(value, 'counterLabel'),
-    status: readTicketStatus(value),
-    recallCount: readNumber(value, 'recallCount'),
-    calledAt: readString(value, 'calledAt'),
-    servedAt: readString(value, 'servedAt'),
-  };
-}
-
-function readTicketList(value: unknown): LobbyTicket[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  const tickets: LobbyTicket[] = [];
-  for (const row of value) {
-    const ticket = readTicket(row);
-    if (ticket) {
-      tickets.push(ticket);
-    }
-  }
-  return tickets;
-}
-
 /**
  * Projects a raw Lobby Display payload onto the board allowlist. Fields outside
  * the allowlist, including customer identity, are dropped rather than merged.
  */
 export function readLobbyDisplay(value: unknown): LobbyDisplay | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  return {
-    tenantCode: readString(value, 'tenantCode'),
-    workDate: readString(value, 'workDate'),
-    callingTickets: readTicketList(value.callingTickets),
-    servingTickets: readTicketList(value.servingTickets),
-    generatedAt: readString(value, 'generatedAt'),
-  };
+  const parsed = lobbyDisplaySchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 /** Reads the full display snapshot carried by a Lobby stream payload. */
 export function readLobbyDisplayFromPayload(payload: unknown): LobbyDisplay | null {
-  if (!isRecord(payload)) {
-    return null;
-  }
-
-  return readLobbyDisplay(payload.display);
+  const parsed = lobbyDisplayPayloadSchema.safeParse(payload);
+  return parsed.success ? parsed.data.display : null;
 }
 
 /**
@@ -148,20 +126,14 @@ export function readLobbyDisplayFromPayload(payload: unknown): LobbyDisplay | nu
  * public `LobbyTicket` allowlist, dropping unknown fields and customer PII.
  */
 export function readLobbyTicketFromPayload(payload: unknown): LobbyTicket | null {
-  if (!isRecord(payload)) {
-    return null;
-  }
-
-  return readTicket(payload.ticket);
+  const parsed = lobbyTicketPayloadSchema.safeParse(payload);
+  return parsed.success ? parsed.data.ticket : null;
 }
 
 /** Reads the optional announcement message carried by a Lobby stream payload. */
 export function readLobbyAnnouncementFromPayload(payload: unknown): string | null {
-  if (!isRecord(payload)) {
-    return null;
-  }
-
-  return readString(payload, 'announcementMessage');
+  const parsed = lobbyAnnouncementPayloadSchema.safeParse(payload);
+  return parsed.success ? parsed.data.announcementMessage : null;
 }
 
 /**

@@ -65,6 +65,40 @@ describe('widget-config', () => {
       reason: 'invalid_entry',
     });
 
+    expect(resolveWidgetTenantConfig('pk-alpha', '[]')).toEqual({
+      ok: false,
+      reason: 'malformed_json',
+    });
+    expect(resolveWidgetTenantConfig('pk-alpha', 'null')).toEqual({
+      ok: false,
+      reason: 'malformed_json',
+    });
+    expect(resolveWidgetTenantConfig('INVALID SLUG!', validConfigJson)).toEqual({
+      ok: false,
+      reason: 'invalid_entry',
+    });
+    expect(
+      resolveWidgetTenantConfig('pk-alpha', JSON.stringify({ 'pk-alpha': 'not-an-object' }))
+    ).toEqual({
+      ok: false,
+      reason: 'invalid_entry',
+    });
+    expect(
+      resolveWidgetTenantConfig(
+        'pk-alpha',
+        JSON.stringify({
+          'pk-alpha': {
+            widgetApiKey: 'nt_pub_alpha_001',
+            widgetSecretKey: '   ',
+            allowedOrigins: ['https://portal.business.vn'],
+          },
+        })
+      )
+    ).toEqual({
+      ok: false,
+      reason: 'invalid_entry',
+    });
+
     const logged = JSON.stringify(warnSpy.mock.calls);
     expect(logged).not.toContain('nt_sec_secret_never_log_me');
     expect(logged).not.toContain('{not-json');

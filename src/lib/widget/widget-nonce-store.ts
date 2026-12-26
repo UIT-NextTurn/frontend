@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { LRUCache } from 'lru-cache';
+
 export const WIDGET_NONCE_TTL_SECONDS = 360;
 const WIDGET_NONCE_TTL_MS = WIDGET_NONCE_TTL_SECONDS * 1000;
 const MAX_NONCE_ENTRIES = 20_000;
@@ -7,31 +9,18 @@ const MAX_NONCE_ENTRIES = 20_000;
 const NONCE_STORE_SYMBOL = Symbol.for('nextturn.widget.consumedNonceStore');
 
 interface GlobalWithNonceStore {
-  [NONCE_STORE_SYMBOL]?: Map<string, number>;
+  [NONCE_STORE_SYMBOL]?: LRUCache<string, number>;
 }
 
-function getNonceStore(): Map<string, number> {
+function getNonceStore(): LRUCache<string, number> {
   const globalObject = globalThis as GlobalWithNonceStore;
   if (!globalObject[NONCE_STORE_SYMBOL]) {
-    globalObject[NONCE_STORE_SYMBOL] = new Map<string, number>();
+    globalObject[NONCE_STORE_SYMBOL] = new LRUCache<string, number>({
+      max: MAX_NONCE_ENTRIES,
+      ttl: WIDGET_NONCE_TTL_MS,
+    });
   }
   return globalObject[NONCE_STORE_SYMBOL];
-}
-
-function pruneExpiredNonces(store: Map<string, number>, nowMs: number): void {
-  for (const [key, expiresAtMs] of store.entries()) {
-    if (expiresAtMs <= nowMs) {
-      store.delete(key);
-    }
-  }
-
-  while (store.size >= MAX_NONCE_ENTRIES) {
-    const oldestKey = store.keys().next().value;
-    if (oldestKey === undefined) {
-      break;
-    }
-    store.delete(oldestKey);
-  }
 }
 
 /**
@@ -44,7 +33,6 @@ export function consumeWidgetNonce(
   nowMs: number = Date.now()
 ): boolean {
   const store = getNonceStore();
-  pruneExpiredNonces(store, nowMs);
 
   const key = `${tenantCode}:${nonce}`;
   const existingExpiresAt = store.get(key);

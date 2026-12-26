@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { randomUUID } from 'node:crypto';
+import { LRUCache } from 'lru-cache';
 import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -74,31 +75,17 @@ export type VerifyWidgetSessionResult =
 const REVOKED_STORE_SYMBOL = Symbol.for('nextturn.widget.revokedSessionStore');
 
 interface GlobalWithRevokedStore {
-  [REVOKED_STORE_SYMBOL]?: Map<string, number>;
+  [REVOKED_STORE_SYMBOL]?: LRUCache<string, number>;
 }
 
-function getRevokedStore(): Map<string, number> {
+function getRevokedStore(): LRUCache<string, number> {
   const globalObject = globalThis as GlobalWithRevokedStore;
   if (!globalObject[REVOKED_STORE_SYMBOL]) {
-    globalObject[REVOKED_STORE_SYMBOL] = new Map<string, number>();
+    globalObject[REVOKED_STORE_SYMBOL] = new LRUCache<string, number>({
+      max: MAX_REVOKED_SESSIONS,
+    });
   }
   return globalObject[REVOKED_STORE_SYMBOL];
-}
-
-function pruneRevokedSessions(store: Map<string, number>, nowMs: number): void {
-  for (const [sessionId, expiresAtMs] of store.entries()) {
-    if (expiresAtMs <= nowMs) {
-      store.delete(sessionId);
-    }
-  }
-
-  while (store.size >= MAX_REVOKED_SESSIONS) {
-    const oldestKey = store.keys().next().value;
-    if (oldestKey === undefined) {
-      break;
-    }
-    store.delete(oldestKey);
-  }
 }
 
 /**
@@ -110,9 +97,9 @@ export function revokeWidgetSession(
   nowMs: number = Date.now()
 ): void {
   const store = getRevokedStore();
-  pruneRevokedSessions(store, nowMs);
   const expiresAtMs = Math.max(nowMs + 1000, expiresAtSec * 1000);
-  store.set(sessionId, expiresAtMs);
+  const ttlMs = Math.max(1, expiresAtMs - nowMs);
+  store.set(sessionId, expiresAtMs, { ttl: ttlMs });
 }
 
 /**
