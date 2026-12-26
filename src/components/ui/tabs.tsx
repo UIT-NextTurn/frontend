@@ -78,7 +78,7 @@ export function TabsTrigger({
     <TabsPrimitive.Trigger
       value={value}
       className={cn(
-        'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-nt-control px-3 py-2 text-sm font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none',
+        'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-normal text-center rounded-nt-control px-3 py-2 text-sm font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:whitespace-nowrap',
         focusRing(),
         className
       )}

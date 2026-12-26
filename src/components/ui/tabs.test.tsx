@@ -109,4 +109,27 @@ describe('Tabs', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Panel two');
     assertNoDanglingAriaControls();
   });
+
+  it('allows label wrapping on narrow viewports while staying single-line from sm and keeping 44px touch height', () => {
+    render(
+      <Tabs defaultValue="appointment">
+        <TabsList aria-label="Responsive tabs">
+          <TabsTrigger value="appointment">Tôi đã đặt lịch hẹn</TabsTrigger>
+          <TabsTrigger value="walkin">Lấy số vãng lai</TabsTrigger>
+        </TabsList>
+        <TabsContent value="appointment">Appointment panel</TabsContent>
+        <TabsContent value="walkin">Walk-in panel</TabsContent>
+      </Tabs>
+    );
+
+    const tabs = screen.getAllByRole('tab');
+    for (const tab of tabs) {
+      const classes = tab.className.split(/\s+/);
+      expect(classes).toContain('whitespace-normal');
+      expect(classes).toContain('text-center');
+      expect(classes).toContain('sm:whitespace-nowrap');
+      expect(classes).toContain('min-h-[44px]');
+      expect(classes).not.toContain('whitespace-nowrap');
+    }
+  });
 });

@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, Clock, RefreshCw } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -113,18 +113,38 @@ export function TimeSlotGrid({
               aria-pressed={isSelected}
               onClick={() => onSelectSlot(slot)}
               className={cn(
-                'h-auto min-h-[48px] flex-col items-start justify-center gap-0.5 px-3 py-2 text-left font-normal disabled:border-nt-rule disabled:bg-nt-well disabled:text-nt-ink-subtle disabled:opacity-65',
+                'h-auto min-h-[48px] flex-col items-start justify-center gap-0.5 px-2.5 py-2 text-left font-normal disabled:border-nt-rule disabled:bg-nt-well disabled:text-nt-ink-subtle disabled:opacity-65',
                 isSelected
-                  ? 'border-nt-tenant-brand-border bg-nt-tenant-brand-wash text-nt-ink hover:bg-nt-tenant-brand-wash'
+                  ? 'border-nt-tenant-brand-border bg-nt-tenant-brand-wash text-nt-ink ring-1 ring-inset ring-nt-tenant-brand-border hover:bg-nt-tenant-brand-wash forced-colors:border-2'
                   : 'border-nt-rule-strong bg-nt-customer-card text-nt-ink hover:border-nt-tenant-brand-border'
               )}
             >
-              <span className="inline-flex items-center gap-1.5 font-tabular text-sm font-semibold">
-                <Clock
-                  className="h-3.5 w-3.5 shrink-0 text-nt-tenant-brand-ink"
-                  aria-hidden="true"
-                />
-                <span>{timeRange}</span>
+              <span className="flex w-full items-center justify-between gap-1">
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 whitespace-nowrap font-tabular text-xs',
+                    isSelected ? 'font-bold' : 'font-medium'
+                  )}
+                >
+                  <Clock
+                    className="h-3.5 w-3.5 shrink-0 text-nt-tenant-brand-ink"
+                    aria-hidden="true"
+                  />
+                  <span>{timeRange}</span>
+                </span>
+                {isSelected ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-nt-tenant-brand-border bg-nt-tenant-brand text-nt-tenant-brand-contrast"
+                  >
+                    <Check
+                      data-selected-indicator="true"
+                      className="h-2.5 w-2.5"
+                      strokeWidth={3}
+                      aria-hidden="true"
+                    />
+                  </span>
+                ) : null}
               </span>
               <span className="text-xs text-nt-ink-muted">
                 {isLeadBlocked ? 'Chưa đủ giờ đặt trước' : `Còn ${slot.availableCount} chỗ`}

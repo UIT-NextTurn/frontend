@@ -389,6 +389,13 @@ describe('CheckInLandingShell', () => {
 
     const appointmentTab = await screen.findByRole('tab', { name: 'Tôi đã đặt lịch hẹn' });
     const walkInTab = screen.getByRole('tab', { name: 'Lấy số vãng lai' });
+    const tabList = screen.getByRole('tablist', { name: 'Hình thức tiếp đón' });
+    const tabListClasses = tabList.className.split(/\s+/);
+    expect(tabListClasses).toContain('w-full');
+    expect(tabListClasses).toContain('grid-cols-1');
+    expect(tabListClasses).toContain('sm:grid-cols-2');
+    expect(tabListClasses).toContain('gap-2');
+    expect(tabListClasses).not.toContain('grid-cols-2');
 
     expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
     expect(walkInTab).not.toHaveAttribute('aria-controls');

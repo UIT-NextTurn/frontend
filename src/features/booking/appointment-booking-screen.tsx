@@ -159,7 +159,7 @@ function DelegatedBookingSwitchCard({
                 'inline-block h-5 w-5 transform rounded-full transition-transform motion-reduce:transition-none',
                 enabled
                   ? 'translate-x-6 bg-nt-tenant-brand-contrast'
-                  : 'translate-x-1 bg-nt-customer-card'
+                  : 'translate-x-1 bg-nt-ink-muted'
               )}
             />
           </span>
