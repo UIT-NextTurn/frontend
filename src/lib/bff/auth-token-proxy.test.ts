@@ -1,8 +1,12 @@
 /** @jest-environment node */
 
 import {
+  isRecentlyRefreshedAccessToken,
+  markRecentlyRefreshedAccessToken,
+  MAX_RECENTLY_REFRESHED_TOKENS,
   refreshBffSessionAfterUnauthorized,
   refreshServerSession,
+  resetRecentlyRefreshedAccessTokens,
   resolveBffSessionCookies,
 } from './auth-token-proxy';
 
@@ -45,10 +49,12 @@ describe('auth-token-proxy shared refresh helpers', () => {
     process.env = { ...originalEnv, NEXTTURN_BACKEND_URL: 'http://backend.internal:8080' };
     mockCookieGet.mockReset();
     mockCookieSet.mockReset();
+    resetRecentlyRefreshedAccessTokens();
   });
 
   afterEach(() => {
     process.env = originalEnv;
+    resetRecentlyRefreshedAccessTokens();
     jest.restoreAllMocks();
   });
 
@@ -174,5 +180,27 @@ describe('auth-token-proxy shared refresh helpers', () => {
     const secondAttempt = await refreshBffSessionAfterUnauthorized('fresh-single-flight-jwt');
     expect(secondAttempt).toBeNull();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('expires recently refreshed access tokens after 5,000 ms and evicts oldest entries at the 10,000-entry bound', () => {
+    const t0 = 1_700_000_000_000;
+
+    markRecentlyRefreshedAccessToken('tok-ttl', t0);
+    expect(isRecentlyRefreshedAccessToken('tok-ttl', t0 + 4_999)).toBe(true);
+    expect(isRecentlyRefreshedAccessToken('tok-ttl', t0 + 5_000)).toBe(false);
+
+    resetRecentlyRefreshedAccessTokens();
+
+    for (let i = 0; i < MAX_RECENTLY_REFRESHED_TOKENS; i += 1) {
+      markRecentlyRefreshedAccessToken(`tok-${i}`, t0);
+    }
+
+    // Inserting entry 10,001 evicts tok-0 while retaining newer entries.
+    markRecentlyRefreshedAccessToken('tok-overflow', t0);
+    expect(isRecentlyRefreshedAccessToken('tok-0', t0 + 1_000)).toBe(false);
+    expect(
+      isRecentlyRefreshedAccessToken(`tok-${MAX_RECENTLY_REFRESHED_TOKENS - 1}`, t0 + 1_000)
+    ).toBe(true);
+    expect(isRecentlyRefreshedAccessToken('tok-overflow', t0 + 1_000)).toBe(true);
   });
 });
