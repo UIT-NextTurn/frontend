@@ -93,14 +93,32 @@ describe('PerforatedTicketView', () => {
     restoreNotification();
   });
 
-  it('renders perforated card metrics, approaching alert, and updates live via SSE to COMPLETED with transient feedbackToken', () => {
+  it('renders perforated card metrics, approaching alert, and hydrates transient feedbackToken via REST snapshot on live COMPLETED SSE', async () => {
     const harness = createMockEventSourceHarness();
+    const fetchSnapshot = jest.fn(async () => ({
+      ticketCode: 'A-042',
+      status: 'COMPLETED' as const,
+      currentServingNumber: 'A-042',
+      queuePosition: 0,
+      peopleAheadCount: 0,
+      estimatedWaitMinutes: 0,
+      approachingTurnAlert: false,
+      counterLabel: 'Phòng 201',
+      alertMessage: null,
+      highPriorityCall: null,
+      vibrateAlert: null,
+      feedbackToken: 'fb-one-time-999',
+      feedbackExpiresAt: '2026-12-18T08:00:00Z',
+      timestamp: null,
+    }));
+
     render(
       <PerforatedTicketView
         tenantSlug="clinic-sai-gon"
         tenantName="Phòng khám Sài Gòn"
         initialTicket={makeTicket()}
         eventSourceFactory={harness.factory}
+        fetchSnapshot={fetchSnapshot}
       />
     );
 
@@ -134,8 +152,8 @@ describe('PerforatedTicketView', () => {
 
     expect(screen.getByText(/Quầy phục vụ: Phòng 201/)).toBeInTheDocument();
 
-    // Live COMPLETED update with transient feedbackToken closes stream cleanly
-    act(() => {
+    // Live COMPLETED SSE frame omits feedbackToken; final REST snapshot hydrates it cleanly
+    await act(async () => {
       source?.emitEvent(
         'TICKET_COMPLETED',
         JSON.stringify({
@@ -145,14 +163,19 @@ describe('PerforatedTicketView', () => {
           peopleAheadCount: 0,
           estimatedWaitMinutes: 0,
           currentServingNumber: 'A-042',
-          feedbackToken: 'fb-one-time-999',
         }),
         'boot-1:3'
       );
     });
 
     expect(source?.closed).toBe(true);
-    const feedbackLink = screen.getByRole('link', { name: /Đánh giá trải nghiệm/ });
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+    expect(fetchSnapshot).toHaveBeenCalledWith({
+      tenantCode: 'clinic-sai-gon',
+      ticketCode: 'A-042',
+    });
+
+    const feedbackLink = await screen.findByRole('link', { name: /Đánh giá trải nghiệm/ });
     expect(feedbackLink).toHaveAttribute('href', '/clinic-sai-gon/feedback/fb-one-time-999');
     expect(feedbackLink).toHaveAttribute('rel', 'noreferrer');
 
@@ -168,6 +191,85 @@ describe('PerforatedTicketView', () => {
     // Verify feedbackToken is NEVER persisted in localStorage or sessionStorage
     expect(window.localStorage.getItem(TICKET_LEDGER_STORAGE_KEY)).not.toContain('fb-one-time-999');
     expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('keeps showing the completed status banner if the final REST snapshot fails after TICKET_COMPLETED', async () => {
+    const harness = createMockEventSourceHarness();
+    const fetchSnapshot = jest.fn(async () => {
+      throw new Error('network error');
+    });
+
+    render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({ status: 'SERVING', counterLabel: 'Phòng 201' })}
+        eventSourceFactory={harness.factory}
+        fetchSnapshot={fetchSnapshot}
+      />
+    );
+
+    const source = harness.sources[0];
+    await act(async () => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_COMPLETED',
+        JSON.stringify({
+          ticketCode: 'A-042',
+          status: 'COMPLETED',
+          counterLabel: 'Phòng 201',
+          peopleAheadCount: 0,
+          estimatedWaitMinutes: 0,
+          currentServingNumber: 'A-042',
+        }),
+        'boot-1:4'
+      );
+    });
+
+    expect(source?.closed).toBe(true);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-ticket-status-banner="COMPLETED"]')).toBeInTheDocument();
+    expect(
+      screen.getByText('Lượt phục vụ của bạn đã hoàn thành. Cảm ơn bạn đã sử dụng dịch vụ.')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Đánh giá trải nghiệm/ })).not.toBeInTheDocument();
+  });
+
+  it('closes the stream without fetching a snapshot when TICKET_NO_SHOW arrives', () => {
+    const harness = createMockEventSourceHarness();
+    const fetchSnapshot = jest.fn();
+
+    render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket({ status: 'CALLING', counterLabel: 'Phòng 201' })}
+        eventSourceFactory={harness.factory}
+        fetchSnapshot={fetchSnapshot}
+      />
+    );
+
+    const source = harness.sources[0];
+    act(() => {
+      source?.emitOpen();
+      source?.emitEvent(
+        'TICKET_NO_SHOW',
+        JSON.stringify({
+          ticketCode: 'A-042',
+          status: 'NO_SHOW',
+          counterLabel: 'Phòng 201',
+          peopleAheadCount: 0,
+          estimatedWaitMinutes: 0,
+          currentServingNumber: 'A-043',
+        }),
+        'boot-1:5'
+      );
+    });
+
+    expect(source?.closed).toBe(true);
+    expect(fetchSnapshot).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-ticket-status-banner="NO_SHOW"]')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Đánh giá trải nghiệm/ })).not.toBeInTheDocument();
   });
 
   it('renders the COMPLETED feedback CTA as a prominent accessible link for an initial completed ticket', () => {

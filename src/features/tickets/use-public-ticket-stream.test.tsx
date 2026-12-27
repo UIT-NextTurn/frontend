@@ -128,11 +128,17 @@ describe('usePublicTicketStream', () => {
     expect(JSON.stringify(result.current.ticket)).not.toContain('Bác sĩ Lan');
   });
 
-  it.each(['COMPLETED', 'NO_SHOW'] as const)(
-    'enters terminal and closes the source on a %s event with zero snapshots or reconnects',
-    async (status) => {
+  it.each(['TICKET_COMPLETED', 'TICKET_AUTO_COMPLETED'] as const)(
+    'enters terminal, closes the source, and fetches one REST snapshot on %s without feedbackToken',
+    async (eventName) => {
       const harness = createMockEventSourceHarness();
-      const fetchSnapshot = jest.fn();
+      const fetchSnapshot = jest.fn(async () =>
+        makeSnapshot('COMPLETED', {
+          counterLabel: 'Quầy 02',
+          feedbackToken: 'fb-hydrated-123',
+          feedbackExpiresAt: '2026-12-27T09:00:00Z',
+        })
+      );
       const { result } = renderHook(() =>
         usePublicTicketStream({
           tenantCode: TENANT_CODE,
@@ -142,26 +148,161 @@ describe('usePublicTicketStream', () => {
         })
       );
 
-      act(() => {
+      await act(async () => {
         latestSource(harness.sources).emitOpen();
-        latestSource(harness.sources).emitEvent(
-          status === 'COMPLETED' ? 'TICKET_COMPLETED' : 'TICKET_NO_SHOW',
-          eventPayload(status),
-          'boot.9'
-        );
+        latestSource(harness.sources).emitEvent(eventName, eventPayload('COMPLETED'), 'boot.9');
       });
 
       expect(result.current).toMatchObject({ state: 'terminal', label: 'syncing' });
-      expect(result.current.ticket?.status).toBe(status);
+      expect(result.current.ticket?.status).toBe('COMPLETED');
+      expect(result.current.ticket?.feedbackToken).toBe('fb-hydrated-123');
       expect(latestSource(harness.sources).closed).toBe(true);
-      expect(fetchSnapshot).not.toHaveBeenCalled();
+      expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+      expect(fetchSnapshot).toHaveBeenCalledWith({
+        tenantCode: TENANT_CODE,
+        ticketCode: TICKET_CODE,
+      });
 
       await act(async () => {
         await jest.advanceTimersByTimeAsync(60_000);
       });
       expect(harness.sources).toHaveLength(1);
+      expect(fetchSnapshot).toHaveBeenCalledTimes(1);
     }
   );
+
+  it('enters terminal and closes the source on TICKET_NO_SHOW with zero snapshots or reconnects', async () => {
+    const harness = createMockEventSourceHarness();
+    const fetchSnapshot = jest.fn();
+    const { result } = renderHook(() =>
+      usePublicTicketStream({
+        tenantCode: TENANT_CODE,
+        ticketCode: TICKET_CODE,
+        eventSourceFactory: harness.factory,
+        fetchSnapshot,
+      })
+    );
+
+    act(() => {
+      latestSource(harness.sources).emitOpen();
+      latestSource(harness.sources).emitEvent('TICKET_NO_SHOW', eventPayload('NO_SHOW'), 'boot.9');
+    });
+
+    expect(result.current).toMatchObject({ state: 'terminal', label: 'syncing' });
+    expect(result.current.ticket?.status).toBe('NO_SHOW');
+    expect(latestSource(harness.sources).closed).toBe(true);
+    expect(fetchSnapshot).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(60_000);
+    });
+    expect(harness.sources).toHaveLength(1);
+    expect(fetchSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('preserves COMPLETED status without retrying when the completion snapshot fails', async () => {
+    const harness = createMockEventSourceHarness();
+    const fetchSnapshot = jest.fn(async () => {
+      throw new Error('temporary network error');
+    });
+    const { result } = renderHook(() =>
+      usePublicTicketStream({
+        tenantCode: TENANT_CODE,
+        ticketCode: TICKET_CODE,
+        eventSourceFactory: harness.factory,
+        fetchSnapshot,
+      })
+    );
+
+    await act(async () => {
+      latestSource(harness.sources).emitOpen();
+      latestSource(harness.sources).emitEvent(
+        'TICKET_COMPLETED',
+        eventPayload('COMPLETED'),
+        'boot.9'
+      );
+    });
+
+    expect(result.current).toMatchObject({ state: 'terminal', label: 'syncing' });
+    expect(result.current.ticket?.status).toBe('COMPLETED');
+    expect(result.current.ticket?.feedbackToken).toBeNull();
+    expect(latestSource(harness.sources).closed).toBe(true);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(60_000);
+    });
+    expect(harness.sources).toHaveLength(1);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a stale completion snapshot that resolves after the ticket code changes', async () => {
+    const harness = createMockEventSourceHarness();
+    let resolveSnapshot: ((snapshot: PublicTicketSnapshot) => void) | null = null;
+    const fetchSnapshot = jest.fn(
+      () =>
+        new Promise<PublicTicketSnapshot>((resolve) => {
+          resolveSnapshot = resolve;
+        })
+    );
+    const { result, rerender } = renderHook(
+      ({ ticketCode }: { ticketCode: string }) =>
+        usePublicTicketStream({
+          tenantCode: TENANT_CODE,
+          ticketCode,
+          eventSourceFactory: harness.factory,
+          fetchSnapshot,
+        }),
+      { initialProps: { ticketCode: TICKET_CODE } }
+    );
+
+    act(() => {
+      latestSource(harness.sources).emitOpen();
+      latestSource(harness.sources).emitEvent(
+        'TICKET_COMPLETED',
+        eventPayload('COMPLETED'),
+        'boot.9'
+      );
+    });
+
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+
+    rerender({ ticketCode: 'B-002' });
+    expect(result.current.ticket).toBeNull();
+
+    await act(async () => {
+      resolveSnapshot?.(makeSnapshot('COMPLETED', { feedbackToken: 'fb-stale-999' }));
+      await Promise.resolve();
+    });
+
+    expect(result.current.ticket).toBeNull();
+  });
+
+  it('skips the completion snapshot when the COMPLETED frame already carries a feedbackToken', () => {
+    const harness = createMockEventSourceHarness();
+    const fetchSnapshot = jest.fn();
+    const { result } = renderHook(() =>
+      usePublicTicketStream({
+        tenantCode: TENANT_CODE,
+        ticketCode: TICKET_CODE,
+        eventSourceFactory: harness.factory,
+        fetchSnapshot,
+      })
+    );
+
+    act(() => {
+      latestSource(harness.sources).emitOpen();
+      latestSource(harness.sources).emitEvent(
+        'TICKET_COMPLETED',
+        eventPayload('COMPLETED', { feedbackToken: 'fb-already-present' }),
+        'boot.9'
+      );
+    });
+
+    expect(result.current).toMatchObject({ state: 'terminal', label: 'syncing' });
+    expect(result.current.ticket?.feedbackToken).toBe('fb-already-present');
+    expect(fetchSnapshot).not.toHaveBeenCalled();
+  });
 
   it('stops in terminal after the one REST snapshot says the ticket is terminal', async () => {
     const harness = createMockEventSourceHarness();
