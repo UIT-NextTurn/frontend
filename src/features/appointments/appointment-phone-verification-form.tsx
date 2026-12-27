@@ -103,6 +103,7 @@ export function AppointmentPhoneVerificationForm({
           <FormField
             id={phoneInputId}
             label="Số điện thoại"
+            required
             hint="Nhập số điện thoại đã dùng khi đặt lịch hẹn này."
             error={errors.customerPhone?.message}
             errorClassName="font-semibold"
@@ -115,6 +116,7 @@ export function AppointmentPhoneVerificationForm({
               autoComplete="tel"
               maxLength={10}
               placeholder="0912345678"
+              required
               value={field.value}
               disabled={isSubmitting}
               onBlur={field.onBlur}

@@ -63,6 +63,10 @@ describe('CounterAppointmentIntakePanel', () => {
     const user = userEvent.setup();
     const { props } = renderPanel({ appointmentInput: '   ' });
 
+    const appointmentInput = screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn');
+    expect(appointmentInput).toBeRequired();
+    expect(appointmentInput).toHaveAttribute('aria-required', 'true');
+
     await user.click(screen.getByRole('button', { name: /Check-in lịch hẹn/i }));
 
     expect(

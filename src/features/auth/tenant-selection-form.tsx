@@ -16,8 +16,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   type InactiveTenantStatus,
   inactiveTenantStatusSchema,
@@ -188,7 +188,6 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
   }
 
   const errorMessage = errors.tenantCode?.message;
-  const describedBy = errorMessage ? 'tenantCode-error tenantCode-help' : 'tenantCode-help';
 
   return (
     <Card className="w-full max-w-[460px]">
@@ -226,33 +225,26 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
         ) : null}
 
         <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="tenantCode">Mã cơ sở</Label>
+          <FormField
+            id="tenantCode"
+            label="Mã cơ sở"
+            required
+            error={errorMessage}
+            errorRole="alert"
+            hint="Từ 3–30 ký tự gồm chữ thường không dấu, số và dấu gạch ngang (-)."
+            className="space-y-2"
+          >
             <Input
-              id="tenantCode"
               type="text"
               placeholder="pk-alpha"
               autoComplete="organization"
               autoCapitalize="none"
               spellCheck={false}
-              aria-invalid={Boolean(errorMessage)}
-              aria-describedby={describedBy}
+              required
               disabled={isPending}
               {...register('tenantCode')}
             />
-            {errorMessage ? (
-              <p
-                id="tenantCode-error"
-                role="alert"
-                className="text-xs font-medium text-nt-crimson-ink"
-              >
-                {errorMessage}
-              </p>
-            ) : null}
-            <p id="tenantCode-help" className="text-xs text-nt-ink-subtle">
-              Từ 3–30 ký tự gồm chữ thường không dấu, số và dấu gạch ngang (-).
-            </p>
-          </div>
+          </FormField>
 
           <Button type="submit" size="lg" className="w-full" disabled={isPending}>
             {isPending ? (

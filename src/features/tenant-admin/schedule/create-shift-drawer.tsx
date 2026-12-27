@@ -356,10 +356,10 @@ export function CreateShiftDrawer({
             />
           </FormField>
 
-          <div className="space-y-1.5">
-            <p className="text-xs font-medium text-nt-ink-muted">
+          <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
+            <legend className="p-0 text-xs font-medium text-nt-ink-muted">
               Các ngày trong tuần (để trống để lặp mọi ngày)
-            </p>
+            </legend>
             <div className="flex flex-wrap gap-1.5">
               {DAYS_OF_WEEK.map((day) => {
                 const selected = (watchedRepeatDays ?? []).includes(day);
@@ -386,7 +386,7 @@ export function CreateShiftDrawer({
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
           <div className="rounded-nt-control border border-nt-rule bg-nt-paper px-3 py-2 text-xs">
             <p role="status" className="font-semibold text-nt-ink">

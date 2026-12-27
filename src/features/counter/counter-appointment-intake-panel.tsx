@@ -127,6 +127,7 @@ export function CounterAppointmentIntakePanel({
             <FormField
               id="intake-appointment-input"
               label="Mã lịch hẹn hoặc mã QR lịch hẹn"
+              required
               hint="Nhập mã lịch hẹn hoặc quét mã QR lịch hẹn của khách."
               error={errors.appointmentInput?.message}
               errorRole="alert"
@@ -136,6 +137,7 @@ export function CounterAppointmentIntakePanel({
                 ref={field.ref}
                 name="appointmentId"
                 type="text"
+                required
                 value={field.value}
                 onBlur={field.onBlur}
                 onChange={(event) => {
