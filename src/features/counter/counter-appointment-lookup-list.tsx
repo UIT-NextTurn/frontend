@@ -13,7 +13,7 @@ import { CardListSkeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip } from '@/components/ui/tooltip';
 import type { TimeSlot } from '@/features/booking/booking.schema';
-import { toUtcWorkDate } from '@/lib/bff/server-clock';
+import { toTenantWorkDate } from '@/lib/bff/server-clock';
 import { cn } from '@/lib/utils';
 
 import {
@@ -150,7 +150,7 @@ export function CounterAppointmentLookupList({
         )
       : null);
 
-  const todayWorkDate = toUtcWorkDate();
+  const todayWorkDate = toTenantWorkDate();
   const appointmentQuery = urlQuery ?? '';
   const statusFilter = normalizeAppointmentStatusFilter(urlStatus);
   const todayAppointments = useMemo(

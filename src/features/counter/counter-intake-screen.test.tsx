@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { toUtcWorkDate } from '@/lib/bff/server-clock';
+import { toTenantWorkDate } from '@/lib/bff/server-clock';
 
 import {
   cancelCounterAppointment,
@@ -66,7 +66,7 @@ const mockedFetchSlots = fetchCounterRescheduleSlots as jest.MockedFunction<
   typeof fetchCounterRescheduleSlots
 >;
 
-const TODAY = toUtcWorkDate();
+const TODAY = toTenantWorkDate();
 
 function makePoint(overrides: Partial<CounterReceptionPoint> = {}): CounterReceptionPoint {
   return {
@@ -1036,6 +1036,32 @@ describe('CounterIntakeScreen', () => {
     renderScreen();
     const emptyState = await screen.findByTestId('appointments-empty');
     expect(emptyState).toHaveAttribute('role', 'status');
+  });
+
+  it('shows today appointments in Asia/Ho_Chi_Minh during early morning hours across UTC midnight', async () => {
+    const dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-24T18:36:00Z'));
+    try {
+      mockedFetchAppointments.mockResolvedValue([
+        makeAppointment({
+          id: 'apt-vn-today',
+          appointmentCode: 'APT-20261225-0001',
+          workDate: '2026-12-25',
+          customerName: 'Trần Sáng Sớm',
+        }),
+        makeAppointment({
+          id: 'apt-utc-yesterday',
+          appointmentCode: 'APT-20261224-0001',
+          workDate: '2026-12-24',
+          customerName: 'Nguyễn Hôm Qua',
+        }),
+      ]);
+
+      renderScreen();
+      expect(await screen.findByTestId('appointment-row-APT-20261225-0001')).toBeInTheDocument();
+      expect(screen.queryByTestId('appointment-row-APT-20261224-0001')).not.toBeInTheDocument();
+    } finally {
+      dateNowSpy.mockRestore();
+    }
   });
 
   it('checks in an Appointment row with one click under the selected Reception Point', async () => {
