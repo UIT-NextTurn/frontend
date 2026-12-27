@@ -83,7 +83,7 @@ describe('QuotaLimitField', () => {
     expect(restoredInput).toHaveFocus();
   });
 
-  it('links error alert via aria-describedby in unlimited mode', () => {
+  it('links inline error via aria-describedby in unlimited mode without role="alert"', () => {
     render(
       <QuotaLimitField
         id="quota-unlimited-err"
@@ -96,12 +96,58 @@ describe('QuotaLimitField', () => {
     );
 
     const group = screen.getByRole('group', { name: 'Hạn ngạch lịch hẹn' });
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Giá trị không hợp lệ.');
-    expect(group).toHaveAttribute('aria-describedby', alert.id);
+    const errorMessage = screen.getByText('Giá trị không hợp lệ.');
+    expect(errorMessage).not.toHaveAttribute('role');
+    expect(group).toHaveAttribute('aria-describedby', errorMessage.id);
 
     const checkbox = screen.getByLabelText('Không giới hạn Hạn ngạch lịch hẹn');
     expect(checkbox).toHaveAttribute('aria-invalid', 'true');
-    expect(checkbox).toHaveAttribute('aria-describedby', alert.id);
+    expect(checkbox).toHaveAttribute('aria-describedby', errorMessage.id);
+  });
+
+  it('renders inline errors without role="alert" on both finite and unlimited branches while preserving aria-invalid and aria-describedby', () => {
+    const onBlurFinite = jest.fn();
+    const onBlurUnlimited = jest.fn();
+
+    render(
+      <div>
+        <QuotaLimitField
+          id="quota-staff"
+          label="Nhân sự tối đa"
+          value={0}
+          onChange={jest.fn()}
+          onBlur={onBlurFinite}
+          error="Hạn ngạch nhân sự phải >= 1."
+        />
+        <QuotaLimitField
+          id="quota-tickets"
+          label="Vé mỗi ngày"
+          value={0}
+          onChange={jest.fn()}
+          onBlur={onBlurUnlimited}
+          allowUnlimited
+          error="Phải là số nguyên >= 1 hoặc chọn Không giới hạn."
+        />
+      </div>
+    );
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    const staffInput = screen.getByLabelText('Nhân sự tối đa');
+    const staffError = screen.getByText('Hạn ngạch nhân sự phải >= 1.');
+    expect(staffInput).toHaveAttribute('aria-invalid', 'true');
+    expect(staffInput).toHaveAttribute('aria-describedby', staffError.id);
+    expect(staffError).not.toHaveAttribute('role');
+
+    const ticketsInput = screen.getByLabelText('Vé mỗi ngày');
+    const ticketsError = screen.getByText('Phải là số nguyên >= 1 hoặc chọn Không giới hạn.');
+    expect(ticketsInput).toHaveAttribute('aria-invalid', 'true');
+    expect(ticketsInput).toHaveAttribute('aria-describedby', ticketsError.id);
+    expect(ticketsError).not.toHaveAttribute('role');
+
+    fireEvent.blur(staffInput);
+    fireEvent.blur(ticketsInput);
+    expect(onBlurFinite).toHaveBeenCalledTimes(1);
+    expect(onBlurUnlimited).toHaveBeenCalledTimes(1);
   });
 });

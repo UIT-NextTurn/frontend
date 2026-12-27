@@ -662,4 +662,35 @@ describe('PerforatedTicketView', () => {
     expect(servingBanner?.className).toContain('text-nt-status-positive-ink');
     expect(servingBanner?.className).not.toContain('bg-nt-brand-wash');
   });
+
+  it('stacks the ticket metrics list into one column below sm with horizontal borders on the middle metric', () => {
+    const harness = createMockEventSourceHarness();
+    const { container } = render(
+      <PerforatedTicketView
+        tenantSlug="clinic-sai-gon"
+        tenantName="Phòng khám Sài Gòn"
+        initialTicket={makeTicket()}
+        eventSourceFactory={harness.factory}
+      />
+    );
+
+    const metricsList = container.querySelector('dl');
+    expect(metricsList).not.toBeNull();
+    const listClasses = metricsList?.className.split(/\s+/) ?? [];
+    expect(listClasses).toContain('grid-cols-1');
+    expect(listClasses).toContain('sm:grid-cols-3');
+    expect(listClasses).not.toContain('grid-cols-3');
+
+    const middleCell = screen.getByText('Dự kiến chờ').closest('div');
+    expect(middleCell).not.toBeNull();
+    const middleClasses = middleCell?.className.split(/\s+/) ?? [];
+    expect(middleClasses).toContain('border-y');
+    expect(middleClasses).toContain('py-2');
+    expect(middleClasses).toContain('sm:border-x');
+    expect(middleClasses).toContain('sm:border-y-0');
+    expect(middleClasses).toContain('sm:px-1');
+    expect(middleClasses).toContain('sm:py-0');
+    expect(middleClasses).not.toContain('border-x');
+    expect(middleClasses).not.toContain('px-1');
+  });
 });

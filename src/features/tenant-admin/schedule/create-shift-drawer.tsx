@@ -8,9 +8,11 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import {
   addIsoDays,
@@ -63,6 +65,10 @@ export function CreateShiftDrawer({
       repeatUntil: '',
       repeatDays: [],
     },
+  });
+
+  const handleInvalidCreateSubmit = useFormValidationAnnouncement<CreateShiftPayload>(() => {
+    setCreateError(null);
   });
 
   const selectedCreateStaffId = createForm.watch('staffId');
@@ -215,13 +221,18 @@ export function CreateShiftDrawer({
           }
           setCreateError(null);
           createShiftMutation.mutate(values);
-        })}
+        }, handleInvalidCreateSubmit)}
       >
         {createError && (
           <Alert variant="destructive">
             <AlertDescription>{createError}</AlertDescription>
           </Alert>
         )}
+
+        <FormErrorSummary
+          errors={createForm.formState.errors}
+          show={createForm.formState.isSubmitted && !createError}
+        />
 
         <FormField
           id="shift-staffId"
@@ -305,11 +316,12 @@ export function CreateShiftDrawer({
           <Input type="date" min={todayIso} {...createForm.register('workDate')} />
         </FormField>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FormField
             id="shift-start"
             label="Giờ bắt đầu"
             required
+            className="min-w-0"
             error={createForm.formState.errors.shiftStart?.message}
           >
             <Input type="time" {...createForm.register('shiftStart')} />
@@ -318,6 +330,7 @@ export function CreateShiftDrawer({
             id="shift-end"
             label="Giờ kết thúc"
             required
+            className="min-w-0"
             error={
               createForm.formState.errors.shiftEnd?.message ??
               (durationBelowStandard && selectedServiceRecord
@@ -343,10 +356,10 @@ export function CreateShiftDrawer({
             />
           </FormField>
 
-          <div className="space-y-1.5">
-            <p className="text-xs font-medium text-nt-ink-muted">
+          <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
+            <legend className="p-0 text-xs font-medium text-nt-ink-muted">
               Các ngày trong tuần (để trống để lặp mọi ngày)
-            </p>
+            </legend>
             <div className="flex flex-wrap gap-1.5">
               {DAYS_OF_WEEK.map((day) => {
                 const selected = (watchedRepeatDays ?? []).includes(day);
@@ -373,7 +386,7 @@ export function CreateShiftDrawer({
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
           <div className="rounded-nt-control border border-nt-rule bg-nt-paper px-3 py-2 text-xs">
             <p role="status" className="font-semibold text-nt-ink">

@@ -191,5 +191,15 @@ describe('QuotaWatchboardScreen', () => {
     expect(staffBar).toHaveAttribute('aria-valuenow', '90');
 
     expect(screen.getAllByText('Cảnh báo')).toHaveLength(2);
+
+    const summary = screen.getByRole('region', { name: 'Tổng hợp cảnh báo toàn nền tảng' });
+    const summaryClasses = summary.className.split(/\s+/);
+    expect(summaryClasses).toContain('grid-cols-1');
+    expect(summaryClasses).toContain('divide-y');
+    expect(summaryClasses).toContain('sm:grid-cols-3');
+    expect(summaryClasses).toContain('sm:divide-x');
+    expect(summaryClasses).toContain('sm:divide-y-0');
+    expect(summaryClasses).not.toContain('grid-cols-3');
+    expect(summaryClasses).not.toContain('divide-x');
   });
 });

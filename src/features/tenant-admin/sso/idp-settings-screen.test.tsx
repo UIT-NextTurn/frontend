@@ -3,6 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+
 import { IdpSettingsScreen } from './idp-settings-screen';
 
 function renderWithQuery(ui: ReactNode) {
@@ -99,5 +101,33 @@ describe('IdpSettingsScreen', () => {
       expect(alert).toHaveTextContent('Không thể đồng bộ cấu hình nhà cung cấp danh tính');
       expect(alert).not.toHaveTextContent('ADMIN_007');
     });
+  });
+
+  it('announces client validation summary via LiveAnnouncerProvider on invalid IdP submit without per-field role="alert"', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: true, data: { configured: false, config: null } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+
+    renderWithQuery(
+      <LiveAnnouncerProvider>
+        <IdpSettingsScreen tenantSlug="pk-alpha" />
+      </LiveAnnouncerProvider>
+    );
+
+    await screen.findByText('Chưa cấu hình nhà cung cấp danh tính');
+    const assertiveRegion = screen.getByRole('alert');
+    expect(assertiveRegion).toHaveAttribute('data-live-announcer', 'assertive');
+
+    await user.click(screen.getByRole('button', { name: 'Lưu cấu hình' }));
+
+    await waitFor(() => {
+      expect(assertiveRegion.textContent).toMatch(/^Có \d+ lỗi cần kiểm tra: .+/);
+    });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: /Có \d+ lỗi cần kiểm tra/ })).toBeInTheDocument();
   });
 });

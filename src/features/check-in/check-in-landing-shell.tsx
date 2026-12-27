@@ -280,23 +280,18 @@ export function CheckInLandingShell({
               >
                 {/* Stacks vertically below sm for 320px reflow while preserving horizontal ArrowLeft/ArrowRight Radix tab navigation */}
                 <TabsList
+                  variant="segmented"
                   aria-label="Hình thức tiếp đón"
-                  className="grid w-full grid-cols-1 gap-2 rounded-nt-control bg-nt-well p-1 sm:grid-cols-2"
+                  className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2"
                 >
                   {resolved.supportsAppointmentCheckIn ? (
-                    <TabsTrigger
-                      value="appointment"
-                      className="px-3 text-sm font-semibold text-nt-ink-muted hover:text-nt-ink data-[state=active]:bg-nt-surface data-[state=active]:text-nt-ink data-[state=active]:shadow-xs"
-                    >
+                    <TabsTrigger variant="segmented" value="appointment">
                       Tôi đã đặt lịch hẹn
                     </TabsTrigger>
                   ) : null}
 
                   {resolved.supportsWalkIn ? (
-                    <TabsTrigger
-                      value="walkin"
-                      className="px-3 text-sm font-semibold text-nt-ink-muted hover:text-nt-ink data-[state=active]:bg-nt-surface data-[state=active]:text-nt-ink data-[state=active]:shadow-xs"
-                    >
+                    <TabsTrigger variant="segmented" value="walkin">
                       Lấy số vãng lai
                     </TabsTrigger>
                   ) : null}

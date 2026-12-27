@@ -180,18 +180,14 @@ export function CallingTicketCard({
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
             <Button
-              variant="secondary"
+              variant={isRecallRecommended ? 'warning-wash' : 'secondary'}
               size="sm"
               onClick={() => onRecall(ticket)}
               disabled={isBusy}
               aria-busy={isRecallPending ? 'true' : undefined}
               aria-keyshortcuts={shortcutsEnabled ? COUNTER_SHORTCUT_KEYS.recall : undefined}
               data-recommended={isRecallRecommended ? 'true' : 'false'}
-              className={cn(
-                'flex-auto',
-                isRecallRecommended &&
-                  'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink hover:bg-nt-amber-wash/80'
-              )}
+              className="flex-auto"
             >
               {isRecallPending ? (
                 <>

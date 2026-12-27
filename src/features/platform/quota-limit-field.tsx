@@ -13,6 +13,7 @@ export interface QuotaLimitFieldProps {
   label: string;
   value: number | string;
   onChange: (value: number | string) => void;
+  onBlur?: () => void;
   allowUnlimited?: boolean;
   fallbackFiniteValue?: number;
   error?: string;
@@ -31,6 +32,7 @@ export function QuotaLimitField({
   label,
   value,
   onChange,
+  onBlur,
   allowUnlimited = false,
   fallbackFiniteValue = 1,
   error,
@@ -64,7 +66,6 @@ export function QuotaLimitField({
         label={label}
         required
         error={error}
-        errorRole="alert"
         className={className}
         labelClassName="text-sm font-medium"
       >
@@ -74,6 +75,7 @@ export function QuotaLimitField({
           min={1}
           disabled={disabled}
           value={value}
+          onBlur={onBlur}
           onChange={(event) => {
             const raw = event.target.value;
             if (raw === '') {
@@ -137,6 +139,7 @@ export function QuotaLimitField({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           value={value}
+          onBlur={onBlur}
           onChange={(event) => {
             const raw = event.target.value;
             if (raw === '') {
@@ -156,7 +159,7 @@ export function QuotaLimitField({
         />
       )}
       {error ? (
-        <p id={errorId} role="alert" className="text-xs font-medium text-nt-crimson-ink">
+        <p id={errorId} className="text-xs font-medium text-nt-crimson-ink">
           {error}
         </p>
       ) : null}

@@ -184,7 +184,7 @@ export function QuotaWatchboardScreen() {
       {/* Platform-wide pre-filter alert summary */}
       <section
         aria-label="Tổng hợp cảnh báo toàn nền tảng"
-        className="grid grid-cols-3 divide-x divide-nt-rule rounded-nt-pane border border-nt-rule bg-nt-platform-surface"
+        className="grid grid-cols-1 divide-y divide-nt-rule rounded-nt-pane border border-nt-rule bg-nt-platform-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0"
       >
         <div className="p-4">
           <p className="text-xs font-semibold text-nt-ink-muted">Tổng cơ sở theo dõi</p>

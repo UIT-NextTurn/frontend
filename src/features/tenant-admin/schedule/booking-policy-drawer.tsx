@@ -7,10 +7,12 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TenantQueryErrorAlert } from '@/features/tenant-admin/components/tenant-query-error-alert';
 import {
@@ -60,6 +62,13 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
       specialistSelectionMode: 'OPTIONAL',
     },
   });
+
+  const handleInvalidPolicySubmit = useFormValidationAnnouncement<UpdateCalendarSettingsPayload>(
+    () => {
+      setPolicyError(null);
+      setPolicySavedNotice(null);
+    }
+  );
 
   useEffect(() => {
     if (policyQuery.data) {
@@ -179,13 +188,17 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
             setPolicyError(null);
             setPolicySavedNotice(null);
             policyMutation.mutate(values);
-          })}
+          }, handleInvalidPolicySubmit)}
         >
           {policyError && (
             <Alert variant="destructive">
               <AlertDescription>{policyError}</AlertDescription>
             </Alert>
           )}
+          <FormErrorSummary
+            errors={policyForm.formState.errors}
+            show={policyForm.formState.isSubmitted && !policyError}
+          />
           {policySavedNotice && (
             <Alert>
               <AlertDescription>{policySavedNotice}</AlertDescription>

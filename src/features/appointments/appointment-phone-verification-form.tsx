@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 
 import { AppointmentApiError, resolveAppointmentErrorMessage } from './appointment-api';
 import { customerPhoneSchema, type AppointmentPresentation } from './appointment.schema';
@@ -54,6 +55,10 @@ export function AppointmentPhoneVerificationForm({
     },
   });
 
+  const handleInvalidSubmit = useFormValidationAnnouncement<PhoneVerificationFormInput>(() => {
+    setErrorText(null);
+  });
+
   const onValidSubmit = async (values: PhoneVerificationFormOutput): Promise<void> => {
     setErrorText(null);
     try {
@@ -75,7 +80,7 @@ export function AppointmentPhoneVerificationForm({
 
   return (
     <form
-      onSubmit={handleSubmit(onValidSubmit, () => setErrorText(null))}
+      onSubmit={handleSubmit(onValidSubmit, handleInvalidSubmit)}
       noValidate
       data-presentation={presentation}
       className="space-y-3"
@@ -98,6 +103,7 @@ export function AppointmentPhoneVerificationForm({
           <FormField
             id={phoneInputId}
             label="Số điện thoại"
+            required
             hint="Nhập số điện thoại đã dùng khi đặt lịch hẹn này."
             error={errors.customerPhone?.message}
             errorClassName="font-semibold"
@@ -110,6 +116,7 @@ export function AppointmentPhoneVerificationForm({
               autoComplete="tel"
               maxLength={10}
               placeholder="0912345678"
+              required
               value={field.value}
               disabled={isSubmitting}
               onBlur={field.onBlur}

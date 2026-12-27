@@ -594,10 +594,10 @@ describe('CounterKanbanBoard', () => {
     expect(within(card).getByTestId('calling-guidance-t-call-progress')).toHaveTextContent(
       'Gọi lại thêm 2 lần hoặc chờ 01:45 để mở khóa Vắng mặt'
     );
-    expect(within(card).getByRole('button', { name: 'Gọi lại' })).toHaveAttribute(
-      'data-recommended',
-      'true'
-    );
+    const recallButton = within(card).getByRole('button', { name: 'Gọi lại' });
+    expect(recallButton).toHaveAttribute('data-recommended', 'true');
+    expect(recallButton.className).toContain('border-nt-amber-ink');
+    expect(recallButton.className).not.toContain('border-nt-amber-border');
     const noShowButton = within(card).getByRole('button', { name: 'Vắng mặt' });
     expect(noShowButton).toHaveAttribute('data-recommended', 'false');
     await user.hover(noShowButton);

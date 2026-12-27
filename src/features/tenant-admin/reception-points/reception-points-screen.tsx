@@ -17,11 +17,13 @@ import {
 } from '@/components/ui/architectural-pane';
 import { Button } from '@/components/ui/button';
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton, TableSkeleton } from '@/components/ui/skeleton';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
@@ -153,6 +155,10 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
   });
 
   const watchedQrMode = form.watch('qrMode');
+
+  const handleInvalidSubmit = useFormValidationAnnouncement<CreateReceptionPointPayload>(() => {
+    setCreateError(null);
+  });
 
   const createMutation = useMutation({
     mutationFn: async (values: CreateReceptionPointPayload) => {
@@ -710,13 +716,18 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
           onSubmit={form.handleSubmit((values) => {
             setCreateError(null);
             createMutation.mutate(values);
-          })}
+          }, handleInvalidSubmit)}
         >
           {createError && (
             <Alert variant="destructive">
               <AlertDescription>{createError}</AlertDescription>
             </Alert>
           )}
+
+          <FormErrorSummary
+            errors={form.formState.errors}
+            show={form.formState.isSubmitted && !createError}
+          />
 
           <FormField
             id="rp-pointCode"

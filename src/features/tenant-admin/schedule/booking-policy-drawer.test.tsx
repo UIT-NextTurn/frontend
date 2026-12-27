@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import { BookingPolicyDrawer } from '@/features/tenant-admin/schedule/booking-policy-drawer';
 
 function renderWithQueryClient(ui: ReactNode) {
@@ -120,5 +121,50 @@ describe('BookingPolicyDrawer', () => {
     expect(
       within(dialog).queryByLabelText(/Thời gian đặt trước tối thiểu/i)
     ).not.toBeInTheDocument();
+  });
+
+  it('announces client validation errors via LiveAnnouncerProvider on invalid policy submit without per-field role="alert"', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            minLeadTimeHours: 2,
+            maxAdvanceBookingDays: 30,
+            cancellationDeadlineHours: 12,
+            specialistSelectionMode: 'OPTIONAL',
+            updatedAt: '2026-12-20T09:00:00Z',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    renderWithQueryClient(
+      <LiveAnnouncerProvider>
+        <BookingPolicyDrawer tenantSlug="pk-alpha" open onClose={jest.fn()} />
+      </LiveAnnouncerProvider>
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Chính sách đặt hẹn' });
+    const maxDaysInput = await within(dialog).findByLabelText(/Số ngày đặt trước tối đa/i);
+    await user.clear(maxDaysInput);
+    await user.type(maxDaysInput, '0');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu chính sách' }));
+
+    const assertiveRegion = screen.getByRole('alert');
+    await waitFor(() => {
+      expect(assertiveRegion.textContent).toMatch(/^Có 1 lỗi cần kiểm tra: .+/);
+    });
+
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(
+      within(dialog).getByRole('region', { name: 'Có 1 lỗi cần kiểm tra' })
+    ).toBeInTheDocument();
+    expect(maxDaysInput).toHaveAttribute('aria-invalid', 'true');
+    const errorId = maxDaysInput.getAttribute('aria-describedby');
+    expect(errorId).toBeTruthy();
+    expect(document.getElementById(errorId!)).not.toHaveAttribute('role');
   });
 });

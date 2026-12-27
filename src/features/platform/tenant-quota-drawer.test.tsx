@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+
 import type { TenantMonitoringRow } from './tenant.types';
 import { TenantQuotaDrawer } from './tenant-quota-drawer';
 
@@ -134,5 +136,33 @@ describe('TenantQuotaDrawer', () => {
       expect(dailyInput).toHaveAttribute('aria-invalid', 'true');
       expect(dailyInput).toHaveFocus();
     });
+  });
+
+  it('announces client validation errors via LiveAnnouncerProvider on invalid quota submit without per-field role="alert"', async () => {
+    render(
+      <LiveAnnouncerProvider>
+        <TenantQuotaDrawer
+          tenant={makeTenant()}
+          onClose={jest.fn()}
+          onUpdated={jest.fn()}
+          onRefetchTenant={jest.fn(async () => null)}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const maxStaffsInput = screen.getByLabelText('Hạn ngạch nhân sự tối đa');
+    fireEvent.change(maxStaffsInput, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu hạn ngạch' }));
+
+    const assertiveRegion = screen.getByRole('alert');
+    await waitFor(() => {
+      expect(assertiveRegion.textContent).toMatch(/^Có 1 lỗi cần kiểm tra: .+/);
+    });
+
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(maxStaffsInput).toHaveAttribute('aria-invalid', 'true');
+    const errorId = maxStaffsInput.getAttribute('aria-describedby');
+    expect(errorId).toBeTruthy();
+    expect(document.getElementById(errorId!)).not.toHaveAttribute('role');
   });
 });

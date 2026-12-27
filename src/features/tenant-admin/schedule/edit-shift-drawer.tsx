@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import {
   formatShortTime,
@@ -41,6 +42,11 @@ export function EditShiftDrawer({ tenantSlug, shift, onClose }: EditShiftDrawerP
       shiftStart: shift ? formatShortTime(shift.shiftStart) : '08:00',
       shiftEnd: shift ? formatShortTime(shift.shiftEnd) : '12:00',
     },
+  });
+
+  const handleInvalidEditSubmit = useFormValidationAnnouncement<UpdateShiftPayload>(() => {
+    setEditError(null);
+    setEditConflictCode(null);
   });
 
   const editShiftMutation = useMutation({
@@ -121,7 +127,7 @@ export function EditShiftDrawer({ tenantSlug, shift, onClose }: EditShiftDrawerP
           setEditError(null);
           setEditConflictCode(null);
           editShiftMutation.mutate({ shiftId: shift.id, values });
-        })}
+        }, handleInvalidEditSubmit)}
       >
         {editError && (
           <Alert variant="destructive">
@@ -129,11 +135,12 @@ export function EditShiftDrawer({ tenantSlug, shift, onClose }: EditShiftDrawerP
           </Alert>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FormField
             id="edit-shift-start"
             label="Giờ bắt đầu"
             required
+            className="min-w-0"
             error={editForm.formState.errors.shiftStart?.message}
           >
             <Input type="time" {...editForm.register('shiftStart')} />
@@ -142,6 +149,7 @@ export function EditShiftDrawer({ tenantSlug, shift, onClose }: EditShiftDrawerP
             id="edit-shift-end"
             label="Giờ kết thúc"
             required
+            className="min-w-0"
             error={editForm.formState.errors.shiftEnd?.message}
           >
             <Input type="time" {...editForm.register('shiftEnd')} />

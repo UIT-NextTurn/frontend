@@ -44,6 +44,8 @@ describe('/login Tenant Selection', () => {
 
     const input = screen.getByLabelText('Mã cơ sở');
     expect(input).toHaveAttribute('placeholder', 'pk-alpha');
+    expect(input).toBeRequired();
+    expect(input).toHaveAttribute('aria-required', 'true');
     expect(input.className).toContain('min-h-[48px]');
 
     expect(
