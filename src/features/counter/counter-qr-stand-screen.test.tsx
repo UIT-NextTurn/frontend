@@ -1073,7 +1073,10 @@ describe('CounterQrStandScreen', () => {
     expect(screen.queryByTestId('qr-points-error')).not.toBeInTheDocument();
     expect(expiredCard.textContent).not.toContain('SYS_008');
     expect(expiredCard.textContent).not.toContain('AUTH_005');
-    expect(screen.getByRole('link', { name: /Đăng nhập lại/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /Đăng nhập lại/i })).toHaveAttribute(
+      'href',
+      '/login?reason=expired&tenantCode=pk-alpha'
+    );
   });
 
   it('halts exponential backoff and countdown ring on HTTP 401 during QR fetch and shows the recovery card', async () => {
@@ -1091,7 +1094,10 @@ describe('CounterQrStandScreen', () => {
     expect(expiredCard).toBeInTheDocument();
     expect(screen.queryByTestId('qr-error-notice')).not.toBeInTheDocument();
     expect(screen.queryByTestId('qr-countdown')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Đăng nhập lại/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /Đăng nhập lại/i })).toHaveAttribute(
+      'href',
+      '/login?reason=expired&tenantCode=pk-alpha'
+    );
     expect(mockedFetchQr).toHaveBeenCalledTimes(1);
 
     await advanceTimers(30_000);

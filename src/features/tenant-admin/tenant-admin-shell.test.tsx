@@ -294,4 +294,41 @@ describe('TenantAdminShell', () => {
       '/pk-alpha/counter'
     );
   });
+
+  it('switches to context-preserving session-expired card on unrecoverable 401 from parseTenantAdminResponse', async () => {
+    const { parseTenantAdminResponse } = await import('./tenant-admin-api');
+    mockUsePathname.mockReturnValue('/pk-alpha/tenant/schedule');
+
+    render(
+      <TenantAdminShell
+        tenantSlug="pk-alpha"
+        tenantCode="pk-alpha"
+        fullName="Nguyễn Văn An"
+        email="admin@pk-alpha.vn"
+      >
+        <div data-testid="tenant-workspace">Schedule content</div>
+      </TenantAdminShell>
+    );
+
+    expect(screen.getByTestId('tenant-workspace')).toBeInTheDocument();
+
+    await expect(
+      parseTenantAdminResponse(
+        new Response(JSON.stringify({ message: 'Phiên hết hạn' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        }),
+        'Lỗi'
+      )
+    ).rejects.toThrow();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('portal-session-expired-card')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('tenant-workspace')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đăng nhập lại' })).toHaveAttribute(
+      'href',
+      '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Ftenant%2Fschedule'
+    );
+  });
 });

@@ -9,16 +9,15 @@ import { z } from 'zod';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  authUserSummarySchema,
-  computePortalDestination,
-} from '@/features/auth/auth-session.schema';
+import { authUserSummarySchema } from '@/features/auth/auth-session.schema';
+import { resolvePostLoginDestination } from '@/lib/auth/login-redirect';
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
 const callbackSuccessSchema = z.object({
   success: z.literal(true),
   data: z.object({
     user: authUserSummarySchema,
+    redirectPath: z.string().optional(),
   }),
 });
 
@@ -268,7 +267,11 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
         }
 
         const { primaryRole, tenantCode } = parsedSuccess.data.data.user;
-        const destination = computePortalDestination(primaryRole, tenantCode);
+        const destination = resolvePostLoginDestination(
+          primaryRole,
+          tenantCode,
+          parsedSuccess.data.data.redirectPath
+        );
         if (!destination) {
           setExchangeError({
             code: authCode,

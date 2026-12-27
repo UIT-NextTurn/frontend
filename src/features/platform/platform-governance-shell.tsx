@@ -8,6 +8,12 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { PortalShell, type PortalNavGroup } from '@/components/ui/portal-shell';
 import { LogoutButton } from '@/features/auth/logout-button';
+import {
+  PortalSessionGuardContent,
+  PortalSessionGuardProvider,
+  usePortalSessionGuard,
+} from '@/features/auth/portal-session-guard';
+import { refreshClientSession } from '@/lib/auth/client-session-refresh';
 import { cn } from '@/lib/utils';
 
 export interface PlatformGovernanceShellProps {
@@ -44,14 +50,28 @@ async function fetchPlatformHealth(): Promise<'healthy' | 'degraded'> {
   }
 }
 
-async function fetchPendingTenantsBadgeCount(): Promise<number> {
+async function fetchPendingTenantsBadgeCount(onUnauthorized: () => void): Promise<number> {
   try {
-    const response = await fetch(
+    let response = await fetch(
       '/api/admin/tenants?status=PENDING_APPROVAL&page=1&size=20&limit=1',
       {
         cache: 'no-store',
       }
     );
+    if (response.status === 401) {
+      const refreshed = await refreshClientSession();
+      if (!refreshed.ok) {
+        onUnauthorized();
+        return 0;
+      }
+      response = await fetch('/api/admin/tenants?status=PENDING_APPROVAL&page=1&size=20&limit=1', {
+        cache: 'no-store',
+      });
+      if (response.status === 401) {
+        onUnauthorized();
+        return 0;
+      }
+    }
     if (!response.ok) {
       return 0;
     }
@@ -62,24 +82,20 @@ async function fetchPendingTenantsBadgeCount(): Promise<number> {
   }
 }
 
-/**
- * Authenticated Platform Governance shell (`src/app/admin/(console)/layout.tsx`).
- * Uses Platform Governance mode tokens (`--nt-platform-rail`, `--nt-platform-banner`,
- * `--nt-platform-accent`, `--nt-platform-canvas`) and fetches the pending badge
- * strictly from `GET /api/admin/tenants?status=PENDING_APPROVAL&limit=1`.
- */
-export function PlatformGovernanceShell({
+function PlatformGovernanceShellInner({
   adminName,
   adminEmail,
   children,
 }: PlatformGovernanceShellProps) {
   const pathname = usePathname();
   const { announce } = useLiveAnnouncer();
+  const { isSessionExpired, markSessionExpired } = usePortalSessionGuard();
 
   const { data: healthStatus = 'healthy' } = useQuery({
     queryKey: ['platform', 'health'],
     queryFn: fetchPlatformHealth,
-    refetchInterval: 60_000,
+    enabled: !isSessionExpired,
+    refetchInterval: isSessionExpired ? false : 60_000,
     staleTime: 30_000,
   });
 
@@ -99,7 +115,8 @@ export function PlatformGovernanceShell({
 
   const { data: pendingCount = 0 } = useQuery({
     queryKey: ['platform', 'pending-badge'],
-    queryFn: fetchPendingTenantsBadgeCount,
+    queryFn: () => fetchPendingTenantsBadgeCount(markSessionExpired),
+    enabled: !isSessionExpired,
     staleTime: 30_000,
   });
 
@@ -195,7 +212,23 @@ export function PlatformGovernanceShell({
         </header>
       }
     >
-      {children}
+      <PortalSessionGuardContent portal="admin" allowRetry>
+        {children}
+      </PortalSessionGuardContent>
     </PortalShell>
+  );
+}
+
+/**
+ * Authenticated Platform Governance shell (`src/app/admin/(console)/layout.tsx`).
+ * Uses Platform Governance mode tokens (`--nt-platform-rail`, `--nt-platform-banner`,
+ * `--nt-platform-accent`, `--nt-platform-canvas`) and fetches the pending badge
+ * strictly from `GET /api/admin/tenants?status=PENDING_APPROVAL&limit=1`.
+ */
+export function PlatformGovernanceShell(props: PlatformGovernanceShellProps) {
+  return (
+    <PortalSessionGuardProvider>
+      <PlatformGovernanceShellInner {...props} />
+    </PortalSessionGuardProvider>
   );
 }

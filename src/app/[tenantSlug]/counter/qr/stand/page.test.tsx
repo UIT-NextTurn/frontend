@@ -83,14 +83,15 @@ describe('/[tenantSlug]/counter/qr/stand guard and kiosk stand entry', () => {
     mockedFetchTenantProfile.mockReset();
   });
 
-  it('redirects unauthenticated visitors to /login', async () => {
+  it('redirects unauthenticated visitors to /login with context', async () => {
     mockCookieGet.mockReturnValue(undefined);
 
+    const expectedUrl = '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Fcounter';
     await expect(
       CounterQrKioskStandPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) })
-    ).rejects.toThrow('NEXT_REDIRECT:/login');
+    ).rejects.toThrow(`NEXT_REDIRECT:${expectedUrl}`);
 
-    expect(mockRedirect).toHaveBeenCalledWith('/login');
+    expect(mockRedirect).toHaveBeenCalledWith(expectedUrl);
     expect(mockedFetchTenantProfile).not.toHaveBeenCalled();
   });
 

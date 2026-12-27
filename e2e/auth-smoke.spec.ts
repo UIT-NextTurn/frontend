@@ -139,7 +139,8 @@ test.describe('Authentication & Entry Flows E2E', () => {
     page,
   }) => {
     await page.goto(`${servers.baseUrl}/admin`);
-    await page.waitForURL(`**/admin/login`);
+    await page.waitForURL(`**/admin/login?reason=expired&next=%2Fadmin`);
+    await expect(page.locator('main [role="alert"]')).toContainText('Phiên làm việc đã hết hạn');
     await page.getByRole('link', { name: 'Đăng nhập', exact: true }).click();
     await page.waitForURL(`**/mock-keycloak/superadmin`);
     await expect(page.getByTestId('mock-keycloak')).toContainText('/mock-keycloak/superadmin');
@@ -385,5 +386,24 @@ test.describe('Authentication & Entry Flows E2E', () => {
     await page.goto(`${servers.baseUrl}/login`);
     await page.waitForURL(`**/login`);
     await expect(page.getByLabel('Mã cơ sở')).toBeVisible();
+  });
+
+  test('preserves deep route and tenantCode across expiry redirect, /login prefill, and /auth/callback return', async ({
+    page,
+  }) => {
+    await page.goto(`${servers.baseUrl}/pk-alpha/counter/intake`);
+    await page.waitForURL(
+      `**/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Fcounter%2Fintake`
+    );
+
+    await expect(page.locator('main [role="alert"]')).toContainText('Phiên làm việc đã hết hạn');
+    await expect(page.getByText('Tiếp nhận tại quầy')).toBeVisible();
+    await expect(page.getByLabel('Mã cơ sở')).toHaveValue('pk-alpha');
+
+    await page.getByRole('button', { name: 'Tiếp tục' }).click();
+    await page.waitForURL(`**/mock-keycloak/tenant?tenantCode=pk-alpha`);
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-counter-staff`);
+    await page.waitForURL(`**/pk-alpha/counter/intake`);
   });
 });

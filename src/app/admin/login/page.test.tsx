@@ -146,4 +146,24 @@ describe('/admin/login Platform Governance entry pane', () => {
       expect(screen.queryByText(/Mã cơ sở/i)).not.toBeInTheDocument();
     }
   );
+
+  it('displays expiry alert, return destination notice, and forwards next on /admin/login?reason=expired&next=/admin/quotas', async () => {
+    mockCookieGet.mockReturnValue(undefined);
+
+    const ui = await AdminLoginPage({
+      searchParams: Promise.resolve({
+        reason: 'expired',
+        next: '/admin/quotas',
+      }),
+    });
+    render(ui);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Phiên làm việc đã hết hạn');
+    expect(screen.getByText('Theo dõi hạn ngạch')).toBeInTheDocument();
+    expect(screen.getByText('/admin/quotas')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute(
+      'href',
+      '/api/auth/superadmin/login?next=%2Fadmin%2Fquotas'
+    );
+  });
 });

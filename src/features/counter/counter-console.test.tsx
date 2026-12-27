@@ -2634,7 +2634,7 @@ describe('CounterConsole', () => {
     expect(expiredCard.textContent).not.toContain('AUTH_005');
 
     const loginLink = within(expiredCard).getByRole('link', { name: /Đăng nhập lại/i });
-    expect(loginLink).toHaveAttribute('href', '/login');
+    expect(loginLink).toHaveAttribute('href', '/login?reason=expired&tenantCode=pk-alpha');
 
     mockedFetchSnapshot.mockResolvedValue(makeSnapshot());
     await user.click(within(expiredCard).getByRole('button', { name: /Thử lại/i }));
@@ -2665,7 +2665,7 @@ describe('CounterConsole', () => {
     expect(screen.queryByTestId('calling-column')).not.toBeInTheDocument();
     expect(within(expiredCard).getByRole('link', { name: /Đăng nhập lại/i })).toHaveAttribute(
       'href',
-      '/login'
+      '/login?reason=expired&tenantCode=pk-alpha'
     );
   });
 

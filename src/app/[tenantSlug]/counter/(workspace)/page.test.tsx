@@ -52,14 +52,15 @@ describe('/[tenantSlug]/counter guard and console entry', () => {
     mockRedirect.mockClear();
   });
 
-  it('redirects unauthenticated visitors to /login', async () => {
+  it('redirects unauthenticated visitors to /login with context', async () => {
     mockCookieGet.mockReturnValue(undefined);
 
+    const expectedUrl = '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Fcounter';
     await expect(
       CounterStaffPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) })
-    ).rejects.toThrow('NEXT_REDIRECT:/login');
+    ).rejects.toThrow(`NEXT_REDIRECT:${expectedUrl}`);
 
-    expect(mockRedirect).toHaveBeenCalledWith('/login');
+    expect(mockRedirect).toHaveBeenCalledWith(expectedUrl);
   });
 
   it('renders the Counter Console for authenticated COUNTER_STAFF', async () => {

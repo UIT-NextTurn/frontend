@@ -8,6 +8,7 @@ import { TenantSurfaceSwitcher } from '@/components/tenant-surface-switcher';
 import { PortalShell, type PortalNavGroup } from '@/components/ui/portal-shell';
 import type { StaffRole } from '@/features/auth/auth-session.schema';
 import { LogoutButton } from '@/features/auth/logout-button';
+import { PortalSessionGuard } from '@/features/auth/portal-session-guard';
 import {
   buildCounterNavItems,
   isCounterNavActive,
@@ -172,7 +173,14 @@ export function CounterShell({
         </div>
       )}
     >
-      {children}
+      <PortalSessionGuard
+        portal="tenant"
+        tenantCode={tenantCode}
+        testId="counter-session-expired-card"
+        allowRetry
+      >
+        {children}
+      </PortalSessionGuard>
     </PortalShell>
   );
 }

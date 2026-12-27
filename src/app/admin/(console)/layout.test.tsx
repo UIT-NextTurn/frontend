@@ -54,12 +54,12 @@ describe('/admin/(console) Platform Governance layout guard', () => {
     jest.restoreAllMocks();
   });
 
-  it('redirects unauthenticated visitors to /admin/login', async () => {
+  it('redirects unauthenticated visitors to /admin/login with expiry context', async () => {
     mockCookieGet.mockReturnValue(undefined);
     await expect(AdminConsoleLayout({ children: <div>child</div> })).rejects.toThrow(
-      'NEXT_REDIRECT:/admin/login'
+      'NEXT_REDIRECT:/admin/login?reason=expired&next=%2Fadmin'
     );
-    expect(mockRedirect).toHaveBeenCalledWith('/admin/login');
+    expect(mockRedirect).toHaveBeenCalledWith('/admin/login?reason=expired&next=%2Fadmin');
   });
 
   it('renders the Platform Governance shell for SUPERADMIN and signs out to /admin/login', async () => {

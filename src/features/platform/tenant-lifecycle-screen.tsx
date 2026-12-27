@@ -17,6 +17,7 @@ import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import {
   ConfirmStatusDialog,
@@ -153,6 +154,9 @@ export function TenantLifecycleScreen() {
       const response = await fetch(`/api/admin/tenants?${search.toString()}`, {
         cache: 'no-store',
       });
+      if (response.status === 401) {
+        notifyPortalSessionExpired();
+      }
       if (!response.ok) {
         throw new Error('Không thể tải danh sách cơ sở.');
       }
@@ -179,6 +183,10 @@ export function TenantLifecycleScreen() {
         '/api/admin/tenants?status=PENDING_APPROVAL&page=1&size=20&limit=1',
         { cache: 'no-store' }
       );
+      if (response.status === 401) {
+        notifyPortalSessionExpired();
+        return 0;
+      }
       if (!response.ok) {
         return 0;
       }

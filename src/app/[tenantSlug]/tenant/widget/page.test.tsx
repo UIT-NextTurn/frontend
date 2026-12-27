@@ -80,14 +80,15 @@ describe('/[tenantSlug]/tenant/widget', () => {
     jest.restoreAllMocks();
   });
 
-  it('redirects unauthenticated visitors to /login', async () => {
+  it('redirects unauthenticated visitors to /login with context', async () => {
     mockCookieGet.mockReturnValue(undefined);
 
+    const expectedUrl = '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Ftenant';
     await expect(
       TenantWidgetSetupPage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) })
-    ).rejects.toThrow('NEXT_REDIRECT:/login');
+    ).rejects.toThrow(`NEXT_REDIRECT:${expectedUrl}`);
 
-    expect(mockRedirect).toHaveBeenCalledWith('/login');
+    expect(mockRedirect).toHaveBeenCalledWith(expectedUrl);
   });
 
   it('renders access-denied view linking back to /pk-alpha/counter for COUNTER_STAFF', async () => {
