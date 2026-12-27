@@ -16,7 +16,9 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { QuotaLimitField } from '@/features/platform/quota-limit-field';
 import {
   ENTERPRISE_QUOTA_PRESET,
@@ -84,7 +86,7 @@ export function TenantQuotaDrawer({
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isSubmitted },
   } = useForm<TenantQuotaFormInput, unknown, TenantQuotaFormOutput>({
     resolver: zodResolver(tenantQuotaFormSchema),
     defaultValues: getDefaultQuotaValues(tenant),
@@ -184,9 +186,9 @@ export function TenantQuotaDrawer({
     }
   };
 
-  const handleInvalidSubmit = () => {
+  const handleInvalidSubmit = useFormValidationAnnouncement<TenantQuotaFormInput>(() => {
     setDrawerError(null);
-  };
+  });
 
   return (
     <Drawer
@@ -338,6 +340,8 @@ export function TenantQuotaDrawer({
               className="space-y-5"
               noValidate
             >
+              <FormErrorSummary errors={errors} show={isSubmitted && !drawerError} />
+
               <Controller
                 control={control}
                 name="maxStaffs"
@@ -347,6 +351,7 @@ export function TenantQuotaDrawer({
                     label="Hạn ngạch nhân sự tối đa"
                     value={field.value}
                     onChange={field.onChange}
+                    onBlur={field.onBlur}
                     error={errors.maxStaffs?.message}
                     disabled={isSubmitting}
                   />
@@ -363,6 +368,7 @@ export function TenantQuotaDrawer({
                     label="Hạn ngạch phiếu thứ tự mỗi ngày"
                     value={field.value}
                     onChange={field.onChange}
+                    onBlur={field.onBlur}
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.dailyTicketQuota}
                     error={errors.dailyTicketQuota?.message}
@@ -381,6 +387,7 @@ export function TenantQuotaDrawer({
                     label="Hạn ngạch dịch vụ"
                     value={field.value}
                     onChange={field.onChange}
+                    onBlur={field.onBlur}
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxServices}
                     error={errors.maxServices?.message}
@@ -399,6 +406,7 @@ export function TenantQuotaDrawer({
                     label="Hạn ngạch lịch hẹn tương lai"
                     value={field.value}
                     onChange={field.onChange}
+                    onBlur={field.onBlur}
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxAppointments}
                     error={errors.maxAppointments?.message}

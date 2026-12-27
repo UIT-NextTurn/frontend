@@ -14,8 +14,10 @@ import {
   DialogFooter,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { QuotaLimitField } from '@/features/platform/quota-limit-field';
 import { ENTERPRISE_QUOTA_PRESET, normalizeTenantQuotas } from '@/features/platform/quota-preset';
 import { tenantIdentityFieldsSchema } from '@/features/platform/registration.schema';
@@ -61,10 +63,11 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
     register,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isSubmitted },
   } = useForm<ProvisioningFormValues>({
     resolver: zodResolver(provisioningFormSchema),
-    mode: 'onChange',
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
     defaultValues: {
       tenantName: '',
       tenantCode: '',
@@ -77,6 +80,10 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
       maxServices: ENTERPRISE_QUOTA_PRESET.maxServices,
       maxAppointments: ENTERPRISE_QUOTA_PRESET.maxAppointments,
     },
+  });
+
+  const handleInvalidSubmit = useFormValidationAnnouncement<ProvisioningFormValues>(() => {
+    setFormError(null);
   });
 
   const onSubmit = async (values: ProvisioningFormValues) => {
@@ -162,8 +169,10 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
           </div>
         ) : null}
 
+        <FormErrorSummary errors={errors} show={isSubmitted && !formError} className="mt-4" />
+
         <form
-          onSubmit={(e) => void handleSubmit(onSubmit)(e)}
+          onSubmit={(e) => void handleSubmit(onSubmit, handleInvalidSubmit)(e)}
           className="mt-4 space-y-5"
           noValidate
         >
@@ -173,7 +182,6 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
               label="Tên cơ sở *"
               required
               error={errors.tenantName?.message}
-              errorRole="alert"
               className="space-y-1 sm:col-span-2"
             >
               <Input
@@ -189,7 +197,6 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
               label="Mã cơ sở *"
               required
               error={errors.tenantCode?.message}
-              errorRole="alert"
               className="space-y-1"
             >
               <Input
@@ -204,7 +211,6 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
               label="Số điện thoại *"
               required
               error={errors.phoneNumber?.message}
-              errorRole="alert"
               className="space-y-1"
             >
               <Input
@@ -221,7 +227,6 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
               label="Email quản trị *"
               required
               error={errors.adminEmail?.message}
-              errorRole="alert"
               className="space-y-1"
             >
               <Input
@@ -250,7 +255,6 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
               id="prov-logo"
               label="Đường dẫn logo (không bắt buộc)"
               error={errors.logoUrl?.message}
-              errorRole="alert"
               className="space-y-1 sm:col-span-2"
             >
               <Input type="url" {...register('logoUrl')} className="min-h-10 px-3 py-0" />
@@ -272,6 +276,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                     label="Nhân sự tối đa (>= 1)"
                     value={(field.value ?? '') as number | string}
                     onChange={field.onChange}
+                    onBlur={field.onBlur}
                     error={errors.maxStaffs?.message}
                     disabled={isSubmitting}
                   />
@@ -287,6 +292,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                     label="Vé mỗi ngày"
                     value={(field.value ?? '') as number | string}
                     onChange={field.onChange}
+                    onBlur={field.onBlur}
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.dailyTicketQuota}
                     error={errors.dailyTicketQuota?.message}
@@ -304,6 +310,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                     label="Số dịch vụ"
                     value={(field.value ?? '') as number | string}
                     onChange={field.onChange}
+                    onBlur={field.onBlur}
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxServices}
                     error={errors.maxServices?.message}
@@ -321,6 +328,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                     label="Lịch hẹn tương lai"
                     value={(field.value ?? '') as number | string}
                     onChange={field.onChange}
+                    onBlur={field.onBlur}
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxAppointments}
                     error={errors.maxAppointments?.message}

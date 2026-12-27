@@ -8,9 +8,11 @@ import { z } from 'zod';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { customerEmailSchema } from '@/features/customer-auth/customer-otp.schema';
 import { cn } from '@/lib/utils';
 
@@ -115,7 +117,7 @@ export function ContactDetailsForm({
     handleSubmit,
     setError,
     setValue,
-    formState: { errors },
+    formState: { errors, isSubmitted },
   } = useForm<{
     customerName: string;
     customerPhone: string;
@@ -176,6 +178,8 @@ export function ContactDetailsForm({
     });
   }, [customerNameValue, notesValue, onDraftChange]);
 
+  const handleInvalidSubmit = useFormValidationAnnouncement();
+
   return (
     <form
       onSubmit={handleSubmit(async (data) => {
@@ -186,7 +190,7 @@ export function ContactDetailsForm({
           customerEmail: data.customerEmail.trim().toLowerCase(),
           notes: trimmedNotes ? trimmedNotes : undefined,
         });
-      })}
+      }, handleInvalidSubmit)}
       noValidate
       className="space-y-4"
     >
@@ -236,6 +240,11 @@ export function ContactDetailsForm({
           <AlertDescription>{submitErrorMessage}</AlertDescription>
         </Alert>
       ) : null}
+
+      <FormErrorSummary
+        errors={errors}
+        show={isSubmitted && !submitErrorMessage && !appt017Recovery}
+      />
 
       <FormField label="Họ và tên" required error={errors.customerName?.message}>
         <Input

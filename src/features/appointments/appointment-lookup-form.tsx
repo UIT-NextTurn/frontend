@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 
 import {
   AppointmentApiError,
@@ -60,6 +61,10 @@ export function AppointmentLookupForm({
     },
   });
 
+  const handleInvalidSubmit = useFormValidationAnnouncement<LookupFormInput>(() => {
+    setErrorText(null);
+  });
+
   const onValidSubmit = async (values: LookupFormOutput): Promise<void> => {
     setErrorText(null);
     try {
@@ -92,7 +97,7 @@ export function AppointmentLookupForm({
 
   return (
     <form
-      onSubmit={handleSubmit(onValidSubmit, () => setErrorText(null))}
+      onSubmit={handleSubmit(onValidSubmit, handleInvalidSubmit)}
       noValidate
       data-presentation={presentation}
       className="space-y-4"

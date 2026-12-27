@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 
 import { AppointmentApiError } from './appointment-api';
 import { AppointmentPhoneVerificationForm } from './appointment-phone-verification-form';
@@ -64,5 +66,39 @@ describe('AppointmentPhoneVerificationForm', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Thông tin xác minh không hợp lệ.');
     expect(screen.getByText('Số điện thoại không khớp.')).toBeInTheDocument();
     expect(screen.getByRole('alert').textContent).not.toMatch(/SYS_\d{3}/);
+  });
+
+  it('announces client validation errors via LiveAnnouncerProvider and re-announces on repeated invalid submit', async () => {
+    const user = userEvent.setup();
+    render(
+      <LiveAnnouncerProvider>
+        <AppointmentPhoneVerificationForm
+          appointmentCode="APT-20261211-0007"
+          onSubmit={jest.fn()}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const assertiveRegion = screen.getByRole('alert');
+    expect(assertiveRegion).toHaveAttribute('data-live-announcer', 'assertive');
+
+    const submitButton = screen.getByRole('button', { name: 'Xác minh' });
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(assertiveRegion.textContent).toBe(
+        'Có 1 lỗi cần kiểm tra: Số điện thoại phải gồm đúng 10 chữ số.'
+      );
+    });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByText('Số điện thoại phải gồm đúng 10 chữ số.')).not.toHaveAttribute('role');
+
+    const firstAnnouncement = assertiveRegion.textContent;
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(assertiveRegion.textContent).not.toBe(firstAnnouncement);
+    });
+    expect(assertiveRegion.textContent).toContain(firstAnnouncement!);
   });
 });

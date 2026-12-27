@@ -17,10 +17,12 @@ import {
   DataTableSortableHead,
   type DataTableSortDirection,
 } from '@/components/ui/data-table';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { CardListSkeleton, TableSkeleton } from '@/components/ui/skeleton';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TenantQueryErrorAlert } from '@/features/tenant-admin/components/tenant-query-error-alert';
@@ -223,6 +225,10 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
   const watchedRole = form.watch('role');
   const roleChangedOnEdit = editingStaff !== null && watchedRole !== editingStaff.role;
+
+  const handleInvalidSubmit = useFormValidationAnnouncement<StaffFormValues>(() => {
+    setDrawerError(null);
+  });
 
   const openCreateDrawer = () => {
     setEditingStaff(null);
@@ -695,13 +701,18 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
           onSubmit={form.handleSubmit((values) => {
             setDrawerError(null);
             saveMutation.mutate(values);
-          })}
+          }, handleInvalidSubmit)}
         >
           {drawerError && (
             <Alert variant="destructive">
               <AlertDescription>{drawerError}</AlertDescription>
             </Alert>
           )}
+
+          <FormErrorSummary
+            errors={form.formState.errors}
+            show={form.formState.isSubmitted && !drawerError}
+          />
 
           <FormField
             id="staff-fullName"

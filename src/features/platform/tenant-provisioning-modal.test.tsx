@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+
 import { TenantProvisioningModal } from './tenant-provisioning-modal';
 
 describe('TenantProvisioningModal', () => {
@@ -8,14 +10,38 @@ describe('TenantProvisioningModal', () => {
     jest.restoreAllMocks();
   });
 
-  it('renders inline role="alert" validation errors for all four quota fields when invalid values are submitted', async () => {
-    render(<TenantProvisioningModal onClose={jest.fn()} onSuccess={jest.fn()} />);
+  it('stays quiet while typing and announces one assertive summary via LiveAnnouncerProvider on failed submit without per-field role="alert"', async () => {
+    const user = userEvent.setup();
 
+    render(
+      <LiveAnnouncerProvider>
+        <TenantProvisioningModal onClose={jest.fn()} onSuccess={jest.fn()} />
+      </LiveAnnouncerProvider>
+    );
+
+    const assertiveRegion = screen.getByRole('alert');
+    expect(assertiveRegion).toHaveAttribute('data-live-announcer', 'assertive');
+    expect(assertiveRegion).toHaveTextContent('');
+
+    // Typing invalid values into identity and quota fields produces zero assertive alerts before submit.
+    await user.type(screen.getByLabelText('Mã cơ sở *'), 'INVALID CODE!');
     fireEvent.change(screen.getByLabelText('Nhân sự tối đa (>= 1)'), { target: { value: '0' } });
     fireEvent.change(screen.getByLabelText('Vé mỗi ngày'), { target: { value: '0' } });
     fireEvent.change(screen.getByLabelText('Số dịch vụ'), { target: { value: '-2' } });
     fireEvent.change(screen.getByLabelText('Lịch hẹn tương lai'), { target: { value: '0' } });
 
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(assertiveRegion).toHaveTextContent('');
+
+    // Blurring a touched field shows its inline error via aria-describedby without emitting an alert.
+    fireEvent.blur(screen.getByLabelText('Nhân sự tối đa (>= 1)'));
+    await waitFor(() => {
+      expect(screen.getByText('Hạn ngạch nhân sự phải >= 1.')).toBeInTheDocument();
+    });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(assertiveRegion).toHaveTextContent('');
+
+    // Submitting invalid form emits one concise assertive summary with error count and first error.
     fireEvent.click(screen.getByRole('button', { name: 'Tạo cơ sở' }));
 
     await waitFor(() => {
@@ -23,10 +49,12 @@ describe('TenantProvisioningModal', () => {
       expect(screen.getAllByText('Phải là số nguyên >= 1 hoặc chọn Không giới hạn.')).toHaveLength(
         3
       );
+      expect(assertiveRegion.textContent).toMatch(/^Có \d+ lỗi cần kiểm tra: .+/);
     });
 
-    const alerts = screen.getAllByRole('alert');
-    expect(alerts.length).toBeGreaterThanOrEqual(4);
+    // Only the root LiveAnnouncer assertive region has role="alert"; individual fields are non-live.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: /Có \d+ lỗi cần kiểm tra/ })).toBeInTheDocument();
 
     for (const labelText of [
       'Nhân sự tối đa (>= 1)',
@@ -38,7 +66,9 @@ describe('TenantProvisioningModal', () => {
       expect(input).toHaveAttribute('aria-invalid', 'true');
       const describedBy = input.getAttribute('aria-describedby');
       expect(describedBy).toBeTruthy();
-      expect(document.getElementById(describedBy!)).toBeInTheDocument();
+      const errorNode = document.getElementById(describedBy!);
+      expect(errorNode).toBeInTheDocument();
+      expect(errorNode).not.toHaveAttribute('role');
     }
 
     const tenantNameInput = screen.getByLabelText('Tên cơ sở *');
@@ -46,7 +76,18 @@ describe('TenantProvisioningModal', () => {
     expect(tenantNameInput).toHaveAttribute('aria-required', 'true');
     const tenantNameErrorId = tenantNameInput.getAttribute('aria-describedby');
     expect(tenantNameErrorId).toBeTruthy();
-    expect(document.getElementById(tenantNameErrorId!)).toBeInTheDocument();
+    const tenantNameErrorNode = document.getElementById(tenantNameErrorId!);
+    expect(tenantNameErrorNode).toBeInTheDocument();
+    expect(tenantNameErrorNode).not.toHaveAttribute('role');
+
+    // Submitting a second time with identical invalid inputs triggers a distinct announcement.
+    const firstAnnouncement = assertiveRegion.textContent;
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo cơ sở' }));
+
+    await waitFor(() => {
+      expect(assertiveRegion.textContent).not.toBe(firstAnnouncement);
+    });
+    expect(assertiveRegion.textContent).toContain(firstAnnouncement!);
   });
 
   it('toggles unlimited on and off while preserving the prior finite quota and submits -1', async () => {

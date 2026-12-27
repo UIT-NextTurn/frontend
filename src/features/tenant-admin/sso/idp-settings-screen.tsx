@@ -15,10 +15,12 @@ import {
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
 import { Button } from '@/components/ui/button';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
 import {
@@ -100,6 +102,11 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
 
   const selectedProvider = form.watch('providerType');
   const requiresDiscovery = selectedProvider === 'OIDC' || selectedProvider === 'MICROSOFT_ENTRA';
+
+  const handleInvalidSubmit = useFormValidationAnnouncement<ConfigureIdpPayload>(() => {
+    setSubmitError(null);
+    setSubmitSuccess(null);
+  });
 
   const saveMutation = useMutation({
     mutationFn: async (values: ConfigureIdpPayload) => {
@@ -331,7 +338,7 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
                   setSubmitError(null);
                   setSubmitSuccess(null);
                   saveMutation.mutate(values);
-                })}
+                }, handleInvalidSubmit)}
               >
                 {submitError && (
                   <Alert variant="destructive">
@@ -339,6 +346,11 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
                     <AlertDescription>{submitError}</AlertDescription>
                   </Alert>
                 )}
+
+                <FormErrorSummary
+                  errors={form.formState.errors}
+                  show={form.formState.isSubmitted && !submitError}
+                />
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
