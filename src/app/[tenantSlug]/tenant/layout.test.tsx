@@ -47,7 +47,7 @@ describe('/[tenantSlug]/tenant/layout.tsx', () => {
     mockRedirect.mockClear();
   });
 
-  it('redirects unauthenticated visitors to /login', async () => {
+  it('redirects unauthenticated visitors to /login with expiry context', async () => {
     mockCookieGet.mockReturnValue(undefined);
 
     await expect(
@@ -55,9 +55,13 @@ describe('/[tenantSlug]/tenant/layout.tsx', () => {
         params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
         children: <div>Child</div>,
       })
-    ).rejects.toThrow('NEXT_REDIRECT:/login');
+    ).rejects.toThrow(
+      'NEXT_REDIRECT:/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Ftenant'
+    );
 
-    expect(mockRedirect).toHaveBeenCalledWith('/login');
+    expect(mockRedirect).toHaveBeenCalledWith(
+      '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Ftenant'
+    );
   });
 
   it('denies COUNTER_STAFF with a link back to their counter portal', async () => {

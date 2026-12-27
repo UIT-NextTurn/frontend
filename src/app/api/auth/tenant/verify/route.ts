@@ -5,6 +5,8 @@ import {
   tenantVerifyResponseDataSchema,
   tenantVerifySchema,
 } from '@/features/auth/tenant-verify.schema';
+import { sanitizeNextPath } from '@/lib/auth/login-redirect';
+import { clearPostLoginNextCookie, setPostLoginNextCookie } from '@/lib/auth/session-cookies';
 import {
   buildBffErrorResponse,
   buildMappedBackendErrorResponse,
@@ -129,11 +131,28 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json(
+  const rawNext =
+    typeof rawBody === 'object' &&
+    rawBody !== null &&
+    'next' in rawBody &&
+    typeof (rawBody as { next?: unknown }).next === 'string'
+      ? (rawBody as { next: string }).next
+      : null;
+  const safeNext = sanitizeNextPath(rawNext);
+
+  const response = NextResponse.json(
     {
       success: true,
       data: verified.data.data,
     },
     { status: 200 }
   );
+
+  if (safeNext) {
+    setPostLoginNextCookie(response, safeNext);
+  } else {
+    clearPostLoginNextCookie(response);
+  }
+
+  return response;
 }

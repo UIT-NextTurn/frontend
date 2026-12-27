@@ -101,4 +101,32 @@ describe('PlatformGovernanceShell', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });
+
+  it('shows context-preserving /admin/login recovery card when pending badge gets 401 and refresh fails', async () => {
+    mockUsePathname.mockReturnValue('/admin/quotas');
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/health')) {
+        return new Response(JSON.stringify({ status: 'UP' }), { status: 200 });
+      }
+      if (url.startsWith('/api/admin/tenants')) {
+        return new Response(JSON.stringify({ message: 'Unauthorized' }), { status: 401 });
+      }
+      if (url.startsWith('/api/auth/refresh')) {
+        return new Response(JSON.stringify({ message: 'Expired' }), { status: 401 });
+      }
+      return new Response(JSON.stringify({ success: true, data: {} }), { status: 200 });
+    });
+
+    renderShell();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('portal-session-expired-card')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('platform-child')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đăng nhập lại' })).toHaveAttribute(
+      'href',
+      '/admin/login?reason=expired&next=%2Fadmin%2Fquotas'
+    );
+  });
 });

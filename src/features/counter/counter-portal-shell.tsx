@@ -8,7 +8,12 @@ import {
   computePortalDestination,
 } from '@/features/auth/auth-session.schema';
 import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
-import { getServerSession, resolveResumeRedirectIfRefreshable } from '@/lib/auth/session-cookies';
+import { buildLoginRedirectUrl } from '@/lib/auth/login-redirect';
+import {
+  getServerSession,
+  resolveCurrentRequestPath,
+  resolveResumeRedirectIfRefreshable,
+} from '@/lib/auth/session-cookies';
 
 const COUNTER_ACCESS_ROLES = new Set(['COUNTER_STAFF', 'TENANT_ADMIN']);
 
@@ -19,7 +24,8 @@ export type CounterPortalAuthorizationResult =
 /**
  * Enforces authenticated `COUNTER_STAFF` or `TENANT_ADMIN` Tenant Staff access
  * for `/<tenantSlug>/counter/*`, redirecting unauthenticated requests to
- * `/login` and returning a Vietnamese denial view on role or Tenant mismatch.
+ * `/login` with return context and returning a Vietnamese denial view on role
+ * or Tenant mismatch.
  */
 export async function authorizeCounterPortal({
   tenantSlug,
@@ -28,8 +34,17 @@ export async function authorizeCounterPortal({
 }): Promise<CounterPortalAuthorizationResult> {
   const session = await getServerSession();
   if (!session) {
-    const resumeUrl = await resolveResumeRedirectIfRefreshable(`/${tenantSlug}/counter`);
-    redirect(resumeUrl ?? '/login');
+    const currentPath = await resolveCurrentRequestPath(`/${tenantSlug}/counter`);
+    const resumeUrl = await resolveResumeRedirectIfRefreshable(currentPath);
+    redirect(
+      resumeUrl ??
+        buildLoginRedirectUrl({
+          portal: 'tenant',
+          reason: 'expired',
+          tenantCode: tenantSlug,
+          nextPath: currentPath,
+        })
+    );
   }
 
   if (

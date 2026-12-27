@@ -697,6 +697,7 @@ export function CounterQrStandScreen({
       >
         {sessionExpired ? (
           <CounterSessionExpiredCard
+            tenantCode={tenantCode}
             description="Không thể tự động làm mới phiên đăng nhập cho màn hình QR. Vui lòng đăng nhập lại để tiếp tục hiển thị mã QR."
             onRetry={handleReloadPoints}
           />

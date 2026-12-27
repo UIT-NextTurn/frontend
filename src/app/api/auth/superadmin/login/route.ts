@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 
 import { fetchPlatformAdminLoginUrl } from '@/features/auth/admin-entry-service';
+import { isAdminRoutePath, sanitizeNextPath } from '@/lib/auth/login-redirect';
+import { clearPostLoginNextCookie, setPostLoginNextCookie } from '@/lib/auth/session-cookies';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,11 +19,25 @@ function redirectNoStore(target: string | URL): NextResponse {
  * reaches the browser. Failures return to the entry pane with a retryable outage state.
  */
 export async function GET(request: Request): Promise<NextResponse> {
+  const requestUrl = new URL(request.url);
+  const safeNext = sanitizeNextPath(requestUrl.searchParams.get('next'));
+  const adminNextPath = safeNext && isAdminRoutePath(safeNext) ? safeNext : null;
+
   const result = await fetchPlatformAdminLoginUrl();
 
   if (!result.ok) {
-    return redirectNoStore(new URL(OUTAGE_PATH, request.url));
+    const outageUrl = new URL(OUTAGE_PATH, request.url);
+    if (adminNextPath) {
+      outageUrl.searchParams.set('next', adminNextPath);
+    }
+    return redirectNoStore(outageUrl);
   }
 
-  return redirectNoStore(result.loginUrl);
+  const response = redirectNoStore(result.loginUrl);
+  if (adminNextPath) {
+    setPostLoginNextCookie(response, adminNextPath);
+  } else {
+    clearPostLoginNextCookie(response);
+  }
+  return response;
 }

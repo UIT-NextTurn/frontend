@@ -6,6 +6,7 @@ import {
   isJwtExpired,
   setSessionCookies,
 } from '@/lib/auth/session-cookies';
+import { buildLoginRedirectUrl } from '@/lib/auth/login-redirect';
 import { refreshServerSession } from '@/lib/bff/auth-token-proxy';
 import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import {
@@ -76,7 +77,12 @@ async function refreshPortalRequest(
   }
 
   if (result.shouldClearCookies) {
-    const loginPath = isAdminPortal ? '/admin/login' : '/login';
+    const currentPath = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+    const loginPath = buildLoginRedirectUrl({
+      portal: isAdminPortal ? 'admin' : 'tenant',
+      reason: 'expired',
+      nextPath: currentPath,
+    });
     const origin = resolveSelfOrigin(request) ?? request.nextUrl.origin;
     const response = NextResponse.redirect(new URL(loginPath, origin), 307);
     response.headers.set('Cache-Control', 'no-store');

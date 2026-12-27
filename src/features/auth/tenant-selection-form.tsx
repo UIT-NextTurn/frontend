@@ -1,7 +1,17 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertTriangle, Ban, Clock, Loader2, RefreshCw, SearchX, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Ban,
+  Clock,
+  CornerDownRight,
+  Loader2,
+  RefreshCw,
+  SearchX,
+  XCircle,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -25,6 +35,7 @@ import {
   tenantVerifyResponseDataSchema,
   tenantVerifySchema,
 } from '@/features/auth/tenant-verify.schema';
+import { describeReturnDestination, sanitizeNextPath } from '@/lib/auth/login-redirect';
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
 const verifySuccessEnvelopeSchema = z.object({
@@ -112,6 +123,9 @@ function renderAlertIcon(icon: AlertBannerState['icon']) {
 }
 
 export interface TenantSelectionFormProps {
+  initialTenantCode?: string;
+  reason?: 'expired';
+  nextPath?: string;
   onRedirect?: (url: string) => void;
 }
 
@@ -119,9 +133,17 @@ function defaultRedirect(url: string) {
   window.location.assign(url);
 }
 
-export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
+export function TenantSelectionForm({
+  initialTenantCode,
+  reason,
+  nextPath,
+  onRedirect,
+}: TenantSelectionFormProps) {
   const [isPending, setIsPending] = useState(false);
   const [bannerAlert, setBannerAlert] = useState<AlertBannerState | null>(null);
+
+  const safeNextPath = sanitizeNextPath(nextPath);
+  const returnDestinationLabel = describeReturnDestination(safeNextPath);
 
   const {
     register,
@@ -131,7 +153,7 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
   } = useForm<TenantVerifyInput>({
     resolver: zodResolver(tenantVerifySchema),
     defaultValues: {
-      tenantCode: '',
+      tenantCode: initialTenantCode?.trim() ?? '',
     },
   });
 
@@ -145,7 +167,10 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({ tenantCode: values.tenantCode }),
+        body: JSON.stringify({
+          tenantCode: values.tenantCode,
+          ...(safeNextPath ? { next: safeNextPath } : {}),
+        }),
       });
 
       const payload: unknown = await response.json();
@@ -202,6 +227,16 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {reason === 'expired' && !bannerAlert ? (
+          <Alert variant="destructive" data-testid="session-expired-banner">
+            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            <AlertTitle as="h2">Phiên làm việc đã hết hạn</AlertTitle>
+            <AlertDescription>
+              Phiên đăng nhập trước đó đã hết hạn. Vui lòng đăng nhập lại để tiếp tục công việc.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
         {bannerAlert ? (
           <Alert variant={bannerAlert.variant}>
             {renderAlertIcon(bannerAlert.icon)}
@@ -224,6 +259,27 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
           </Alert>
         ) : null}
 
+        {safeNextPath ? (
+          <div
+            data-testid="return-route-notice"
+            className="flex items-start gap-2.5 rounded-nt-pane border border-nt-rule bg-nt-well px-3.5 py-2.5 text-xs leading-relaxed text-nt-ink-muted"
+          >
+            <CornerDownRight
+              className="mt-0.5 h-4 w-4 shrink-0 text-nt-ink-muted"
+              aria-hidden="true"
+            />
+            <p className="min-w-0 break-words">
+              Sau khi đăng nhập, bạn sẽ quay lại:{' '}
+              {returnDestinationLabel ? (
+                <span className="font-semibold text-nt-ink">{returnDestinationLabel}</span>
+              ) : null}{' '}
+              <span className="inline-block rounded-nt-instrument border border-nt-rule bg-nt-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-nt-brand">
+                {safeNextPath}
+              </span>
+            </p>
+          </div>
+        ) : null}
+
         <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           <FormField
             id="tenantCode"
@@ -242,6 +298,7 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
               spellCheck={false}
               required
               disabled={isPending}
+              className="font-mono"
               {...register('tenantCode')}
             />
           </FormField>
@@ -253,7 +310,10 @@ export function TenantSelectionForm({ onRedirect }: TenantSelectionFormProps) {
                 Đang xác minh...
               </>
             ) : (
-              'Tiếp tục'
+              <>
+                <span>Tiếp tục</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </>
             )}
           </Button>
         </form>

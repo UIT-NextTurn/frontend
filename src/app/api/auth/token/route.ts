@@ -1,4 +1,5 @@
 import { tokenExchangeRequestSchema } from '@/features/auth/auth-session.schema';
+import { getPostLoginNextCookie } from '@/lib/auth/session-cookies';
 import { proxyAuthTokenExchange } from '@/lib/bff/auth-token-proxy';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
@@ -37,6 +38,8 @@ export async function POST(request: Request) {
     return buildBffErrorResponse(400, 'SYS_002', 'Đường dẫn chuyển hướng không hợp lệ.');
   }
 
+  const savedNextPath = await getPostLoginNextCookie();
+
   return proxyAuthTokenExchange({
     endpointPath: '/api/v1/auth/token',
     requestBody: {
@@ -44,5 +47,7 @@ export async function POST(request: Request) {
       ...(parsedInput.data.redirectUri ? { redirectUri: parsedInput.data.redirectUri } : {}),
     },
     clearCookiesPolicy: 'always',
+    savedNextPath,
+    clearPostLoginNext: true,
   });
 }

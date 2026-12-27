@@ -29,7 +29,7 @@ describe('/login Tenant Selection', () => {
 
   it('renders semantic landmarks, Vietnamese copy, and 48px touch-target controls when session cookies are absent', async () => {
     mockCookieGet.mockReturnValue(undefined);
-    const ui = await LoginPage();
+    const ui = await LoginPage({});
     render(ui);
 
     expect(screen.getByRole('main')).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe('/login Tenant Selection', () => {
 
   it('renders the 420px Deep Pine orientation rail next to the Alabaster Mist form pane', async () => {
     mockCookieGet.mockReturnValue(undefined);
-    const ui = await LoginPage();
+    const ui = await LoginPage({});
     render(ui);
 
     const rail = screen.getByRole('complementary', { name: 'Cổng nhân sự NextTurn' });
@@ -97,7 +97,7 @@ describe('/login Tenant Selection', () => {
     mockCookieGet.mockReturnValue(undefined);
     const fetchSpy = jest.spyOn(global, 'fetch');
 
-    render(await LoginPage());
+    render(await LoginPage({}));
 
     expect(screen.queryByText(/sức khỏe|health|trạng thái hệ thống/i)).toBeNull();
     expect(screen.queryByRole('link', { name: /health/i })).toBeNull();
@@ -363,7 +363,7 @@ describe('/login Tenant Selection', () => {
         return undefined;
       });
 
-      await expect(LoginPage()).rejects.toThrow(`NEXT_REDIRECT:${expectedPath}`);
+      await expect(LoginPage({})).rejects.toThrow(`NEXT_REDIRECT:${expectedPath}`);
       expect(mockRedirect).toHaveBeenCalledWith(expectedPath);
     }
   );
@@ -389,7 +389,7 @@ describe('/login Tenant Selection', () => {
       return undefined;
     });
 
-    await expect(LoginPage()).rejects.toThrow(
+    await expect(LoginPage({})).rejects.toThrow(
       'NEXT_REDIRECT:/api/auth/resume?next=%2Fspa-a%2Fcounter'
     );
     expect(mockRedirect).toHaveBeenCalledWith('/api/auth/resume?next=%2Fspa-a%2Fcounter');
@@ -420,12 +420,59 @@ describe('/login Tenant Selection', () => {
       return undefined;
     });
 
-    const ui = await LoginPage();
+    const ui = await LoginPage({});
     render(ui);
 
     expect(mockRedirect).not.toHaveBeenCalled();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Đăng nhập nhân sự' })
     ).toBeInTheDocument();
+  });
+
+  it('displays expiry banner, return destination notice, prefills tenantCode, and forwards next on submit', async () => {
+    const user = userEvent.setup();
+    mockCookieGet.mockReturnValue(undefined);
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            authorizationUrl:
+              'https://auth.nextturn.vn/realms/pk-alpha/protocol/openid-connect/auth',
+            tenantCode: 'pk-alpha',
+            tenantName: 'Phòng khám Alpha',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const ui = await LoginPage({
+      searchParams: Promise.resolve({
+        reason: 'expired',
+        tenantCode: 'pk-alpha',
+        next: '/pk-alpha/counter/intake',
+      }),
+    });
+    render(ui);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Phiên làm việc đã hết hạn');
+    expect(screen.getByText('Tiếp nhận tại quầy')).toBeInTheDocument();
+    expect(screen.getByText('/pk-alpha/counter/intake')).toBeInTheDocument();
+
+    const input = screen.getByLabelText('Mã cơ sở') as HTMLInputElement;
+    expect(input.value).toBe('pk-alpha');
+
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/auth/tenant/verify',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ tenantCode: 'pk-alpha', next: '/pk-alpha/counter/intake' }),
+        })
+      );
+    });
   });
 });
