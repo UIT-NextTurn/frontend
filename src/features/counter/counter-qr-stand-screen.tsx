@@ -46,10 +46,13 @@ const COUNTDOWN_RADIUS = 34;
 const COUNTDOWN_CIRCUMFERENCE = 2 * Math.PI * COUNTDOWN_RADIUS;
 const EMPTY_POINTS: CounterReceptionPoint[] = [];
 
+const RECEPTION_QR_QUERY_KEY_PREFIX = ['counter', 'qr-stand', 'qr'] as const;
+
 export const counterQrStandQueryKeys = {
   receptionPoints: (tenantCode: string) =>
     ['counter', 'qr-stand', tenantCode, 'reception-points'] as const,
-  receptionQr: (pointId: string) => ['counter', 'qr-stand', 'qr', pointId] as const,
+  receptionQrPrefix: RECEPTION_QR_QUERY_KEY_PREFIX,
+  receptionQr: (pointId: string) => [...RECEPTION_QR_QUERY_KEY_PREFIX, pointId] as const,
 };
 
 interface CounterReceptionQrEntry {
@@ -109,7 +112,6 @@ function useCounterReceptionQr(
 
   const retryTimerRef = useRef<number | null>(null);
   const consecutiveFailuresRef = useRef(0);
-  const handledErrorCountRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -149,6 +151,8 @@ function useCounterReceptionQr(
     refetchOnReconnect: false,
   });
 
+  const handledErrorCountRef = useRef(qrQuery.errorUpdateCount);
+
   const qrEntry = qrQuery.data ?? null;
   const qr = qrEntry?.qr ?? null;
   const deadlineMs = qrEntry?.deadlineMs ?? null;
@@ -172,6 +176,7 @@ function useCounterReceptionQr(
 
   useEffect(() => {
     if (
+      qrQuery.isFetching ||
       qrQuery.errorUpdateCount === 0 ||
       qrQuery.errorUpdateCount === handledErrorCountRef.current
     ) {
@@ -183,6 +188,10 @@ function useCounterReceptionQr(
         window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
+      queryClient.removeQueries({
+        queryKey: counterQrStandQueryKeys.receptionQr(pointId),
+        exact: true,
+      });
       onSessionExpired();
       return;
     }
@@ -191,6 +200,10 @@ function useCounterReceptionQr(
         window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
+      queryClient.removeQueries({
+        queryKey: counterQrStandQueryKeys.receptionQr(pointId),
+        exact: true,
+      });
       onReceptionPointPaused();
     }
   }, [
@@ -198,7 +211,10 @@ function useCounterReceptionQr(
     isSessionExpired,
     onReceptionPointPaused,
     onSessionExpired,
+    pointId,
     qrQuery.errorUpdateCount,
+    qrQuery.isFetching,
+    queryClient,
   ]);
 
   useEffect(() => {
@@ -468,6 +484,7 @@ export function CounterQrStandScreen({
   presentationMode = 'setup',
 }: CounterQrStandScreenProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const isKioskMode = presentationMode === 'kiosk';
   const effectiveTenantSlug = tenantSlug?.trim() || tenantCode;
 
@@ -557,8 +574,9 @@ export function CounterQrStandScreen({
   const handleReloadPoints = useCallback(() => {
     setManualSessionExpired(false);
     setClearedPointsErrorAt(Math.max(Date.now(), pointsQuery.errorUpdatedAt));
+    queryClient.removeQueries({ queryKey: counterQrStandQueryKeys.receptionQrPrefix });
     void refetchPoints();
-  }, [pointsQuery.errorUpdatedAt, refetchPoints]);
+  }, [pointsQuery.errorUpdatedAt, queryClient, refetchPoints]);
 
   const handleSessionExpired = useCallback(() => {
     setManualSessionExpired(true);
