@@ -207,10 +207,10 @@ test.describe('WCAG 2.2 Dialog & Drawer Keyboard Accessibility across all 5 port
     });
 
     // 2. ConfirmDialog (AlertDialog)
-    const deactivateTrigger = page.getByRole('button', { name: /Ngừng hoạt động/i }).first();
-    await deactivateTrigger.click();
+    const deleteTrigger = page.getByRole('button', { name: 'Xóa Khám tổng quát' });
+    await deleteTrigger.click();
     await assertOverlayKeyboardAccessibility(page, page.getByRole('alertdialog'), {
-      trigger: deactivateTrigger,
+      trigger: deleteTrigger,
     });
   });
 

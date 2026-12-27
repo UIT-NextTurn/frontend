@@ -130,10 +130,15 @@ describe('ServiceCatalogScreen', () => {
     expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
     expect(screen.queryByText(/xóa vĩnh viễn/i)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Ngừng hoạt động Khám tổng quát' }));
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xóa Khám tổng quát' }));
+    const confirmDialog = screen.getByRole('alertdialog');
+    expect(confirmDialog).toHaveTextContent('Xóa dịch vụ');
+    expect(confirmDialog).toHaveTextContent(
+      'Dịch vụ "Khám tổng quát" sẽ bị ẩn khỏi tất cả danh sách và bộ lọc (bao gồm cả bộ lọc Ngừng hoạt động), trong khi dữ liệu lịch sử vẫn được lưu giữ.'
+    );
+    expect(confirmDialog).not.toHaveTextContent(/xóa vĩnh viễn/i);
 
-    await user.click(screen.getByRole('button', { name: 'Xác nhận ngừng hoạt động' }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
 
     await waitFor(() => {
       const alert = screen.getByRole('alert');

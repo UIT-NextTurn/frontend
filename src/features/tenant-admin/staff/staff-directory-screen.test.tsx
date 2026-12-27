@@ -479,4 +479,45 @@ describe('StaffDirectoryScreen', () => {
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Lưu phân công' })).toBeEnabled();
   });
+
+  it('opens soft-delete confirmation modal with updated copy and sends DELETE request on confirm', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?') && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify(sampleStaffResponse), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/staff/stf-1' && init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithProviders(<StaffDirectoryScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+    expect(screen.queryByText(/xóa vĩnh viễn/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xóa Bác sĩ Lan' }));
+    const confirmDialog = screen.getByRole('alertdialog');
+    expect(confirmDialog).toHaveTextContent('Xóa nhân sự');
+    expect(confirmDialog).toHaveTextContent(
+      'Hồ sơ nhân sự hoặc điểm phục vụ "Bác sĩ Lan" sẽ bị ẩn khỏi tất cả danh sách và bộ lọc (bao gồm cả bộ lọc Ngừng hoạt động), trong khi lịch sử phục vụ vẫn được lưu giữ.'
+    );
+    expect(confirmDialog).not.toHaveTextContent(/xóa vĩnh viễn/i);
+
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Xác nhận xóa' }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/tenant/staff/stf-1',
+        expect.objectContaining({ method: 'DELETE' })
+      );
+    });
+  });
 });
