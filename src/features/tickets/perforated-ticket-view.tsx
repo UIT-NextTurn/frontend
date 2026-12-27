@@ -421,7 +421,7 @@ export function PerforatedTicketView({
               </div>
             ) : null}
 
-            <dl className="grid grid-cols-3 gap-2 rounded-nt-pane border border-nt-rule bg-nt-paper p-3 text-center">
+            <dl className="grid grid-cols-1 gap-2 rounded-nt-pane border border-nt-rule bg-nt-paper p-3 text-center sm:grid-cols-3">
               <div>
                 <dt className="text-xs font-medium text-nt-ink-subtle">Số người chờ phía trước</dt>
                 <dd
@@ -431,7 +431,7 @@ export function PerforatedTicketView({
                   {peopleAheadCount !== null ? peopleAheadCount : '—'}
                 </dd>
               </div>
-              <div className="border-x border-nt-rule px-1">
+              <div className="border-y border-nt-rule py-2 sm:border-x sm:border-y-0 sm:px-1 sm:py-0">
                 <dt className="text-xs font-medium text-nt-ink-subtle">Dự kiến chờ</dt>
                 <dd
                   data-metric="estimatedWaitMinutes"

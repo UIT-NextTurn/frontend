@@ -819,6 +819,23 @@ describe('CounterConsole', () => {
 
     const toast = await screen.findByRole('status');
     expect(toast).toHaveTextContent('Phiếu C-001 đã được hoàn thành bởi thao tác khác.');
+
+    const toastStack = toast.parentElement;
+    const stackClasses = toastStack?.className.split(/\s+/) ?? [];
+    expect(stackClasses).toContain('inset-x-4');
+    expect(stackClasses).toContain('ml-auto');
+    expect(stackClasses).toContain('max-w-sm');
+    expect(stackClasses).toContain('sm:left-auto');
+    expect(stackClasses).toContain('sm:right-4');
+    expect(stackClasses).toContain('sm:w-full');
+    expect(stackClasses).not.toContain('right-4');
+    expect(stackClasses).not.toContain('w-full');
+
+    const toastMessage = toast.querySelector('span');
+    const messageClasses = toastMessage?.className.split(/\s+/) ?? [];
+    expect(messageClasses).toContain('min-w-0');
+    expect(messageClasses).toContain('break-words');
+
     await user.click(screen.getByRole('button', { name: 'Đóng' }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

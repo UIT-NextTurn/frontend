@@ -1125,7 +1125,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
 
       {toasts.length > 0 && (
         <div
-          className="pointer-events-none fixed right-4 z-50 flex w-full max-w-sm flex-col gap-2"
+          className="pointer-events-none fixed inset-x-4 z-50 ml-auto flex max-w-sm flex-col gap-2 sm:left-auto sm:right-4 sm:w-full"
           style={{ bottom: 'calc(var(--nt-sticky-counter-action-bar-height) + 1rem)' }}
         >
           {toasts.map((toast) => (
@@ -1139,7 +1139,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
               onBlur={(event) => handleToastBlur(toast.id, event)}
               className="pointer-events-auto flex items-start justify-between gap-3 rounded-nt-pane border border-nt-rule-strong bg-nt-surface px-3 py-2 text-sm text-nt-ink shadow-nt-popover"
             >
-              <span>{toast.message}</span>
+              <span className="min-w-0 break-words">{toast.message}</span>
               <Button
                 type="button"
                 variant="ghost"
