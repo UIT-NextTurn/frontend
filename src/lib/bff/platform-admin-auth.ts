@@ -4,16 +4,19 @@ import { NextResponse } from 'next/server';
 
 import type { AuthUserSummary } from '@/features/auth/auth-session.schema';
 import {
-  refreshBffSessionAfterUnauthorized,
-  resolveBffSessionCookies,
-} from '@/lib/bff/auth-token-proxy';
-import {
   buildBffErrorResponse,
   buildMappedBackendErrorResponse,
   mapBackendErrorEnvelope,
   parseBackendSuccessEnvelope,
 } from '@/lib/bff/envelope';
-import { getServerEnv } from '@/lib/env';
+import {
+  buildUpstreamUrl,
+  executeAuthenticatedJsonFetch,
+  executeWithUnauthorizedRetry,
+  requirePortalSession,
+} from '@/lib/bff/portal-auth-proxy';
+
+const PLATFORM_ADMIN_ROLES = new Set(['SUPERADMIN']);
 
 export interface PlatformAdminBffSuccess {
   ok: true;
@@ -70,118 +73,13 @@ export interface BuildPlatformAdminProxyErrorOptions {
  * `Platform Administrator` (`SUPERADMIN`) session and a configured backend URL.
  */
 export async function requirePlatformAdminBff(): Promise<PlatformAdminBffAuthResult> {
-  const resolved = await resolveBffSessionCookies();
-  if (!resolved.ok) {
-    return resolved;
-  }
-
-  const { accessToken, session } = resolved;
-  if (session.primaryRole !== 'SUPERADMIN') {
-    return {
-      ok: false,
-      response: buildBffErrorResponse(
-        403,
-        'SYS_009',
-        'Bạn không có quyền truy cập khu vực Quản trị viên nền tảng.'
-      ),
-    };
-  }
-
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return {
-      ok: false,
-      response: buildBffErrorResponse(
-        503,
-        'SYS_001',
-        'Nền tảng quản trị chưa sẵn sàng. Vui lòng thử lại sau.'
-      ),
-    };
-  }
-
-  return {
-    ok: true,
-    accessToken,
-    session,
-    backendUrl,
-  };
-}
-
-async function executePlatformAdminBackendFetch(
-  url: string,
-  method: ProxyPlatformAdminBackendInput['method'],
-  accessToken: string,
-  body: unknown
-): Promise<ProxyPlatformAdminBackendResult> {
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    Authorization: `Bearer ${accessToken}`,
-  };
-
-  const init: RequestInit = {
-    method,
-    cache: 'no-store',
-    credentials: 'omit',
-    headers,
-  };
-
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(body);
-  }
-
-  let upstream: Response;
-  try {
-    upstream = await fetch(url, init);
-  } catch {
-    return {
-      ok: false,
-      status: 503,
-      payload: null,
-      retryAfterHeader: null,
-      networkError: true,
-    };
-  }
-
-  if (upstream.status === 204) {
-    return {
-      ok: true,
-      status: 204,
-      payload: null,
-      noContent: true,
-    };
-  }
-
-  const retryAfterHeader = upstream.headers.get('retry-after');
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return {
-      ok: false,
-      status: upstream.status,
-      payload: null,
-      retryAfterHeader,
-      invalidJson: true,
-    };
-  }
-
-  if (!upstream.ok) {
-    return {
-      ok: false,
-      status: upstream.status,
-      payload,
-      retryAfterHeader,
-    };
-  }
-
-  return {
-    ok: true,
-    status: upstream.status,
-    payload,
-  };
+  return requirePortalSession({
+    allowedRoles: PLATFORM_ADMIN_ROLES,
+    forbiddenMessage: 'Bạn không có quyền truy cập khu vực Quản trị viên nền tảng.',
+    resolveBackendUrl: {
+      configErrorMessage: 'Nền tảng quản trị chưa sẵn sàng. Vui lòng thử lại sau.',
+    },
+  });
 }
 
 /**
@@ -193,41 +91,34 @@ async function executePlatformAdminBackendFetch(
 export async function proxyPlatformAdminBackend(
   input: ProxyPlatformAdminBackendInput
 ): Promise<ProxyPlatformAdminBackendResult> {
-  const url = new URL(`${input.auth.backendUrl}${input.path}`);
-  if (input.query instanceof URLSearchParams) {
-    input.query.forEach((value, key) => {
-      if (value !== '') {
-        url.searchParams.set(key, value);
-      }
-    });
-  } else if (input.query) {
-    for (const [key, value] of Object.entries(input.query)) {
-      if (value !== undefined && value !== '') {
-        url.searchParams.set(key, value);
-      }
-    }
-  }
+  const url = buildUpstreamUrl(input.auth.backendUrl, input.path, input.query);
 
-  const firstAttempt = await executePlatformAdminBackendFetch(
-    url.toString(),
-    input.method,
-    input.auth.accessToken,
-    input.body
-  );
-
-  if (!firstAttempt.ok && firstAttempt.status === 401 && !firstAttempt.networkError) {
-    const refreshed = await refreshBffSessionAfterUnauthorized(input.auth.accessToken);
-    if (refreshed && refreshed.session.primaryRole === 'SUPERADMIN') {
-      return executePlatformAdminBackendFetch(
-        url.toString(),
-        input.method,
-        refreshed.tokenData.accessToken,
-        input.body
-      );
-    }
-  }
-
-  return firstAttempt;
+  return executeWithUnauthorizedRetry({
+    initialAccessToken: input.auth.accessToken,
+    executeInitial: () =>
+      executeAuthenticatedJsonFetch({
+        url,
+        method: input.method,
+        accessToken: input.auth.accessToken,
+        body: input.body,
+        credentialsOmit: true,
+        handleNoContent: true,
+        invalidJsonPolicy: 'error',
+        networkErrorStatus: 503,
+      }),
+    isAuthorizedSession: (session) => PLATFORM_ADMIN_ROLES.has(session.primaryRole),
+    executeRetry: (refreshed) =>
+      executeAuthenticatedJsonFetch({
+        url,
+        method: input.method,
+        accessToken: refreshed.tokenData.accessToken,
+        body: input.body,
+        credentialsOmit: true,
+        handleNoContent: true,
+        invalidJsonPolicy: 'error',
+        networkErrorStatus: 503,
+      }),
+  });
 }
 
 /**
