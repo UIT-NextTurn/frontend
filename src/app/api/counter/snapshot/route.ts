@@ -44,6 +44,7 @@ export async function GET(request: Request) {
       method: 'GET',
       accessToken: auth.accessToken,
       tenantCode: auth.tenantCode,
+      query: { workDate, status: 'CONFIRMED' },
     }),
     proxyCounterBackend({
       path: '/api/v1/tickets',
