@@ -124,6 +124,7 @@ jobs:
       (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.deploy_to_server == true))
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
+    environment: ${{ inputs.environment || 'production' }}
     permissions:
       contents: read
       packages: read
@@ -148,14 +149,11 @@ jobs:
           fi
 
           if [ -n "${MISSING_SECRETS}" ]; then
-            echo "configured=false" >> "${GITHUB_OUTPUT}"
-            echo "::warning::Missing required secrets for Tailscale deployment:${MISSING_SECRETS}. Remote deployment step skipped."
-          else
-            echo "configured=true" >> "${GITHUB_OUTPUT}"
+            echo "::error::Missing required secrets for Tailscale deployment:${MISSING_SECRETS}."
+            exit 1
           fi
 
       - name: Connect to Tailscale as Ephemeral Node
-        if: steps.check_secrets.outputs.configured == 'true'
         uses: tailscale/github-action@v3
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
@@ -163,7 +161,6 @@ jobs:
           args: --accept-routes
 
       - name: Verify Tailscale connectivity to server
-        if: steps.check_secrets.outputs.configured == 'true'
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
         run: |
@@ -171,7 +168,6 @@ jobs:
           tailscale ping -c 3 "${VM_HOST}" || ping -c 3 "${VM_HOST}"
 
       - name: Execute deployment commands via SSH
-        if: steps.check_secrets.outputs.configured == 'true'
         uses: appleboy/ssh-action@v1.2.0
         env:
           REGISTRY: ${{ env.REGISTRY }}
