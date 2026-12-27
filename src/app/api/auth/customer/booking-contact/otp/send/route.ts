@@ -9,75 +9,15 @@ import {
 import { getServerCustomerSessionForTenant } from '@/lib/auth/customer-session';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import {
-  backendErrorEnvelopeSchema,
   buildBffErrorResponse,
   buildMappedBackendErrorResponse,
   parseBackendSuccessEnvelope,
-  parseRetryAfterSeconds,
 } from '@/lib/bff/envelope';
+import { resolveCustomerOtpRetryAfterHeader } from '@/lib/bff/otp-retry-after';
 import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
 import { getCustomerSessionSecretConfig, getServerEnv } from '@/lib/env';
 
 const SAME_SESSION_EMAIL_MESSAGE = 'Email người nhận phải khác email phiên hiện tại.';
-
-function parsePositiveSecondsValue(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-    return Math.ceil(value);
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (/^\d+$/.test(trimmed)) {
-      const parsed = Number(trimmed);
-      return parsed > 0 ? parsed : null;
-    }
-  }
-  return null;
-}
-
-function extractStructuredRetrySeconds(payload: unknown): number | null {
-  if (!payload || typeof payload !== 'object') {
-    return null;
-  }
-  const record = payload as Record<string, unknown>;
-  const directCandidate =
-    parsePositiveSecondsValue(record.retryAfterSeconds) ??
-    parsePositiveSecondsValue(record.cooldownSeconds);
-  if (directCandidate !== null) {
-    return directCandidate;
-  }
-
-  if (record.data && typeof record.data === 'object') {
-    const dataRecord = record.data as Record<string, unknown>;
-    return (
-      parsePositiveSecondsValue(dataRecord.retryAfterSeconds) ??
-      parsePositiveSecondsValue(dataRecord.cooldownSeconds)
-    );
-  }
-
-  return null;
-}
-
-function extractRetrySecondsFromCooldownMessage(payload: unknown): string | null {
-  const structuredSeconds = extractStructuredRetrySeconds(payload);
-  if (structuredSeconds !== null) {
-    return String(structuredSeconds);
-  }
-
-  const envelope = backendErrorEnvelopeSchema.safeParse(payload);
-  if (!envelope.success || !envelope.data.message) {
-    return null;
-  }
-
-  const match = envelope.data.message.match(
-    /(\d+)\s*(?:seconds?|secs?|giây)(?![a-zA-Z0-9_\u00C0-\u024F])/i
-  );
-  if (!match?.[1]) {
-    return null;
-  }
-
-  const parsed = Number(match[1]);
-  return parsed > 0 ? String(parsed) : null;
-}
 
 /**
  * Dispatches a 6-digit recipient Email OTP for delegated booking (`Đặt cho người khác`)
@@ -191,20 +131,11 @@ export async function POST(request: Request) {
   }
 
   if (!upstream.ok) {
-    const envelope = backendErrorEnvelopeSchema.safeParse(payload);
-    const errorCode = envelope.success ? envelope.data.errorCode : undefined;
-    let retryAfterHeader = upstream.headers.get('retry-after');
-    const parsedHeaderSeconds = parseRetryAfterSeconds(retryAfterHeader);
-    const hasPositiveHeader = parsedHeaderSeconds !== undefined && parsedHeaderSeconds > 0;
-    if (!hasPositiveHeader) {
-      if (errorCode === 'AUTH_018') {
-        retryAfterHeader = '86400';
-      } else if (errorCode === 'AUTH_017' || upstream.status === 429) {
-        retryAfterHeader =
-          extractRetrySecondsFromCooldownMessage(payload) ??
-          String(CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS);
-      }
-    }
+    const retryAfterHeader = resolveCustomerOtpRetryAfterHeader({
+      upstreamStatus: upstream.status,
+      payload,
+      retryAfterHeader: upstream.headers.get('retry-after'),
+    });
 
     return buildMappedBackendErrorResponse({
       upstreamStatus: upstream.status,

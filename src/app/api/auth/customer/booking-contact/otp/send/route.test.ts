@@ -237,4 +237,48 @@ describe('POST /api/auth/customer/booking-contact/otp/send', () => {
     const fallbackBody = await fallbackRes.json();
     expect(fallbackBody.retryAfterSeconds).toBe(60);
   });
+
+  it('does not let upstream Retry-After: 5 override AUTH_017 cooldown or AUTH_018 86400 lockout', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_017',
+          message: 'Please wait 45 seconds before requesting a new verification code.',
+        }),
+        { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '5' } }
+      )
+    );
+
+    const cooldownRes = await POST(
+      makeSendRequest({ tenantCode: 'pk-alpha', email: 'ban-header@example.vn' })
+    );
+    expect(cooldownRes.status).toBe(429);
+    expect(cooldownRes.headers.get('Retry-After')).toBe('45');
+    const cooldownBody = await cooldownRes.json();
+    expect(cooldownBody.errorCode).toBe('AUTH_017');
+    expect(cooldownBody.retryAfterSeconds).toBe(45);
+    expect(cooldownBody.message).toContain('45 giây');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'AUTH_018',
+          message: 'Daily limit of 5 verification codes reached.',
+        }),
+        { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '5' } }
+      )
+    );
+
+    const lockoutRes = await POST(
+      makeSendRequest({ tenantCode: 'pk-alpha', email: 'ban-lockout@example.vn' })
+    );
+    expect(lockoutRes.status).toBe(429);
+    expect(lockoutRes.headers.get('Retry-After')).toBe('86400');
+    const lockoutBody = await lockoutRes.json();
+    expect(lockoutBody.errorCode).toBe('AUTH_018');
+    expect(lockoutBody.retryAfterSeconds).toBe(86400);
+    expect(lockoutBody.message).toContain('24 giờ');
+  });
 });
