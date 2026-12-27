@@ -3,7 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
+import { CustomerPageHeader } from '@/features/customer/customer-page-header';
+import {
+  CustomerMainSurface,
+  useCustomerWebShell,
+} from '@/features/customer/customer-web-shell-context';
 import { syncVerifiedAppointmentToLedger } from '@/lib/ledger/customer-ledger';
 
 import { AppointmentLookupForm } from './appointment-lookup-form';
@@ -27,6 +31,7 @@ export function AppointmentLookupExperience({
 }: AppointmentLookupExperienceProps) {
   const router = useRouter();
   const isWidget = presentation === 'widget';
+  const { isInsideShell } = useCustomerWebShell();
 
   return (
     <CustomerMainSurface
@@ -38,12 +43,10 @@ export function AppointmentLookupExperience({
       }
     >
       <div className="mx-auto w-full max-w-[640px] space-y-5">
-        <header className="space-y-1">
-          <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">Tra cứu lịch hẹn</h1>
-          <p className="text-sm text-nt-ink-muted">
-            Nhập mã lịch hẹn và số điện thoại đã dùng khi đặt để xem lại lịch hẹn.
-          </p>
-        </header>
+        <CustomerPageHeader
+          title="Tra cứu lịch hẹn"
+          description="Nhập mã lịch hẹn và số điện thoại đã dùng khi đặt để xem lại lịch hẹn."
+        />
 
         <section className="rounded-nt-ticket border border-nt-rule bg-nt-customer-card p-5">
           <AppointmentLookupForm
@@ -61,9 +64,9 @@ export function AppointmentLookupExperience({
           />
         </section>
 
-        {isWidget ? null : (
+        {isWidget || isInsideShell ? null : (
           <Link
-            href={`/${encodeURIComponent(tenantSlug)}`}
+            href={`/${encodeURIComponent(tenantSlug)}/book`}
             className="inline-flex min-h-[44px] items-center text-sm font-semibold text-nt-tenant-brand-ink underline-offset-4 hover:underline"
           >
             Quay lại đặt lịch hẹn

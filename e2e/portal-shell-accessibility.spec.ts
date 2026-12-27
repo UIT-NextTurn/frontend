@@ -163,10 +163,13 @@ test.describe('CustomerWebShell & Counter scroll-padding WCAG 2.2 accessibility'
       '/pk-alpha/book',
       '/pk-alpha/account',
       '/pk-alpha/tickets/recover',
-      '/pk-alpha/appointments/lookup',
     ]) {
       await page.goto(`${servers.baseUrl}${route}`);
       await expect(page.locator('[data-customer-web-shell="true"]')).toBeVisible();
+      await expect(page.locator('[data-customer-web-shell="true"]')).toHaveAttribute(
+        'data-shell-mode',
+        'browse'
+      );
 
       // Exactly one <main> landmark per document (no nested <main>)
       const mainCount = await page.locator('main').count();
@@ -194,6 +197,37 @@ test.describe('CustomerWebShell & Counter scroll-padding WCAG 2.2 accessibility'
       });
       expect(scrollPadding.top).toBeGreaterThanOrEqual(60);
       expect(scrollPadding.bottom).toBeGreaterThanOrEqual(60);
+    }
+
+    // Focused mobile routes replace the bottom bar with a compact contextual sub-header
+    for (const route of ['/pk-alpha/check-in?token=qr-main', '/pk-alpha/appointments/lookup']) {
+      await page.goto(`${servers.baseUrl}${route}`);
+      await expect(page.locator('[data-customer-web-shell="true"]')).toBeVisible();
+      await expect(page.locator('[data-customer-web-shell="true"]')).toHaveAttribute(
+        'data-shell-mode',
+        'focused'
+      );
+      await expect(page.getByRole('navigation', { name: 'Điều hướng ngữ cảnh' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Điều hướng nhanh' })).toHaveCount(0);
+
+      const mainCount = await page.locator('main').count();
+      expect(mainCount).toBe(1);
+
+      await page.keyboard.press('Tab');
+      const skipLink = page.getByRole('link', { name: 'Chuyển đến nội dung chính' });
+      await expect(skipLink).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#main-content')).toBeFocused();
+
+      const focusedPadding = await page.evaluate(() => {
+        const style = window.getComputedStyle(document.documentElement);
+        return {
+          top: Number.parseFloat(style.scrollPaddingTop),
+          bottom: Number.parseFloat(style.scrollPaddingBottom),
+        };
+      });
+      expect(focusedPadding.top).toBeGreaterThanOrEqual(96);
+      expect(focusedPadding.bottom).toBeLessThan(30);
     }
 
     // On desktop (>= 640px), mobile bottom bar is hidden so scroll-padding-bottom shrinks to buffer only

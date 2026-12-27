@@ -7,7 +7,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Button } from '@/components/ui/button';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
-import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
+import {
+  CustomerMainSurface,
+  useCustomerWebShell,
+} from '@/features/customer/customer-web-shell-context';
 import { PublicTicketConnectionStatus } from '@/features/tickets/public-ticket-connection-status';
 import {
   createTurnAlertNotifier,
@@ -277,6 +280,7 @@ export function PerforatedTicketView({
 
   const isCalling = status === 'CALLING';
   const isPulsing = isCalling && !pulseStoppedForCall && !isPulsePaused;
+  const { isInsideShell } = useCustomerWebShell();
   const isCompleted = status === 'COMPLETED';
   const isActiveTicket = status === 'WAITING' || status === 'CALLING' || status === 'SERVING';
   const showTurnAlertControl = isActiveTicket && turnAlertPermission !== 'unsupported';
@@ -296,7 +300,9 @@ export function PerforatedTicketView({
           <div className="space-y-4 p-6">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-nt-ink-muted">{tenantName}</p>
+                {isInsideShell ? null : (
+                  <p className="truncate text-sm font-semibold text-nt-ink-muted">{tenantName}</p>
+                )}
                 <p className="text-xs font-medium text-nt-ink-subtle">Phiếu thứ tự điện tử</p>
               </div>
               {initialTicket.customerType ? (
@@ -498,22 +504,24 @@ export function PerforatedTicketView({
           </div>
         </article>
 
-        <div className="flex items-center justify-between gap-3 px-1">
-          <Link
-            href={`/${encodeURIComponent(tenantSlug)}/tickets/recover`}
-            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-nt-brand-ink hover:underline"
-          >
-            <Ticket className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Phiếu của bạn</span>
-          </Link>
+        {isInsideShell ? null : (
+          <div className="flex items-center justify-between gap-3 px-1">
+            <Link
+              href={`/${encodeURIComponent(tenantSlug)}/tickets/recover`}
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-nt-brand-ink hover:underline"
+            >
+              <Ticket className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Phiếu của bạn</span>
+            </Link>
 
-          <Link
-            href={`/${encodeURIComponent(tenantSlug)}`}
-            className="inline-flex min-h-11 items-center text-sm font-medium text-nt-ink-muted hover:text-nt-ink"
-          >
-            Về trang cơ sở
-          </Link>
-        </div>
+            <Link
+              href={`/${encodeURIComponent(tenantSlug)}`}
+              className="inline-flex min-h-11 items-center text-sm font-medium text-nt-ink-muted hover:text-nt-ink"
+            >
+              Về trang cơ sở
+            </Link>
+          </div>
+        )}
       </div>
     </CustomerMainSurface>
   );

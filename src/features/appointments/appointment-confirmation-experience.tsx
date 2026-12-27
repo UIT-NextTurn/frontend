@@ -8,7 +8,10 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
-import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
+import {
+  CustomerMainSurface,
+  useCustomerWebShell,
+} from '@/features/customer/customer-web-shell-context';
 import type { EmailOtpSheetProps } from '@/features/customer-auth/email-otp-sheet';
 import { syncVerifiedAppointmentToLedger } from '@/lib/ledger/customer-ledger';
 
@@ -102,6 +105,7 @@ export function AppointmentConfirmationExperience({
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [mutationNotice, setMutationNotice] = useState<'cancelled' | 'rescheduled' | null>(null);
   const isWidget = presentation === 'widget';
+  const { isInsideShell } = useCustomerWebShell();
   const widgetHomeHref = `/${encodeURIComponent(tenantSlug)}/widget`;
 
   const queryKey = appointmentConfirmationQueryKeys.detail(tenantSlug, appointmentCode);
@@ -355,7 +359,7 @@ export function AppointmentConfirmationExperience({
             </Link>
           )}
         </div>
-      ) : (
+      ) : isInsideShell ? null : (
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
           <Link
             href={`/${encodeURIComponent(tenantSlug)}/appointments/lookup`}

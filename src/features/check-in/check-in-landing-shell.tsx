@@ -19,6 +19,11 @@ import type {
   ResolvedReceptionContext,
 } from '@/features/check-in/check-in.types';
 import { WalkInCheckInTab } from '@/features/check-in/walk-in-check-in-tab';
+import { CustomerPageHeader } from '@/features/customer/customer-page-header';
+import {
+  CustomerMainSurface,
+  useCustomerWebShell,
+} from '@/features/customer/customer-web-shell-context';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { formatLocalWorkDate, recordTicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
 import { saveTicketAccessToken } from '@/lib/tickets/ticket-access-token';
@@ -218,30 +223,29 @@ export function CheckInLandingShell({
     setResolveNonce((nonce) => nonce + 1);
   }, []);
 
+  const { isInsideShell } = useCustomerWebShell();
+
   return (
-    <main
-      data-tenant-theme="customer"
-      className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10"
-    >
+    <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
       <div className="mx-auto w-full max-w-md space-y-5">
-        <header className="space-y-1">
-          <p className="text-sm font-semibold text-nt-ink-muted">{tenantName}</p>
-          {resolved && !effectiveRecoveryKind ? (
-            <>
-              <h1 className="text-2xl font-bold leading-snug text-nt-ink">{resolved.pointName}</h1>
-              {resolved.locationLabel ? (
-                <p className="inline-flex items-center gap-1.5 text-sm text-nt-ink-muted">
-                  <MapPin className="h-4 w-4 shrink-0 text-nt-brand-ink" aria-hidden="true" />
-                  <span>{resolved.locationLabel}</span>
-                </p>
-              ) : null}
-            </>
-          ) : (
-            <h1 className="text-2xl font-bold leading-snug text-nt-ink">
-              Làm thủ tục tại điểm tiếp đón
-            </h1>
-          )}
-        </header>
+        <CustomerPageHeader
+          tenantName={tenantName}
+          eyebrowClassName="text-nt-ink-muted"
+          titleClassName="text-2xl leading-snug"
+          title={
+            resolved && !effectiveRecoveryKind
+              ? resolved.pointName
+              : 'Làm thủ tục tại điểm tiếp đón'
+          }
+          meta={
+            resolved && !effectiveRecoveryKind && resolved.locationLabel ? (
+              <p className="inline-flex items-center gap-1.5 text-sm text-nt-ink-muted">
+                <MapPin className="h-4 w-4 shrink-0 text-nt-brand-ink" aria-hidden="true" />
+                <span>{resolved.locationLabel}</span>
+              </p>
+            ) : null
+          }
+        />
 
         {effectiveLoading ? (
           <section
@@ -340,23 +344,25 @@ export function CheckInLandingShell({
           </section>
         ) : null}
 
-        <div className="flex items-center justify-between px-1">
-          <Link
-            href={`/${encodeURIComponent(tenantSlug)}/tickets/recover`}
-            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-nt-brand-ink hover:underline"
-          >
-            <Ticket className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Phiếu của bạn</span>
-          </Link>
+        {isInsideShell ? null : (
+          <div className="flex items-center justify-between px-1">
+            <Link
+              href={`/${encodeURIComponent(tenantSlug)}/tickets/recover`}
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-nt-brand-ink hover:underline"
+            >
+              <Ticket className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Phiếu của bạn</span>
+            </Link>
 
-          <Link
-            href={`/${encodeURIComponent(tenantSlug)}`}
-            className="inline-flex min-h-11 items-center text-sm font-medium text-nt-ink-muted hover:text-nt-ink"
-          >
-            Về trang cơ sở
-          </Link>
-        </div>
+            <Link
+              href={`/${encodeURIComponent(tenantSlug)}`}
+              className="inline-flex min-h-11 items-center text-sm font-medium text-nt-ink-muted hover:text-nt-ink"
+            >
+              Về trang cơ sở
+            </Link>
+          </div>
+        )}
       </div>
-    </main>
+    </CustomerMainSurface>
   );
 }

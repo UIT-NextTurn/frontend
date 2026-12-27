@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { CustomerPageHeader } from '@/features/customer/customer-page-header';
 import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
 import {
   CustomerAuthApiError,
@@ -198,11 +199,11 @@ export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
   return (
     <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-8 sm:px-6">
       <div className="mx-auto w-full max-w-[640px] space-y-5">
-        <header className="space-y-1">
-          <p className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</p>
-          <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">Tài khoản khách hàng</h1>
-          <p className="text-sm text-nt-ink-muted">Quản lý lịch hẹn đã lưu trên thiết bị này.</p>
-        </header>
+        <CustomerPageHeader
+          tenantName={tenantName}
+          title="Tài khoản khách hàng"
+          description="Quản lý lịch hẹn đã lưu trên thiết bị này."
+        />
 
         {sessionState.kind === 'loading' ? (
           <StatusCard>Đang kiểm tra phiên đăng nhập...</StatusCard>

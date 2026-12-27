@@ -1,9 +1,17 @@
 export type CustomerWebNavKey = 'services' | 'book' | 'tickets' | 'account';
 
+export type CustomerWebShellMode = 'browse' | 'focused';
+
 export interface CustomerWebNavItem {
   key: CustomerWebNavKey;
   label: string;
   href: string;
+}
+
+export interface CustomerFocusedContext {
+  parentLabel: string;
+  parentHref: string;
+  contextLabel: string;
 }
 
 function normalizePath(path: string): string {
@@ -12,6 +20,28 @@ function normalizePath(path: string): string {
     return withoutQuery.slice(0, -1);
   }
   return withoutQuery;
+}
+
+function getCandidateBases(tenantSlug: string): string[] {
+  return Array.from(new Set([`/${encodeURIComponent(tenantSlug)}`, `/${tenantSlug}`]));
+}
+
+function extractTenantSubpath(pathname: string, tenantSlug: string): string | null {
+  const normalizedPathname = normalizePath(pathname);
+  if (!normalizedPathname) {
+    return null;
+  }
+
+  for (const base of getCandidateBases(tenantSlug)) {
+    if (normalizedPathname === base) {
+      return '';
+    }
+    if (normalizedPathname.startsWith(`${base}/`)) {
+      return normalizedPathname.slice(base.length);
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -54,33 +84,105 @@ export function isCustomerWebNavActive(
   tenantSlug: string,
   key: CustomerWebNavKey
 ): boolean {
-  const normalizedPathname = normalizePath(pathname);
-  if (!normalizedPathname) {
+  const subpath = extractTenantSubpath(pathname, tenantSlug);
+  if (subpath === null) {
     return false;
   }
 
-  const candidateBases = Array.from(
-    new Set([`/${encodeURIComponent(tenantSlug)}`, `/${tenantSlug}`])
-  );
+  switch (key) {
+    case 'services':
+      return subpath === '';
+    case 'book':
+      return (
+        subpath === '/book' ||
+        subpath.startsWith('/book/') ||
+        subpath === '/appointments' ||
+        subpath.startsWith('/appointments/')
+      );
+    case 'tickets':
+      return (
+        subpath === '/tickets' ||
+        subpath.startsWith('/tickets/') ||
+        subpath === '/check-in' ||
+        subpath.startsWith('/check-in/') ||
+        subpath === '/feedback' ||
+        subpath.startsWith('/feedback/')
+      );
+    case 'account':
+      return subpath === '/account' || subpath.startsWith('/account/');
+  }
+}
 
-  return candidateBases.some((base) => {
-    switch (key) {
-      case 'services':
-        return normalizedPathname === base;
-      case 'book':
-        return (
-          normalizedPathname === `${base}/book` || normalizedPathname.startsWith(`${base}/book/`)
-        );
-      case 'tickets':
-        return (
-          normalizedPathname === `${base}/tickets` ||
-          normalizedPathname.startsWith(`${base}/tickets/`)
-        );
-      case 'account':
-        return (
-          normalizedPathname === `${base}/account` ||
-          normalizedPathname.startsWith(`${base}/account/`)
-        );
-    }
-  });
+/**
+ * Resolves the contextual back destination and concise mobile sub-header label
+ * for task-focused Customer routes (`/check-in`, `/tickets/[code]`,
+ * `/appointments/*`, `/feedback/[token]`). Returns `null` for `browse` routes.
+ */
+export function resolveCustomerFocusedContext(
+  pathname: string,
+  tenantSlug: string
+): CustomerFocusedContext | null {
+  const subpath = extractTenantSubpath(pathname, tenantSlug);
+  if (!subpath) {
+    return null;
+  }
+
+  const encodedBase = `/${encodeURIComponent(tenantSlug)}`;
+
+  if (subpath === '/check-in' || subpath.startsWith('/check-in/')) {
+    return {
+      parentLabel: 'Phiếu thứ tự',
+      parentHref: `${encodedBase}/tickets/recover`,
+      contextLabel: 'Điểm tiếp đón',
+    };
+  }
+
+  if (
+    subpath.startsWith('/tickets/') &&
+    subpath !== '/tickets/recover' &&
+    !subpath.startsWith('/tickets/recover/')
+  ) {
+    return {
+      parentLabel: 'Phiếu thứ tự',
+      parentHref: `${encodedBase}/tickets/recover`,
+      contextLabel: 'Theo dõi phiếu',
+    };
+  }
+
+  if (subpath === '/appointments/lookup' || subpath.startsWith('/appointments/lookup/')) {
+    return {
+      parentLabel: 'Đặt lịch',
+      parentHref: `${encodedBase}/book`,
+      contextLabel: 'Tra cứu lịch hẹn',
+    };
+  }
+
+  if (subpath === '/appointments' || subpath.startsWith('/appointments/')) {
+    return {
+      parentLabel: 'Đặt lịch',
+      parentHref: `${encodedBase}/book`,
+      contextLabel: 'Chi tiết lịch hẹn',
+    };
+  }
+
+  if (subpath === '/feedback' || subpath.startsWith('/feedback/')) {
+    return {
+      parentLabel: 'Phiếu thứ tự',
+      parentHref: `${encodedBase}/tickets/recover`,
+      contextLabel: 'Đánh giá',
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Derives whether a public Customer route uses the full 4-tab `browse` mobile
+ * shell or the distraction-free `focused` shell with a contextual sub-header.
+ */
+export function resolveCustomerWebShellMode(
+  pathname: string,
+  tenantSlug: string
+): CustomerWebShellMode {
+  return resolveCustomerFocusedContext(pathname, tenantSlug) ? 'focused' : 'browse';
 }

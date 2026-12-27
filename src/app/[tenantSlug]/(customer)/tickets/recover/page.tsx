@@ -1,11 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { CustomerWebShell } from '@/features/customer/customer-web-shell';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 import { TicketRecoveryScreen } from '@/features/tickets/ticket-recovery-screen';
-import { resolveTenantBranding } from '@/lib/tenant/branding';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,20 +55,12 @@ export default async function TicketRecoverPage({ params, searchParams }: Ticket
     );
   }
 
-  const branding = resolveTenantBranding(profileResult.profile.tenantCode);
-
   return (
-    <CustomerWebShell
+    <TicketRecoveryScreen
       tenantSlug={profileResult.profile.tenantCode}
       tenantName={profileResult.profile.tenantName}
-      tenantLogo={branding.logo}
-    >
-      <TicketRecoveryScreen
-        tenantSlug={profileResult.profile.tenantCode}
-        tenantName={profileResult.profile.tenantName}
-        initialPhone={initialPhone}
-        initialServiceId={initialServiceId}
-      />
-    </CustomerWebShell>
+      initialPhone={initialPhone}
+      initialServiceId={initialServiceId}
+    />
   );
 }

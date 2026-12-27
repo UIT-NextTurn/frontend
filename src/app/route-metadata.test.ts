@@ -5,12 +5,12 @@ import { metadata as adminOverviewMetadata } from '@/app/admin/(console)/page';
 import { metadata as adminQuotasMetadata } from '@/app/admin/(console)/quotas/page';
 import { metadata as adminTenantsMetadata } from '@/app/admin/(console)/tenants/page';
 import { metadata as rootLayoutMetadata } from '@/app/layout';
-import { metadata as bookingMetadata } from '@/app/[tenantSlug]/book/page';
-import { metadata as checkInMetadata } from '@/app/[tenantSlug]/check-in/page';
+import { metadata as bookingMetadata } from '@/app/[tenantSlug]/(customer)/book/page';
+import { metadata as checkInMetadata } from '@/app/[tenantSlug]/(customer)/check-in/page';
+import { metadata as discoveryMetadata } from '@/app/[tenantSlug]/(customer)/page';
+import { generateMetadata as generateTicketMetadata } from '@/app/[tenantSlug]/(customer)/tickets/[code]/page';
+import { metadata as ticketRecoverMetadata } from '@/app/[tenantSlug]/(customer)/tickets/recover/page';
 import { metadata as displayMetadata } from '@/app/[tenantSlug]/display/page';
-import { metadata as discoveryMetadata } from '@/app/[tenantSlug]/page';
-import { generateMetadata as generateTicketMetadata } from '@/app/[tenantSlug]/tickets/[code]/page';
-import { metadata as ticketRecoverMetadata } from '@/app/[tenantSlug]/tickets/recover/page';
 import { metadata as widgetMetadata } from '@/app/[tenantSlug]/widget/page';
 
 describe('Route metadata titles (WCAG 2.2 SC 2.4.2)', () => {
