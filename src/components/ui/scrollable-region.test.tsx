@@ -30,8 +30,43 @@ describe('ScrollableRegion', () => {
       'focus-visible:outline-offset-2',
       'focus-visible:outline-nt-focus-ring'
     );
+    expect(region).not.toHaveClass('sm:scroll-pl-[var(--scroll-sticky-start)]');
+    expect(region.style.getPropertyValue('--scroll-sticky-start')).toBe('');
 
     await user.tab();
     expect(region).toHaveFocus();
+  });
+
+  it('applies sm horizontal scroll padding and CSS custom property when stickyStartOffset is provided', () => {
+    const { rerender } = render(
+      <ScrollableRegion
+        aria-label="Bảng lịch ca"
+        stickyStartOffset={218}
+        style={{ maxHeight: '480px' }}
+      >
+        <div>Nội dung lịch</div>
+      </ScrollableRegion>
+    );
+
+    const region = screen.getByRole('region', { name: 'Bảng lịch ca' });
+    expect(region).toHaveClass('sm:scroll-pl-[var(--scroll-sticky-start)]');
+    expect(region.style.getPropertyValue('--scroll-sticky-start')).toBe('218px');
+    expect(region.style.maxHeight).toBe('480px');
+
+    rerender(
+      <ScrollableRegion aria-label="Bảng lịch ca" stickyStartOffset="14rem">
+        <div>Nội dung lịch</div>
+      </ScrollableRegion>
+    );
+    expect(region).toHaveClass('sm:scroll-pl-[var(--scroll-sticky-start)]');
+    expect(region.style.getPropertyValue('--scroll-sticky-start')).toBe('14rem');
+
+    rerender(
+      <ScrollableRegion aria-label="Bảng lịch ca" stickyStartOffset={0}>
+        <div>Nội dung lịch</div>
+      </ScrollableRegion>
+    );
+    expect(region).not.toHaveClass('sm:scroll-pl-[var(--scroll-sticky-start)]');
+    expect(region.style.getPropertyValue('--scroll-sticky-start')).toBe('');
   });
 });

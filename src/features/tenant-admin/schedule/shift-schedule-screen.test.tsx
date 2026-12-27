@@ -674,10 +674,12 @@ describe('ShiftScheduleScreen', () => {
       expect(scrollContainer).toHaveClass(
         'overflow-x-auto',
         'overscroll-x-contain',
+        'sm:scroll-pl-[var(--scroll-sticky-start)]',
         'focus-visible:outline-2',
         'focus-visible:outline-offset-2',
         'focus-visible:outline-nt-focus-ring'
       );
+      expect(scrollContainer.style.getPropertyValue('--scroll-sticky-start')).toBe('218px');
 
       const staffRowHeader = screen.getByRole('rowheader', { name: /Bác sĩ Lan/ });
       expect(staffRowHeader.tagName).toBe('TH');
