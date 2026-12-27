@@ -1,12 +1,11 @@
 import { z } from 'zod';
 
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
+import { refreshClientSession } from '@/lib/auth/client-session-refresh';
 import { isRecord } from '@/lib/sse/projection';
 
 const NETWORK_ERROR = 'Không thể kết nối đến máy chủ. Vui lòng thử lại.';
-const AUTH_REFRESH_ENDPOINT = '/api/auth/refresh';
 const SESSION_EXPIRED_ERROR_CODE = 'SYS_008';
-
-let activeSessionRefresh: Promise<boolean> | null = null;
 
 const counterErrorEnvelopeSchema = z.object({
   errorCode: z.string().optional(),
@@ -60,29 +59,11 @@ function createAbortError(signal: AbortSignal): unknown {
 
 /**
  * Deduplicates concurrent session refresh attempts within the browser tab via
- * a single module-level promise calling `POST /api/auth/refresh`.
+ * the shared single-flight `refreshClientSession` helper calling
+ * `POST /api/auth/refresh`.
  */
 export function refreshCounterSession(): Promise<boolean> {
-  if (activeSessionRefresh) {
-    return activeSessionRefresh;
-  }
-
-  const refreshPromise = fetch(AUTH_REFRESH_ENDPOINT, {
-    method: 'POST',
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  })
-    .then((response) => response.status === 200)
-    .catch(() => false)
-    .finally(() => {
-      if (activeSessionRefresh === refreshPromise) {
-        activeSessionRefresh = null;
-      }
-    });
-
-  activeSessionRefresh = refreshPromise;
-  return refreshPromise;
+  return refreshClientSession().then((result) => result.ok);
 }
 
 export interface CounterJsonRequestOptions {
@@ -172,12 +153,23 @@ export async function requestCounterJson(
     ) {
       const refreshed = await refreshCounterSession();
       if (!refreshed) {
+        notifyPortalSessionExpired();
         throw error;
       }
       if (signal?.aborted) {
         throw createAbortError(signal);
       }
-      return executeCounterJsonFetch(url, init, fallbackMessage);
+      try {
+        return await executeCounterJsonFetch(url, init, fallbackMessage);
+      } catch (retryError) {
+        if (retryError instanceof CounterApiError && retryError.status === 401) {
+          notifyPortalSessionExpired();
+        }
+        throw retryError;
+      }
+    }
+    if (error instanceof CounterApiError && error.status === 401) {
+      notifyPortalSessionExpired();
     }
     throw error;
   }

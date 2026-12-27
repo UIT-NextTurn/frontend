@@ -1309,4 +1309,66 @@ describe('CounterIntakeScreen', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Tải lại lịch hẹn' }));
     await waitForRows();
   });
+
+  it('renders CounterSessionExpiredCard with context-preserving relogin link on HTTP 401', async () => {
+    const { CounterApiError } = await import('./counter-request');
+    mockedFetchPoints.mockRejectedValueOnce(new CounterApiError('Phiên hết hạn', 401));
+    mockedFetchServices.mockResolvedValueOnce([]);
+    mockedFetchAppointments.mockResolvedValueOnce([]);
+
+    renderScreen();
+
+    expect(await screen.findByTestId('counter-session-expired-card')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đăng nhập lại' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/login?reason=expired&tenantCode=pk-alpha')
+    );
+  });
+
+  it('provides a working retry button on non-401 services catalog error', async () => {
+    const user = userEvent.setup();
+    mockedFetchPoints.mockResolvedValueOnce([
+      {
+        id: 'rp-1',
+        pointCode: 'QT-01',
+        pointName: 'Quầy tiếp nhận 1',
+        locationLabel: 'Tầng 1',
+        serviceId: null,
+        serviceCode: null,
+        serviceName: null,
+        qrMode: 'DYNAMIC',
+        rotationSeconds: 30,
+        status: 'ACTIVE',
+        createdAt: null,
+        updatedAt: null,
+      },
+    ]);
+    mockedFetchServices
+      .mockRejectedValueOnce(new Error('Lỗi danh mục dịch vụ.'))
+      .mockResolvedValueOnce([
+        {
+          id: 'svc-1',
+          serviceName: 'Khám tổng quát',
+          serviceCode: 'KTQ',
+          standardDuration: 15,
+          price: null,
+          status: 'ACTIVE',
+          createdAt: null,
+          updatedAt: null,
+        },
+      ]);
+    mockedFetchAppointments.mockResolvedValueOnce([]);
+
+    renderScreen();
+
+    const alert = await screen.findByTestId('services-error');
+    expect(alert).toHaveTextContent('Lỗi danh mục dịch vụ.');
+
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('services-error')).not.toBeInTheDocument();
+    });
+    expect(mockedFetchServices).toHaveBeenCalledTimes(2);
+  });
 });

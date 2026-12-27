@@ -9,12 +9,14 @@ import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { usePortalSessionGuard } from '@/features/auth/portal-session-guard';
 
 import {
   CounterAppointmentIntakePanel,
   type AppointmentPanelState,
 } from './counter-appointment-intake-panel';
 import { CounterAppointmentLookupList } from './counter-appointment-lookup-list';
+import { CounterSessionExpiredCard } from './counter-session-expired-card';
 import { CounterWalkInIntakePanel } from './counter-walk-in-intake-panel';
 import { fetchCounterServices } from './counter-api';
 import {
@@ -80,7 +82,14 @@ export interface CounterIntakeScreenProps {
  */
 export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterIntakeScreenProps) {
   const queryClient = useQueryClient();
+  const {
+    isSessionExpired: guardSessionExpired,
+    markSessionExpired,
+    clearSessionExpired,
+  } = usePortalSessionGuard();
   const scopeKey = `${tenantCode}:${userId}`;
+  const [manualSessionExpired, setManualSessionExpired] = useState(false);
+  const [clearedErrorAt, setClearedErrorAt] = useState(0);
   const [selectionState, setSelectionState] = useState<{
     scopeKey: string;
     pointId: string | null;
@@ -99,9 +108,12 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   const [appointmentPanel, setAppointmentPanel] = useState<AppointmentPanelState | null>(null);
   const [walkInServiceId, setWalkInServiceId] = useState('');
 
+  const queriesEnabled = !guardSessionExpired && !manualSessionExpired;
+
   const receptionPointsQuery = useQuery<CounterReceptionPoint[], Error>({
     queryKey: counterIntakeQueryKeys.receptionPoints(tenantCode),
     queryFn: ({ signal }) => fetchCounterReceptionPoints(signal),
+    enabled: queriesEnabled,
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -109,6 +121,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   const servicesQuery = useQuery<CounterService[], Error>({
     queryKey: counterIntakeQueryKeys.services(tenantCode),
     queryFn: ({ signal }) => fetchCounterServices(signal),
+    enabled: queriesEnabled,
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -116,33 +129,53 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   const appointmentsQuery = useQuery<CounterAppointment[], Error>({
     queryKey: counterIntakeQueryKeys.appointments(tenantCode),
     queryFn: ({ signal }) => fetchCounterAppointments(signal),
+    enabled: queriesEnabled,
     retry: false,
     refetchOnWindowFocus: false,
   });
+
+  const hasQuery401 =
+    (receptionPointsQuery.errorUpdatedAt > clearedErrorAt &&
+      readCounterIntakeError(receptionPointsQuery.error)?.status === 401) ||
+    (servicesQuery.errorUpdatedAt > clearedErrorAt &&
+      readCounterIntakeError(servicesQuery.error)?.status === 401) ||
+    (appointmentsQuery.errorUpdatedAt > clearedErrorAt &&
+      readCounterIntakeError(appointmentsQuery.error)?.status === 401);
+
+  const sessionExpired = guardSessionExpired || manualSessionExpired || hasQuery401;
+
+  useEffect(() => {
+    if (hasQuery401) {
+      markSessionExpired();
+    }
+  }, [hasQuery401, markSessionExpired]);
 
   const receptionPoints = receptionPointsQuery.data ?? EMPTY_RECEPTION_POINTS;
   const services = servicesQuery.data ?? EMPTY_SERVICES;
   const appointments = appointmentsQuery.data ?? EMPTY_APPOINTMENTS;
   const isLoadingPoints = receptionPointsQuery.isFetching;
   const isLoadingAppointments = appointmentsQuery.isFetching;
-  const pointsError = receptionPointsQuery.error
-    ? resolveCounterErrorMessage(
-        receptionPointsQuery.error,
-        'Không thể tải danh sách Điểm tiếp đón. Vui lòng thử lại.'
-      )
-    : null;
-  const servicesError = servicesQuery.error
-    ? resolveCounterErrorMessage(
-        servicesQuery.error,
-        'Không thể tải danh mục dịch vụ. Vui lòng thử lại.'
-      )
-    : null;
-  const appointmentsError = appointmentsQuery.error
-    ? resolveCounterErrorMessage(
-        appointmentsQuery.error,
-        'Không thể tải danh sách lịch hẹn. Vui lòng thử lại.'
-      )
-    : null;
+  const pointsError =
+    receptionPointsQuery.error && receptionPointsQuery.errorUpdatedAt > clearedErrorAt
+      ? resolveCounterErrorMessage(
+          receptionPointsQuery.error,
+          'Không thể tải danh sách Điểm tiếp đón. Vui lòng thử lại.'
+        )
+      : null;
+  const servicesError =
+    servicesQuery.error && servicesQuery.errorUpdatedAt > clearedErrorAt
+      ? resolveCounterErrorMessage(
+          servicesQuery.error,
+          'Không thể tải danh mục dịch vụ. Vui lòng thử lại.'
+        )
+      : null;
+  const appointmentsError =
+    appointmentsQuery.error && appointmentsQuery.errorUpdatedAt > clearedErrorAt
+      ? resolveCounterErrorMessage(
+          appointmentsQuery.error,
+          'Không thể tải danh sách lịch hẹn. Vui lòng thử lại.'
+        )
+      : null;
 
   const activeReceptionPoints = useMemo(
     () => selectActiveReceptionPoints(receptionPoints),
@@ -173,7 +206,26 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   const activeServices = useMemo(() => selectActiveServices(services), [services]);
 
   const loadReceptionPoints = () => receptionPointsQuery.refetch();
+  const loadServices = () => servicesQuery.refetch();
   const loadAppointments = () => appointmentsQuery.refetch();
+
+  const handleRetrySession = () => {
+    setManualSessionExpired(false);
+    setClearedErrorAt(
+      Math.max(
+        Date.now(),
+        receptionPointsQuery.errorUpdatedAt,
+        servicesQuery.errorUpdatedAt,
+        appointmentsQuery.errorUpdatedAt
+      )
+    );
+    clearSessionExpired();
+    void Promise.all([
+      receptionPointsQuery.refetch(),
+      servicesQuery.refetch(),
+      appointmentsQuery.refetch(),
+    ]);
+  };
 
   const handleSelectReceptionPoint = (value: string) => {
     const nextId = value.trim() || null;
@@ -186,6 +238,11 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
 
   const handleAppointmentFailure = (caught: unknown, attempt: DeskAppointmentAttemptReference) => {
     const info = readCounterIntakeError(caught);
+    if (info?.status === 401) {
+      setManualSessionExpired(true);
+      markSessionExpired();
+      return;
+    }
     const code = info?.errorCode;
     setAppointmentFieldError(null);
     setActiveTab('appointment');
@@ -330,6 +387,14 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
     );
   };
 
+  if (sessionExpired) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-intake-screen">
+        <CounterSessionExpiredCard tenantCode={tenantCode} onRetry={handleRetrySession} />
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-intake-screen">
       <h1 className="sr-only">Tiếp nhận tại quầy</h1>
@@ -460,7 +525,20 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
 
               {servicesError ? (
                 <Alert variant="warning" data-testid="services-error">
-                  <AlertDescription>{servicesError}</AlertDescription>
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{servicesError}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void loadServices()}
+                      disabled={servicesQuery.isFetching}
+                      className="gap-1.5 bg-nt-surface text-xs"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Thử lại</span>
+                    </Button>
+                  </AlertDescription>
                 </Alert>
               ) : null}
 

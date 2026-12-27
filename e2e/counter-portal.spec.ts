@@ -101,6 +101,22 @@ test.afterEach(() => {
   networkGuard?.assertNoExternalRequests();
 });
 
+function getVietnamTodayIso(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === 'year')?.value;
+  const month = parts.find((part) => part.type === 'month')?.value;
+  const day = parts.find((part) => part.type === 'day')?.value;
+  if (year && month && day) {
+    return `${year}-${month}-${day}`;
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
 test.describe('Counter Staff Portal E2E', () => {
   test('executes call-next, recall, serve, complete, and no-show with expectedVersion, guards keyboard shortcuts, and omits HOLD/SKIP/TRANSFER', async ({
     page,
@@ -528,7 +544,7 @@ test.describe('Counter Staff Portal E2E', () => {
   test('reschedules and cancels confirmed appointments on /counter/intake and surfaces domain errors without raw codes', async ({
     page,
   }) => {
-    const todayVietnam = getVietnamTodayIso();
+    const todayWorkDate = getVietnamTodayIso();
     servers.state.allowTodaySlots = true;
     counterState.receptionPoints = [DEFAULT_RECEPTION_POINT];
     counterState.appointments = [
@@ -538,8 +554,8 @@ test.describe('Counter Staff Portal E2E', () => {
         serviceId: 'svc-1',
         serviceCode: 'SVC-0001',
         serviceName: 'Khám tổng quát',
-        slotId: `slot-${todayVietnam}-0900`,
-        workDate: todayVietnam,
+        slotId: `slot-${todayWorkDate}-0900`,
+        workDate: todayWorkDate,
         slotStart: '09:00:00',
         slotEnd: '09:30:00',
         customerName: 'Nguyễn Đổi Giờ',
@@ -553,8 +569,8 @@ test.describe('Counter Staff Portal E2E', () => {
         serviceId: 'svc-1',
         serviceCode: 'SVC-0001',
         serviceName: 'Khám tổng quát',
-        slotId: `slot-${todayVietnam}-0900`,
-        workDate: todayVietnam,
+        slotId: `slot-${todayWorkDate}-0900`,
+        workDate: todayWorkDate,
         slotStart: '09:00:00',
         slotEnd: '09:30:00',
         customerName: 'Trần Hủy Hẹn',
@@ -577,14 +593,14 @@ test.describe('Counter Staff Portal E2E', () => {
     const rescheduleSelect = page.locator('#reschedule-slot-appt-c-101');
     await expect(rescheduleSelect).toBeVisible();
     await expect(rescheduleSelect.locator('option')).toHaveCount(3);
-    await rescheduleSelect.selectOption(`slot-${todayVietnam}-1000`);
+    await rescheduleSelect.selectOption(`slot-${todayWorkDate}-1000`);
     await page.getByRole('button', { name: 'Xác nhận đổi khung giờ' }).click();
 
     await expect(page.getByTestId('row-feedback-appt-c-101')).toBeVisible();
     await expect.poll(() => counterState.appointmentRescheduleCalls.length).toBe(1);
     expect(counterState.appointmentRescheduleCalls[0]).toMatchObject({
       appointmentId: 'appt-c-101',
-      body: { newSlotId: `slot-${todayVietnam}-1000` },
+      body: { newSlotId: `slot-${todayWorkDate}-1000` },
     });
 
     // 2. Cancel error handling: 409 APPT_004 surfaces Vietnamese feedback without leaking raw code.

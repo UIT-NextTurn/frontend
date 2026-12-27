@@ -10,12 +10,16 @@ import {
   type BackendAuthTokenData,
   computePortalDestination,
 } from '@/features/auth/auth-session.schema';
+import { sanitizeNextPath } from '@/lib/auth/login-redirect';
 
 export const AUTH_COOKIE_NAMES = {
   accessToken: 'nt_access_token',
   refreshToken: 'nt_refresh_token',
   sessionMeta: 'nt_session_meta',
+  postLoginNext: 'nt_post_login_next',
 } as const;
+
+export const POST_LOGIN_NEXT_MAX_AGE_SECONDS = 600;
 
 export interface ServerAuthCookies {
   accessToken: string | null;
@@ -84,6 +88,47 @@ export function clearSessionCookies(response: NextResponse): void {
   response.cookies.set(AUTH_COOKIE_NAMES.accessToken, '', expiredOptions);
   response.cookies.set(AUTH_COOKIE_NAMES.refreshToken, '', expiredOptions);
   response.cookies.set(AUTH_COOKIE_NAMES.sessionMeta, '', expiredOptions);
+  response.cookies.set(AUTH_COOKIE_NAMES.postLoginNext, '', expiredOptions);
+}
+
+/**
+ * Persists a sanitized post-login return path in a short-lived httpOnly cookie
+ * so OIDC callbacks can restore the user's deep route safely.
+ */
+export function setPostLoginNextCookie(response: NextResponse, nextPath: string): void {
+  const safeNext = sanitizeNextPath(nextPath);
+  if (!safeNext) {
+    return;
+  }
+
+  response.cookies.set(AUTH_COOKIE_NAMES.postLoginNext, safeNext, {
+    ...getBaseCookieOptions(),
+    maxAge: POST_LOGIN_NEXT_MAX_AGE_SECONDS,
+  });
+}
+
+/**
+ * Clears the short-lived `nt_post_login_next` cookie on callback completion or logout.
+ */
+export function clearPostLoginNextCookie(response: NextResponse): void {
+  response.cookies.set(AUTH_COOKIE_NAMES.postLoginNext, '', {
+    ...getBaseCookieOptions(),
+    maxAge: 0,
+    expires: new Date(0),
+  });
+}
+
+/**
+ * Reads and sanitizes the `nt_post_login_next` cookie from the incoming server request.
+ */
+export async function getPostLoginNextCookie(): Promise<string | null> {
+  try {
+    const cookieStore = await cookies();
+    const raw = cookieStore.get(AUTH_COOKIE_NAMES.postLoginNext)?.value;
+    return sanitizeNextPath(raw);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -217,6 +262,24 @@ export async function getServerSession(): Promise<AuthUserSummary | null> {
 }
 
 /**
+ * Resolves the current portal request path from the `x-nt-pathname` header
+ * forwarded by `proxy.ts`, falling back to `fallbackPath` when unavailable.
+ */
+export async function resolveCurrentRequestPath(fallbackPath: string): Promise<string> {
+  try {
+    const headerList = await headers();
+    const forwardedPath = sanitizeNextPath(headerList?.get?.('x-nt-pathname'));
+    if (forwardedPath) {
+      return forwardedPath;
+    }
+  } catch {
+    // Fall back to portal root when headers() is unavailable (e.g., isolated unit tests).
+  }
+
+  return fallbackPath;
+}
+
+/**
  * Returns a `/api/auth/resume?next=...` redirect target when `nt_refresh_token`
  * is still present after `nt_access_token` expires, preserving the current
  * portal path forwarded by `proxy.ts`.
@@ -229,16 +292,6 @@ export async function resolveResumeRedirectIfRefreshable(
     return null;
   }
 
-  let nextPath = fallbackPath;
-  try {
-    const headerList = await headers();
-    const forwardedPath = headerList?.get?.('x-nt-pathname')?.trim();
-    if (forwardedPath && forwardedPath.startsWith('/') && !forwardedPath.startsWith('//')) {
-      nextPath = forwardedPath;
-    }
-  } catch {
-    // Fall back to portal root when headers() is unavailable (e.g., isolated unit tests).
-  }
-
+  const nextPath = await resolveCurrentRequestPath(fallbackPath);
   return `/api/auth/resume?next=${encodeURIComponent(nextPath)}`;
 }

@@ -61,13 +61,14 @@ describe('/[tenantSlug]/counter/intake guard and entry', () => {
     mockRedirect.mockClear();
   });
 
-  it('redirects unauthenticated visitors to /login', async () => {
+  it('redirects unauthenticated visitors to /login with context', async () => {
     mockCookieGet.mockReturnValue(undefined);
 
+    const expectedUrl = '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Fcounter';
     await expect(
       CounterIntakePage({ params: Promise.resolve({ tenantSlug: 'pk-alpha' }) })
-    ).rejects.toThrow('NEXT_REDIRECT:/login');
-    expect(mockRedirect).toHaveBeenCalledWith('/login');
+    ).rejects.toThrow(`NEXT_REDIRECT:${expectedUrl}`);
+    expect(mockRedirect).toHaveBeenCalledWith(expectedUrl);
   });
 
   it('renders the intake screen for authenticated COUNTER_STAFF and TENANT_ADMIN', async () => {

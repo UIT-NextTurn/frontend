@@ -320,7 +320,9 @@ describe('src/proxy.ts', () => {
       });
       const tenantRes = await proxy(tenantReq);
       expect(tenantRes.status).toBe(307);
-      expect(tenantRes.headers.get('location')).toBe('https://nextturn.example/login');
+      expect(tenantRes.headers.get('location')).toBe(
+        'https://nextturn.example/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Ftenant'
+      );
       expect(findSetCookie(tenantRes.headers.getSetCookie(), 'nt_access_token')).toContain(
         'Max-Age=0'
       );
@@ -338,7 +340,9 @@ describe('src/proxy.ts', () => {
       });
       const adminRes = await proxy(adminReq);
       expect(adminRes.status).toBe(307);
-      expect(adminRes.headers.get('location')).toBe('https://nextturn.example/admin/login');
+      expect(adminRes.headers.get('location')).toBe(
+        'https://nextturn.example/admin/login?reason=expired&next=%2Fadmin%2Fquotas'
+      );
       expect(findSetCookie(adminRes.headers.getSetCookie(), 'nt_refresh_token')).toContain(
         'Max-Age=0'
       );

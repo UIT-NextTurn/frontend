@@ -1136,7 +1136,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
 
       <div className="nt-counter-scroll-pane flex-1 overflow-y-auto">
         {sessionExpired ? (
-          <CounterSessionExpiredCard onRetry={handleRetrySession} />
+          <CounterSessionExpiredCard tenantCode={tenantCode} onRetry={handleRetrySession} />
         ) : (
           <div className="space-y-3 p-4">
             {snapshotError && (

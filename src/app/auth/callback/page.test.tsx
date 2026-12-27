@@ -127,11 +127,11 @@ describe('/auth/callback OIDC exchange', () => {
         roles: ['SUPERADMIN'],
         tenantCode: null,
       },
-      redirectPath: '/admin/dashboard',
+      redirectPath: '/pk-alpha/tenant',
       expectedPath: '/admin',
     },
   ])(
-    'routes $user.primaryRole strictly by role and tenantCode to $expectedPath',
+    'routes $user.primaryRole strictly by role and tenantCode to $expectedPath when redirectPath mismatches',
     async ({ user, redirectPath, expectedPath }) => {
       mockSearchParams = new URLSearchParams('code=role-code');
       jest
@@ -146,6 +146,21 @@ describe('/auth/callback OIDC exchange', () => {
       expect(mockReplace).not.toHaveBeenCalledWith(redirectPath);
     }
   );
+
+  it('honors a validated deep redirectPath matching the authenticated role and tenantCode', async () => {
+    mockSearchParams = new URLSearchParams('code=deep-route-code');
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse(buildSuccessPayload(tenantAdminUser, '/pk-alpha/tenant/schedule'))
+      );
+
+    render(<AuthCallbackPage />);
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/pk-alpha/tenant/schedule');
+    });
+  });
 
   it('ignores a protocol-relative redirectPath and still routes by role', async () => {
     mockSearchParams = new URLSearchParams('code=code-bad-redirect');
