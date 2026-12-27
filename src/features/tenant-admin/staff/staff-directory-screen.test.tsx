@@ -393,4 +393,90 @@ describe('StaffDirectoryScreen', () => {
     });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
+
+  it('shows error alert, hides empty-service CTA, disables save on activeServicesQuery failure, and recovers on retry', async () => {
+    const user = userEvent.setup();
+    let activeServicesRequests = 0;
+    const retryResolver: { current: ((response: Response) => void) | null } = { current: null };
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaffResponse), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?status=ACTIVE')) {
+        activeServicesRequests += 1;
+        if (activeServicesRequests === 1) {
+          return new Response(JSON.stringify({ success: false }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Promise<Response>((resolve) => {
+          retryResolver.current = resolve;
+        });
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    renderWithProviders(<StaffDirectoryScreen tenantSlug="pk-alpha" />);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Phân công dịch vụ cho Bác sĩ Lan' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Phân công dịch vụ' });
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Không thể tải danh sách dịch vụ đang hoạt động. Vui lòng thử lại.'
+    );
+    expect(
+      within(dialog).queryByRole('link', { name: 'Tạo dịch vụ hoạt động' })
+    ).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Lưu phân công' })).toBeDisabled();
+
+    // Retry refetches active services and shows loading skeleton with save still disabled.
+    await user.click(within(dialog).getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => {
+      expect(within(dialog).getByRole('status')).toHaveTextContent(
+        'Đang tải danh sách dịch vụ đang hoạt động…'
+      );
+    });
+    expect(within(dialog).getByRole('button', { name: 'Lưu phân công' })).toBeDisabled();
+    expect(activeServicesRequests).toBe(2);
+
+    retryResolver.current?.(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            items: [
+              {
+                id: 'svc-1',
+                serviceCode: 'SVC-001',
+                serviceName: 'Khám tổng quát',
+                standardDuration: 20,
+                price: 150000,
+                status: 'ACTIVE',
+              },
+            ],
+            page: 1,
+            size: 100,
+            totalElements: 1,
+            totalPages: 1,
+            clamped: false,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    expect(
+      await within(dialog).findByRole('checkbox', { name: /Khám tổng quát/i })
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Lưu phân công' })).toBeEnabled();
+  });
 });

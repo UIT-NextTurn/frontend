@@ -10,7 +10,9 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
+import { TenantQueryErrorAlert } from '@/features/tenant-admin/components/tenant-query-error-alert';
 import {
   type CalendarSettings,
   type UpdateCalendarSettingsPayload,
@@ -108,13 +110,18 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
   const formattedPolicyUpdatedAt = policyQuery.data?.updatedAt
     ? formatBackendTimestamp(policyQuery.data.updatedAt)
     : null;
+  const canSubmitPolicy =
+    !policyMutation.isPending &&
+    !policyQuery.isLoading &&
+    !policyQuery.isError &&
+    Boolean(policyQuery.data);
 
   return (
     <SlideOverDrawer
       open={open}
       onClose={onClose}
       preventClose={policyMutation.isPending}
-      isDirty={policyForm.formState.isDirty}
+      isDirty={Boolean(policyQuery.data) && !policyQuery.isError && policyForm.formState.isDirty}
       title="Chính sách đặt hẹn"
       description={
         formattedPolicyUpdatedAt
@@ -131,93 +138,117 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
           >
             Đóng
           </Button>
-          <Button
-            type="submit"
-            form="booking-policy-form"
-            disabled={policyMutation.isPending || policyQuery.isLoading}
-          >
+          <Button type="submit" form="booking-policy-form" disabled={!canSubmitPolicy}>
             {policyMutation.isPending ? 'Đang lưu…' : 'Lưu chính sách'}
           </Button>
         </>
       )}
     >
-      <form
-        id="booking-policy-form"
-        className="space-y-4"
-        noValidate
-        onSubmit={policyForm.handleSubmit((values) => {
-          setPolicyError(null);
-          setPolicySavedNotice(null);
-          policyMutation.mutate(values);
-        })}
-      >
-        {policyError && (
-          <Alert variant="destructive">
-            <AlertDescription>{policyError}</AlertDescription>
-          </Alert>
-        )}
-        {policySavedNotice && (
-          <Alert>
-            <AlertDescription>{policySavedNotice}</AlertDescription>
-          </Alert>
-        )}
-
-        <FormField
-          id="policy-minLeadTimeHours"
-          label="Thời gian đặt trước tối thiểu (giờ)"
-          required
-          error={policyForm.formState.errors.minLeadTimeHours?.message}
+      {policyQuery.isLoading && !policyQuery.data ? (
+        <FormPaneSkeleton
+          fields={4}
+          showActions={false}
+          surface="bare"
+          label="Đang tải chính sách đặt hẹn…"
+        />
+      ) : policyQuery.isError ? (
+        <TenantQueryErrorAlert
+          error={policyQuery.error}
+          fallbackMessage="Không thể tải chính sách đặt hẹn. Vui lòng thử lại."
+          isRetrying={policyQuery.isFetching}
+          onRetry={() => {
+            void policyQuery.refetch();
+          }}
+        />
+      ) : !policyQuery.data ? (
+        <FormPaneSkeleton
+          fields={4}
+          showActions={false}
+          surface="bare"
+          label="Đang tải chính sách đặt hẹn…"
+        />
+      ) : (
+        <form
+          id="booking-policy-form"
+          className="space-y-4"
+          noValidate
+          onSubmit={policyForm.handleSubmit((values) => {
+            if (!canSubmitPolicy) {
+              return;
+            }
+            setPolicyError(null);
+            setPolicySavedNotice(null);
+            policyMutation.mutate(values);
+          })}
         >
-          <Input
-            type="number"
-            min={0}
-            step={1}
-            {...policyForm.register('minLeadTimeHours', { valueAsNumber: true })}
-          />
-        </FormField>
+          {policyError && (
+            <Alert variant="destructive">
+              <AlertDescription>{policyError}</AlertDescription>
+            </Alert>
+          )}
+          {policySavedNotice && (
+            <Alert>
+              <AlertDescription>{policySavedNotice}</AlertDescription>
+            </Alert>
+          )}
 
-        <FormField
-          id="policy-maxAdvanceBookingDays"
-          label="Số ngày đặt trước tối đa (ngày)"
-          required
-          error={policyForm.formState.errors.maxAdvanceBookingDays?.message}
-        >
-          <Input
-            type="number"
-            min={1}
-            step={1}
-            {...policyForm.register('maxAdvanceBookingDays', { valueAsNumber: true })}
-          />
-        </FormField>
-
-        <FormField
-          id="policy-cancellationDeadlineHours"
-          label="Thời hạn khách tự hủy trước giờ hẹn (giờ)"
-          required
-          error={policyForm.formState.errors.cancellationDeadlineHours?.message}
-        >
-          <Input
-            type="number"
-            min={0}
-            step={1}
-            {...policyForm.register('cancellationDeadlineHours', { valueAsNumber: true })}
-          />
-        </FormField>
-
-        <FormField
-          id="policy-specialistSelectionMode"
-          label="Chế độ chọn Điểm phục vụ"
-          error={policyForm.formState.errors.specialistSelectionMode?.message}
-        >
-          <Select
-            {...policyForm.register('specialistSelectionMode')}
-            className="h-11 min-h-0 px-3 py-0"
+          <FormField
+            id="policy-minLeadTimeHours"
+            label="Thời gian đặt trước tối thiểu (giờ)"
+            required
+            error={policyForm.formState.errors.minLeadTimeHours?.message}
           >
-            <option value="NONE">Không hiển thị lựa chọn Điểm phục vụ</option>
-            <option value="OPTIONAL">Cho phép khách tùy chọn Điểm phục vụ</option>
-          </Select>
-        </FormField>
-      </form>
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              {...policyForm.register('minLeadTimeHours', { valueAsNumber: true })}
+            />
+          </FormField>
+
+          <FormField
+            id="policy-maxAdvanceBookingDays"
+            label="Số ngày đặt trước tối đa (ngày)"
+            required
+            error={policyForm.formState.errors.maxAdvanceBookingDays?.message}
+          >
+            <Input
+              type="number"
+              min={1}
+              step={1}
+              {...policyForm.register('maxAdvanceBookingDays', { valueAsNumber: true })}
+            />
+          </FormField>
+
+          <FormField
+            id="policy-cancellationDeadlineHours"
+            label="Thời hạn khách tự hủy trước giờ hẹn (giờ)"
+            required
+            error={policyForm.formState.errors.cancellationDeadlineHours?.message}
+          >
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              {...policyForm.register('cancellationDeadlineHours', { valueAsNumber: true })}
+            />
+          </FormField>
+
+          <FormField
+            id="policy-specialistSelectionMode"
+            label="Chế độ chọn Điểm phục vụ"
+            error={policyForm.formState.errors.specialistSelectionMode?.message}
+          >
+            <Select
+              {...policyForm.register('specialistSelectionMode')}
+              className="h-11 min-h-0 px-3 py-0"
+            >
+              <option value="NONE">Không hiển thị lựa chọn Điểm phục vụ</option>
+              <option value="OPTIONAL">Cho phép khách tùy chọn Điểm phục vụ</option>
+            </Select>
+          </FormField>
+        </form>
+      )}
     </SlideOverDrawer>
   );
 }

@@ -23,6 +23,7 @@ import { Select } from '@/components/ui/select';
 import { CardListSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
+import { TenantQueryErrorAlert } from '@/features/tenant-admin/components/tenant-query-error-alert';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
 import type { ServiceItem } from '@/features/tenant-admin/services/service-catalog.schema';
@@ -201,7 +202,10 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       const response = await fetch('/api/tenant/services?status=ACTIVE&size=100&page=1', {
         cache: 'no-store',
       });
-      return parseTenantAdminResponse<PaginatedResult<ServiceItem>>(response);
+      return parseTenantAdminResponse<PaginatedResult<ServiceItem>>(
+        response,
+        'Không thể tải danh sách dịch vụ đang hoạt động. Vui lòng thử lại.'
+      );
     },
   });
 
@@ -377,6 +381,11 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
   const items = staffQuery.data?.items ?? [];
   const activeServices = activeServicesQuery.data?.items ?? [];
+  const canSaveAssignment =
+    !assignMutation.isPending &&
+    !activeServicesQuery.isLoading &&
+    !activeServicesQuery.isError &&
+    Boolean(activeServicesQuery.data);
 
   const isAssignDirty = useMemo(() => {
     if (!assigningStaff) {
@@ -802,9 +811,9 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
             </Button>
             <Button
               type="button"
-              disabled={assignMutation.isPending}
+              disabled={!canSaveAssignment}
               onClick={() => {
-                if (!assigningStaff) {
+                if (!assigningStaff || !canSaveAssignment) {
                   return;
                 }
                 const uniqueIds = Array.from(new Set(selectedServiceIds));
@@ -835,6 +844,15 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               surface="bare"
               compact
               label="Đang tải danh sách dịch vụ đang hoạt động…"
+            />
+          ) : activeServicesQuery.isError ? (
+            <TenantQueryErrorAlert
+              error={activeServicesQuery.error}
+              fallbackMessage="Không thể tải danh sách dịch vụ đang hoạt động. Vui lòng thử lại."
+              isRetrying={activeServicesQuery.isFetching}
+              onRetry={() => {
+                void activeServicesQuery.refetch();
+              }}
             />
           ) : activeServices.length === 0 ? (
             <div className="space-y-3 rounded-nt-control border border-nt-rule bg-nt-paper p-4">
