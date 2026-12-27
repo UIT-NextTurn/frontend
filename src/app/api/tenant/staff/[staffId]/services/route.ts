@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 
 import {
   assignStaffServicesSchema,
+  backendStaffResponseSchema,
   STAFF_DOMAIN_ERROR_MESSAGES,
-  staffResponseSchema,
 } from '@/features/tenant-admin/staff/staff-directory.schema';
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import {
@@ -48,7 +48,7 @@ export async function PUT(request: Request, context: StaffServicesRouteContext) 
   }
 
   const envelope = parseBackendSuccessEnvelope(result.payload);
-  const staff = staffResponseSchema.safeParse(envelope?.data);
+  const staff = backendStaffResponseSchema.safeParse(envelope?.data);
   if (!staff.success) {
     return buildBffErrorResponse(
       502,

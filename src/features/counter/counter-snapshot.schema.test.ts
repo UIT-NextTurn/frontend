@@ -1,4 +1,5 @@
 import {
+  backendCounterQueueBoardSchema,
   counterAppointmentSchema,
   counterQueueBoardSchema,
   counterServiceSchema,
@@ -112,7 +113,7 @@ describe('counter snapshot schemas', () => {
         callingTickets: [],
         servingTickets: [],
         completedTickets: [],
-        specialists: [
+        servicePoints: [
           {
             staffId: 'staff-1',
             staffCode: 'SP-01',
@@ -134,10 +135,31 @@ describe('counter snapshot schemas', () => {
       customerType: 'APPOINTMENT',
       status: 'WAITING',
     });
-    expect(parsed.board.specialists[0]?.available).toBe(true);
+    expect(parsed.board.servicePoints[0]?.available).toBe(true);
     expect(parsed.appointments[0]?.requestedProviderId).toBe('staff-1');
     expect(parsed.tickets[0]?.status).toBe('CALLING');
     expect(parsed.serverTimeUtc).toBe('2026-12-20T10:00:00.000Z');
+  });
+
+  it('translates backend board.specialists to canonical board.servicePoints', () => {
+    const parsed = backendCounterQueueBoardSchema.parse({
+      workDate: '2026-12-20',
+      serviceId: 'svc-1',
+      specialists: [
+        {
+          staffId: 'staff-1',
+          staffCode: 'SP-01',
+          fullName: 'Bác sĩ Lan',
+          busyServingCount: 1,
+          servedCountToday: 5,
+          available: true,
+        },
+      ],
+    });
+
+    expect(parsed.servicePoints).toHaveLength(1);
+    expect(parsed.servicePoints[0]?.staffId).toBe('staff-1');
+    expect('specialists' in parsed).toBe(false);
   });
 
   it('fills null and empty defaults for sparse backend payloads', () => {
@@ -146,7 +168,7 @@ describe('counter snapshot schemas', () => {
       callingTickets: [],
       servingTickets: [],
       completedTickets: [],
-      specialists: [],
+      servicePoints: [],
     });
     expect(board.workDate).toBeNull();
     expect(board.serviceId).toBeNull();

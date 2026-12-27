@@ -8,7 +8,7 @@ import {
   BookingApiError,
   createBookingAppointment,
   fetchAvailableSlots,
-  fetchSpecialistDirectory,
+  fetchServicePointDirectory,
   holdBookingSlot,
   releaseBookingSlot,
   sendDelegatedBookingOtp,
@@ -27,17 +27,17 @@ describe('booking-client', () => {
     jest.restoreAllMocks();
   });
 
-  it('fetches specialist directory for a tenant and service', async () => {
+  it('fetches service point directory for a tenant and service', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       jsonResponse({
         success: true,
         data: {
-          specialistSelectionMode: 'OPTIONAL',
+          servicePointSelectionMode: 'OPTIONAL',
           minLeadTimeHours: 2,
           maxAdvanceBookingDays: 14,
           cancellationDeadlineHours: 12,
           windowDates: ['2026-12-11', '2026-12-12'],
-          specialists: [
+          servicePoints: [
             {
               id: 'sp-1',
               staffCode: 'STF-1',
@@ -49,10 +49,10 @@ describe('booking-client', () => {
       })
     );
 
-    const data = await fetchSpecialistDirectory('pk-alpha', 'svc-1', { fromDate: '2026-12-11' });
-    expect(data.specialists).toHaveLength(1);
+    const data = await fetchServicePointDirectory('pk-alpha', 'svc-1', { fromDate: '2026-12-11' });
+    expect(data.servicePoints).toHaveLength(1);
     expect(fetchSpy).toHaveBeenCalledWith(
-      '/api/public/pk-alpha/specialists?serviceId=svc-1&fromDate=2026-12-11',
+      '/api/public/pk-alpha/service-points?serviceId=svc-1&fromDate=2026-12-11',
       expect.objectContaining({ method: 'GET', cache: 'no-store' })
     );
   });
@@ -186,7 +186,7 @@ describe('booking-client', () => {
 
   it('throws BookingApiError on network failures, malformed JSON, and invalid response contracts', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('offline'));
-    await expect(fetchSpecialistDirectory('pk-alpha', 'svc-1')).rejects.toMatchObject({
+    await expect(fetchServicePointDirectory('pk-alpha', 'svc-1')).rejects.toMatchObject({
       status: 503,
       errorCode: 'SYS_001',
     });

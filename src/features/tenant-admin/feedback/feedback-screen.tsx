@@ -86,7 +86,8 @@ export function TenantFeedbackScreen({ tenantSlug }: TenantFeedbackScreenProps) 
 
   const providersQuery = useQuery({
     queryKey: ['tenant-feedback-provider-options', tenantSlug],
-    queryFn: () => fetchAllPaginatedOptions<StaffItem>('/api/tenant/staff', { role: 'SPECIALIST' }),
+    queryFn: () =>
+      fetchAllPaginatedOptions<StaffItem>('/api/tenant/staff', { role: 'SERVICE_POINT' }),
     retry: false,
   });
 

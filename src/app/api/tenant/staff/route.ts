@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 
 import {
+  backendStaffResponseSchema,
   createStaffSchema,
+  parseStaffRoleQueryToBackend,
   STAFF_DOMAIN_ERROR_MESSAGES,
-  STAFF_ROLES,
   STAFF_STATUSES,
-  staffResponseSchema,
+  toBackendStaffRole,
 } from '@/features/tenant-admin/staff/staff-directory.schema';
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import { normalizePaginatedResult, resolvePageRequest } from '@/lib/bff/pagination';
@@ -35,9 +36,7 @@ export async function GET(request: Request) {
   });
 
   const keyword = url.searchParams.get('keyword')?.trim() || undefined;
-  const rawRole = url.searchParams.get('role')?.trim();
-  const role =
-    rawRole && (STAFF_ROLES as readonly string[]).includes(rawRole) ? rawRole : undefined;
+  const role = parseStaffRoleQueryToBackend(url.searchParams.get('role'));
   const rawStatus = url.searchParams.get('status')?.trim();
   const status =
     rawStatus && (STAFF_STATUSES as readonly string[]).includes(rawStatus) ? rawStatus : undefined;
@@ -61,7 +60,7 @@ export async function GET(request: Request) {
     return buildTenantProxyErrorResponse(result, STAFF_DOMAIN_ERROR_MESSAGES);
   }
 
-  const normalized = normalizePaginatedResult(result.payload, staffResponseSchema);
+  const normalized = normalizePaginatedResult(result.payload, backendStaffResponseSchema);
   if (!normalized) {
     return buildBffErrorResponse(
       502,
@@ -92,7 +91,7 @@ export async function POST(request: Request) {
     fullName: parsed.data.fullName,
     email: parsed.data.email,
     phoneNumber: parsed.data.phoneNumber,
-    role: parsed.data.role,
+    role: toBackendStaffRole(parsed.data.role),
     ...(parsed.data.initialPassword ? { initialPassword: parsed.data.initialPassword } : {}),
   };
 
@@ -109,7 +108,7 @@ export async function POST(request: Request) {
   }
 
   const envelope = parseBackendSuccessEnvelope(result.payload);
-  const staff = staffResponseSchema.safeParse(envelope?.data);
+  const staff = backendStaffResponseSchema.safeParse(envelope?.data);
   if (!staff.success) {
     return buildBffErrorResponse(
       502,

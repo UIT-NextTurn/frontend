@@ -35,7 +35,7 @@ const staffPayload = {
         id: 'staff-1',
         staffCode: 'STAFF-0001',
         fullName: 'Bác sĩ Lan',
-        role: 'SPECIALIST',
+        role: 'SERVICE_POINT',
         status: 'ACTIVE',
       },
     ],
@@ -559,7 +559,7 @@ describe('TenantFeedbackScreen', () => {
     );
   });
 
-  it('scopes provider options to SPECIALIST, loads every page, and labels inactive historical records', async () => {
+  it('scopes provider options to SERVICE_POINT, loads every page, and labels inactive historical records', async () => {
     const fetchSpy = installFetchMock({
       services: (url) => {
         if (url.searchParams.get('page') === '1') {
@@ -615,7 +615,7 @@ describe('TenantFeedbackScreen', () => {
                   id: 'staff-1',
                   staffCode: 'STAFF-0001',
                   fullName: 'Bác sĩ Lan',
-                  role: 'SPECIALIST',
+                  role: 'SERVICE_POINT',
                   status: 'ACTIVE',
                 },
               ],
@@ -635,7 +635,7 @@ describe('TenantFeedbackScreen', () => {
                 id: 'staff-2',
                 staffCode: 'STAFF-0002',
                 fullName: 'Bác sĩ Minh',
-                role: 'SPECIALIST',
+                role: 'SERVICE_POINT',
                 status: 'INACTIVE',
               },
             ],
@@ -670,7 +670,7 @@ describe('TenantFeedbackScreen', () => {
     expect(serviceCalls.every((url) => url.searchParams.get('status') === null)).toBe(true);
     expect(staffCalls.map((url) => url.searchParams.get('page'))).toEqual(['1', '2']);
     expect(staffCalls.every((url) => url.searchParams.get('status') === null)).toBe(true);
-    expect(staffCalls.every((url) => url.searchParams.get('role') === 'SPECIALIST')).toBe(true);
+    expect(staffCalls.every((url) => url.searchParams.get('role') === 'SERVICE_POINT')).toBe(true);
   });
 
   it('shows non-TenantAdminApiError fallback messages when query errors are unknown', async () => {

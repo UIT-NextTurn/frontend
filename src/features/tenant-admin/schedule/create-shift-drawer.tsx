@@ -51,7 +51,7 @@ export interface CreateShiftDrawerProps {
   tenantSlug: string;
   open: boolean;
   todayIso: string;
-  activeSpecialists: StaffItem[];
+  activeServicePoints: StaffItem[];
   initialWorkDate?: string;
   initialStaffId?: string;
   initialServiceId?: string;
@@ -68,7 +68,7 @@ export function CreateShiftDrawer({
   tenantSlug,
   open,
   todayIso,
-  activeSpecialists,
+  activeServicePoints,
   initialWorkDate,
   initialStaffId,
   initialServiceId,
@@ -81,19 +81,19 @@ export function CreateShiftDrawer({
 
   const isServicePivotPrefill = Boolean(initialServiceId && !initialStaffId);
 
-  const specialistOptions = useMemo(() => {
+  const servicePointOptions = useMemo(() => {
     if (!isServicePivotPrefill || !initialServiceId) {
-      return activeSpecialists;
+      return activeServicePoints;
     }
-    return activeSpecialists.filter((staff) =>
+    return activeServicePoints.filter((staff) =>
       (staff.assignedServices ?? []).some(
         (svc) => svc.id === initialServiceId && svc.status === 'ACTIVE'
       )
     );
-  }, [activeSpecialists, initialServiceId, isServicePivotPrefill]);
+  }, [activeServicePoints, initialServiceId, isServicePivotPrefill]);
 
-  const noEligibleSpecialistsForService =
-    isServicePivotPrefill && activeSpecialists.length > 0 && specialistOptions.length === 0;
+  const noEligibleServicePointsForService =
+    isServicePivotPrefill && activeServicePoints.length > 0 && servicePointOptions.length === 0;
 
   const resolvedDefaultWorkDate =
     initialWorkDate && ISO_DATE_PATTERN.test(initialWorkDate) && initialWorkDate >= todayIso
@@ -101,20 +101,20 @@ export function CreateShiftDrawer({
       : todayIso;
 
   const resolvedDefaultStaffId = (() => {
-    if (initialStaffId && activeSpecialists.some((staff) => staff.id === initialStaffId)) {
+    if (initialStaffId && activeServicePoints.some((staff) => staff.id === initialStaffId)) {
       return initialStaffId;
     }
     if (isServicePivotPrefill) {
-      return specialistOptions.length === 1 ? specialistOptions[0].id : '';
+      return servicePointOptions.length === 1 ? servicePointOptions[0].id : '';
     }
-    return activeSpecialists[0]?.id ?? '';
+    return activeServicePoints[0]?.id ?? '';
   })();
 
   const resolvedDefaultServiceId = (() => {
     if (!resolvedDefaultStaffId) {
       return '';
     }
-    const staff = activeSpecialists.find((item) => item.id === resolvedDefaultStaffId);
+    const staff = activeServicePoints.find((item) => item.id === resolvedDefaultStaffId);
     const activeAssigned = (staff?.assignedServices ?? []).filter((svc) => svc.status === 'ACTIVE');
     if (initialServiceId && activeAssigned.some((svc) => svc.id === initialServiceId)) {
       return initialServiceId;
@@ -148,7 +148,8 @@ export function CreateShiftDrawer({
   const watchedRepeatUntil = createForm.watch('repeatUntil');
   const watchedRepeatDays = createForm.watch('repeatDays');
 
-  const selectedCreateStaff = specialistOptions.find((s) => s.id === selectedCreateStaffId) ?? null;
+  const selectedCreateStaff =
+    servicePointOptions.find((s) => s.id === selectedCreateStaffId) ?? null;
   const assignedServicesForStaff = useMemo(
     () => (selectedCreateStaff?.assignedServices ?? []).filter((svc) => svc.status === 'ACTIVE'),
     [selectedCreateStaff]
@@ -376,7 +377,7 @@ export function CreateShiftDrawer({
           required
           error={createForm.formState.errors.staffId?.message}
           afterControl={
-            activeSpecialists.length === 0 ? (
+            activeServicePoints.length === 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
                 <span>Chưa có Điểm phục vụ đang hoạt động để xếp ca.</span>
                 <Link
@@ -386,7 +387,7 @@ export function CreateShiftDrawer({
                   Đi tới Nhân sự
                 </Link>
               </div>
-            ) : noEligibleSpecialistsForService ? (
+            ) : noEligibleServicePointsForService ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
                 <span>Chưa có Điểm phục vụ đang hoạt động nào được phân công dịch vụ này.</span>
                 <Link
@@ -401,15 +402,15 @@ export function CreateShiftDrawer({
         >
           <Select
             {...createForm.register('staffId')}
-            disabled={noEligibleSpecialistsForService}
+            disabled={noEligibleServicePointsForService}
             className="h-11 min-h-0 px-3 py-0"
           >
             <option value="">
-              {noEligibleSpecialistsForService
+              {noEligibleServicePointsForService
                 ? 'Chưa có Điểm phục vụ được phân công dịch vụ này'
                 : 'Chọn Điểm phục vụ đang hoạt động'}
             </option>
-            {specialistOptions.map((staff) => (
+            {servicePointOptions.map((staff) => (
               <option key={staff.id} value={staff.id}>
                 {staff.fullName} ({staff.staffCode})
               </option>

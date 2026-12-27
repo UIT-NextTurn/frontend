@@ -33,7 +33,7 @@ import type {
   CounterBoardTicket,
   CounterService,
   CounterSnapshot,
-  CounterSpecialistLoad,
+  CounterServicePointLoad,
   CounterTicket,
 } from './counter-snapshot.schema';
 
@@ -198,7 +198,9 @@ function makeAppointment(overrides: Partial<CounterAppointment> = {}): CounterAp
   };
 }
 
-function makeSpecialist(overrides: Partial<CounterSpecialistLoad> = {}): CounterSpecialistLoad {
+function makeServicePoint(
+  overrides: Partial<CounterServicePointLoad> = {}
+): CounterServicePointLoad {
   return {
     staffId: 'sp-lan',
     staffCode: 'SP-01',
@@ -251,7 +253,7 @@ function makeSnapshot(overrides: Partial<CounterSnapshot> = {}): CounterSnapshot
         }),
       ],
       completedTickets: [],
-      specialists: [],
+      servicePoints: [],
     },
     appointments: [],
     tickets: [],
@@ -966,12 +968,12 @@ describe('CounterConsole', () => {
     expect(window.localStorage.getItem(COUNTER_SERVICE_STORAGE_KEY)).toBeDefined();
   });
 
-  it('keeps the Service Point dock empty until a Service is selected, then lists specialists', async () => {
+  it('keeps the Service Point dock empty until a Service is selected, then lists service points', async () => {
     const user = userEvent.setup();
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
     });
     renderConsole({ searchParams: '' });
@@ -997,7 +999,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
     });
     renderConsole();
@@ -1042,7 +1044,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
     });
     mockedServe.mockRejectedValueOnce(
@@ -1096,7 +1098,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
     });
     renderConsole();
@@ -1106,7 +1108,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
-        specialists: [makeSpecialist({ available: false })],
+        servicePoints: [makeServicePoint({ available: false })],
       },
     });
     await user.click(screen.getByRole('button', { name: 'Làm mới' }));
@@ -1158,7 +1160,7 @@ describe('CounterConsole', () => {
         callingTickets: [appointedCall],
         servingTickets: [],
         completedTickets: [],
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
       tickets: [
         makeTicketResponse({
@@ -1199,7 +1201,7 @@ describe('CounterConsole', () => {
         callingTickets: [],
         servingTickets: [],
         completedTickets: [{ ...appointedCall, status: 'COMPLETED' }],
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
       tickets: [
         makeTicketResponse({
@@ -1234,9 +1236,9 @@ describe('CounterConsole', () => {
       board: {
         ...makeSnapshot().board,
         callingTickets: [walkInCall],
-        specialists: [
-          makeSpecialist(),
-          makeSpecialist({ staffId: 'sp-minh', staffCode: 'SP-02', fullName: 'Bác sĩ Minh' }),
+        servicePoints: [
+          makeServicePoint(),
+          makeServicePoint({ staffId: 'sp-minh', staffCode: 'SP-02', fullName: 'Bác sĩ Minh' }),
         ],
       },
     });
@@ -1257,9 +1259,9 @@ describe('CounterConsole', () => {
             providerName: 'Bác sĩ Lan',
           },
         ],
-        specialists: [
-          makeSpecialist(),
-          makeSpecialist({ staffId: 'sp-minh', staffCode: 'SP-02', fullName: 'Bác sĩ Minh' }),
+        servicePoints: [
+          makeServicePoint(),
+          makeServicePoint({ staffId: 'sp-minh', staffCode: 'SP-02', fullName: 'Bác sĩ Minh' }),
         ],
       },
       tickets: [
@@ -1295,7 +1297,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
       appointments: [
         makeAppointment({
@@ -1324,7 +1326,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
       appointments: [
         makeAppointment({
@@ -2241,7 +2243,7 @@ describe('CounterConsole', () => {
         ],
         servingTickets: [],
         completedTickets: [],
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
     });
     renderConsole();
@@ -2348,7 +2350,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
-        specialists: [makeSpecialist()],
+        servicePoints: [makeServicePoint()],
       },
     });
     renderConsole();

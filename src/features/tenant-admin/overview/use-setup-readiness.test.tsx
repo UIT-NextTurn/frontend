@@ -36,25 +36,25 @@ const emptyPage = {
 };
 
 describe('evaluateSetupReadiness', () => {
-  it('enforces all four readiness rules including active service, assigned active specialist, non-cancelled upcoming shift, and active reception point', () => {
+  it('enforces all four readiness rules including active service, assigned active service point, non-cancelled upcoming shift, and active reception point', () => {
     const todayIso = '2026-12-23';
 
     expect(
       evaluateSetupReadiness({
         activeServices: emptyPage,
-        specialists: emptyPage,
+        servicePoints: emptyPage,
         shifts: [],
         receptionPoints: [],
         todayIso,
       })
     ).toEqual({
       hasActiveService: false,
-      hasAssignedActiveSpecialist: false,
+      hasAssignedActiveServicePoint: false,
       hasUpcomingShift: false,
       hasActiveReceptionPoint: false,
     });
 
-    // Inactive specialists, specialists with only inactive services, cancelled or past shifts,
+    // Inactive service points, service points with only inactive services, cancelled or past shifts,
     // and inactive reception points do NOT satisfy readiness.
     expect(
       evaluateSetupReadiness({
@@ -72,7 +72,7 @@ describe('evaluateSetupReadiness', () => {
             },
           ],
         },
-        specialists: {
+        servicePoints: {
           ...emptyPage,
           totalElements: 2,
           items: [
@@ -82,7 +82,7 @@ describe('evaluateSetupReadiness', () => {
               fullName: 'Bác sĩ A',
               email: 'a@pk.vn',
               phoneNumber: '0901234567',
-              role: 'SPECIALIST',
+              role: 'SERVICE_POINT',
               status: 'INACTIVE',
               assignedServices: [
                 {
@@ -101,7 +101,7 @@ describe('evaluateSetupReadiness', () => {
               fullName: 'Bác sĩ B',
               email: 'b@pk.vn',
               phoneNumber: '0901234568',
-              role: 'SPECIALIST',
+              role: 'SERVICE_POINT',
               status: 'ACTIVE',
               assignedServices: [
                 {
@@ -150,7 +150,7 @@ describe('evaluateSetupReadiness', () => {
       })
     ).toEqual({
       hasActiveService: true,
-      hasAssignedActiveSpecialist: false,
+      hasAssignedActiveServicePoint: false,
       hasUpcomingShift: false,
       hasActiveReceptionPoint: false,
     });
@@ -186,7 +186,7 @@ describe('useSetupReadiness', () => {
           },
         });
       }
-      if (url === '/api/tenant/staff?role=SPECIALIST&size=100&page=1') {
+      if (url === '/api/tenant/staff?role=SERVICE_POINT&size=100&page=1') {
         return jsonResponse({ success: true, data: emptyPage });
       }
       if (url === `/api/tenant/calendar/shifts?startDate=${encodeURIComponent(todayIso)}`) {

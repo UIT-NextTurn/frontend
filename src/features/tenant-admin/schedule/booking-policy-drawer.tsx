@@ -59,7 +59,7 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
       minLeadTimeHours: 2,
       maxAdvanceBookingDays: 30,
       cancellationDeadlineHours: 12,
-      specialistSelectionMode: 'OPTIONAL',
+      servicePointSelectionMode: 'OPTIONAL',
     },
   });
 
@@ -76,7 +76,7 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
         minLeadTimeHours: policyQuery.data.minLeadTimeHours,
         maxAdvanceBookingDays: policyQuery.data.maxAdvanceBookingDays,
         cancellationDeadlineHours: policyQuery.data.cancellationDeadlineHours,
-        specialistSelectionMode: policyQuery.data.specialistSelectionMode,
+        servicePointSelectionMode: policyQuery.data.servicePointSelectionMode,
       });
     }
   }, [policyQuery.data, policyForm]);
@@ -99,7 +99,7 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
         minLeadTimeHours: updated.minLeadTimeHours,
         maxAdvanceBookingDays: updated.maxAdvanceBookingDays,
         cancellationDeadlineHours: updated.cancellationDeadlineHours,
-        specialistSelectionMode: updated.specialistSelectionMode,
+        servicePointSelectionMode: updated.servicePointSelectionMode,
       });
       await queryClient.invalidateQueries({ queryKey: ['calendar-settings'] });
       await queryClient.invalidateQueries({ queryKey: ['public-calendar-settings'] });
@@ -248,12 +248,12 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
           </FormField>
 
           <FormField
-            id="policy-specialistSelectionMode"
+            id="policy-servicePointSelectionMode"
             label="Chế độ chọn Điểm phục vụ"
-            error={policyForm.formState.errors.specialistSelectionMode?.message}
+            error={policyForm.formState.errors.servicePointSelectionMode?.message}
           >
             <Select
-              {...policyForm.register('specialistSelectionMode')}
+              {...policyForm.register('servicePointSelectionMode')}
               className="h-11 min-h-0 px-3 py-0"
             >
               <option value="NONE">Không hiển thị lựa chọn Điểm phục vụ</option>

@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { resetSpecialistDirectoryCache } from '@/features/booking/specialist-directory-service';
+import { resetServicePointDirectoryCache } from '@/features/booking/service-point-directory-service';
 
 import { GET } from './route';
 
@@ -12,7 +12,7 @@ function routeContext(tenantSlug: string): { params: Promise<{ tenantSlug: strin
 }
 
 function makeRequest(query: string, tenantSlug = 'pk-alpha'): Request {
-  return new Request(`${LOCAL_ORIGIN}/api/public/${tenantSlug}/specialists${query}`);
+  return new Request(`${LOCAL_ORIGIN}/api/public/${tenantSlug}/service-points${query}`);
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -35,21 +35,21 @@ function settingsPayload(specialistSelectionMode: 'NONE' | 'OPTIONAL', maxAdvanc
   };
 }
 
-describe('GET /api/public/[tenantSlug]/specialists', () => {
+describe('GET /api/public/[tenantSlug]/service-points', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
     process.env = { ...originalEnv, NEXTTURN_BACKEND_URL: BACKEND_ORIGIN };
-    resetSpecialistDirectoryCache();
+    resetServicePointDirectoryCache();
   });
 
   afterEach(() => {
     process.env = originalEnv;
-    resetSpecialistDirectoryCache();
+    resetServicePointDirectoryCache();
     jest.restoreAllMocks();
   });
 
-  it('returns empty specialists without fanning out when specialistSelectionMode is NONE', async () => {
+  it('returns empty servicePoints without fanning out when upstream specialistSelectionMode is NONE', async () => {
     const fetchSpy = jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(jsonResponse(settingsPayload('NONE', 5)));
@@ -65,7 +65,7 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
     expect(body).toEqual({
       success: true,
       data: {
-        specialistSelectionMode: 'NONE',
+        servicePointSelectionMode: 'NONE',
         minLeadTimeHours: 2,
         maxAdvanceBookingDays: 5,
         cancellationDeadlineHours: 12,
@@ -77,7 +77,7 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
           '2026-12-15',
           '2026-12-16',
         ],
-        specialists: [],
+        servicePoints: [],
       },
     });
   });
@@ -85,7 +85,7 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
   it('fans out once per date with bounded concurrency, deduplicates by id, and caches by Service and date', async () => {
     let activeRequests = 0;
     let maxConcurrent = 0;
-    let specialistCalls = 0;
+    let upstreamCalls = 0;
 
     jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
@@ -93,7 +93,8 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
         return jsonResponse(settingsPayload('OPTIONAL', 5));
       }
 
-      specialistCalls += 1;
+      expect(url).toContain('/api/v1/public/specialists');
+      upstreamCalls += 1;
       activeRequests += 1;
       maxConcurrent = Math.max(maxConcurrent, activeRequests);
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -124,12 +125,12 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
       routeContext('pk-alpha')
     );
     expect(first.status).toBe(200);
-    expect(specialistCalls).toBe(6);
+    expect(upstreamCalls).toBe(6);
     expect(maxConcurrent).toBeLessThanOrEqual(4);
 
     const body = await first.json();
-    expect(body.data.specialistSelectionMode).toBe('OPTIONAL');
-    expect(body.data.specialists).toEqual([
+    expect(body.data.servicePointSelectionMode).toBe('OPTIONAL');
+    expect(body.data.servicePoints).toEqual([
       {
         id: 'sp-1',
         staffCode: 'STF-1',
@@ -152,7 +153,7 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
       routeContext('pk-alpha')
     );
     expect(second.status).toBe(200);
-    expect(specialistCalls).toBe(6);
+    expect(upstreamCalls).toBe(6);
 
     // Different serviceId misses cache and queries upstream again.
     const otherService = await GET(
@@ -160,7 +161,7 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
       routeContext('pk-alpha')
     );
     expect(otherService.status).toBe(200);
-    expect(specialistCalls).toBe(12);
+    expect(upstreamCalls).toBe(12);
   });
 
   it('rejects invalid tenant slug or missing serviceId with 400 SYS_002', async () => {
@@ -214,6 +215,6 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
     expect(singleDateRes.status).toBe(200);
     const body = await singleDateRes.json();
     expect(body.data.windowDates).toEqual(['2026-12-15']);
-    expect(body.data.specialists[0].availableDates).toEqual(['2026-12-15']);
+    expect(body.data.servicePoints[0].availableDates).toEqual(['2026-12-15']);
   });
 });

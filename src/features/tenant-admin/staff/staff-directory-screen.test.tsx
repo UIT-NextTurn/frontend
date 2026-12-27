@@ -38,7 +38,7 @@ describe('StaffDirectoryScreen', () => {
           fullName: 'Bác sĩ Lan',
           email: 'lan@pk-alpha.vn',
           phoneNumber: '0901234567',
-          role: 'SPECIALIST',
+          role: 'SERVICE_POINT',
           status: 'ACTIVE',
           assignedServices: [
             {
@@ -74,7 +74,7 @@ describe('StaffDirectoryScreen', () => {
     expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
     expect(screen.getAllByText('Điểm phục vụ').length).toBeGreaterThan(0);
     expect(screen.getByText('Danh sách phân ca — không đăng nhập nền tảng')).toBeInTheDocument();
-    expect(container.textContent).not.toContain('SPECIALIST');
+    expect(container.textContent).not.toContain('SERVICE_POINT');
 
     await user.click(screen.getByRole('button', { name: 'Chỉnh sửa Bác sĩ Lan' }));
 
@@ -249,7 +249,7 @@ describe('StaffDirectoryScreen', () => {
     const onUrlUpdate = jest.fn();
     renderWithProviders(
       <StaffDirectoryScreen tenantSlug="pk-alpha" />,
-      '?sort=badStaff&dir=sideways&page=0&size=15&role=SPECIALIST',
+      '?sort=badStaff&dir=sideways&page=0&size=15&role=SERVICE_POINT',
       onUrlUpdate
     );
 
@@ -261,7 +261,7 @@ describe('StaffDirectoryScreen', () => {
       queryString: string;
       options?: { history?: string; shallow?: boolean };
     };
-    expect(lastUpdate.queryString).toBe('?role=SPECIALIST');
+    expect(lastUpdate.queryString).toBe('?role=SERVICE_POINT');
     expect(lastUpdate.options).toEqual(
       expect.objectContaining({ history: 'replace', shallow: true })
     );

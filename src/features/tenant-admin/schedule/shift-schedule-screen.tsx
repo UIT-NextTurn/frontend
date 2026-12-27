@@ -105,10 +105,10 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
     },
   });
 
-  const specialistsQuery = useQuery({
-    queryKey: ['tenant-specialists-for-schedule', tenantSlug],
+  const servicePointsQuery = useQuery({
+    queryKey: ['tenant-service-points-for-schedule', tenantSlug],
     queryFn: async () => {
-      const response = await fetch('/api/tenant/staff?role=SPECIALIST&size=100&page=1', {
+      const response = await fetch('/api/tenant/staff?role=SERVICE_POINT&size=100&page=1', {
         cache: 'no-store',
       });
       return parseTenantAdminResponse<PaginatedResult<StaffItem>>(
@@ -132,10 +132,13 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
   });
 
   const shifts = useMemo(() => shiftsQuery.data ?? [], [shiftsQuery.data]);
-  const allSpecialists = useMemo(() => specialistsQuery.data?.items ?? [], [specialistsQuery.data]);
-  const activeSpecialists = useMemo(
-    () => allSpecialists.filter((staff) => staff.status === 'ACTIVE'),
-    [allSpecialists]
+  const allServicePoints = useMemo(
+    () => servicePointsQuery.data?.items ?? [],
+    [servicePointsQuery.data]
+  );
+  const activeServicePoints = useMemo(
+    () => allServicePoints.filter((staff) => staff.status === 'ACTIVE'),
+    [allServicePoints]
   );
   const allServices = useMemo(() => servicesQuery.data?.items ?? [], [servicesQuery.data]);
   const activeServices = useMemo(
@@ -143,19 +146,21 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
     [allServices]
   );
   const tenantBasePath = `/${encodeURIComponent(tenantSlug)}/tenant`;
-  const hasPrerequisiteError = servicesQuery.isError || specialistsQuery.isError;
+  const hasPrerequisiteError = servicesQuery.isError || servicePointsQuery.isError;
   const missingActiveServices =
     !servicesQuery.isLoading && !servicesQuery.isError && activeServices.length === 0;
-  const missingActiveSpecialists =
-    !specialistsQuery.isLoading && !specialistsQuery.isError && activeSpecialists.length === 0;
+  const missingActiveServicePoints =
+    !servicePointsQuery.isLoading &&
+    !servicePointsQuery.isError &&
+    activeServicePoints.length === 0;
   const isMatrixLoading =
-    shiftsQuery.isLoading || specialistsQuery.isLoading || servicesQuery.isLoading;
+    shiftsQuery.isLoading || servicePointsQuery.isLoading || servicesQuery.isLoading;
 
   // Build matrix rows: active records + inactive records that still have shifts in this week.
   const matrixRows = useMemo(() => {
     if (urlState.pivot === 'staff') {
       const staffIdsWithShifts = new Set(shifts.map((shift) => shift.staffId));
-      const rows = allSpecialists
+      const rows = allServicePoints
         .filter((staff) => staff.status === 'ACTIVE' || staffIdsWithShifts.has(staff.id))
         .map((staff) => ({
           id: staff.id,
@@ -202,7 +207,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
       }
     }
     return rows;
-  }, [urlState.pivot, shifts, allSpecialists, allServices]);
+  }, [urlState.pivot, shifts, allServicePoints, allServices]);
 
   const [createDraft, setCreateDraft] = useState<{
     workDate: string;
@@ -338,16 +343,16 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
           />
         )}
 
-        {specialistsQuery.isError && (
+        {servicePointsQuery.isError && (
           <QueryErrorBanner
-            data-testid="schedule-specialists-error"
+            data-testid="schedule-service-points-error"
             message={
-              specialistsQuery.error instanceof TenantAdminApiError
-                ? specialistsQuery.error.message
+              servicePointsQuery.error instanceof TenantAdminApiError
+                ? servicePointsQuery.error.message
                 : 'Không thể tải danh sách Điểm phục vụ. Vui lòng thử lại.'
             }
-            onRetry={() => void specialistsQuery.refetch()}
-            isRetrying={specialistsQuery.isFetching}
+            onRetry={() => void servicePointsQuery.refetch()}
+            isRetrying={servicePointsQuery.isFetching}
           />
         )}
 
@@ -421,11 +426,11 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                       <td colSpan={8} className="px-4 py-10 text-center">
                         <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
                           <p className="text-sm font-medium text-nt-ink">
-                            {missingActiveServices && missingActiveSpecialists
+                            {missingActiveServices && missingActiveServicePoints
                               ? 'Chưa có dịch vụ và Điểm phục vụ đang hoạt động để hiển thị lịch.'
                               : missingActiveServices
                                 ? 'Chưa có dịch vụ đang hoạt động để hiển thị lịch.'
-                                : missingActiveSpecialists
+                                : missingActiveServicePoints
                                   ? 'Chưa có Điểm phục vụ đang hoạt động để hiển thị lịch.'
                                   : 'Chưa có Điểm phục vụ hoặc dịch vụ hoạt động để hiển thị lịch.'}
                           </p>
@@ -433,7 +438,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                             Hãy thiết lập các tài nguyên tiền đề đang hoạt động trước khi xếp ca làm
                             việc.
                           </p>
-                          {(missingActiveServices || missingActiveSpecialists) && (
+                          {(missingActiveServices || missingActiveServicePoints) && (
                             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                               {missingActiveServices && (
                                 <Button
@@ -445,7 +450,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                   <Link href={`${tenantBasePath}/services`}>Tạo dịch vụ</Link>
                                 </Button>
                               )}
-                              {missingActiveSpecialists && (
+                              {missingActiveServicePoints && (
                                 <Button
                                   asChild
                                   size="sm"
@@ -623,7 +628,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
           tenantSlug={tenantSlug}
           open
           todayIso={todayIso}
-          activeSpecialists={activeSpecialists}
+          activeServicePoints={activeServicePoints}
           initialWorkDate={createDraft.workDate}
           initialStaffId={createDraft.staffId}
           initialServiceId={createDraft.serviceId}

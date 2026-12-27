@@ -27,6 +27,7 @@ describe('computePortalDestination', () => {
   it('returns null for unrecognized or non-staff roles', () => {
     expect(computePortalDestination('END_USER', 'pk-alpha')).toBeNull();
     expect(computePortalDestination('SPECIALIST', 'pk-alpha')).toBeNull();
+    expect(computePortalDestination('SERVICE_POINT', 'pk-alpha')).toBeNull();
   });
 
   it('allows backendAuthTokenDataSchema to parse non-staff roles while authUserSummarySchema rejects them', () => {

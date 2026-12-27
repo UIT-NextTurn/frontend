@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 
 import {
+  backendCalendarSettingsResponseSchema,
   CALENDAR_DOMAIN_ERROR_MESSAGES,
-  calendarSettingsResponseSchema,
+  toBackendCalendarSettingsPayload,
   updateCalendarSettingsSchema,
 } from '@/features/tenant-admin/schedule/schedule.schema';
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
   }
 
   const envelope = parseBackendSuccessEnvelope(result.payload);
-  const parsed = calendarSettingsResponseSchema.safeParse(envelope?.data);
+  const parsed = backendCalendarSettingsResponseSchema.safeParse(envelope?.data);
   if (!parsed.success) {
     return buildBffErrorResponse(502, 'SYS_005', 'Không thể đọc chính sách đặt hẹn của cơ sở.');
   }
@@ -60,7 +61,7 @@ export async function PUT(request: Request) {
     method: 'PUT',
     accessToken: auth.accessToken,
     tenantCode: auth.tenantCode,
-    body: parsed.data,
+    body: toBackendCalendarSettingsPayload(parsed.data),
   });
 
   if (!result.ok) {
@@ -68,7 +69,7 @@ export async function PUT(request: Request) {
   }
 
   const envelope = parseBackendSuccessEnvelope(result.payload);
-  const settings = calendarSettingsResponseSchema.safeParse(envelope?.data);
+  const settings = backendCalendarSettingsResponseSchema.safeParse(envelope?.data);
   if (!settings.success) {
     return buildBffErrorResponse(
       502,

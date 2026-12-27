@@ -41,11 +41,11 @@ describe('BookingStepper and ServicePointDirectoryPicker', () => {
     }
   });
 
-  it('hides the Điểm phục vụ picker completely when specialistSelectionMode is NONE', () => {
+  it('hides the Điểm phục vụ picker completely when servicePointSelectionMode is NONE', () => {
     const { container } = render(
       <ServicePointDirectoryPicker
-        specialistSelectionMode="NONE"
-        specialists={[]}
+        servicePointSelectionMode="NONE"
+        servicePoints={[]}
         selectedServicePointId={null}
         onSelectServicePoint={jest.fn()}
       />
@@ -60,8 +60,8 @@ describe('BookingStepper and ServicePointDirectoryPicker', () => {
 
     render(
       <ServicePointDirectoryPicker
-        specialistSelectionMode="OPTIONAL"
-        specialists={[
+        servicePointSelectionMode="OPTIONAL"
+        servicePoints={[
           {
             id: 'sp-1',
             staffCode: 'STAFF-01',
@@ -95,8 +95,8 @@ describe('BookingStepper and ServicePointDirectoryPicker', () => {
 
     render(
       <ServicePointDirectoryPicker
-        specialistSelectionMode="OPTIONAL"
-        specialists={[
+        servicePointSelectionMode="OPTIONAL"
+        servicePoints={[
           {
             id: 'sp-1',
             staffCode: 'STAFF-01',

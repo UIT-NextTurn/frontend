@@ -3,14 +3,14 @@ import { useId } from 'react';
 
 import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
 
-import type { SpecialistDirectoryItem, SpecialistSelectionMode } from './booking.schema';
+import type { ServicePointDirectoryItem, ServicePointSelectionMode } from './booking.schema';
 
 export const POOLED_SERVICE_POINT_LABEL = 'Để cơ sở sắp xếp';
 const POOLED_SERVICE_POINT_VALUE = 'pooled:auto';
 
 export interface ServicePointDirectoryPickerProps {
-  specialistSelectionMode: SpecialistSelectionMode;
-  specialists: readonly SpecialistDirectoryItem[];
+  servicePointSelectionMode: ServicePointSelectionMode;
+  servicePoints: readonly ServicePointDirectoryItem[];
   selectedServicePointId: string | null;
   disabled?: boolean;
   onSelectServicePoint: (servicePointId: string | null) => void;
@@ -18,19 +18,19 @@ export interface ServicePointDirectoryPickerProps {
 
 /**
  * Step 1 Service Point picker placed before the date picker.
- * Hidden completely when `specialistSelectionMode === 'NONE'`; under `OPTIONAL`,
+ * Hidden completely when `servicePointSelectionMode === 'NONE'`; under `OPTIONAL`,
  * defaults to pooled `Để cơ sở sắp xếp` (`null`).
  */
 export function ServicePointDirectoryPicker({
-  specialistSelectionMode,
-  specialists,
+  servicePointSelectionMode,
+  servicePoints,
   selectedServicePointId,
   disabled = false,
   onSelectServicePoint,
 }: ServicePointDirectoryPickerProps) {
   const headingId = useId();
 
-  if (specialistSelectionMode === 'NONE') {
+  if (servicePointSelectionMode === 'NONE') {
     return null;
   }
 
@@ -64,11 +64,11 @@ export function ServicePointDirectoryPicker({
           </span>
         </RadioCardItem>
 
-        {specialists.map((specialist) => (
-          <RadioCardItem key={specialist.id} value={specialist.id} tone="tenant">
+        {servicePoints.map((servicePoint) => (
+          <RadioCardItem key={servicePoint.id} value={servicePoint.id} tone="tenant">
             <span className="flex flex-col items-start gap-0.5">
-              <span className="text-sm font-semibold">{specialist.fullName}</span>
-              <span className="font-mono text-xs text-nt-ink-subtle">{specialist.staffCode}</span>
+              <span className="text-sm font-semibold">{servicePoint.fullName}</span>
+              <span className="font-mono text-xs text-nt-ink-subtle">{servicePoint.staffCode}</span>
             </span>
           </RadioCardItem>
         ))}

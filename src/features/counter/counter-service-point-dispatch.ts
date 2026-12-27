@@ -1,7 +1,7 @@
 import type { CounterReservationEvaluation } from './counter-appointment-reservation';
 import type { CounterLocalClaim } from './counter-queue-storage';
 import { isCallingTicketClaimed } from './counter-queue-view';
-import type { CounterBoardTicket, CounterSpecialistLoad } from './counter-snapshot.schema';
+import type { CounterBoardTicket, CounterServicePointLoad } from './counter-snapshot.schema';
 
 export const AUTO_BALANCE_LABEL = 'Tự động cân bằng';
 export const SERVICE_POINT_DOCK_TITLE = 'Điểm phục vụ khả dụng';
@@ -27,7 +27,7 @@ export interface ServicePointDockItem {
 }
 
 export interface BuildServicePointDockItemsInput {
-  specialists: CounterSpecialistLoad[];
+  servicePoints: CounterServicePointLoad[];
   evaluation: CounterReservationEvaluation;
   selectedProviderId: string | null;
   isOverrideLocked: boolean;
@@ -40,7 +40,7 @@ export type ExplicitServicePointIssue =
 
 export interface ResolveExplicitServicePointInput {
   providerId: string;
-  specialists: CounterSpecialistLoad[];
+  servicePoints: CounterServicePointLoad[];
   evaluation: CounterReservationEvaluation;
 }
 
@@ -59,7 +59,7 @@ export type ServeDispatchResolution =
 export interface ResolveServeDispatchInput {
   ticket: Pick<CounterBoardTicket, 'providerId'>;
   selectedProviderId: string | null;
-  specialists: CounterSpecialistLoad[];
+  servicePoints: CounterServicePointLoad[];
   evaluation: CounterReservationEvaluation;
 }
 
@@ -74,15 +74,15 @@ export function buildReservationBlockedMessage(timeLabel: string): string {
 export function buildServicePointDockItems(
   input: BuildServicePointDockItemsInput
 ): ServicePointDockItem[] {
-  return input.specialists.map((specialist, index) => {
-    const providerId = specialist.staffId?.trim() || null;
+  return input.servicePoints.map((servicePoint, index) => {
+    const providerId = servicePoint.staffId?.trim() || null;
     const reservation = providerId
       ? input.evaluation.reservationsByProviderId[providerId]
       : undefined;
     const commitment = providerId
       ? input.evaluation.commitmentsByProviderId[providerId]
       : undefined;
-    const boardAvailable = specialist.available === true;
+    const boardAvailable = servicePoint.available === true;
 
     let state: ServicePointDockState;
     if (reservation) {
@@ -100,8 +100,8 @@ export function buildServicePointDockItems(
 
     return {
       providerId,
-      key: providerId ?? (specialist.staffCode?.trim() || `specialist-${index}`),
-      fullName: specialist.fullName?.trim() || specialist.staffCode?.trim() || 'Chưa ghi nhận',
+      key: providerId ?? (servicePoint.staffCode?.trim() || `service-point-${index}`),
+      fullName: servicePoint.fullName?.trim() || servicePoint.staffCode?.trim() || 'Chưa ghi nhận',
       available,
       state,
       selectable: providerId !== null && available && !input.isOverrideLocked,
@@ -109,8 +109,8 @@ export function buildServicePointDockItems(
       availabilityLabel: available ? 'Khả dụng' : 'Không khả dụng',
       reservationLabel: reservation ? `Sắp có lịch hẹn ${reservation.slotStartLabel}` : null,
       commitmentLabel: commitment ? 'Đang giữ chỗ cho lịch hẹn' : null,
-      busyServingCount: specialist.busyServingCount ?? 0,
-      servedCountToday: specialist.servedCountToday ?? 0,
+      busyServingCount: servicePoint.busyServingCount ?? 0,
+      servedCountToday: servicePoint.servedCountToday ?? 0,
     };
   });
 }
@@ -133,11 +133,11 @@ export function resolveExplicitServicePoint(
     };
   }
 
-  const specialist = input.specialists.find(
+  const servicePoint = input.servicePoints.find(
     (candidate) => candidate.staffId?.trim() === input.providerId
   );
   const committed = input.evaluation.commitmentsByProviderId[input.providerId];
-  if (!specialist || specialist.available !== true || committed) {
+  if (!servicePoint || servicePoint.available !== true || committed) {
     return {
       ok: false,
       reason: 'unavailable',
@@ -168,7 +168,7 @@ export function resolveServeDispatch(input: ResolveServeDispatchInput): ServeDis
 
   const issue = resolveExplicitServicePoint({
     providerId: selectedProviderId,
-    specialists: input.specialists,
+    servicePoints: input.servicePoints,
     evaluation: input.evaluation,
   });
   if (!issue.ok) {
@@ -190,7 +190,7 @@ export function resolveServeDispatch(input: ResolveServeDispatchInput): ServeDis
  */
 export function describeSelectedServicePointIssue(input: {
   selectedProviderId: string | null;
-  specialists: CounterSpecialistLoad[];
+  servicePoints: CounterServicePointLoad[];
   evaluation: CounterReservationEvaluation;
 }): string | null {
   const selectedProviderId = input.selectedProviderId?.trim();
@@ -199,7 +199,7 @@ export function describeSelectedServicePointIssue(input: {
   }
   const issue = resolveExplicitServicePoint({
     providerId: selectedProviderId,
-    specialists: input.specialists,
+    servicePoints: input.servicePoints,
     evaluation: input.evaluation,
   });
   return issue.ok ? null : issue.message;

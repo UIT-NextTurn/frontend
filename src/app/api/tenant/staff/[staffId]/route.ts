@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 
 import {
+  backendStaffResponseSchema,
   STAFF_DOMAIN_ERROR_MESSAGES,
-  staffResponseSchema,
+  toBackendStaffRole,
   updateStaffSchema,
 } from '@/features/tenant-admin/staff/staff-directory.schema';
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
@@ -37,7 +38,7 @@ export async function GET(request: Request, context: StaffRouteContext) {
   }
 
   const envelope = parseBackendSuccessEnvelope(result.payload);
-  const staff = staffResponseSchema.safeParse(envelope?.data);
+  const staff = backendStaffResponseSchema.safeParse(envelope?.data);
   if (!staff.success) {
     return buildBffErrorResponse(502, 'SYS_005', 'Không thể đọc thông tin nhân sự.');
   }
@@ -66,7 +67,10 @@ export async function PUT(request: Request, context: StaffRouteContext) {
     method: 'PUT',
     accessToken: auth.accessToken,
     tenantCode: auth.tenantCode,
-    body: parsed.data,
+    body: {
+      ...parsed.data,
+      role: toBackendStaffRole(parsed.data.role),
+    },
   });
 
   if (!result.ok) {
@@ -74,7 +78,7 @@ export async function PUT(request: Request, context: StaffRouteContext) {
   }
 
   const envelope = parseBackendSuccessEnvelope(result.payload);
-  const staff = staffResponseSchema.safeParse(envelope?.data);
+  const staff = backendStaffResponseSchema.safeParse(envelope?.data);
   if (!staff.success) {
     return buildBffErrorResponse(
       502,

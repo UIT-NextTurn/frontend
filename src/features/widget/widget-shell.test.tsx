@@ -1891,14 +1891,14 @@ describe('WidgetShell', () => {
           })
         );
       }
-      if (url.includes('/specialists')) {
+      if (url.includes('/service-points')) {
         return Promise.resolve(
           jsonResponse({
             success: true,
             data: {
               serviceId: 'svc-1',
               windowDates: [],
-              specialists: [],
+              servicePoints: [],
             },
           })
         );

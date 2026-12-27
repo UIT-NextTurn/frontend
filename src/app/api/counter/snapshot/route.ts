@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import {
+  backendCounterQueueBoardSchema,
   counterAppointmentSchema,
-  counterQueueBoardSchema,
   counterTicketSchema,
 } from '@/features/counter/counter-snapshot.schema';
 import {
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
   }
 
   const boardEnvelope = parseBackendSuccessEnvelope(boardResult.payload);
-  const board = counterQueueBoardSchema.safeParse(boardEnvelope?.data);
+  const board = backendCounterQueueBoardSchema.safeParse(boardEnvelope?.data);
   const appointmentsEnvelope = parseBackendSuccessEnvelope(appointmentsResult.payload);
   const appointments = z.array(counterAppointmentSchema).safeParse(appointmentsEnvelope?.data);
   const ticketsEnvelope = parseBackendSuccessEnvelope(ticketsResult.payload);

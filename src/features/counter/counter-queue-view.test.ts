@@ -78,7 +78,7 @@ function makeSnapshot(overrides: Partial<CounterSnapshot> = {}): CounterSnapshot
       callingTickets: [],
       servingTickets: [],
       completedTickets: [],
-      specialists: [],
+      servicePoints: [],
     },
     appointments: [],
     tickets: [],

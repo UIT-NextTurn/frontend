@@ -31,7 +31,7 @@ function makeSnapshot(
       callingTickets: [],
       servingTickets: [],
       completedTickets: [],
-      specialists: [],
+      servicePoints: [],
     },
     appointments: [],
     tickets: [],

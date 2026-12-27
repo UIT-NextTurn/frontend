@@ -101,7 +101,7 @@ describe('ShiftScheduleScreen', () => {
           id: 'stf-1',
           staffCode: 'STF-001',
           fullName: 'Bác sĩ Lan',
-          role: 'SPECIALIST',
+          role: 'SERVICE_POINT',
           status: 'ACTIVE',
           assignedServices: [
             {
@@ -330,7 +330,7 @@ describe('ShiftScheduleScreen', () => {
               minLeadTimeHours: 2,
               maxAdvanceBookingDays: 30,
               cancellationDeadlineHours: 12,
-              specialistSelectionMode: 'OPTIONAL',
+              servicePointSelectionMode: 'OPTIONAL',
               updatedAt: '2026-12-19 01:00:00',
             },
           }),
@@ -348,7 +348,7 @@ describe('ShiftScheduleScreen', () => {
     expect(within(drawer).getByLabelText('Chế độ chọn Điểm phục vụ')).toHaveValue('OPTIONAL');
   });
 
-  it('renders prerequisite links to services and staff when schedule matrix has zero active services and specialists', async () => {
+  it('renders prerequisite links to services and staff when schedule matrix has zero active services and service points', async () => {
     const emptyPaginated = {
       success: true,
       data: {
@@ -390,7 +390,7 @@ describe('ShiftScheduleScreen', () => {
     );
   });
 
-  it('renders a direct link to staff in CreateShiftDrawer when the selected specialist has zero assigned active services', async () => {
+  it('renders a direct link to staff in CreateShiftDrawer when the selected service point has zero assigned active services', async () => {
     const user = userEvent.setup();
     const unassignedStaff = {
       success: true,
@@ -400,7 +400,7 @@ describe('ShiftScheduleScreen', () => {
             id: 'stf-unassigned',
             staffCode: 'STF-002',
             fullName: 'Bác sĩ Minh',
-            role: 'SPECIALIST',
+            role: 'SERVICE_POINT',
             status: 'ACTIVE',
             assignedServices: [],
           },
@@ -1054,7 +1054,7 @@ describe('ShiftScheduleScreen', () => {
             id: 'stf-active',
             staffCode: 'STF-001',
             fullName: 'Bác sĩ Lan',
-            role: 'SPECIALIST',
+            role: 'SERVICE_POINT',
             status: 'ACTIVE',
             assignedServices: [
               {
@@ -1071,7 +1071,7 @@ describe('ShiftScheduleScreen', () => {
             id: 'stf-inactive',
             staffCode: 'STF-002',
             fullName: 'Bác sĩ Cũ',
-            role: 'SPECIALIST',
+            role: 'SERVICE_POINT',
             status: 'INACTIVE',
             assignedServices: [],
           },
@@ -1198,7 +1198,7 @@ describe('ShiftScheduleScreen', () => {
     ).toHaveLength(5);
   });
 
-  it('filters specialists in service pivot mode, auto-selects when one matches, and links to Nhân sự when none match', async () => {
+  it('filters service points in service pivot mode, auto-selects when one matches, and links to Nhân sự when none match', async () => {
     const user = userEvent.setup();
     const fixedToday = '2026-12-23';
 
@@ -1210,7 +1210,7 @@ describe('ShiftScheduleScreen', () => {
             id: 'stf-1',
             staffCode: 'STF-001',
             fullName: 'Bác sĩ Lan',
-            role: 'SPECIALIST',
+            role: 'SERVICE_POINT',
             status: 'ACTIVE',
             assignedServices: [
               {
@@ -1235,7 +1235,7 @@ describe('ShiftScheduleScreen', () => {
             id: 'stf-2',
             staffCode: 'STF-002',
             fullName: 'Bác sĩ Hùng',
-            role: 'SPECIALIST',
+            role: 'SERVICE_POINT',
             status: 'ACTIVE',
             assignedServices: [
               {
@@ -1320,7 +1320,7 @@ describe('ShiftScheduleScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Dịch vụ x Ngày' }));
     expect(await screen.findByRole('rowheader', { name: /Khám nội/ })).toBeInTheDocument();
 
-    // 1. Service with 1 eligible specialist auto-selects specialist and service.
+    // 1. Service with 1 eligible service point auto-selects service point and service.
     await user.click(screen.getByRole('button', { name: 'Thêm ca cho Khám nội ngày 24/12' }));
     const oneMatchDialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
     const oneMatchStaffSelect = within(oneMatchDialog).getByLabelText('Điểm phục vụ');
@@ -1330,7 +1330,7 @@ describe('ShiftScheduleScreen', () => {
     expect(within(oneMatchDialog).getByLabelText('Ngày làm việc')).toHaveValue('2026-12-24');
     await user.click(within(oneMatchDialog).getByRole('button', { name: 'Hủy' }));
 
-    // 2. Service with 2 eligible specialists shows both and preselects service when user picks one.
+    // 2. Service with 2 eligible service points shows both and preselects service when user picks one.
     await user.click(screen.getByRole('button', { name: 'Thêm ca cho Khám ngoại ngày 25/12' }));
     const twoMatchDialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
     const twoMatchStaffSelect = within(twoMatchDialog).getByLabelText('Điểm phục vụ');
@@ -1342,7 +1342,7 @@ describe('ShiftScheduleScreen', () => {
     await user.click(within(twoMatchDialog).getByRole('button', { name: 'Hủy' }));
     await user.click(await screen.findByRole('button', { name: 'Bỏ thay đổi' }));
 
-    // 3. Service with 0 eligible specialists displays inline guidance link to Nhân sự and disables submit.
+    // 3. Service with 0 eligible service points displays inline guidance link to Nhân sự and disables submit.
     await user.click(screen.getByRole('button', { name: 'Thêm ca cho Siêu âm ngày 26/12' }));
     const zeroMatchDialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
     expect(
@@ -1547,18 +1547,18 @@ describe('ShiftScheduleScreen', () => {
 
     renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
 
-    const specialistsBanner = await screen.findByTestId('schedule-specialists-error');
+    const servicePointsBanner = await screen.findByTestId('schedule-service-points-error');
     const servicesBanner = await screen.findByTestId('schedule-services-error');
-    expect(specialistsBanner).toHaveTextContent('Lỗi tải nhân sự.');
+    expect(servicePointsBanner).toHaveTextContent('Lỗi tải nhân sự.');
     expect(servicesBanner).toHaveTextContent('Lỗi tải dịch vụ.');
     expect(screen.queryByRole('link', { name: 'Tạo dịch vụ' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Tạo Điểm phục vụ' })).not.toBeInTheDocument();
 
-    await user.click(within(specialistsBanner).getByRole('button', { name: 'Thử lại' }));
+    await user.click(within(servicePointsBanner).getByRole('button', { name: 'Thử lại' }));
     await user.click(within(servicesBanner).getByRole('button', { name: 'Thử lại' }));
 
     expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
-    expect(screen.queryByTestId('schedule-specialists-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('schedule-service-points-error')).not.toBeInTheDocument();
     expect(screen.queryByTestId('schedule-services-error')).not.toBeInTheDocument();
   });
 

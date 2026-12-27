@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 
-import { DELETE, PUT as PUT_STAFF } from './[staffId]/route';
+import { DELETE, GET as GET_STAFF, PUT as PUT_STAFF } from './[staffId]/route';
 import { PUT as PUT_SERVICES } from './[staffId]/services/route';
 import { GET, POST } from './route';
 
@@ -86,6 +86,169 @@ describe('/api/tenant/staff BFF routes', () => {
     const parsedUrl = new URL(String(calledUrl));
     expect(parsedUrl.searchParams.get('size')).toBe('100');
     expect(parsedUrl.searchParams.get('sort')).toBe('staffCode,asc');
+    const body = await response.json();
+    expect(body.data.items[0].role).toBe('SERVICE_POINT');
+  });
+
+  it('translates SERVICE_POINT and legacy SPECIALIST roles bidirectionally across GET, POST, GET/[id], and PUT/[id]', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [
+              {
+                id: 'stf-1',
+                staffCode: 'STF-001',
+                fullName: 'Bác sĩ Lan',
+                email: 'lan@pk-alpha.vn',
+                phoneNumber: '0901234567',
+                role: 'SPECIALIST',
+                status: 'ACTIVE',
+                assignedServices: [],
+              },
+            ],
+            pagination: { page: 0, size: 20, totalElements: 1, totalPages: 1 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: [],
+            pagination: { page: 0, size: 20, totalElements: 0, totalPages: 0 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              id: 'stf-2',
+              staffCode: 'STF-002',
+              fullName: 'Bác sĩ Minh',
+              email: 'minh@pk-alpha.vn',
+              phoneNumber: '0912345678',
+              role: 'SPECIALIST',
+              status: 'ACTIVE',
+              assignedServices: [],
+            },
+          }),
+          { status: 201, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              id: 'stf-2',
+              staffCode: 'STF-002',
+              fullName: 'Bác sĩ Minh',
+              email: 'minh@pk-alpha.vn',
+              phoneNumber: '0912345678',
+              role: 'SPECIALIST',
+              status: 'ACTIVE',
+              assignedServices: [],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              id: 'stf-2',
+              staffCode: 'STF-002',
+              fullName: 'Bác sĩ Minh',
+              email: 'minh@pk-alpha.vn',
+              phoneNumber: '0912345679',
+              role: 'SPECIALIST',
+              status: 'ACTIVE',
+              assignedServices: [],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+    // GET ?role=SERVICE_POINT -> upstream ?role=SPECIALIST, response role=SERVICE_POINT
+    const listResp = await GET(
+      new Request('http://localhost:3000/api/tenant/staff?role=SERVICE_POINT')
+    );
+    expect(listResp.status).toBe(200);
+    expect(new URL(String(fetchSpy.mock.calls[0]?.[0])).searchParams.get('role')).toBe(
+      'SPECIALIST'
+    );
+    const listBody = await listResp.json();
+    expect(listBody.data.items[0].role).toBe('SERVICE_POINT');
+
+    // Legacy bookmark GET ?role=SPECIALIST -> upstream ?role=SPECIALIST
+    const legacyResp = await GET(
+      new Request('http://localhost:3000/api/tenant/staff?role=SPECIALIST')
+    );
+    expect(legacyResp.status).toBe(200);
+    expect(new URL(String(fetchSpy.mock.calls[1]?.[0])).searchParams.get('role')).toBe(
+      'SPECIALIST'
+    );
+
+    // POST role=SERVICE_POINT -> upstream role=SPECIALIST, response role=SERVICE_POINT
+    const createResp = await POST(
+      new Request('http://localhost:3000/api/tenant/staff', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          fullName: 'Bác sĩ Minh',
+          email: 'minh@pk-alpha.vn',
+          phoneNumber: '0912345678',
+          role: 'SERVICE_POINT',
+        }),
+      })
+    );
+    expect(createResp.status).toBe(201);
+    expect(JSON.parse(String(fetchSpy.mock.calls[2]?.[1]?.body)).role).toBe('SPECIALIST');
+    expect((await createResp.json()).data.role).toBe('SERVICE_POINT');
+
+    // GET /[staffId] -> response role=SERVICE_POINT
+    const detailResp = await GET_STAFF(
+      new Request('http://localhost:3000/api/tenant/staff/stf-2'),
+      { params: Promise.resolve({ staffId: 'stf-2' }) }
+    );
+    expect(detailResp.status).toBe(200);
+    expect((await detailResp.json()).data.role).toBe('SERVICE_POINT');
+
+    // PUT /[staffId] role=SERVICE_POINT -> upstream role=SPECIALIST, response role=SERVICE_POINT
+    const updateResp = await PUT_STAFF(
+      new Request('http://localhost:3000/api/tenant/staff/stf-2', {
+        method: 'PUT',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          fullName: 'Bác sĩ Minh',
+          phoneNumber: '0912345679',
+          role: 'SERVICE_POINT',
+          status: 'ACTIVE',
+        }),
+      }),
+      { params: Promise.resolve({ staffId: 'stf-2' }) }
+    );
+    expect(updateResp.status).toBe(200);
+    expect(JSON.parse(String(fetchSpy.mock.calls[4]?.[1]?.body)).role).toBe('SPECIALIST');
+    expect((await updateResp.json()).data.role).toBe('SERVICE_POINT');
   });
 
   it('hardcodes hardDelete=false on DELETE /api/tenant/staff/[staffId]', async () => {
@@ -154,7 +317,7 @@ describe('/api/tenant/staff BFF routes', () => {
         body: JSON.stringify({
           fullName: 'Bác sĩ Lan',
           phoneNumber: '0901234567',
-          role: 'SPECIALIST',
+          role: 'SERVICE_POINT',
           status: 'INACTIVE',
         }),
       }),
@@ -215,5 +378,6 @@ describe('/api/tenant/staff BFF routes', () => {
     expect(okResp.status).toBe(200);
     const [, init] = fetchSpy.mock.calls[0];
     expect(JSON.parse(String(init?.body))).toEqual({ serviceIds: ['svc-1', 'svc-2'] });
+    expect((await okResp.json()).data.role).toBe('SERVICE_POINT');
   });
 });

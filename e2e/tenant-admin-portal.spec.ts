@@ -214,7 +214,7 @@ test.describe('Tenant Administrator Portal E2E', () => {
 
     // /staff CRUD + client/BFF sort fallback + soft-delete hardDelete=false enforcement.
     tenantState.staffListQueries = [];
-    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/staff?sort=badStaff&role=SPECIALIST`);
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/staff?sort=badStaff&role=SERVICE_POINT`);
     await expect(page.getByRole('heading', { name: 'Nhân sự' })).toBeVisible();
     await expect(page.getByText('Bác sĩ Lan')).toBeVisible();
     await expect.poll(() => clientStaffUrls.length).toBeGreaterThan(0);
@@ -224,7 +224,7 @@ test.describe('Tenant Administrator Portal E2E', () => {
     await expect.poll(() => tenantState.staffListQueries.length).toBeGreaterThan(0);
     expect(tenantState.staffListQueries[0]).toContain('sort=staffCode%2Casc');
     expect(tenantState.staffListQueries[0]).not.toContain('badStaff');
-    await expect.poll(() => page.url()).toContain('role=SPECIALIST');
+    await expect.poll(() => page.url()).toContain('role=SERVICE_POINT');
     await expect.poll(() => page.url()).not.toContain('badStaff');
     page.off('request', onBrowserRequest);
 
@@ -232,7 +232,7 @@ test.describe('Tenant Administrator Portal E2E', () => {
     await page.locator('#staff-fullName').fill('Bác sĩ Minh');
     await page.locator('#staff-email').fill('minh@pk-alpha.vn');
     await page.locator('#staff-phoneNumber').fill('0912345678');
-    await page.locator('#staff-role').selectOption('SPECIALIST');
+    await page.locator('#staff-role').selectOption('SERVICE_POINT');
     await page.getByRole('button', { name: 'Tạo nhân sự' }).click();
     await expect(page.getByText('Bác sĩ Minh')).toBeVisible();
 

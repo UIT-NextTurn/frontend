@@ -86,7 +86,7 @@ describe('ContactDetailsForm', () => {
         isSubmitting={false}
         appt017Recovery={{
           message: 'Điểm phục vụ bạn chọn hiện không khả dụng cho khung giờ này.',
-          alternativeSpecialists: [
+          alternativeServicePoints: [
             { id: 'sp-2', staffCode: 'STF-2', fullName: 'Bác sĩ Minh', availableDates: [] },
           ],
           onChooseReplacement: jest.fn(),

@@ -197,7 +197,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
   const staffOptions = useMemo<TenantFilterOption[]>(
     () =>
       (staffQuery.data ?? [])
-        .filter((item) => effectiveFilters.tab !== 'feedback' || item.role === 'SPECIALIST')
+        .filter((item) => effectiveFilters.tab !== 'feedback' || item.role === 'SERVICE_POINT')
         .map((item) => ({
           value: item.id,
           label: formatFilterOptionLabel(`${item.staffCode} — ${item.fullName}`, item.status),

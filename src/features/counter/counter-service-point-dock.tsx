@@ -13,10 +13,10 @@ import {
   buildServicePointDockItems,
   describeSelectedServicePointIssue,
 } from './counter-service-point-dispatch';
-import type { CounterSpecialistLoad } from './counter-snapshot.schema';
+import type { CounterServicePointLoad } from './counter-snapshot.schema';
 
 export interface CounterServicePointDockProps {
-  specialists: CounterSpecialistLoad[];
+  servicePoints: CounterServicePointLoad[];
   evaluation: CounterReservationEvaluation;
   selectedProviderId: string | null;
   isOverrideLocked: boolean;
@@ -26,11 +26,11 @@ export interface CounterServicePointDockProps {
 
 /**
  * Collapsible `260px` **Điểm phục vụ khả dụng** workload dock for the Counter
- * Workstation. Lists `specialists: SpecialistLoadResponse[]` with availability,
+ * Workstation. Lists `servicePoints: CounterServicePointLoad[]` with availability,
  * reservation badges, and ADR-0004 dispatch selection.
  */
 export const CounterServicePointDock = memo(function CounterServicePointDock({
-  specialists,
+  servicePoints,
   evaluation,
   selectedProviderId,
   isOverrideLocked,
@@ -40,14 +40,14 @@ export const CounterServicePointDock = memo(function CounterServicePointDock({
   const [isCollapsed, setIsCollapsed] = useState(initialCollapsed);
 
   const items = buildServicePointDockItems({
-    specialists,
+    servicePoints,
     evaluation,
     selectedProviderId,
     isOverrideLocked,
   });
   const selectedIssueMessage = describeSelectedServicePointIssue({
     selectedProviderId,
-    specialists,
+    servicePoints,
     evaluation,
   });
 

@@ -32,7 +32,7 @@ import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-sta
 import type { ServiceItem } from '@/features/tenant-admin/services/service-catalog.schema';
 import {
   createStaffSchema,
-  SPECIALIST_NO_LOGIN_CAPTION,
+  SERVICE_POINT_NO_LOGIN_CAPTION,
   STAFF_ROLE_LABELS,
   STAFF_ROLES,
   STAFF_STATUSES,
@@ -563,9 +563,9 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                         <p className="text-xs font-semibold text-nt-ink">
                           {STAFF_ROLE_LABELS[staff.role]}
                         </p>
-                        {staff.role === 'SPECIALIST' && (
+                        {staff.role === 'SERVICE_POINT' && (
                           <p className="mt-0.5 text-[11px] text-nt-ink-muted">
-                            {SPECIALIST_NO_LOGIN_CAPTION}
+                            {SERVICE_POINT_NO_LOGIN_CAPTION}
                           </p>
                         )}
                       </td>
@@ -760,7 +760,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
             id="staff-role"
             label="Vai trò"
             required
-            hint={watchedRole === 'SPECIALIST' ? SPECIALIST_NO_LOGIN_CAPTION : undefined}
+            hint={watchedRole === 'SERVICE_POINT' ? SERVICE_POINT_NO_LOGIN_CAPTION : undefined}
             hintClassName="text-nt-ink-muted"
             error={form.formState.errors.role?.message}
             afterControl={

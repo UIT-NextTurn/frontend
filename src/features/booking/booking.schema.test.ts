@@ -1,19 +1,19 @@
 import {
   buildCreatedAppointmentSummary,
   createAppointmentRequestSchema,
-  specialistDirectoryResponseSchema,
+  servicePointDirectoryResponseSchema,
   timeSlotSchema,
 } from './booking.schema';
 
 describe('booking.schema', () => {
-  it('validates specialist directory without contact details', () => {
-    const parsed = specialistDirectoryResponseSchema.parse({
-      specialistSelectionMode: 'OPTIONAL',
+  it('validates service point directory without contact details', () => {
+    const parsed = servicePointDirectoryResponseSchema.parse({
+      servicePointSelectionMode: 'OPTIONAL',
       minLeadTimeHours: 2,
       maxAdvanceBookingDays: 14,
       cancellationDeadlineHours: 12,
       windowDates: ['2026-12-11', '2026-12-12'],
-      specialists: [
+      servicePoints: [
         {
           id: 'sp-1',
           staffCode: 'STAFF-0001',
@@ -23,7 +23,7 @@ describe('booking.schema', () => {
       ],
     });
 
-    expect(parsed.specialists[0]).toEqual({
+    expect(parsed.servicePoints[0]).toEqual({
       id: 'sp-1',
       staffCode: 'STAFF-0001',
       fullName: 'Bác sĩ Lan',

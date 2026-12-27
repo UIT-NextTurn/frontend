@@ -13,7 +13,7 @@ import {
   createBookingAppointment,
   fetchAvailableSlots,
   fetchMonthSlotAvailability,
-  fetchSpecialistDirectory,
+  fetchServicePointDirectory,
   holdBookingSlot,
   releaseBookingSlot,
   sendDelegatedBookingOtp,
@@ -48,7 +48,7 @@ jest.mock('./booking-client', () => {
   const actual = jest.requireActual('./booking-client');
   return {
     ...actual,
-    fetchSpecialistDirectory: jest.fn(),
+    fetchServicePointDirectory: jest.fn(),
     fetchMonthSlotAvailability: jest.fn(),
     fetchAvailableSlots: jest.fn(),
     holdBookingSlot: jest.fn(),
@@ -61,7 +61,7 @@ jest.mock('./booking-client', () => {
 
 const mockFetchServices = jest.mocked(fetchPublicServices);
 const mockInspectSession = jest.mocked(inspectCustomerSession);
-const mockFetchDirectory = jest.mocked(fetchSpecialistDirectory);
+const mockFetchDirectory = jest.mocked(fetchServicePointDirectory);
 const mockFetchMonthAvailability = jest.mocked(fetchMonthSlotAvailability);
 const mockFetchSlots = jest.mocked(fetchAvailableSlots);
 const mockHoldSlot = jest.mocked(holdBookingSlot);
@@ -99,12 +99,12 @@ const sampleServices = [
 ];
 
 const optionalDirectory = {
-  specialistSelectionMode: 'OPTIONAL' as const,
+  servicePointSelectionMode: 'OPTIONAL' as const,
   minLeadTimeHours: 0,
   maxAdvanceBookingDays: 2,
   cancellationDeadlineHours: 12,
   windowDates: ['2026-12-12', '2026-12-13', '2026-12-14'],
-  specialists: [
+  servicePoints: [
     {
       id: 'sp-1',
       staffCode: 'STF-01',
@@ -531,8 +531,8 @@ describe('AppointmentBookingScreen', () => {
     const user = userEvent.setup();
     mockFetchDirectory.mockResolvedValue({
       ...optionalDirectory,
-      specialistSelectionMode: 'NONE',
-      specialists: [],
+      servicePointSelectionMode: 'NONE',
+      servicePoints: [],
     });
     mockHoldSlot.mockResolvedValue({
       slotId: 'slot-1',
@@ -842,7 +842,7 @@ describe('AppointmentBookingScreen', () => {
     expect(screen.getByLabelText('Nhập lại số điện thoại')).toBeInTheDocument();
   });
 
-  it('omits APPT_017 replacement specialists when availableServicePointIds is undefined', async () => {
+  it('omits APPT_017 replacement service points when availableServicePointIds is undefined', async () => {
     const user = userEvent.setup();
     mockFetchSlots.mockResolvedValue([
       {
@@ -1176,7 +1176,7 @@ describe('AppointmentBookingScreen', () => {
     });
   });
 
-  it('renders a compact service summary row with Đổi dịch vụ modal sheet when initialServiceId is valid, resets specialist/date on switch, and restores focus', async () => {
+  it('renders a compact service summary row with Đổi dịch vụ modal sheet when initialServiceId is valid, resets service point/date on switch, and restores focus', async () => {
     const user = userEvent.setup();
     renderWithQuery(
       <AppointmentBookingScreen
@@ -1192,13 +1192,13 @@ describe('AppointmentBookingScreen', () => {
     expect(screen.getByText(/30 phút · 200\.000/)).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Dịch vụ' })).not.toBeInTheDocument();
 
-    // Select an explicit specialist and date, then return to Step 1
+    // Select an explicit service point and date, then return to Step 1
     await user.click(await screen.findByRole('radio', { name: /Bác sĩ Lan/i }));
     expect(screen.getByRole('radio', { name: /Bác sĩ Lan/i })).toBeChecked();
     await user.click(screen.getByRole('button', { name: /2026-12-12/ }));
     await user.click(await screen.findByRole('button', { name: /Thay đổi/i }));
 
-    // Open service switcher sheet and dismiss via Escape -> preserves service & specialist and restores focus
+    // Open service switcher sheet and dismiss via Escape -> preserves service & service point and restores focus
     const triggerAfterReturn = screen.getByRole('button', { name: 'Đổi dịch vụ' });
     await user.click(triggerAfterReturn);
 
@@ -1227,7 +1227,7 @@ describe('AppointmentBookingScreen', () => {
     expect(screen.getByText('Khám tổng quát')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Bác sĩ Lan/i })).toBeChecked();
 
-    // Open sheet and pick another service -> stays open until Xác nhận is clicked, then updates summary, resets specialist/date, restores focus
+    // Open sheet and pick another service -> stays open until Xác nhận is clicked, then updates summary, resets service point/date, restores focus
     await user.click(triggerAfterReturn);
     const sheetForSwitch = await screen.findByRole('dialog');
     await user.click(within(sheetForSwitch).getByRole('radio', { name: /Xét nghiệm máu/i }));
@@ -1330,7 +1330,7 @@ describe('AppointmentBookingScreen', () => {
     );
   });
 
-  it('preserves specialist, date, and does not trigger service reset or slot release on Escape, Cancel, and unchanged Confirm while restoring focus', async () => {
+  it('preserves service point, date, and does not trigger service reset or slot release on Escape, Cancel, and unchanged Confirm while restoring focus', async () => {
     const user = userEvent.setup();
 
     renderWithQuery(

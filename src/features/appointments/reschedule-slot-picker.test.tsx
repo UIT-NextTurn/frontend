@@ -6,11 +6,11 @@ import type { ReactElement } from 'react';
 import {
   fetchAvailableSlots,
   fetchMonthSlotAvailability,
-  fetchSpecialistDirectory,
+  fetchServicePointDirectory,
   holdBookingSlot,
 } from '@/features/booking/booking-client';
 import type { MonthSlotAvailability } from '@/features/booking/booking-client';
-import type { SpecialistDirectoryData, TimeSlot } from '@/features/booking/booking.schema';
+import type { ServicePointDirectoryData, TimeSlot } from '@/features/booking/booking.schema';
 
 import { AppointmentApiError, rescheduleAppointment } from './appointment-api';
 import type { AppointmentPublic } from './appointment.schema';
@@ -20,7 +20,7 @@ jest.mock('@/features/booking/booking-client', () => {
   const actual = jest.requireActual('@/features/booking/booking-client');
   return {
     ...actual,
-    fetchSpecialistDirectory: jest.fn(),
+    fetchServicePointDirectory: jest.fn(),
     fetchAvailableSlots: jest.fn(),
     fetchMonthSlotAvailability: jest.fn(),
     holdBookingSlot: jest.fn(),
@@ -66,7 +66,7 @@ jest.mock('@/features/customer-auth/email-otp-sheet', () => ({
     ) : null,
 }));
 
-const mockFetchDirectory = jest.mocked(fetchSpecialistDirectory);
+const mockFetchDirectory = jest.mocked(fetchServicePointDirectory);
 const mockFetchSlots = jest.mocked(fetchAvailableSlots);
 const mockFetchMonthAvailability = jest.mocked(fetchMonthSlotAvailability);
 const mockHoldSlot = jest.mocked(holdBookingSlot);
@@ -83,13 +83,13 @@ function render(ui: ReactElement) {
   return rtlRender(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
-const baseDirectory: SpecialistDirectoryData = {
-  specialistSelectionMode: 'OPTIONAL',
+const baseDirectory: ServicePointDirectoryData = {
+  servicePointSelectionMode: 'OPTIONAL',
   minLeadTimeHours: 0,
   maxAdvanceBookingDays: 7,
   cancellationDeadlineHours: 4,
   windowDates: ['2099-01-12', '2099-01-13', '2099-01-14'],
-  specialists: [
+  servicePoints: [
     {
       id: 'staff-lan',
       staffCode: 'SP-01',
@@ -237,7 +237,7 @@ describe('RescheduleSlotPicker', () => {
     const onRescheduled = jest.fn();
     mockFetchDirectory.mockResolvedValueOnce({
       ...baseDirectory,
-      specialists: [
+      servicePoints: [
         {
           id: 'staff-minh',
           staffCode: 'SP-02',
@@ -483,7 +483,7 @@ describe('RescheduleSlotPicker', () => {
     expect(onRescheduled).toHaveBeenCalled();
   });
 
-  it('omits APPT_017 replacement specialists when availableServicePointIds is undefined', async () => {
+  it('omits APPT_017 replacement service points when availableServicePointIds is undefined', async () => {
     const user = userEvent.setup();
     mockFetchDirectory.mockResolvedValue(baseDirectory);
     mockFetchSlots.mockResolvedValue([
@@ -542,7 +542,7 @@ describe('RescheduleSlotPicker', () => {
       ...baseDirectory,
       maxAdvanceBookingDays: 4,
       windowDates: ['2099-01-30', '2099-01-31', '2099-02-01', '2099-02-02'],
-      specialists: [
+      servicePoints: [
         {
           id: 'staff-lan',
           staffCode: 'SP-01',

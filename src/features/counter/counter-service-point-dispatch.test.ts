@@ -16,9 +16,11 @@ import type {
   CounterAppointedCommitment,
   CounterAppointmentReservationLock,
 } from './counter-appointment-reservation';
-import type { CounterBoardTicket, CounterSpecialistLoad } from './counter-snapshot.schema';
+import type { CounterBoardTicket, CounterServicePointLoad } from './counter-snapshot.schema';
 
-function makeSpecialist(overrides: Partial<CounterSpecialistLoad> = {}): CounterSpecialistLoad {
+function makeServicePoint(
+  overrides: Partial<CounterServicePointLoad> = {}
+): CounterServicePointLoad {
   return {
     staffId: 'sp-lan',
     staffCode: 'SP-01',
@@ -118,19 +120,19 @@ describe('counter service point dispatch helpers', () => {
       },
     });
     const items = buildServicePointDockItems({
-      specialists: [
-        makeSpecialist({ staffId: 'sp-available', fullName: '  Bác sĩ An  ' }),
-        makeSpecialist({ staffId: 'sp-unavailable', fullName: 'Bác sĩ Bình', available: false }),
-        makeSpecialist({ staffId: 'sp-null-available', fullName: 'Bác sĩ Chi', available: null }),
-        makeSpecialist({
+      servicePoints: [
+        makeServicePoint({ staffId: 'sp-available', fullName: '  Bác sĩ An  ' }),
+        makeServicePoint({ staffId: 'sp-unavailable', fullName: 'Bác sĩ Bình', available: false }),
+        makeServicePoint({ staffId: 'sp-null-available', fullName: 'Bác sĩ Chi', available: null }),
+        makeServicePoint({
           staffId: 'sp-reserved',
           fullName: 'Bác sĩ Dũng',
           busyServingCount: null,
           servedCountToday: null,
         }),
-        makeSpecialist({ staffId: 'sp-committed', fullName: 'Bác sĩ Em' }),
-        makeSpecialist({ staffId: null, staffCode: 'SP-06', fullName: '  ' }),
-        makeSpecialist({ staffId: '  ', staffCode: '  ', fullName: null }),
+        makeServicePoint({ staffId: 'sp-committed', fullName: 'Bác sĩ Em' }),
+        makeServicePoint({ staffId: null, staffCode: 'SP-06', fullName: '  ' }),
+        makeServicePoint({ staffId: '  ', staffCode: '  ', fullName: null }),
       ],
       evaluation,
       selectedProviderId: 'sp-available',
@@ -186,7 +188,7 @@ describe('counter service point dispatch helpers', () => {
       selected: false,
     });
     expect(items[6]).toMatchObject({
-      key: 'specialist-6',
+      key: 'service-point-6',
       fullName: 'Chưa ghi nhận',
       selectable: false,
     });
@@ -194,7 +196,7 @@ describe('counter service point dispatch helpers', () => {
 
   it('disables every dock selection when override is locked', () => {
     const items = buildServicePointDockItems({
-      specialists: [makeSpecialist()],
+      servicePoints: [makeServicePoint()],
       evaluation: makeEvaluation(),
       selectedProviderId: null,
       isOverrideLocked: true,
@@ -204,15 +206,15 @@ describe('counter service point dispatch helpers', () => {
   });
 
   it('validates explicit Service Point selections against reservations and availability', () => {
-    const specialists = [
-      makeSpecialist({ staffId: 'sp-lan' }),
-      makeSpecialist({ staffId: 'sp-off', available: false }),
+    const servicePoints = [
+      makeServicePoint({ staffId: 'sp-lan' }),
+      makeServicePoint({ staffId: 'sp-off', available: false }),
     ];
 
     expect(
       resolveExplicitServicePoint({
         providerId: 'sp-lan',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation(),
       })
     ).toEqual({ ok: true });
@@ -220,7 +222,7 @@ describe('counter service point dispatch helpers', () => {
     expect(
       resolveExplicitServicePoint({
         providerId: 'sp-lan',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation({
           reservationsByProviderId: { 'sp-lan': makeReservation() },
         }),
@@ -236,7 +238,7 @@ describe('counter service point dispatch helpers', () => {
     expect(
       resolveExplicitServicePoint({
         providerId: 'sp-off',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation(),
       })
     ).toEqual({
@@ -249,7 +251,7 @@ describe('counter service point dispatch helpers', () => {
     expect(
       resolveExplicitServicePoint({
         providerId: 'sp-missing',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation(),
       })
     ).toMatchObject({ ok: false, reason: 'unavailable' });
@@ -257,7 +259,7 @@ describe('counter service point dispatch helpers', () => {
     expect(
       resolveExplicitServicePoint({
         providerId: 'sp-lan',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation({
           commitmentsByProviderId: { 'sp-lan': makeCommitment() },
         }),
@@ -266,9 +268,9 @@ describe('counter service point dispatch helpers', () => {
   });
 
   it('resolves appointed, explicit, auto, and blocked serve dispatch', () => {
-    const specialists = [
-      makeSpecialist({ staffId: 'sp-lan' }),
-      makeSpecialist({ staffId: 'sp-off', available: false }),
+    const servicePoints = [
+      makeServicePoint({ staffId: 'sp-lan' }),
+      makeServicePoint({ staffId: 'sp-off', available: false }),
     ];
     const reservedEvaluation = makeEvaluation({
       reservationsByProviderId: { 'sp-lan': makeReservation() },
@@ -278,7 +280,7 @@ describe('counter service point dispatch helpers', () => {
       resolveServeDispatch({
         ticket: { providerId: 'sp-appointed' },
         selectedProviderId: 'sp-off',
-        specialists,
+        servicePoints,
         evaluation: reservedEvaluation,
       })
     ).toEqual({ kind: 'appointed', providerId: 'sp-appointed' });
@@ -287,7 +289,7 @@ describe('counter service point dispatch helpers', () => {
       resolveServeDispatch({
         ticket: { providerId: '  sp-appointed  ' },
         selectedProviderId: null,
-        specialists,
+        servicePoints,
         evaluation: reservedEvaluation,
       })
     ).toEqual({ kind: 'appointed', providerId: 'sp-appointed' });
@@ -296,7 +298,7 @@ describe('counter service point dispatch helpers', () => {
       resolveServeDispatch({
         ticket: { providerId: null },
         selectedProviderId: null,
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation(),
       })
     ).toEqual({ kind: 'auto' });
@@ -305,7 +307,7 @@ describe('counter service point dispatch helpers', () => {
       resolveServeDispatch({
         ticket: { providerId: '   ' },
         selectedProviderId: '  sp-lan  ',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation(),
       })
     ).toEqual({ kind: 'explicit', providerId: 'sp-lan' });
@@ -314,7 +316,7 @@ describe('counter service point dispatch helpers', () => {
       resolveServeDispatch({
         ticket: { providerId: null },
         selectedProviderId: 'sp-lan',
-        specialists,
+        servicePoints,
         evaluation: reservedEvaluation,
       })
     ).toEqual({
@@ -329,7 +331,7 @@ describe('counter service point dispatch helpers', () => {
       resolveServeDispatch({
         ticket: { providerId: null },
         selectedProviderId: 'sp-off',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation(),
       })
     ).toEqual({
@@ -341,25 +343,25 @@ describe('counter service point dispatch helpers', () => {
   });
 
   it('describes the selected Service Point issue only when blocked', () => {
-    const specialists = [makeSpecialist({ staffId: 'sp-lan' })];
+    const servicePoints = [makeServicePoint({ staffId: 'sp-lan' })];
     expect(
       describeSelectedServicePointIssue({
         selectedProviderId: null,
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation(),
       })
     ).toBeNull();
     expect(
       describeSelectedServicePointIssue({
         selectedProviderId: 'sp-lan',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation(),
       })
     ).toBeNull();
     expect(
       describeSelectedServicePointIssue({
         selectedProviderId: 'sp-lan',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation({
           reservationsByProviderId: { 'sp-lan': makeReservation() },
         }),
@@ -368,7 +370,7 @@ describe('counter service point dispatch helpers', () => {
     expect(
       describeSelectedServicePointIssue({
         selectedProviderId: 'sp-missing',
-        specialists,
+        servicePoints,
         evaluation: makeEvaluation(),
       })
     ).toBe(SELECTED_SERVICE_POINT_UNAVAILABLE_MESSAGE);
