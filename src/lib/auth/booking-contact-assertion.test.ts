@@ -8,7 +8,6 @@ import {
   BOOKING_CONTACT_COOKIE_NAME,
   BOOKING_CONTACT_TTL_SECONDS,
   clearBookingContactAssertion,
-  consumeBookingContactAssertion,
   getBookingContactCookieName,
   getServerBookingContactAssertion,
   isBookingContactAssertionForTenant,
@@ -188,45 +187,6 @@ describe('booking-contact-assertion', () => {
         secretConfig: configV1,
       })
     ).toEqual({ ok: false, reason: 'expired' });
-  });
-
-  it('consumes single-use assertion, clears the cookie, and rejects replay', async () => {
-    const configV1 = parseCustomerSessionSecret(SECRET_V1);
-    const now = new Date('2026-12-12T08:00:00.000Z');
-    const signed = await signBookingContactAssertion(
-      {
-        tenantCode: 'pk-alpha',
-        userId: 'recipient-user-1',
-        verifiedEmail: 'recipient@example.vn',
-        now,
-        secretConfig: configV1,
-      },
-      configV1
-    );
-
-    const firstResponse = NextResponse.json({ ok: true });
-    const firstConsume = await consumeBookingContactAssertion(signed, firstResponse, {
-      tenantCode: 'pk-alpha',
-      expectedEmail: 'recipient@example.vn',
-      now: new Date('2026-12-12T08:02:00.000Z'),
-      secretConfig: configV1,
-    });
-
-    expect(firstConsume.ok).toBe(true);
-    const alphaCookieName = getBookingContactCookieName('pk-alpha');
-    const clearedHeader = firstResponse.headers
-      .getSetCookie()
-      .find((item) => item.startsWith(`${alphaCookieName}=`));
-    expect(clearedHeader).toContain('Max-Age=0');
-
-    const secondResponse = NextResponse.json({ ok: true });
-    const replayConsume = await consumeBookingContactAssertion(signed, secondResponse, {
-      tenantCode: 'pk-alpha',
-      expectedEmail: 'recipient@example.vn',
-      now: new Date('2026-12-12T08:03:00.000Z'),
-      secretConfig: configV1,
-    });
-    expect(replayConsume).toEqual({ ok: false, reason: 'replayed' });
   });
 
   it('supports markBookingContactAssertionConsumed and clearBookingContactAssertion independently', async () => {

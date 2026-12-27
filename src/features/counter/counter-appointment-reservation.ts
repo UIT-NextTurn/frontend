@@ -53,14 +53,6 @@ export interface CounterReservationEvaluationInput {
   todayWorkDate?: string;
 }
 
-export function createEmptyReservationEvaluation(): CounterReservationEvaluation {
-  return {
-    todayWorkDate: '',
-    reservationsByProviderId: {},
-    commitmentsByProviderId: {},
-  };
-}
-
 /**
  * Parses an Appointment `workDate` (`YYYY-MM-DD`) and `slotStart` (`HH:mm[:ss]`)
  * as a UTC wall-clock instant, matching the backend timestamp convention.

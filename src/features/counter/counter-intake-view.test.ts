@@ -4,7 +4,6 @@ import {
   buildTicketRecoveryHref,
   filterCounterAppointments,
   filterTodayCounterAppointments,
-  isAppointmentEligibleForReceptionPoint,
   isLikelyAppointmentQrToken,
   normalizeAppointmentStatusFilter,
   readCounterIntakeError,
@@ -14,7 +13,6 @@ import {
   resolveLateCheckInServiceId,
   resolveWalkInServiceId,
   selectActiveReceptionPoints,
-  validateCounterWalkInPhone,
 } from './counter-intake-view';
 import type { CounterAppointment } from './counter-snapshot.schema';
 
@@ -111,17 +109,6 @@ describe('counter-intake-view', () => {
     expect(resolveActiveReceptionPoint('rp-missing', [active, inactive])).toBeNull();
     expect(resolveActiveReceptionPoint('rp-inactive', [active, inactive])).toBeNull();
     expect(resolveActiveReceptionPoint('rp-active', [active, inactive])).toEqual(active);
-  });
-
-  it('validates strict 10-digit phone input and blocks the placeholder', () => {
-    expect(validateCounterWalkInPhone(' 0901234567 ')).toBeNull();
-    expect(validateCounterWalkInPhone('')).toBe('Vui lòng nhập số điện thoại gồm đúng 10 chữ số.');
-    expect(validateCounterWalkInPhone('12345')).toBe(
-      'Vui lòng nhập số điện thoại gồm đúng 10 chữ số.'
-    );
-    expect(validateCounterWalkInPhone('0000000000')).toBe(
-      'Vui lòng nhập số điện thoại thật gồm 10 chữ số (không dùng số giữ chỗ).'
-    );
   });
 
   it('resolves the late TICKET_013 walk-in Service from meta or the matching Appointment', () => {
@@ -269,10 +256,6 @@ describe('counter-intake-view', () => {
     );
     expect(resolveAppointmentCheckInBlockReason(appointment, scopedMatch)).toBeNull();
     expect(resolveAppointmentCheckInBlockReason(appointment, unscoped)).toBeNull();
-
-    expect(isAppointmentEligibleForReceptionPoint(appointment, scopedMatch)).toBe(true);
-    expect(isAppointmentEligibleForReceptionPoint(appointment, scopedMismatch)).toBe(false);
-    expect(isAppointmentEligibleForReceptionPoint(appointment, null)).toBe(false);
   });
 
   it('builds filtered Ticket recovery links for TICKET_015 duplicates', () => {

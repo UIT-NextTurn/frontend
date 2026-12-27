@@ -46,18 +46,3 @@ export function readTicketAccessToken(tenantCode: string, ticketCode: string): s
     return null;
   }
 }
-
-/** Removes a transient per-ticket capability token from `sessionStorage`. */
-export function clearTicketAccessToken(tenantCode: string, ticketCode: string): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  if (tenantCode.trim().length === 0 || ticketCode.trim().length === 0) {
-    return;
-  }
-  try {
-    window.sessionStorage.removeItem(buildKey(tenantCode, ticketCode));
-  } catch {
-    // Ignore storage access errors.
-  }
-}

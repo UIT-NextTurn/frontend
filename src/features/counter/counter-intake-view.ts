@@ -3,8 +3,6 @@ import { isRecord } from '@/lib/sse/projection';
 import type { CounterAppointment, CounterAppointmentStatus } from './counter-snapshot.schema';
 import {
   COUNTER_APPOINTMENT_STATUSES,
-  COUNTER_WALK_IN_PHONE_PATTERN,
-  COUNTER_WALK_IN_PLACEHOLDER_PHONE,
   type CounterAppointmentStatusFilter,
   type CounterReceptionPoint,
 } from './counter-intake.schema';
@@ -95,21 +93,6 @@ export function resolveActiveReceptionPoint(
     return null;
   }
   return points.find((point) => point.id === rememberedId && point.status === 'ACTIVE') ?? null;
-}
-
-/**
- * Returns the strict 10-digit phone validation message, or null when valid.
- * Blocks phone-less intake and the `0000000000` placeholder (ISS-010 §C7).
- */
-export function validateCounterWalkInPhone(rawPhone: string): string | null {
-  const cleaned = rawPhone.trim();
-  if (!COUNTER_WALK_IN_PHONE_PATTERN.test(cleaned)) {
-    return 'Vui lòng nhập số điện thoại gồm đúng 10 chữ số.';
-  }
-  if (cleaned === COUNTER_WALK_IN_PLACEHOLDER_PHONE) {
-    return 'Vui lòng nhập số điện thoại thật gồm 10 chữ số (không dùng số giữ chỗ).';
-  }
-  return null;
 }
 
 /**
@@ -261,18 +244,6 @@ export function resolveAppointmentCheckInBlockReason(
     return 'Lịch hẹn không thuộc dịch vụ gắn với Điểm tiếp đón.';
   }
   return null;
-}
-
-/**
- * Returns whether a one-click check-in action is eligible for an Appointment
- * under the selected Reception Point. A Service-scoped Reception Point only
- * admits Appointments for its scoped Service.
- */
-export function isAppointmentEligibleForReceptionPoint(
-  appointment: CounterAppointment,
-  point: CounterReceptionPoint | null
-): boolean {
-  return resolveAppointmentCheckInBlockReason(appointment, point) === null;
 }
 
 /**

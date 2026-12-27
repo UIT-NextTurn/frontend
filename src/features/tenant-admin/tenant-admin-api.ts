@@ -51,19 +51,3 @@ export async function parseTenantAdminResponse<T>(
 
   return (payload as { data: T }).data;
 }
-
-/**
- * Fetches a `/api/tenant/*` BFF endpoint with `cache: 'no-store'` and parses
- * its JSON envelope via `parseTenantAdminResponse`.
- */
-export async function fetchTenantAdminJson<T>(
-  input: RequestInfo | URL,
-  init?: RequestInit,
-  fallbackMessage?: string
-): Promise<T> {
-  const response = await fetch(input, {
-    cache: 'no-store',
-    ...init,
-  });
-  return parseTenantAdminResponse<T>(response, fallbackMessage);
-}

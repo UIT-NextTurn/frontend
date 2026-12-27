@@ -306,25 +306,6 @@ export async function isBookingContactAssertionForTenant(
 }
 
 /**
- * Atomically verifies, marks consumed, and clears `nt_booking_contact_<tenantCode>` in one step.
- * Reusable by Ticket 07 for delegated Cancel/Reschedule ownership verification.
- */
-export async function consumeBookingContactAssertion(
-  rawCookie: string | undefined,
-  response: NextResponse,
-  options: VerifyBookingContactAssertionOptions
-): Promise<BookingContactVerifyResult> {
-  const result = await verifyBookingContactAssertion(rawCookie, options);
-  if (!result.ok) {
-    return result;
-  }
-
-  markBookingContactAssertionConsumed(result.assertion, options.now);
-  clearBookingContactAssertion(response, options.tenantCode);
-  return result;
-}
-
-/**
  * Projects a `BookingContactAssertion` into the public session shape without
  * exposing internal `userId` or `jti` fields.
  */

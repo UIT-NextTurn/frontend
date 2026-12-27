@@ -3,7 +3,6 @@ import { buildServicePointDockItems } from './counter-service-point-dispatch';
 import {
   DEFAULT_SERVICE_STANDARD_DURATION_MINUTES,
   computeReservationWindow,
-  createEmptyReservationEvaluation,
   evaluateCounterReservations,
   formatReservationSlotLabel,
   parseAppointmentSlotStartMs,
@@ -387,14 +386,6 @@ describe('counter appointment reservation helpers', () => {
       commitmentLabel: null,
     });
     expect(items[0]?.commitmentLabel).not.toBe('Đang giữ chỗ cho lịch hẹn');
-  });
-
-  it('creates an empty evaluation placeholder', () => {
-    expect(createEmptyReservationEvaluation()).toEqual({
-      todayWorkDate: '',
-      reservationsByProviderId: {},
-      commitmentsByProviderId: {},
-    });
   });
 
   it('exposes the 16-minute lead for the 15-minute standard duration default', () => {
