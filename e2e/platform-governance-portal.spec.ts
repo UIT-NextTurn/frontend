@@ -303,4 +303,98 @@ test.describe('Platform Governance Portal E2E', () => {
     await expect.poll(() => platformState.overviewFetchCount).toBe(2);
     expect(streamRequests).toEqual([]);
   });
+
+  test('executes tenant reject, suspend, and activate lifecycle transitions and surfaces 409 TENANT_019 errors on /admin/tenants', async ({
+    page,
+  }) => {
+    const now = '2026-12-20T09:00:00Z';
+    platformState.tenants = [
+      {
+        id: 't-pending-reject',
+        tenantCode: 'pk-reject',
+        tenantName: 'Phòng khám Chờ Từ Chối',
+        adminEmail: 'reject@pk.vn',
+        phoneNumber: '0901110001',
+        status: 'PENDING_APPROVAL',
+        activeStaffCount: 0,
+        todayTicketsCount: 0,
+        quotas: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 't-active-cycle',
+        tenantCode: 'pk-cycle',
+        tenantName: 'Phòng khám Vận Hành',
+        adminEmail: 'cycle@pk.vn',
+        phoneNumber: '0901110002',
+        status: 'ACTIVE',
+        activeStaffCount: 4,
+        todayTicketsCount: 25,
+        quotas: {
+          maxStaffs: 20,
+          dailyTicketQuota: 1000,
+          maxServices: 20,
+          maxAppointments: 2000,
+        },
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-superadmin`);
+    await page.waitForURL('**/admin');
+    await page.goto(`${servers.baseUrl}/admin/tenants`);
+
+    // 1. Reject pending tenant with reason.
+    const pendingRow = page.locator('tr', { hasText: 'Phòng khám Chờ Từ Chối' });
+    await expect(pendingRow).toBeVisible();
+    await pendingRow.getByRole('button', { name: 'Từ chối', exact: true }).click();
+
+    const rejectDialog = page.getByRole('dialog');
+    await expect(rejectDialog).toBeVisible();
+    await rejectDialog.locator('#reject-reason').fill('Thiếu giấy phép hoạt động hợp lệ');
+    await rejectDialog.getByRole('button', { name: 'Xác nhận từ chối' }).click();
+
+    await expect(rejectDialog).toHaveCount(0);
+    await expect(pendingRow.locator('td').nth(1)).toHaveText('Từ chối');
+    expect(platformState.rejectCalls).toEqual([
+      { tenantId: 't-pending-reject', reason: 'Thiếu giấy phép hoạt động hợp lệ' },
+    ]);
+
+    // 2. Suspend active tenant -> status updates to Tạm ngưng.
+    const activeRow = page.locator('tr', { hasText: 'Phòng khám Vận Hành' });
+    await expect(activeRow).toBeVisible();
+    await activeRow.getByRole('button', { name: 'Tạm ngưng', exact: true }).click();
+
+    const suspendDialog = page.getByRole('alertdialog');
+    await expect(suspendDialog).toBeVisible();
+    await suspendDialog.getByRole('button', { name: 'Tạm ngưng cơ sở' }).click();
+
+    await expect(suspendDialog).toHaveCount(0);
+    await expect(activeRow.locator('td').nth(1)).toHaveText('Tạm ngưng');
+    expect(platformState.suspendCalls).toEqual(['t-active-cycle']);
+
+    // 3. Activate suspended tenant -> status returns to Hoạt động.
+    await activeRow.getByRole('button', { name: 'Kích hoạt', exact: true }).click();
+
+    const activateDialog = page.getByRole('alertdialog');
+    await expect(activateDialog).toBeVisible();
+    await activateDialog.getByRole('button', { name: 'Kích hoạt cơ sở' }).click();
+
+    await expect(activateDialog).toHaveCount(0);
+    await expect(activeRow.locator('td').nth(1)).toHaveText('Hoạt động');
+    expect(platformState.activateCalls).toEqual(['t-active-cycle']);
+
+    // 4. Invalid transition (409 TENANT_019): mutate status out-of-band to SUSPENDED while UI shows ACTIVE.
+    platformState.tenants[1].status = 'SUSPENDED';
+    await activeRow.getByRole('button', { name: 'Tạm ngưng', exact: true }).click();
+    const conflictDialog = page.getByRole('alertdialog');
+    await expect(conflictDialog).toBeVisible();
+    await conflictDialog.getByRole('button', { name: 'Tạm ngưng cơ sở' }).click();
+
+    const errorAlert = conflictDialog.getByRole('alert');
+    await expect(errorAlert).toBeVisible();
+    await expect(errorAlert).not.toContainText('TENANT_019');
+  });
 });

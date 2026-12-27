@@ -698,4 +698,205 @@ test.describe('Tenant Administrator Portal E2E', () => {
       page.getByRole('region', { name: 'Bảng dữ liệu xếp hạng nhân sự' })
     ).toHaveAttribute('tabindex', '0');
   });
+
+  test('manages reception points (create, status toggle, static QR fetch and rotation) on /tenant/reception-points', async ({
+    page,
+  }) => {
+    tenantState.receptionPoints = [
+      {
+        id: 'rp-static-1',
+        pointCode: 'RP-STATIC',
+        pointName: 'Quầy Sảnh B',
+        locationLabel: 'Tầng 1 - Sảnh B',
+        serviceId: null,
+        serviceCode: null,
+        serviceName: null,
+        qrMode: 'STATIC',
+        rotationSeconds: null,
+        status: 'ACTIVE',
+        createdAt: '2026-12-20T08:00:00Z',
+        updatedAt: '2026-12-20T08:00:00Z',
+      },
+    ];
+    tenantState.receptionPointQrTokens.set('rp-static-1', 'qr-tok-RP-STATIC-v1');
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL('**/pk-alpha/tenant');
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/reception-points`);
+
+    await expect(page.getByText('Quầy Sảnh B')).toBeVisible();
+
+    // 1. Create a new STATIC reception point.
+    await page.getByRole('button', { name: 'Tạo điểm tiếp đón' }).click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+    await drawer.locator('#rp-pointCode').fill('RP-NEW');
+    await drawer.locator('#rp-pointName').fill('Quầy Khám Nhanh');
+    await drawer.locator('#rp-locationLabel').fill('Tầng 2 - Khu C');
+    await drawer.locator('#rp-qrMode').selectOption('STATIC');
+    await drawer.getByRole('button', { name: 'Tạo điểm tiếp đón' }).click();
+
+    await expect(drawer).toHaveCount(0);
+    await expect(page.getByRole('table').getByText('Quầy Khám Nhanh')).toBeVisible();
+
+    // 2. View QR for static point and rotate static QR token.
+    await page.getByRole('button', { name: 'Xem QR Quầy Sảnh B' }).click();
+    await expect(page.getByRole('button', { name: 'Làm mới mã QR' })).toBeVisible();
+
+    const rotateResponsePromise = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'POST' &&
+        new URL(res.url()).pathname === '/api/tenant/reception-points/rp-static-1/rotate-static-qr'
+    );
+    await page.getByRole('button', { name: 'Làm mới mã QR' }).click();
+    const rotateConfirm = page.getByRole('alertdialog');
+    await expect(rotateConfirm).toBeVisible();
+    await rotateConfirm.getByRole('button', { name: 'Làm mới mã QR' }).click();
+
+    const rotateResponse = await rotateResponsePromise;
+    expect(rotateResponse.status()).toBe(200);
+    const rotatePayload = (await rotateResponse.json()) as {
+      success: boolean;
+      data?: { qrToken?: string; checkInUrl?: string };
+    };
+    expect(rotatePayload.success).toBe(true);
+    expect(rotatePayload.data?.qrToken).toBe('qr-tok-RP-STATIC-v2');
+    expect(rotatePayload.data?.checkInUrl).toContain('qr-tok-RP-STATIC-v2');
+    await expect(rotateConfirm).toHaveCount(0);
+    expect(tenantState.receptionPointQrRotateCount.get('rp-static-1')).toBe(2);
+
+    // 3. Deactivate and reactivate the newly created reception point.
+    await page.getByRole('button', { name: 'Đóng điểm tiếp đón Quầy Khám Nhanh' }).click();
+    const deactivateDialog = page.getByRole('alertdialog');
+    await expect(deactivateDialog).toBeVisible();
+    await deactivateDialog.getByRole('button', { name: 'Đóng điểm tiếp đón' }).click();
+
+    const reopenedButton = page.getByRole('button', {
+      name: 'Mở lại điểm tiếp đón Quầy Khám Nhanh',
+    });
+    await expect(reopenedButton).toBeVisible();
+    await reopenedButton.click();
+    await expect(
+      page.getByRole('button', { name: 'Đóng điểm tiếp đón Quầy Khám Nhanh' })
+    ).toBeVisible();
+  });
+
+  test('configures and deletes Tenant SSO IdP on /tenant/sso and renders Widget integration on /tenant/widget', async ({
+    page,
+  }) => {
+    tenantState.idpMockEnabled = true;
+    tenantState.idpConfig = null;
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL('**/pk-alpha/tenant');
+
+    // 1. /tenant/sso: unconfigured -> configure -> verify active -> delete -> unconfigured.
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/sso`);
+    await expect(page.getByText('Chưa cấu hình nhà cung cấp danh tính')).toBeVisible();
+
+    await page.locator('#displayName').fill('Đăng nhập Google Nội bộ');
+    await page.locator('#clientId').fill('pk-alpha-google-client');
+    await page.locator('#clientSecret').fill('super-secret-value-123');
+    await page.locator('#emailDomain').fill('pk-alpha.vn');
+    await page.getByRole('button', { name: 'Lưu cấu hình' }).click();
+
+    await expect(page.getByText('Đăng nhập Google Nội bộ')).toBeVisible();
+    await expect(page.getByText('pk-alpha-google-client')).toBeVisible();
+    expect(tenantState.idpConfig).toMatchObject({
+      displayName: 'Đăng nhập Google Nội bộ',
+      clientId: 'pk-alpha-google-client',
+    });
+
+    await page.getByRole('button', { name: 'Gỡ nhà cung cấp danh tính' }).click();
+    const deleteDialog = page.getByRole('alertdialog');
+    await expect(deleteDialog).toBeVisible();
+    await deleteDialog.getByRole('button', { name: 'Xác nhận gỡ cấu hình' }).click();
+
+    await expect(page.getByText('Chưa cấu hình nhà cung cấp danh tính')).toBeVisible();
+    expect(tenantState.idpConfig).toBeNull();
+
+    // 2. /tenant/widget: renders enabled widget state, public key, allowed origins, and iframe snippet.
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/widget`);
+    await expect(page.getByRole('heading', { name: 'Tích hợp Widget đặt lịch' })).toBeVisible();
+    await expect(page.getByText('Đã kích hoạt bởi hỗ trợ nền tảng')).toBeVisible();
+    await expect(page.getByText('nt_pub_pk_alpha_e2e')).toBeVisible();
+    await expect(page.getByText('https://portal.business.vn')).toBeVisible();
+    await expect(page.getByTestId('widget-iframe-snippet')).toContainText('/pk-alpha/widget');
+  });
+
+  test('displays paginated feedback monitor on /tenant/feedback and supports template editing and manual reminder sweeps on /tenant/notifications', async ({
+    page,
+  }) => {
+    tenantState.feedbackSummary = {
+      totalFeedbacks: 23,
+      averageRating: 4.3,
+      csatPercentage: 87,
+      negativeCount: 2,
+      ratingDistribution: { '5': 14, '4': 6, '3': 1, '2': 1, '1': 1 },
+    };
+    tenantState.feedbackRows = Array.from(Array(23).keys(), (index) => {
+      const seq = String(index + 1).padStart(3, '0');
+      const isNegative = index === 0;
+      return {
+        id: `fb-${seq}`,
+        ticketId: `tkt-${seq}`,
+        ticketCode: `F${seq}`,
+        customerName: `Khách đánh giá ${seq}`,
+        customerPhone: `0901000${seq}`,
+        serviceId: 'svc-1',
+        serviceName: 'Khám tổng quát',
+        providerId: 'sp-1',
+        providerName: 'Bác sĩ Lan',
+        ratingScore: isNegative ? 2 : 5,
+        criteriaRatings: { service_attitude: isNegative ? 2 : 5 },
+        comment: isNegative ? 'Chờ hơi lâu' : `Rất hài lòng lượt ${seq}`,
+        negativeFlag: isNegative,
+        createdAt: '2026-12-20T09:00:00Z',
+      };
+    });
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL('**/pk-alpha/tenant');
+
+    // 1. /tenant/feedback: summary strip + page 1 -> page 2 pagination.
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/feedback`);
+    await expect(page.getByTestId('feedback-summary-strip')).toBeVisible();
+    await expect(page.getByTestId('feedback-summary-total')).toHaveText('23');
+    await expect(page.getByTestId('feedback-summary-negative')).toHaveText('2');
+    await expect(page.getByText('Khách đánh giá 001')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Trang tiếp' }).click();
+    await expect.poll(() => page.url()).toContain('page=2');
+    await expect(page.getByText('Khách đánh giá 021')).toBeVisible();
+    await expect(page.getByText('Khách đánh giá 001')).toHaveCount(0);
+
+    // 2. /tenant/notifications: select editable APT_REMINDER_24H template, save edits, and run manual reminder sweep.
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/notifications`);
+    await page.getByTestId('template-option-APT_REMINDER_24H').click();
+    await expect(page.getByTestId('template-editor')).toHaveAttribute('data-readonly', 'false');
+
+    await page
+      .locator('#notification-template-subject')
+      .fill('Nhắc lịch hẹn {{service_name}} ngày mai');
+    await page
+      .locator('#notification-template-body')
+      .fill('Xin chào {{customer_name}}, vui lòng đến đúng giờ cho lịch hẹn {{appointment_code}}.');
+    await page.getByRole('button', { name: 'Lưu mẫu thông báo' }).click();
+
+    await expect(page.getByTestId('template-save-status')).toBeVisible();
+    expect(tenantState.templateUpdateCalls).toHaveLength(1);
+    expect(tenantState.templateUpdateCalls[0]).toMatchObject({
+      templateCode: 'APT_REMINDER_24H',
+    });
+
+    await page.getByTestId('reminder-sweep-button').click();
+    const sweepDialog = page.getByRole('alertdialog');
+    await expect(sweepDialog).toBeVisible();
+    await sweepDialog.getByRole('button', { name: /nhắc lịch/i }).click();
+
+    await expect(page.getByTestId('reminder-result')).toBeVisible();
+    await expect(page.getByTestId('reminder-result')).toContainText('4');
+    await expect(page.getByTestId('reminder-result')).toContainText('2');
+    expect(tenantState.reminderRunCalls).toBe(1);
+  });
 });

@@ -79,6 +79,54 @@ export interface MockNotificationLog {
   sentAt: string;
 }
 
+export interface MockTenantReceptionPoint {
+  id: string;
+  pointCode: string;
+  pointName: string;
+  locationLabel: string | null;
+  serviceId: string | null;
+  serviceCode: string | null;
+  serviceName: string | null;
+  qrMode: 'DYNAMIC' | 'STATIC';
+  rotationSeconds: number | null;
+  status: 'ACTIVE' | 'INACTIVE';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MockTenantIdpConfig {
+  providerId: string;
+  displayName: string;
+  clientId: string;
+  emailDomains: string[];
+  enabled: boolean;
+}
+
+export interface MockTenantFeedbackSummary {
+  totalFeedbacks: number;
+  averageRating: number;
+  csatPercentage: number;
+  negativeCount: number;
+  ratingDistribution: Record<string, number>;
+}
+
+export interface MockTenantFeedbackItem {
+  id: string;
+  ticketId: string | null;
+  ticketCode: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  serviceId: string | null;
+  serviceName: string | null;
+  providerId: string | null;
+  providerName: string | null;
+  ratingScore: number;
+  criteriaRatings: Record<string, unknown>;
+  comment: string | null;
+  negativeFlag: boolean;
+  createdAt: string | null;
+}
+
 export interface TenantAdminMockState {
   overview: Record<string, unknown>;
   services: MockTenantService[];
@@ -89,6 +137,17 @@ export interface TenantAdminMockState {
   templates: MockNotificationTemplate[];
   notificationLogs: MockNotificationLog[];
   staffLeaderboard: Array<Record<string, unknown>>;
+  receptionPoints: MockTenantReceptionPoint[];
+  receptionPointSeq: number;
+  receptionPointQrTokens: Map<string, string>;
+  receptionPointQrRotateCount: Map<string, number>;
+  idpMockEnabled: boolean;
+  idpConfig: MockTenantIdpConfig | null;
+  feedbackSummary: MockTenantFeedbackSummary | null;
+  feedbackRows: MockTenantFeedbackItem[] | null;
+  templateUpdateCalls: Array<{ templateCode: string; body: Record<string, unknown> }>;
+  reminderRunCalls: number;
+  reminderRunSummary: { reminders24hSent: number; reminders1hSent: number; failedCount: number };
   serviceListQueries: string[];
   staffListQueries: string[];
   staffDeleteQueries: string[];
@@ -170,6 +229,17 @@ export function createTenantAdminMockState(): TenantAdminMockState {
     templates: createDefaultTemplates(),
     notificationLogs: [],
     staffLeaderboard: [],
+    receptionPoints: [],
+    receptionPointSeq: 10,
+    receptionPointQrTokens: new Map(),
+    receptionPointQrRotateCount: new Map(),
+    idpMockEnabled: false,
+    idpConfig: null,
+    feedbackSummary: null,
+    feedbackRows: null,
+    templateUpdateCalls: [],
+    reminderRunCalls: 0,
+    reminderRunSummary: { reminders24hSent: 4, reminders1hSent: 2, failedCount: 0 },
     serviceListQueries: [],
     staffListQueries: [],
     staffDeleteQueries: [],
@@ -191,6 +261,17 @@ export function resetTenantAdminMockState(state: TenantAdminMockState): void {
   state.templates = createDefaultTemplates();
   state.notificationLogs = [];
   state.staffLeaderboard = [];
+  state.receptionPoints = [];
+  state.receptionPointSeq = 10;
+  state.receptionPointQrTokens.clear();
+  state.receptionPointQrRotateCount.clear();
+  state.idpMockEnabled = false;
+  state.idpConfig = null;
+  state.feedbackSummary = null;
+  state.feedbackRows = null;
+  state.templateUpdateCalls = [];
+  state.reminderRunCalls = 0;
+  state.reminderRunSummary = { reminders24hSent: 4, reminders1hSent: 2, failedCount: 0 };
   state.serviceListQueries = [];
   state.staffListQueries = [];
   state.staffDeleteQueries = [];
@@ -586,10 +667,297 @@ export function createMockTenantAdminRoutes(tenantState: TenantAdminMockState): 
         return true;
       }
 
+      const templatePutMatch = /^\/api\/v1\/notifications\/templates\/([^/]+)$/.exec(pathName);
+      if (request.method === 'PUT' && templatePutMatch) {
+        const templateCode = decodeURIComponent(templatePutMatch[1]);
+        const body = await readJsonBody(request);
+        tenantState.templateUpdateCalls.push({ templateCode, body });
+        const target = tenantState.templates.find((item) => item.templateCode === templateCode);
+        if (!target) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'NOTIF_001',
+            message: 'Template not found',
+          });
+          return true;
+        }
+        if (typeof body.templateName === 'string') {
+          target.templateName = body.templateName;
+        }
+        if (typeof body.subjectTemplate === 'string' || body.subjectTemplate === null) {
+          target.subjectTemplate = body.subjectTemplate;
+        }
+        if (typeof body.bodyTemplate === 'string') {
+          target.bodyTemplate = body.bodyTemplate;
+        }
+        target.id = target.id ?? `tpl-${templateCode.toLowerCase()}`;
+        target.customized = true;
+        target.updatedAt = new Date().toISOString();
+        writeJson(response, 200, { success: true, data: target });
+        return true;
+      }
+
+      if (request.method === 'POST' && pathName === '/api/v1/notifications/reminders/run') {
+        tenantState.reminderRunCalls += 1;
+        writeJson(response, 200, {
+          success: true,
+          data: tenantState.reminderRunSummary,
+        });
+        return true;
+      }
+
       if (request.method === 'GET' && pathName === '/api/v1/notifications/logs') {
         const page = Number(requestUrl.searchParams.get('page') ?? '0');
         const size = Number(requestUrl.searchParams.get('size') ?? '20');
         writeJson(response, 200, buildPageEnvelope(tenantState.notificationLogs, page, size));
+        return true;
+      }
+
+      // Reception points CRUD, status toggle, QR fetch & static QR rotation
+      if (request.method === 'GET' && pathName === '/api/v1/check-in/reception-points') {
+        writeJson(response, 200, { success: true, data: tenantState.receptionPoints });
+        return true;
+      }
+
+      if (request.method === 'POST' && pathName === '/api/v1/check-in/reception-points') {
+        const body = await readJsonBody(request);
+        const pointCode =
+          typeof body.pointCode === 'string' ? body.pointCode.trim().toUpperCase() : '';
+        if (tenantState.receptionPoints.some((item) => item.pointCode === pointCode)) {
+          writeJson(response, 409, {
+            success: false,
+            errorCode: 'CHECKIN_006',
+            message: 'Duplicate reception point code',
+          });
+          return true;
+        }
+        tenantState.receptionPointSeq += 1;
+        const now = new Date().toISOString();
+        const qrMode = body.qrMode === 'STATIC' ? 'STATIC' : 'DYNAMIC';
+        const matchedService =
+          typeof body.serviceId === 'string' && body.serviceId
+            ? tenantState.services.find((svc) => svc.id === body.serviceId)
+            : undefined;
+        const created: MockTenantReceptionPoint = {
+          id: `rp-${tenantState.receptionPointSeq}`,
+          pointCode: pointCode || `RP-${tenantState.receptionPointSeq}`,
+          pointName:
+            typeof body.pointName === 'string' ? body.pointName.trim() : 'Điểm tiếp đón mới',
+          locationLabel:
+            typeof body.locationLabel === 'string' && body.locationLabel.trim()
+              ? body.locationLabel.trim()
+              : null,
+          serviceId: matchedService?.id ?? null,
+          serviceCode: matchedService?.serviceCode ?? null,
+          serviceName: matchedService?.serviceName ?? null,
+          qrMode,
+          rotationSeconds:
+            qrMode === 'DYNAMIC' && typeof body.rotationSeconds === 'number'
+              ? body.rotationSeconds
+              : null,
+          status: 'ACTIVE',
+          createdAt: now,
+          updatedAt: now,
+        };
+        tenantState.receptionPoints.push(created);
+        tenantState.receptionPointQrTokens.set(created.id, `qr-tok-${created.pointCode}-v1`);
+        writeJson(response, 201, { success: true, data: created });
+        return true;
+      }
+
+      const rpStatusMatch = /^\/api\/v1\/check-in\/reception-points\/([^/]+)\/status$/.exec(
+        pathName
+      );
+      if (request.method === 'PATCH' && rpStatusMatch) {
+        const pointId = decodeURIComponent(rpStatusMatch[1]);
+        const target = tenantState.receptionPoints.find((item) => item.id === pointId);
+        if (!target) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'CHECKIN_005',
+            message: 'Reception point not found',
+          });
+          return true;
+        }
+        const body = await readJsonBody(request);
+        if (body.status === 'ACTIVE' || body.status === 'INACTIVE') {
+          target.status = body.status;
+          target.updatedAt = new Date().toISOString();
+        }
+        writeJson(response, 200, { success: true, data: target });
+        return true;
+      }
+
+      const rpQrMatch = /^\/api\/v1\/check-in\/reception-points\/([^/]+)\/qr$/.exec(pathName);
+      if (request.method === 'GET' && rpQrMatch) {
+        const pointId = decodeURIComponent(rpQrMatch[1]);
+        const target = tenantState.receptionPoints.find((item) => item.id === pointId);
+        if (!target) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'CHECKIN_005',
+            message: 'Reception point not found',
+          });
+          return true;
+        }
+        if (target.status !== 'ACTIVE') {
+          writeJson(response, 400, {
+            success: false,
+            errorCode: 'CHECKIN_008',
+            message: 'Reception point is inactive',
+          });
+          return true;
+        }
+        const qrToken =
+          tenantState.receptionPointQrTokens.get(target.id) ?? `qr-tok-${target.pointCode}-v1`;
+        tenantState.receptionPointQrTokens.set(target.id, qrToken);
+        const now = new Date();
+        writeJson(response, 200, {
+          success: true,
+          data: {
+            receptionPointId: target.id,
+            pointCode: target.pointCode,
+            pointName: target.pointName,
+            locationLabel: target.locationLabel,
+            tenantCode: 'pk-alpha',
+            serviceId: target.serviceId,
+            serviceCode: target.serviceCode,
+            serviceName: target.serviceName,
+            qrMode: target.qrMode,
+            qrToken,
+            checkInUrl: `/pk-alpha/check-in?token=${encodeURIComponent(qrToken)}`,
+            rotationSeconds: target.rotationSeconds,
+            issuedAt: now.toISOString(),
+            expiresAt:
+              target.qrMode === 'DYNAMIC'
+                ? new Date(now.getTime() + (target.rotationSeconds ?? 60) * 1000).toISOString()
+                : null,
+            remainingSeconds: target.qrMode === 'DYNAMIC' ? (target.rotationSeconds ?? 60) : null,
+          },
+        });
+        return true;
+      }
+
+      const rpRotateMatch =
+        /^\/api\/v1\/check-in\/reception-points\/([^/]+)\/rotate-static-qr$/.exec(pathName);
+      if (request.method === 'POST' && rpRotateMatch) {
+        const pointId = decodeURIComponent(rpRotateMatch[1]);
+        const target = tenantState.receptionPoints.find((item) => item.id === pointId);
+        if (!target) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'CHECKIN_005',
+            message: 'Reception point not found',
+          });
+          return true;
+        }
+        if (target.qrMode !== 'STATIC') {
+          writeJson(response, 400, {
+            success: false,
+            errorCode: 'CHECKIN_009',
+            message: 'Static QR rotation is only supported for STATIC reception points',
+          });
+          return true;
+        }
+        const nextCount = (tenantState.receptionPointQrRotateCount.get(target.id) ?? 1) + 1;
+        tenantState.receptionPointQrRotateCount.set(target.id, nextCount);
+        const qrToken = `qr-tok-${target.pointCode}-v${nextCount}`;
+        tenantState.receptionPointQrTokens.set(target.id, qrToken);
+        writeJson(response, 200, {
+          success: true,
+          data: {
+            receptionPointId: target.id,
+            pointCode: target.pointCode,
+            pointName: target.pointName,
+            locationLabel: target.locationLabel,
+            tenantCode: 'pk-alpha',
+            serviceId: target.serviceId,
+            serviceCode: target.serviceCode,
+            serviceName: target.serviceName,
+            qrMode: target.qrMode,
+            qrToken,
+            checkInUrl: `/pk-alpha/check-in?token=${encodeURIComponent(qrToken)}`,
+            rotationSeconds: null,
+            issuedAt: new Date().toISOString(),
+            expiresAt: null,
+            remainingSeconds: null,
+          },
+        });
+        return true;
+      }
+
+      // Tenant SSO / Identity Provider configuration (gated to avoid shadowing audit routes)
+      if (
+        pathName === '/api/v1/auth/idp' &&
+        (tenantState.idpMockEnabled || tenantState.idpConfig !== null)
+      ) {
+        if (request.method === 'GET') {
+          if (!tenantState.idpConfig) {
+            writeJson(response, 404, {
+              success: false,
+              errorCode: 'ADMIN_008',
+              message: 'Identity Provider not configured',
+            });
+            return true;
+          }
+          writeJson(response, 200, { success: true, data: tenantState.idpConfig });
+          return true;
+        }
+
+        if (request.method === 'POST') {
+          const body = await readJsonBody(request);
+          tenantState.idpConfig = {
+            providerId:
+              typeof body.providerType === 'string' ? body.providerType.toLowerCase() : 'google',
+            displayName:
+              typeof body.displayName === 'string' ? body.displayName : 'Đăng nhập Google',
+            clientId: typeof body.clientId === 'string' ? body.clientId : 'pk-alpha-google-0001',
+            emailDomains: [typeof body.emailDomain === 'string' ? body.emailDomain : 'pk-alpha.vn'],
+            enabled: true,
+          };
+          writeJson(response, 200, { success: true, data: tenantState.idpConfig });
+          return true;
+        }
+
+        if (request.method === 'DELETE') {
+          tenantState.idpConfig = null;
+          writeJson(response, 200, {
+            success: true,
+            data: { configured: false, config: null },
+          });
+          return true;
+        }
+      }
+
+      // Tenant Feedback monitor (gated to avoid shadowing audit routes)
+      if (
+        request.method === 'GET' &&
+        pathName === '/api/v1/feedbacks/summary' &&
+        tenantState.feedbackSummary !== null
+      ) {
+        writeJson(response, 200, { success: true, data: tenantState.feedbackSummary });
+        return true;
+      }
+
+      if (
+        request.method === 'GET' &&
+        pathName === '/api/v1/feedbacks' &&
+        tenantState.feedbackRows !== null
+      ) {
+        const page = Number(requestUrl.searchParams.get('page') ?? '0');
+        const size = Number(requestUrl.searchParams.get('size') ?? '20');
+        const ratingParam = requestUrl.searchParams.get('ratingScore');
+        const negativeOnly = requestUrl.searchParams.get('negativeOnly') === 'true';
+        const filtered = tenantState.feedbackRows.filter((row) => {
+          if (ratingParam && row.ratingScore !== Number(ratingParam)) {
+            return false;
+          }
+          if (negativeOnly && !row.negativeFlag) {
+            return false;
+          }
+          return true;
+        });
+        writeJson(response, 200, buildPageEnvelope(filtered, page, size));
         return true;
       }
 

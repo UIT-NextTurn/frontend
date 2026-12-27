@@ -511,4 +511,96 @@ test.describe('Counter Staff Portal E2E', () => {
       await page.screenshot({ path: '/tmp/counter-strip-1280-error.png' });
     }
   });
+
+  test('reschedules and cancels confirmed appointments on /counter/intake and surfaces domain errors without raw codes', async ({
+    page,
+  }) => {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    servers.state.allowTodaySlots = true;
+    counterState.receptionPoints = [DEFAULT_RECEPTION_POINT];
+    counterState.appointments = [
+      {
+        id: 'appt-c-101',
+        appointmentCode: 'APT-20261220-0101',
+        serviceId: 'svc-1',
+        serviceCode: 'SVC-0001',
+        serviceName: 'Khám tổng quát',
+        slotId: `slot-${todayUtc}-0900`,
+        workDate: todayUtc,
+        slotStart: '09:00:00',
+        slotEnd: '09:30:00',
+        customerName: 'Nguyễn Đổi Giờ',
+        customerPhone: '0901112233',
+        customerEmail: 'doigio@example.vn',
+        status: 'CONFIRMED',
+      },
+      {
+        id: 'appt-c-102',
+        appointmentCode: 'APT-20261220-0102',
+        serviceId: 'svc-1',
+        serviceCode: 'SVC-0001',
+        serviceName: 'Khám tổng quát',
+        slotId: `slot-${todayUtc}-0900`,
+        workDate: todayUtc,
+        slotStart: '09:00:00',
+        slotEnd: '09:30:00',
+        customerName: 'Trần Hủy Hẹn',
+        customerPhone: '0904445566',
+        customerEmail: 'huyhen@example.vn',
+        status: 'CONFIRMED',
+      },
+    ];
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-counter-staff`);
+    await page.waitForURL('**/pk-alpha/counter');
+    await page.goto(`${servers.baseUrl}/pk-alpha/counter/intake`);
+    await expect(page.getByTestId('counter-intake-screen')).toBeVisible();
+
+    // 1. Reschedule APT-20261220-0101 to the 10:00 - 10:30 slot.
+    const rescheduleRow = page.getByTestId('appointment-row-APT-20261220-0101');
+    await expect(rescheduleRow).toBeVisible();
+    await rescheduleRow.getByRole('button', { name: 'Đổi khung giờ' }).click();
+
+    const rescheduleSelect = page.locator('#reschedule-slot-appt-c-101');
+    await expect(rescheduleSelect).toBeVisible();
+    await expect(rescheduleSelect.locator('option')).toHaveCount(3);
+    await rescheduleSelect.selectOption(`slot-${todayUtc}-1000`);
+    await page.getByRole('button', { name: 'Xác nhận đổi khung giờ' }).click();
+
+    await expect(page.getByTestId('row-feedback-appt-c-101')).toBeVisible();
+    await expect.poll(() => counterState.appointmentRescheduleCalls.length).toBe(1);
+    expect(counterState.appointmentRescheduleCalls[0]).toMatchObject({
+      appointmentId: 'appt-c-101',
+      body: { newSlotId: `slot-${todayUtc}-1000` },
+    });
+
+    // 2. Cancel error handling: 409 APPT_004 surfaces Vietnamese feedback without leaking raw code.
+    counterState.appointmentMutationFailures.set('appt-c-102', {
+      status: 409,
+      errorCode: 'APPT_004',
+      message: 'Appointment cannot be cancelled after check-in',
+    });
+
+    const cancelRow = page.getByTestId('appointment-row-APT-20261220-0102');
+    await expect(cancelRow).toBeVisible();
+    await cancelRow.getByRole('button', { name: 'Hủy lịch hẹn' }).click();
+    await page.locator('#cancel-reason-appt-c-102').fill('Khách báo bận đột xuất');
+    await page.getByRole('button', { name: 'Xác nhận hủy' }).click();
+
+    const cancelFeedback = page.getByTestId('row-feedback-appt-c-102');
+    await expect(cancelFeedback).toBeVisible();
+    await expect(cancelFeedback).not.toContainText('APPT_004');
+    expect(counterState.appointmentCancelCalls).toHaveLength(1);
+
+    // 3. Clear simulated error and confirm cancellation succeeds.
+    counterState.appointmentMutationFailures.delete('appt-c-102');
+    await page.getByRole('button', { name: 'Xác nhận hủy' }).click();
+
+    await expect.poll(() => counterState.appointmentCancelCalls.length).toBe(2);
+    expect(counterState.appointmentCancelCalls[1]).toMatchObject({
+      appointmentId: 'appt-c-102',
+      body: { cancellationReason: 'Khách báo bận đột xuất' },
+    });
+    await expect(page.getByTestId('row-feedback-appt-c-102')).toBeVisible();
+  });
 });

@@ -477,4 +477,86 @@ test.describe('Lobby Display, QR Check-in, and Perforated Queue Ticket E2E', () 
     expect(ticketLedgerRaw).toBeTruthy();
     expect(ticketLedgerRaw).not.toContain('fb-tok-105');
   });
+
+  test('submits customer feedback on /feedback/[token] and handles 409 FEEDBACK_003 and 404 FEEDBACK_001', async ({
+    page,
+  }) => {
+    servers.state.feedbackForms.set('fb-tok-valid', {
+      ticketCode: 'A108',
+      serviceName: 'Khám tổng quát',
+      providerName: 'Bác sĩ Lan',
+      tenantName: 'Phòng khám Alpha',
+      completedAt: '2026-12-20T09:30:00Z',
+    });
+
+    // 1. Valid feedback token: render form, submit 5-star rating + comment, verify confirmation.
+    await page.goto(`${servers.baseUrl}/pk-alpha/feedback/fb-tok-valid`);
+    await expect(page.getByText('Khám tổng quát')).toBeVisible();
+    await expect(page.getByText('A108')).toBeVisible();
+
+    await page.getByRole('radio', { name: '5 sao - Rất hài lòng' }).click();
+    await page.getByRole('textbox').fill('Bác sĩ tư vấn rất tận tình và chu đáo.');
+    await page.getByRole('button', { name: 'Gửi đánh giá' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Cảm ơn bạn đã đánh giá' })).toBeVisible();
+    expect(servers.state.feedbackSubmitCalls).toHaveLength(1);
+    expect(servers.state.feedbackSubmitCalls[0]).toMatchObject({
+      token: 'fb-tok-valid',
+      body: {
+        ratingScore: 5,
+        comment: 'Bác sĩ tư vấn rất tận tình và chu đáo.',
+      },
+    });
+
+    // 2. Reloading the same submitted token triggers 409 FEEDBACK_003 already-submitted state.
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: 'Bạn đã gửi đánh giá cho lượt phục vụ này' })
+    ).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('FEEDBACK_003');
+
+    // 3. Unknown token triggers 404 FEEDBACK_001 invalid-link state without leaking raw code.
+    await page.goto(`${servers.baseUrl}/pk-alpha/feedback/fb-tok-unknown`);
+    await expect(
+      page.getByRole('heading', { name: 'Không tìm thấy liên kết đánh giá' })
+    ).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('FEEDBACK_001');
+  });
+
+  test('recovers active Queue Tickets by phone on /tickets/recover and handles empty 404 TICKET_009 state', async ({
+    page,
+  }) => {
+    const activeTicket = buildPublicTicket('A205', {
+      status: 'WAITING',
+      serviceId: 'svc-1',
+      serviceCode: 'SVC-0001',
+      serviceName: 'Khám tổng quát',
+    });
+    servers.state.tickets.set('A205', activeTicket);
+    servers.state.ticketRecoverByPhone.set('0908889999', ['A205']);
+
+    await page.goto(`${servers.baseUrl}/pk-alpha/tickets/recover`);
+
+    // 1. Phone with no active tickets -> 404 TICKET_009 renders empty recovery state without raw code.
+    const phoneInput = page.locator('#recover-phone');
+    await phoneInput.fill('0900001111');
+    await page.getByRole('button', { name: 'Tìm phiếu đang hoạt động' }).click();
+
+    await expect(page.locator('[data-recover-empty="true"]')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('TICKET_009');
+
+    // 2. Phone with active ticket -> lists ticket with Mở phiếu link to /pk-alpha/tickets/A205.
+    await phoneInput.fill('0908889999');
+    await page.getByRole('button', { name: 'Tìm phiếu đang hoạt động' }).click();
+
+    const resultList = page.locator('[data-recovered-ticket-list="true"]');
+    await expect(resultList).toBeVisible();
+    await expect(resultList).toContainText('A205');
+    const openLink = resultList.getByRole('link', { name: 'Mở phiếu' });
+    await expect(openLink).toHaveAttribute('href', '/pk-alpha/tickets/A205');
+
+    await openLink.click();
+    await page.waitForURL('**/pk-alpha/tickets/A205');
+    await expect(page.locator('[data-ticket-hero-code="true"]')).toHaveText('A205');
+  });
 });

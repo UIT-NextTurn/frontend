@@ -76,12 +76,17 @@ function createInitialMockState(): MockBackendState {
     specialists: [],
     slotServicePointMap: {},
     noSlotDates: new Set(),
+    allowTodaySlots: false,
     otpSendCalls: [],
     otpVerifyCalls: [],
     holdCalls: [],
     createAppointmentCalls: [],
     appointmentLookupFailCodes: new Set(),
     appointmentLookupCalls: [],
+    feedbackForms: new Map(),
+    feedbackFailures: new Map(),
+    feedbackSubmittedTokens: new Set(),
+    feedbackSubmitCalls: [],
     receptionPointsByToken: new Map(),
     expiredCheckInSubmitTokens: new Set(),
     walkInDuplicatePhones: new Map(),
@@ -117,12 +122,17 @@ function resetMockState(state: MockBackendState): void {
   state.specialists = [];
   state.slotServicePointMap = {};
   state.noSlotDates.clear();
+  state.allowTodaySlots = false;
   state.otpSendCalls = [];
   state.otpVerifyCalls = [];
   state.holdCalls = [];
   state.createAppointmentCalls = [];
   state.appointmentLookupFailCodes.clear();
   state.appointmentLookupCalls = [];
+  state.feedbackForms.clear();
+  state.feedbackFailures.clear();
+  state.feedbackSubmittedTokens.clear();
+  state.feedbackSubmitCalls = [];
   state.receptionPointsByToken.clear();
   state.expiredCheckInSubmitTokens.clear();
   state.walkInDuplicatePhones.clear();
