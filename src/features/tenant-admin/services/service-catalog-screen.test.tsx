@@ -251,4 +251,42 @@ describe('ServiceCatalogScreen', () => {
       expect(onUrlUpdate).toHaveBeenCalled();
     });
   });
+
+  it('renders QueryErrorBanner with inline retry on fetch failure and recovers', async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+
+    jest.spyOn(global, 'fetch').mockImplementation(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response(
+          JSON.stringify({ success: false, message: 'Không thể tải danh mục dịch vụ.' }),
+          { status: 500, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            items: [],
+            page: 1,
+            size: 20,
+            totalElements: 0,
+            totalPages: 0,
+            clamped: false,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    });
+
+    renderWithProviders(<ServiceCatalogScreen tenantSlug="pk-alpha" />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không thể tải danh mục dịch vụ.');
+
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Chưa có dịch vụ nào được tạo.')).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
 });

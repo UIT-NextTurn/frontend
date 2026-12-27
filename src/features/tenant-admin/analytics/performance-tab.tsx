@@ -1,7 +1,7 @@
 'use client';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { KpiGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import {
@@ -27,6 +27,8 @@ export interface PerformanceTabProps {
   analytics: ServicePerformanceAnalytics | undefined;
   isLoading: boolean;
   errorMessage: string | null;
+  onRetry?: () => void;
+  isRetrying?: boolean;
 }
 
 function OvertimeAlertsSection({ alerts }: { alerts: ReadonlyArray<CounterOvertimeAlert> }) {
@@ -230,12 +232,21 @@ function StaffLeaderboardTable({ rows }: { rows: ReadonlyArray<StaffLeaderboardR
  * Tab 2 (`Hiệu suất dịch vụ và nhân sự`) visualising service duration variance,
  * counter overtime alerts, hourly serve trend, and the defensively sorted staff leaderboard.
  */
-export function PerformanceTab({ analytics, isLoading, errorMessage }: PerformanceTabProps) {
+export function PerformanceTab({
+  analytics,
+  isLoading,
+  errorMessage,
+  onRetry,
+  isRetrying,
+}: PerformanceTabProps) {
   if (errorMessage) {
     return (
-      <Alert variant="destructive" data-testid="performance-error">
-        <AlertDescription>{errorMessage}</AlertDescription>
-      </Alert>
+      <QueryErrorBanner
+        message={errorMessage}
+        onRetry={onRetry}
+        isRetrying={isRetrying}
+        data-testid="performance-error"
+      />
     );
   }
 

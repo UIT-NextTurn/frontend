@@ -244,4 +244,85 @@ describe('TenantLifecycleScreen', () => {
     expect(pendingTab).toHaveAttribute('aria-controls', pendingPanel.id);
     expect(allTab).not.toHaveAttribute('aria-controls');
   });
+
+  it('shows QueryErrorBanner with inline retry on /api/admin/tenants 500 and hides empty-table message', async () => {
+    const user = userEvent.setup();
+    let listAttempts = 0;
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('limit=1')) {
+        return new Response(
+          JSON.stringify({ success: true, data: { totalElements: 0, items: [] } }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      listAttempts += 1;
+      if (listAttempts === 1) {
+        return new Response(JSON.stringify({ success: false, message: 'Server error' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify(makeTenantsListPayload()), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderScreen();
+
+    const errorBanner = await screen.findByTestId('tenant-list-error');
+    expect(errorBanner).toHaveAttribute('role', 'alert');
+    expect(errorBanner).toHaveTextContent('Không thể tải danh sách cơ sở.');
+    expect(
+      screen.queryByText('Không có cơ sở nào phù hợp với bộ lọc hiện tại.')
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Phòng khám Hoạt Động')).toBeInTheDocument();
+    expect(screen.queryByTestId('tenant-list-error')).not.toBeInTheDocument();
+    expect(listAttempts).toBe(2);
+  });
+
+  it('shows a dismissible page-level QueryErrorBanner when direct row approval fails with a non-TENANT_019 error', async () => {
+    const user = userEvent.setup();
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/approve')) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: 'SYS_500',
+            message: 'Không thể phê duyệt cơ sở do lỗi máy chủ.',
+          }),
+          { status: 500, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url.includes('limit=1')) {
+        return new Response(
+          JSON.stringify({ success: true, data: { totalElements: 1, items: [] } }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify(makeTenantsListPayload()), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderScreen();
+
+    const approveButton = await screen.findByRole('button', { name: 'Phê duyệt' });
+    await user.click(approveButton);
+
+    const actionBanner = await screen.findByTestId('tenant-action-error');
+    expect(actionBanner).toHaveAttribute('role', 'alert');
+    expect(actionBanner).toHaveTextContent('Không thể phê duyệt cơ sở do lỗi máy chủ.');
+
+    await user.click(screen.getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByTestId('tenant-action-error')).not.toBeInTheDocument();
+  });
 });

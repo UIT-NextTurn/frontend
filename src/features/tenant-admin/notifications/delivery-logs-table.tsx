@@ -2,8 +2,8 @@
 
 import { Fragment, useState } from 'react';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
@@ -24,6 +24,8 @@ export interface DeliveryLogsTableProps {
   templates: readonly NotificationTemplateItem[];
   isLoading: boolean;
   errorMessage: string | null;
+  onRetry?: () => void;
+  isRetrying?: boolean;
   page: number;
   size: PageSize;
   onPageChange: (nextPage: number) => void;
@@ -40,6 +42,8 @@ export function DeliveryLogsTable({
   templates,
   isLoading,
   errorMessage,
+  onRetry,
+  isRetrying,
   page,
   size,
   onPageChange,
@@ -50,9 +54,12 @@ export function DeliveryLogsTable({
 
   if (errorMessage) {
     return (
-      <Alert variant="destructive" data-testid="notification-logs-error">
-        <AlertDescription>{errorMessage}</AlertDescription>
-      </Alert>
+      <QueryErrorBanner
+        message={errorMessage}
+        onRetry={onRetry}
+        isRetrying={isRetrying}
+        data-testid="notification-logs-error"
+      />
     );
   }
 

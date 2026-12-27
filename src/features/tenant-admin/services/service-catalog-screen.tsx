@@ -19,6 +19,7 @@ import {
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { Select } from '@/components/ui/select';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
@@ -381,13 +382,15 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
         </section>
 
         {servicesQuery.isError && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {servicesQuery.error instanceof TenantAdminApiError
+          <QueryErrorBanner
+            message={
+              servicesQuery.error instanceof TenantAdminApiError
                 ? servicesQuery.error.message
-                : 'Không thể tải danh mục dịch vụ. Vui lòng thử lại.'}
-            </AlertDescription>
-          </Alert>
+                : 'Không thể tải danh mục dịch vụ. Vui lòng thử lại.'
+            }
+            onRetry={() => void servicesQuery.refetch()}
+            isRetrying={servicesQuery.isFetching}
+          />
         )}
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">

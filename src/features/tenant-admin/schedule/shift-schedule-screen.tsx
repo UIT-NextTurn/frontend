@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   DataTable,
@@ -14,6 +13,7 @@ import {
   DataTableHead,
   DataTableRowHead,
 } from '@/components/ui/data-table';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
@@ -143,8 +143,11 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
     [allServices]
   );
   const tenantBasePath = `/${encodeURIComponent(tenantSlug)}/tenant`;
-  const missingActiveServices = !servicesQuery.isLoading && activeServices.length === 0;
-  const missingActiveSpecialists = !specialistsQuery.isLoading && activeSpecialists.length === 0;
+  const hasPrerequisiteError = servicesQuery.isError || specialistsQuery.isError;
+  const missingActiveServices =
+    !servicesQuery.isLoading && !servicesQuery.isError && activeServices.length === 0;
+  const missingActiveSpecialists =
+    !specialistsQuery.isLoading && !specialistsQuery.isError && activeSpecialists.length === 0;
   const isMatrixLoading =
     shiftsQuery.isLoading || specialistsQuery.isLoading || servicesQuery.isLoading;
 
@@ -324,13 +327,41 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
         </section>
 
         {shiftsQuery.isError && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {shiftsQuery.error instanceof TenantAdminApiError
+          <QueryErrorBanner
+            message={
+              shiftsQuery.error instanceof TenantAdminApiError
                 ? shiftsQuery.error.message
-                : 'Không thể tải lịch ca làm việc. Vui lòng thử lại.'}
-            </AlertDescription>
-          </Alert>
+                : 'Không thể tải lịch ca làm việc. Vui lòng thử lại.'
+            }
+            onRetry={() => void shiftsQuery.refetch()}
+            isRetrying={shiftsQuery.isFetching}
+          />
+        )}
+
+        {specialistsQuery.isError && (
+          <QueryErrorBanner
+            data-testid="schedule-specialists-error"
+            message={
+              specialistsQuery.error instanceof TenantAdminApiError
+                ? specialistsQuery.error.message
+                : 'Không thể tải danh sách Điểm phục vụ. Vui lòng thử lại.'
+            }
+            onRetry={() => void specialistsQuery.refetch()}
+            isRetrying={specialistsQuery.isFetching}
+          />
+        )}
+
+        {servicesQuery.isError && (
+          <QueryErrorBanner
+            data-testid="schedule-services-error"
+            message={
+              servicesQuery.error instanceof TenantAdminApiError
+                ? servicesQuery.error.message
+                : 'Không thể tải danh sách dịch vụ. Vui lòng thử lại.'
+            }
+            onRetry={() => void servicesQuery.refetch()}
+            isRetrying={servicesQuery.isFetching}
+          />
         )}
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible">
@@ -385,44 +416,51 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                     </td>
                   </tr>
                 ) : matrixRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center">
-                      <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
-                        <p className="text-sm font-medium text-nt-ink">
-                          {missingActiveServices && missingActiveSpecialists
-                            ? 'Chưa có dịch vụ và Điểm phục vụ đang hoạt động để hiển thị lịch.'
-                            : missingActiveServices
-                              ? 'Chưa có dịch vụ đang hoạt động để hiển thị lịch.'
-                              : missingActiveSpecialists
-                                ? 'Chưa có Điểm phục vụ đang hoạt động để hiển thị lịch.'
-                                : 'Chưa có Điểm phục vụ hoặc dịch vụ hoạt động để hiển thị lịch.'}
-                        </p>
-                        <p className="text-xs text-nt-ink-muted">
-                          Hãy thiết lập các tài nguyên tiền đề đang hoạt động trước khi xếp ca làm
-                          việc.
-                        </p>
-                        {(missingActiveServices || missingActiveSpecialists) && (
-                          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                            {missingActiveServices && (
-                              <Button asChild size="sm" variant="default" className="min-h-[38px]">
-                                <Link href={`${tenantBasePath}/services`}>Tạo dịch vụ</Link>
-                              </Button>
-                            )}
-                            {missingActiveSpecialists && (
-                              <Button
-                                asChild
-                                size="sm"
-                                variant={missingActiveServices ? 'secondary' : 'default'}
-                                className="min-h-[38px]"
-                              >
-                                <Link href={`${tenantBasePath}/staff`}>Tạo Điểm phục vụ</Link>
-                              </Button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+                  hasPrerequisiteError ? null : (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-10 text-center">
+                        <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
+                          <p className="text-sm font-medium text-nt-ink">
+                            {missingActiveServices && missingActiveSpecialists
+                              ? 'Chưa có dịch vụ và Điểm phục vụ đang hoạt động để hiển thị lịch.'
+                              : missingActiveServices
+                                ? 'Chưa có dịch vụ đang hoạt động để hiển thị lịch.'
+                                : missingActiveSpecialists
+                                  ? 'Chưa có Điểm phục vụ đang hoạt động để hiển thị lịch.'
+                                  : 'Chưa có Điểm phục vụ hoặc dịch vụ hoạt động để hiển thị lịch.'}
+                          </p>
+                          <p className="text-xs text-nt-ink-muted">
+                            Hãy thiết lập các tài nguyên tiền đề đang hoạt động trước khi xếp ca làm
+                            việc.
+                          </p>
+                          {(missingActiveServices || missingActiveSpecialists) && (
+                            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                              {missingActiveServices && (
+                                <Button
+                                  asChild
+                                  size="sm"
+                                  variant="default"
+                                  className="min-h-[38px]"
+                                >
+                                  <Link href={`${tenantBasePath}/services`}>Tạo dịch vụ</Link>
+                                </Button>
+                              )}
+                              {missingActiveSpecialists && (
+                                <Button
+                                  asChild
+                                  size="sm"
+                                  variant={missingActiveServices ? 'secondary' : 'default'}
+                                  className="min-h-[38px]"
+                                >
+                                  <Link href={`${tenantBasePath}/staff`}>Tạo Điểm phục vụ</Link>
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
                 ) : (
                   matrixRows.map((row) => (
                     <tr key={row.id} className="align-top">
