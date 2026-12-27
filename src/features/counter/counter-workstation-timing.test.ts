@@ -413,4 +413,106 @@ describe('counter workstation timing', () => {
       resolveTicketStandardDuration(boardTicket, [], [makeService({ standardDuration: 0 })])
     ).toBeNull();
   });
+
+  it('matches array and ReadonlyMap inputs for resolveTicketStandardDuration with first-match-wins', () => {
+    const fullTickets: CounterTicket[] = [
+      makeFullTicket({ id: 't-dup', serviceId: 'svc-1', serviceStandardDuration: 25 }),
+      makeFullTicket({ id: 't-dup', serviceId: 'svc-1', serviceStandardDuration: 45 }),
+      makeFullTicket({ id: 't-null', serviceId: 'svc-dup', serviceStandardDuration: null }),
+      makeFullTicket({ id: 't-zero', serviceId: 'svc-dup', serviceStandardDuration: 0 }),
+      makeFullTicket({ id: 't-neg', serviceId: 'svc-neg', serviceStandardDuration: -5 }),
+    ];
+    const services: CounterService[] = [
+      makeService({ id: 'svc-1', standardDuration: 15 }),
+      makeService({ id: 'svc-dup', standardDuration: 30 }),
+      makeService({ id: 'svc-dup', standardDuration: 50 }),
+      makeService({ id: 'svc-neg', standardDuration: -10 }),
+      makeService({ id: 'svc-zero', standardDuration: 0 }),
+      makeService({ id: 'svc-null', standardDuration: null }),
+    ];
+
+    const ticketsById = new Map<string, CounterTicket>();
+    for (const ticket of fullTickets) {
+      if (!ticketsById.has(ticket.id)) {
+        ticketsById.set(ticket.id, ticket);
+      }
+    }
+    const servicesById = new Map<string, CounterService>();
+    for (const service of services) {
+      if (!servicesById.has(service.id)) {
+        servicesById.set(service.id, service);
+      }
+    }
+
+    const candidates = [
+      makeBoardTicket({ id: 't-dup', serviceId: 'svc-1' }),
+      makeBoardTicket({ id: 't-null', serviceId: 'svc-dup' }),
+      makeBoardTicket({ id: 't-zero', serviceId: 'svc-dup' }),
+      makeBoardTicket({ id: 't-neg', serviceId: 'svc-neg' }),
+      makeBoardTicket({ id: 't-missing', serviceId: 'svc-zero' }),
+      makeBoardTicket({ id: 't-missing-2', serviceId: 'svc-null' }),
+      makeBoardTicket({ id: 't-missing-3', serviceId: 'svc-missing' }),
+      makeBoardTicket({ id: 't-missing-4', serviceId: null }),
+    ];
+
+    for (const candidate of candidates) {
+      const arrayResult = resolveTicketStandardDuration(candidate, fullTickets, services);
+      expect(resolveTicketStandardDuration(candidate, ticketsById, servicesById)).toBe(arrayResult);
+      expect(resolveTicketStandardDuration(candidate, ticketsById, services)).toBe(arrayResult);
+      expect(resolveTicketStandardDuration(candidate, fullTickets, servicesById)).toBe(arrayResult);
+    }
+
+    expect(
+      resolveTicketStandardDuration(
+        makeBoardTicket({ id: 't-dup', serviceId: 'svc-1' }),
+        ticketsById,
+        servicesById
+      )
+    ).toBe(25);
+    expect(
+      resolveTicketStandardDuration(
+        makeBoardTicket({ id: 't-null', serviceId: 'svc-dup' }),
+        ticketsById,
+        servicesById
+      )
+    ).toBe(30);
+  });
+
+  it('resolves serving durations identically on a large synthetic dataset (500 tickets, 100 services)', () => {
+    const services: CounterService[] = Array.from(Array(100).keys(), (index) =>
+      makeService({
+        id: `svc-${index}`,
+        standardDuration: index % 10 === 0 ? null : 10 + (index % 25),
+      })
+    );
+    const fullTickets: CounterTicket[] = Array.from(Array(500).keys(), (index) =>
+      makeFullTicket({
+        id: `t-${index}`,
+        serviceId: `svc-${index % 100}`,
+        serviceStandardDuration: index % 3 === 0 ? 20 + (index % 15) : index % 3 === 1 ? 0 : null,
+      })
+    );
+    const ticketsById = new Map<string, CounterTicket>();
+    for (const ticket of fullTickets) {
+      if (!ticketsById.has(ticket.id)) {
+        ticketsById.set(ticket.id, ticket);
+      }
+    }
+    const servicesById = new Map<string, CounterService>();
+    for (const service of services) {
+      if (!servicesById.has(service.id)) {
+        servicesById.set(service.id, service);
+      }
+    }
+
+    for (let index = 0; index < 200; index += 1) {
+      const boardTicket = makeBoardTicket({
+        id: `t-${499 - index}`,
+        serviceId: `svc-${(499 - index) % 100}`,
+      });
+      expect(resolveTicketStandardDuration(boardTicket, ticketsById, servicesById)).toBe(
+        resolveTicketStandardDuration(boardTicket, fullTickets, services)
+      );
+    }
+  });
 });

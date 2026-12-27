@@ -207,16 +207,22 @@ export function evaluateServingTimer(input: EvaluateServingTimerInput): ServingT
  */
 export function resolveTicketStandardDuration(
   ticket: Pick<CounterBoardTicket, 'id' | 'serviceId'>,
-  tickets: CounterTicket[],
-  services: CounterService[]
+  tickets: CounterTicket[] | ReadonlyMap<string, CounterTicket>,
+  services: CounterService[] | ReadonlyMap<string, CounterService>
 ): number | null {
-  const fullTicket = tickets.find((candidate) => candidate.id === ticket.id);
+  const fullTicket = Array.isArray(tickets)
+    ? tickets.find((candidate) => candidate.id === ticket.id)
+    : tickets.get(ticket.id);
   const ticketDuration = fullTicket?.serviceStandardDuration ?? null;
   if (ticketDuration !== null && ticketDuration > 0) {
     return ticketDuration;
   }
 
-  const service = services.find((candidate) => candidate.id === ticket.serviceId);
+  const service = !ticket.serviceId
+    ? undefined
+    : Array.isArray(services)
+      ? services.find((candidate) => candidate.id === ticket.serviceId)
+      : services.get(ticket.serviceId);
   const serviceDuration = service?.standardDuration ?? null;
   return serviceDuration !== null && serviceDuration > 0 ? serviceDuration : null;
 }

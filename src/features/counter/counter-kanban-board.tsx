@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 import {
   CallingTicketCard,
@@ -72,6 +72,9 @@ function BoardColumn({ id, title, count, emptyMessage, children }: BoardColumnPr
   );
 }
 
+const EMPTY_SERVICES: CounterService[] = [];
+const EMPTY_FULL_TICKETS: CounterTicket[] = [];
+
 /**
  * Primary 3-column Kanban board (Đang gọi, Đang phục vụ, Đang chờ). Contains
  * zero HOLD, SKIP, or TRANSFER controls.
@@ -93,14 +96,34 @@ export function CounterKanbanBoard({
   highlightedCallingTicketId = null,
   selectedServingTicketId = null,
   onSelectServingTicket,
-  services = [],
-  fullTickets = [],
+  services = EMPTY_SERVICES,
+  fullTickets = EMPTY_FULL_TICKETS,
   autoCompletionEnabled = true,
   shortcutsEnabled = true,
 }: CounterKanbanBoardProps) {
   const calling = getCallingColumnTickets(callingTickets, localClaim);
   const serving = getStatusColumnTickets(servingTickets, 'SERVING');
   const waiting = getStatusColumnTickets(waitingTickets, 'WAITING');
+
+  const ticketsById = useMemo(() => {
+    const map = new Map<string, CounterTicket>();
+    for (const ticket of fullTickets) {
+      if (!map.has(ticket.id)) {
+        map.set(ticket.id, ticket);
+      }
+    }
+    return map;
+  }, [fullTickets]);
+
+  const servicesById = useMemo(() => {
+    const map = new Map<string, CounterService>();
+    for (const service of services) {
+      if (!map.has(service.id)) {
+        map.set(service.id, service);
+      }
+    }
+    return map;
+  }, [services]);
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -144,7 +167,11 @@ export function CounterKanbanBoard({
             onSelect={onSelectServingTicket}
             pendingAction={pendingAction}
             onComplete={onComplete}
-            serviceStandardDuration={resolveTicketStandardDuration(ticket, fullTickets, services)}
+            serviceStandardDuration={resolveTicketStandardDuration(
+              ticket,
+              ticketsById,
+              servicesById
+            )}
             serverNowMs={serverNowMs}
             autoCompletionEnabled={autoCompletionEnabled}
             shortcutsEnabled={shortcutsEnabled}

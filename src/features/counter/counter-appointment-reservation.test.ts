@@ -391,4 +391,154 @@ describe('counter appointment reservation helpers', () => {
   it('exposes the 16-minute lead for the 15-minute standard duration default', () => {
     expect(computeReservationWindow(UTC_1000, 15).windowStartMs).toBe(UTC_1000 - 16 * MINUTE);
   });
+
+  it('resolves standard duration identically for ReadonlyMap and array inputs with first-match-wins', () => {
+    const services = [
+      makeService({ id: 'svc-dup', standardDuration: 25 }),
+      makeService({ id: 'svc-dup', standardDuration: 45 }),
+      makeService({ id: 'svc-null', standardDuration: null }),
+      makeService({ id: 'svc-zero', standardDuration: 0 }),
+      makeService({ id: 'svc-negative', standardDuration: -10 }),
+      makeService({ id: 'svc-30', standardDuration: 30 }),
+    ];
+    const servicesById = new Map<string, CounterService>();
+    for (const service of services) {
+      if (!servicesById.has(service.id)) {
+        servicesById.set(service.id, service);
+      }
+    }
+
+    for (const serviceId of [
+      'svc-dup',
+      'svc-null',
+      'svc-zero',
+      'svc-negative',
+      'svc-30',
+      'missing',
+      null,
+    ]) {
+      expect(resolveStandardDurationMinutes(servicesById, serviceId)).toBe(
+        resolveStandardDurationMinutes(services, serviceId)
+      );
+    }
+    expect(resolveStandardDurationMinutes(servicesById, 'svc-dup')).toBe(25);
+  });
+
+  it('preserves first-match-wins on duplicate service IDs and exact non-empty ticket linking rules', () => {
+    const services = [
+      makeService({ id: 'svc-dup', standardDuration: 30 }),
+      makeService({ id: 'svc-dup', standardDuration: 5 }),
+    ];
+
+    // 30-minute standard duration yields a 31-minute lead (window starts at 09:29),
+    // whereas the duplicate 5-minute entry would yield a 15-minute lead (09:45).
+    const duplicateServiceEval = evaluateCounterReservations({
+      appointments: [makeAppointment({ id: 'apt-dup-svc', serviceId: 'svc-dup' })],
+      services,
+      tickets: [],
+      nowMs: Date.UTC(2026, 11, 20, 9, 30, 0),
+    });
+    expect(duplicateServiceEval.reservationsByProviderId['sp-lan']?.appointmentId).toBe(
+      'apt-dup-svc'
+    );
+
+    // Multiple tickets linked to the same appointment: a later releasing ticket releases the lock.
+    const multiTicketEval = evaluateCounterReservations({
+      appointments: [makeAppointment({ id: 'apt-multi', appointmentCode: 'APT-MULTI' })],
+      services,
+      tickets: [
+        makeTicket({ id: 't-wait', status: 'WAITING', appointmentId: 'apt-multi' }),
+        makeTicket({
+          id: 't-serve',
+          status: 'SERVING',
+          appointmentId: null,
+          appointmentCode: 'APT-MULTI',
+        }),
+      ],
+      nowMs: UTC_1000,
+    });
+    expect(multiTicketEval.reservationsByProviderId).toEqual({});
+
+    // Empty appointmentCode and whitespace-padded appointmentCode must not link.
+    const nonExactCodeEval = evaluateCounterReservations({
+      appointments: [
+        makeAppointment({
+          id: 'apt-empty-code',
+          appointmentCode: '',
+          requestedProviderId: 'sp-empty',
+        }),
+        makeAppointment({
+          id: 'apt-padded-code',
+          appointmentCode: 'APT-20261220-0001',
+          requestedProviderId: 'sp-padded',
+        }),
+      ],
+      services,
+      tickets: [
+        makeTicket({
+          id: 't-empty-code',
+          status: 'COMPLETED',
+          appointmentId: null,
+          appointmentCode: '',
+        }),
+        makeTicket({
+          id: 't-padded-code',
+          status: 'COMPLETED',
+          appointmentId: null,
+          appointmentCode: ' APT-20261220-0001 ',
+        }),
+      ],
+      nowMs: UTC_1000,
+    });
+    expect(nonExactCodeEval.reservationsByProviderId['sp-empty']?.appointmentId).toBe(
+      'apt-empty-code'
+    );
+    expect(nonExactCodeEval.reservationsByProviderId['sp-padded']?.appointmentId).toBe(
+      'apt-padded-code'
+    );
+  });
+
+  it('evaluates a large synthetic snapshot (500 appointments, 500 tickets, 100 services) accurately', () => {
+    const services: CounterService[] = Array.from(Array(100).keys(), (index) =>
+      makeService({
+        id: `svc-${index}`,
+        serviceCode: `SVC-${String(index).padStart(4, '0')}`,
+        standardDuration: index % 10 === 0 ? null : 15 + (index % 20),
+      })
+    );
+    const appointments: CounterAppointment[] = Array.from(Array(500).keys(), (index) =>
+      makeAppointment({
+        id: `apt-${index}`,
+        appointmentCode: `APT-20261220-${String(index).padStart(4, '0')}`,
+        serviceId: `svc-${index % 100}`,
+        requestedProviderId: `sp-${index}`,
+      })
+    );
+    const tickets: CounterTicket[] = Array.from(Array(500).keys(), (index) =>
+      makeTicket({
+        id: `t-${index}`,
+        serviceId: `svc-${index % 100}`,
+        appointmentId: index % 2 === 0 ? `apt-${index}` : null,
+        appointmentCode: index % 2 === 1 ? `APT-20261220-${String(index).padStart(4, '0')}` : null,
+        providerId: index < 50 ? `sp-${index}` : null,
+        status: index % 4 === 0 ? 'CALLING' : index % 4 === 1 ? 'SERVING' : 'WAITING',
+      })
+    );
+
+    const evaluation = evaluateCounterReservations({
+      appointments,
+      services,
+      tickets,
+      nowMs: UTC_1000,
+    });
+
+    // Indices where index % 4 is 2 or 3 have WAITING tickets, so their 250 providers stay reserved.
+    expect(Object.keys(evaluation.reservationsByProviderId)).toHaveLength(250);
+    expect(evaluation.reservationsByProviderId['sp-0']).toBeUndefined();
+    expect(evaluation.reservationsByProviderId['sp-1']).toBeUndefined();
+    expect(evaluation.reservationsByProviderId['sp-2']?.appointmentId).toBe('apt-2');
+    expect(evaluation.reservationsByProviderId['sp-3']?.appointmentId).toBe('apt-3');
+    // First 50 tickets with CALLING (index % 4 === 0) or SERVING (index % 4 === 1) commit 26 providers.
+    expect(Object.keys(evaluation.commitmentsByProviderId)).toHaveLength(26);
+  });
 });

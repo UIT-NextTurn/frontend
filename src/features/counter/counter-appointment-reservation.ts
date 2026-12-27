@@ -110,13 +110,15 @@ export function formatReservationSlotLabel(slotStartMs: number): string {
  * when the Service is missing, null, zero, or negative.
  */
 export function resolveStandardDurationMinutes(
-  services: CounterService[],
+  services: CounterService[] | ReadonlyMap<string, CounterService>,
   serviceId: string | null
 ): number {
   if (!serviceId) {
     return DEFAULT_SERVICE_STANDARD_DURATION_MINUTES;
   }
-  const service = services.find((candidate) => candidate.id === serviceId);
+  const service = Array.isArray(services)
+    ? services.find((candidate) => candidate.id === serviceId)
+    : services.get(serviceId);
   const duration = service?.standardDuration;
   if (typeof duration === 'number' && duration > 0) {
     return duration;
@@ -139,20 +141,6 @@ export function computeReservationWindow(
     windowStartMs: slotStartMs - leadMinutes * MILLISECONDS_PER_MINUTE,
     windowEndMs: slotStartMs + RESERVATION_GRACE_MINUTES * MILLISECONDS_PER_MINUTE,
   };
-}
-
-function isTicketLinkedToAppointment(
-  ticket: CounterTicket,
-  appointment: CounterAppointment
-): boolean {
-  if (ticket.appointmentId && ticket.appointmentId === appointment.id) {
-    return true;
-  }
-  return Boolean(
-    ticket.appointmentCode &&
-    appointment.appointmentCode &&
-    ticket.appointmentCode === appointment.appointmentCode
-  );
 }
 
 function isNewerReservationCandidate(
@@ -182,6 +170,34 @@ export function evaluateCounterReservations(
   input: CounterReservationEvaluationInput
 ): CounterReservationEvaluation {
   const todayWorkDate = input.todayWorkDate ?? toUtcWorkDate(input.nowMs);
+  const servicesById = new Map<string, CounterService>();
+  for (const service of input.services) {
+    if (!servicesById.has(service.id)) {
+      servicesById.set(service.id, service);
+    }
+  }
+
+  const ticketsByAppointmentId = new Map<string, CounterTicket[]>();
+  const ticketsByAppointmentCode = new Map<string, CounterTicket[]>();
+  for (const ticket of input.tickets) {
+    if (ticket.appointmentId) {
+      const linked = ticketsByAppointmentId.get(ticket.appointmentId);
+      if (linked) {
+        linked.push(ticket);
+      } else {
+        ticketsByAppointmentId.set(ticket.appointmentId, [ticket]);
+      }
+    }
+    if (ticket.appointmentCode) {
+      const linked = ticketsByAppointmentCode.get(ticket.appointmentCode);
+      if (linked) {
+        linked.push(ticket);
+      } else {
+        ticketsByAppointmentCode.set(ticket.appointmentCode, [ticket]);
+      }
+    }
+  }
+
   const reservationsByProviderId: Record<string, CounterAppointmentReservationLock> = {};
 
   for (const appointment of input.appointments) {
@@ -201,7 +217,7 @@ export function evaluateCounterReservations(
     }
 
     const standardDurationMinutes = resolveStandardDurationMinutes(
-      input.services,
+      servicesById,
       appointment.serviceId
     );
     const reservationWindow = computeReservationWindow(slotStartMs, standardDurationMinutes);
@@ -212,10 +228,14 @@ export function evaluateCounterReservations(
       continue;
     }
 
-    const linkedTickets = input.tickets.filter((ticket) =>
-      isTicketLinkedToAppointment(ticket, appointment)
-    );
-    if (linkedTickets.some((ticket) => RELEASE_TICKET_STATUSES.has(ticket.status))) {
+    const linkedById = appointment.id ? ticketsByAppointmentId.get(appointment.id) : undefined;
+    const linkedByCode = appointment.appointmentCode
+      ? ticketsByAppointmentCode.get(appointment.appointmentCode)
+      : undefined;
+    const hasReleasingTicket =
+      Boolean(linkedById?.some((ticket) => RELEASE_TICKET_STATUSES.has(ticket.status))) ||
+      Boolean(linkedByCode?.some((ticket) => RELEASE_TICKET_STATUSES.has(ticket.status)));
+    if (hasReleasingTicket) {
       continue;
     }
 
