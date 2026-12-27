@@ -9,6 +9,9 @@ jest.mock('next/navigation', () => ({
   notFound: jest.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),
+  useRouter: () => ({
+    refresh: jest.fn(),
+  }),
 }));
 
 jest.mock('@/features/discovery/tenant-profile', () => ({
@@ -75,11 +78,13 @@ describe('/[tenantSlug] service discovery page', () => {
     render(ui);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Không thể mở trang đặt lịch' })
+      screen.getByRole('heading', { level: 1, name: 'Không thể mở trang khám phá dịch vụ' })
     ).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Không thể kết nối đến hệ thống đặt lịch. Vui lòng thử lại sau.'
     );
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Về trang chủ' })).toHaveAttribute('href', '/');
     expect(screen.queryByTestId('discovery-screen')).not.toBeInTheDocument();
   });
 });

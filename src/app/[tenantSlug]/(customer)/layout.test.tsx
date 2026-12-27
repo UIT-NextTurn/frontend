@@ -12,6 +12,9 @@ jest.mock('next/navigation', () => ({
     throw new Error('NEXT_NOT_FOUND');
   }),
   usePathname: () => mockUsePathname(),
+  useRouter: () => ({
+    refresh: jest.fn(),
+  }),
   useSearchParams: () => new URLSearchParams(),
 }));
 

@@ -27,7 +27,16 @@ export default async function TenantAccountPage({ params }: TenantAccountPagePro
     if (profileResult.status === 404) {
       notFound();
     }
-    return <DiscoveryUnavailable message={profileResult.message} />;
+    return (
+      <DiscoveryUnavailable
+        surface="customer"
+        status={profileResult.status}
+        message={profileResult.message}
+        eyebrow="Tài khoản khách hàng"
+        title="Không thể mở trang tài khoản"
+        description="Kết nối tới cơ sở đang tạm gián đoạn. Bạn có thể thử tải lại ngay tại trang này để tiếp tục quản lý lịch hẹn."
+      />
+    );
   }
 
   return <AccountScreen tenantSlug={tenantSlug} tenantName={profileResult.profile.tenantName} />;

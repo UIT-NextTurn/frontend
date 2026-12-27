@@ -16,6 +16,7 @@ import {
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useSyncExternalStore } from 'react';
 
+import { TenantSurfaceSwitcher } from '@/components/tenant-surface-switcher';
 import { PortalShell, type PortalNavGroup } from '@/components/ui/portal-shell';
 import { LogoutButton } from '@/features/auth/logout-button';
 import {
@@ -183,18 +184,15 @@ export function TenantAdminShell({
           </div>
         ) : null
       }
-      railSubHeader={({ collapsed: isCollapsed }) =>
-        !isCollapsed ? (
-          <div className="border-b border-nt-on-brand/15 px-3 py-2.5">
-            <div className="flex items-center justify-between gap-2 rounded-nt-instrument border border-nt-on-brand/20 bg-nt-on-brand/10 px-2.5 py-1.5">
-              <span className="text-[11px] text-nt-on-brand/75">Mã cơ sở</span>
-              <span className="truncate font-mono text-xs font-semibold text-nt-on-brand">
-                {tenantCode}
-              </span>
-            </div>
-          </div>
-        ) : null
-      }
+      railSubHeader={({ collapsed: isCollapsed }) => (
+        <TenantSurfaceSwitcher
+          tenantSlug={tenantSlug}
+          tenantCode={tenantCode}
+          currentSurface="tenant-admin"
+          primaryRole="TENANT_ADMIN"
+          collapsed={isCollapsed}
+        />
+      )}
       railFooter={({ collapsed: isCollapsed }) => (
         <div className={isCollapsed ? 'p-1.5' : 'p-2.5'}>
           {!isCollapsed && (

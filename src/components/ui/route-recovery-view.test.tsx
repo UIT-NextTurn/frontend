@@ -100,4 +100,35 @@ describe('RouteRecoveryView', () => {
     expect(link.className).toContain('bg-nt-tenant-brand');
     expect(link.className).not.toContain('focus-visible:ring-');
   });
+
+  it('disables the retry button when retryDisabled is true and renders footerNote outside widget mode', () => {
+    const { rerender } = render(
+      <RouteRecoveryView
+        mode="customer"
+        title="Không thể mở trang theo dõi phiếu"
+        description="Kết nối tạm gián đoạn."
+        retryLabel="Đang kết nối..."
+        retryDisabled
+        onRetry={jest.fn()}
+        footerNote="Nhấn Thử lại để kiểm tra lại kết nối ngay trên đường dẫn hiện tại."
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Đang kết nối...' })).toBeDisabled();
+    expect(
+      screen.getByText('Nhấn Thử lại để kiểm tra lại kết nối ngay trên đường dẫn hiện tại.')
+    ).toBeInTheDocument();
+
+    rerender(
+      <RouteRecoveryView
+        mode="widget"
+        title="Không thể hiển thị tiện ích đặt lịch"
+        description="Kết nối tạm gián đoạn."
+        onRetry={jest.fn()}
+        footerNote="Không hiển thị trong widget"
+      />
+    );
+
+    expect(screen.queryByText('Không hiển thị trong widget')).not.toBeInTheDocument();
+  });
 });

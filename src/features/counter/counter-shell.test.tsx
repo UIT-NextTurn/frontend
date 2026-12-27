@@ -221,4 +221,64 @@ describe('CounterShell', () => {
       expect(mockReplace).toHaveBeenCalledWith('/login');
     });
   });
+
+  it('displays Quản trị viên cơ sở and a return link to Tenant admin when primaryRole is TENANT_ADMIN', async () => {
+    const user = userEvent.setup();
+    render(
+      <CounterShell
+        tenantSlug="pk-alpha"
+        tenantCode="pk-alpha"
+        fullName="Nguyễn Văn An"
+        email="admin@pk-alpha.vn"
+        primaryRole="TENANT_ADMIN"
+      >
+        <div>Console content</div>
+      </CounterShell>
+    );
+
+    expect(screen.getByText('Quản trị viên cơ sở')).toBeInTheDocument();
+    expect(screen.queryByText('Nhân viên quầy')).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Chuyển đổi cổng và bề mặt — Mã cơ sở pk-alpha',
+      })
+    );
+
+    expect(screen.getByRole('link', { name: 'Quản trị cơ sở' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/tenant'
+    );
+    expect(screen.getByRole('link', { name: 'Mở Màn hình sảnh trong tab mới' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/display'
+    );
+  });
+
+  it('hides Tenant admin switcher link for COUNTER_STAFF', async () => {
+    const user = userEvent.setup();
+    render(
+      <CounterShell
+        tenantSlug="pk-alpha"
+        tenantCode="pk-alpha"
+        fullName="Lê Minh"
+        email="counter@pk-alpha.vn"
+        primaryRole="COUNTER_STAFF"
+      >
+        <div>Console content</div>
+      </CounterShell>
+    );
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Chuyển đổi cổng và bề mặt — Mã cơ sở pk-alpha',
+      })
+    );
+
+    expect(screen.queryByRole('link', { name: 'Quản trị cơ sở' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Quầy phục vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/counter'
+    );
+  });
 });

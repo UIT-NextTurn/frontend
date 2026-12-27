@@ -25,7 +25,16 @@ export default async function TenantDiscoveryPage({ params }: TenantDiscoveryPag
     if (profileResult.status === 404) {
       notFound();
     }
-    return <DiscoveryUnavailable message={profileResult.message} />;
+    return (
+      <DiscoveryUnavailable
+        surface="customer"
+        status={profileResult.status}
+        message={profileResult.message}
+        eyebrow="Khám phá dịch vụ"
+        title="Không thể mở trang khám phá dịch vụ"
+        description="Kết nối tới cơ sở đang tạm gián đoạn. Bạn có thể thử tải lại ngay tại trang này hoặc quay về trang chủ."
+      />
+    );
   }
 
   return (

@@ -25,7 +25,13 @@ export default async function CustomerRouteLayout({ children, params }: Customer
     if (profileResult.status === 404) {
       notFound();
     }
-    return <DiscoveryUnavailable message={profileResult.message} />;
+    return (
+      <DiscoveryUnavailable
+        surface="customer"
+        status={profileResult.status}
+        message={profileResult.message}
+      />
+    );
   }
 
   const branding = resolveTenantBranding(tenantSlug);
