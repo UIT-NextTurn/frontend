@@ -369,6 +369,35 @@ export const CUSTOMER_RATE_LIMIT_POLICIES = {
     ];
   },
 
+  bookingContactOtpSend(request: Request, email: string): RateLimitRule[] {
+    const scope = 'customer:booking-contact:otp:send';
+    return [
+      {
+        scope,
+        dimension: 'ip',
+        identifier: extractClientIp(request),
+        limit: 20,
+        windowMs: ONE_MINUTE_MS,
+      },
+      { scope, dimension: 'email', identifier: email, limit: 5, windowMs: FIVE_MINUTES_MS },
+    ];
+  },
+
+  bookingContactOtpVerify(request: Request, email: string, code: string): RateLimitRule[] {
+    const scope = 'customer:booking-contact:otp:verify';
+    return [
+      {
+        scope,
+        dimension: 'ip',
+        identifier: extractClientIp(request),
+        limit: 30,
+        windowMs: ONE_MINUTE_MS,
+      },
+      { scope, dimension: 'email', identifier: email, limit: 10, windowMs: FIVE_MINUTES_MS },
+      { scope, dimension: 'code', identifier: code, limit: 5, windowMs: FIVE_MINUTES_MS },
+    ];
+  },
+
   logout(request: Request): RateLimitRule[] {
     return [
       {

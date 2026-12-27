@@ -237,6 +237,78 @@ describe('checkRateLimits and enforceCustomerRateLimits', () => {
     expect(
       CUSTOMER_RATE_LIMIT_POLICIES.ticketRecover(request, '0901234567').map((r) => r.dimension)
     ).toEqual(['ip', 'phone']);
+    expect(
+      CUSTOMER_RATE_LIMIT_POLICIES.bookingContactOtpSend(request, 'recipient@example.vn')
+    ).toEqual([
+      {
+        scope: 'customer:booking-contact:otp:send',
+        dimension: 'ip',
+        identifier: '203.0.113.9',
+        limit: 20,
+        windowMs: 60_000,
+      },
+      {
+        scope: 'customer:booking-contact:otp:send',
+        dimension: 'email',
+        identifier: 'recipient@example.vn',
+        limit: 5,
+        windowMs: 300_000,
+      },
+    ]);
+    expect(
+      CUSTOMER_RATE_LIMIT_POLICIES.bookingContactOtpVerify(
+        request,
+        'recipient@example.vn',
+        'pk-alpha:recipient@example.vn:123456'
+      )
+    ).toEqual([
+      {
+        scope: 'customer:booking-contact:otp:verify',
+        dimension: 'ip',
+        identifier: '203.0.113.9',
+        limit: 30,
+        windowMs: 60_000,
+      },
+      {
+        scope: 'customer:booking-contact:otp:verify',
+        dimension: 'email',
+        identifier: 'recipient@example.vn',
+        limit: 10,
+        windowMs: 300_000,
+      },
+      {
+        scope: 'customer:booking-contact:otp:verify',
+        dimension: 'code',
+        identifier: 'pk-alpha:recipient@example.vn:123456',
+        limit: 5,
+        windowMs: 300_000,
+      },
+    ]);
+  });
+
+  it('isolates booking-contact OTP scopes from standard Customer OTP scopes', () => {
+    const store = new InMemoryRateLimitStore();
+    const request = new Request('http://localhost/api/auth/customer/booking-contact/otp/send', {
+      headers: { 'x-forwarded-for': '203.0.113.89' },
+    });
+
+    const standardSend = CUSTOMER_RATE_LIMIT_POLICIES.otpSend(request, 'shared@example.vn');
+    const bookingContactSend = CUSTOMER_RATE_LIMIT_POLICIES.bookingContactOtpSend(
+      request,
+      'shared@example.vn'
+    );
+
+    for (let i = 0; i < 5; i += 1) {
+      expect(checkRateLimits(standardSend, { store, nowMs: 2_000_000 + i }).allowed).toBe(true);
+    }
+    expect(checkRateLimits(standardSend, { store, nowMs: 2_000_010 }).allowed).toBe(false);
+
+    for (let i = 0; i < 5; i += 1) {
+      expect(checkRateLimits(bookingContactSend, { store, nowMs: 2_000_020 + i }).allowed).toBe(
+        true
+      );
+    }
+    expect(checkRateLimits(bookingContactSend, { store, nowMs: 2_000_030 }).allowed).toBe(false);
   });
 
   it('isolates rate-limit buckets by operation scope so otpSend and otpVerify do not collide', () => {

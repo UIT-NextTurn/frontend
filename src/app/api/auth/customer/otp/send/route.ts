@@ -1,20 +1,5 @@
-import { NextResponse } from 'next/server';
-
-import {
-  backendCustomerOtpSendDataSchema,
-  CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS,
-  CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS,
-  customerOtpSendRequestSchema,
-} from '@/features/customer-auth/customer-otp.schema';
-import { enforceCsrfProtection } from '@/lib/bff/csrf';
-import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
-import { resolveCustomerOtpRetryAfterHeader } from '@/lib/bff/otp-retry-after';
-import { CUSTOMER_RATE_LIMIT_POLICIES, enforceCustomerRateLimits } from '@/lib/bff/rate-limit';
-import { getServerEnv } from '@/lib/env';
+import { handleCustomerOtpSend } from '@/lib/bff/customer-otp-routes';
+import { CUSTOMER_RATE_LIMIT_POLICIES } from '@/lib/bff/rate-limit';
 
 /**
  * Dispatches a 6-digit Customer Email OTP via the Java backend after enforcing
@@ -22,124 +7,9 @@ import { getServerEnv } from '@/lib/env';
  * Deliberately strips `existingUser` from the browser payload.
  */
 export async function POST(request: Request) {
-  const csrfFailure = enforceCsrfProtection(request);
-  if (csrfFailure) {
-    return csrfFailure;
-  }
-
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return buildBffErrorResponse(400, 'SYS_002', 'Dữ liệu yêu cầu không hợp lệ.', {
-      data: { email: 'Vui lòng nhập email.' },
-    });
-  }
-
-  const parsedInput = customerOtpSendRequestSchema.safeParse(rawBody);
-  if (!parsedInput.success) {
-    const firstIssue = parsedInput.error.issues[0];
-    const fieldName = String(firstIssue?.path[0] ?? 'email');
-    const message =
-      firstIssue?.code === 'unrecognized_keys'
-        ? 'Chỉ hỗ trợ xác thực qua email.'
-        : (firstIssue?.message ?? 'Thông tin yêu cầu không hợp lệ.');
-
-    return buildBffErrorResponse(400, 'SYS_002', message, {
-      data: { [fieldName]: message },
-    });
-  }
-
-  const { tenantCode, email } = parsedInput.data;
-  const rateLimitFailure = enforceCustomerRateLimits(
-    CUSTOMER_RATE_LIMIT_POLICIES.otpSend(request, email)
-  );
-  if (rateLimitFailure) {
-    return rateLimitFailure;
-  }
-
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng xác thực chưa sẵn sàng. Vui lòng thử lại sau.'
-    );
-  }
-
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${backendUrl}/api/v1/auth/customer/otp/send`, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'X-Tenant-Code': tenantCode,
-      },
-      body: JSON.stringify({ email }),
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    const status = upstream.status === 503 ? 503 : 502;
-    return buildBffErrorResponse(
-      status,
-      status === 503 ? 'AUTH_011' : 'SYS_001',
-      'Không thể gửi mã xác minh lúc này. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    const retryAfterHeader = resolveCustomerOtpRetryAfterHeader({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader,
-    });
-  }
-
-  const successEnvelope = parseBackendSuccessEnvelope(payload);
-  const otpData = successEnvelope
-    ? backendCustomerOtpSendDataSchema.safeParse(successEnvelope.data)
-    : null;
-  if (!otpData || !otpData.success) {
-    return buildBffErrorResponse(
-      502,
-      'SYS_001',
-      'Phản hồi gửi mã xác minh không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  return NextResponse.json(
-    {
-      success: true,
-      data: {
-        email,
-        expiresInSeconds: otpData.data.expiresInSeconds ?? CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS,
-        resendCooldownSeconds:
-          otpData.data.resendCooldownSeconds ?? CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS,
-      },
-    },
-    {
-      status: 200,
-      headers: { 'Cache-Control': 'no-store' },
-    }
-  );
+  return handleCustomerOtpSend(request, {
+    invalidJsonEmailMessage: 'Vui lòng nhập email.',
+    buildRateLimitRules: ({ request: req, email }) =>
+      CUSTOMER_RATE_LIMIT_POLICIES.otpSend(req, email),
+  });
 }
