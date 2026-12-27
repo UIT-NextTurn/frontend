@@ -35,11 +35,42 @@ export interface CounterRefreshState {
 }
 
 export interface CounterSnapshotCoordinatorResult extends CounterRefreshState {
+  subscribeCountdown: (listener: () => void) => () => void;
+  getCountdownSeconds: () => number;
   refresh: () => void;
   markSessionExpired: () => void;
   beginMutation: () => void;
   endMutation: () => void;
   runMutation: <T>(task: () => Promise<T>) => Promise<T>;
+}
+
+interface CountdownStore {
+  subscribeCountdown: (listener: () => void) => () => void;
+  getCountdownSeconds: () => number;
+  setCountdownSeconds: (next: number | ((current: number) => number)) => void;
+}
+
+function createCountdownStore(): CountdownStore {
+  let value = COUNTER_REFRESH_INTERVAL_SECONDS;
+  const listeners = new Set<() => void>();
+
+  return {
+    subscribeCountdown: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getCountdownSeconds: () => value,
+    setCountdownSeconds: (next) => {
+      const nextValue = typeof next === 'function' ? next(value) : next;
+      if (nextValue === value) {
+        return;
+      }
+      value = nextValue;
+      listeners.forEach((listener) => listener());
+    },
+  };
 }
 
 interface CounterSnapshotWithOffset {
@@ -92,7 +123,8 @@ export function useCounterSnapshot(serviceId: string | null): CounterSnapshotCoo
   const [isMutationInFlight, setIsMutationInFlight] = useState(false);
   const [manualSessionExpired, setManualSessionExpired] = useState(false);
   const [clearedErrorAt, setClearedErrorAt] = useState(0);
-  const [countdownSeconds, setCountdownSeconds] = useState(COUNTER_REFRESH_INTERVAL_SECONDS);
+  const [countdownStore] = useState(createCountdownStore);
+  const { subscribeCountdown, getCountdownSeconds, setCountdownSeconds } = countdownStore;
 
   const mutationsInFlightCountRef = useRef(0);
   const manualSessionExpiredRef = useRef(false);
@@ -160,7 +192,7 @@ export function useCounterSnapshot(serviceId: string | null): CounterSnapshotCoo
     return () => {
       window.clearInterval(timerId);
     };
-  }, [isVisible, pollingActive]);
+  }, [isVisible, pollingActive, setCountdownSeconds]);
 
   useEffect(() => {
     if (typeof document === 'undefined' || !pollingActive) {
@@ -175,7 +207,7 @@ export function useCounterSnapshot(serviceId: string | null): CounterSnapshotCoo
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [pollingActive]);
+  }, [pollingActive, setCountdownSeconds]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !pollingActive || !isVisible) {
@@ -192,7 +224,7 @@ export function useCounterSnapshot(serviceId: string | null): CounterSnapshotCoo
     return () => {
       window.removeEventListener('focus', handleWindowFocus);
     };
-  }, [isVisible, pollingActive, refetchSnapshot]);
+  }, [isVisible, pollingActive, refetchSnapshot, setCountdownSeconds]);
 
   const servicesErrorActive =
     servicesQuery.error !== null && servicesQuery.errorUpdatedAt > clearedErrorAt;
@@ -293,7 +325,11 @@ export function useCounterSnapshot(serviceId: string | null): CounterSnapshotCoo
       ? resolveErrorMessage(snapshotQuery.error, DEFAULT_SNAPSHOT_ERROR)
       : null,
     sessionExpired,
-    countdownSeconds,
+    get countdownSeconds() {
+      return getCountdownSeconds();
+    },
+    subscribeCountdown,
+    getCountdownSeconds,
     serverClockOffsetMs: snapshotQuery.data?.serverClockOffsetMs ?? null,
     refresh,
     markSessionExpired,

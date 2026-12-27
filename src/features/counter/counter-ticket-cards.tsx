@@ -273,6 +273,7 @@ export interface ServingTicketCardProps {
   onComplete: (ticket: CounterBoardTicket) => void;
   serviceStandardDuration?: number | null;
   serverNowMs?: number;
+  serverClockOffsetMs?: number | null;
   autoCompletionEnabled?: boolean;
   shortcutsEnabled?: boolean;
 }
@@ -291,6 +292,7 @@ export function ServingTicketCard({
   onComplete,
   serviceStandardDuration = null,
   serverNowMs = Number.NaN,
+  serverClockOffsetMs,
   autoCompletionEnabled = true,
   shortcutsEnabled = true,
 }: ServingTicketCardProps) {
@@ -366,7 +368,8 @@ export function ServingTicketCard({
               <ServingServiceTimer
                 ticket={ticket}
                 serviceStandardDuration={serviceStandardDuration}
-                serverNowMs={serverNowMs}
+                serverNowMs={serverClockOffsetMs === undefined ? serverNowMs : undefined}
+                serverClockOffsetMs={serverClockOffsetMs}
                 autoCompletionEnabled={autoCompletionEnabled}
               />
             </div>
