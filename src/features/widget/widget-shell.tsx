@@ -1,14 +1,22 @@
 'use client';
 
-import { AlertTriangle, ArrowLeft, Mail, RefreshCw } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AlertTriangle, Mail, RefreshCw } from 'lucide-react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { z } from 'zod';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PortalContainerProvider } from '@/components/ui/portal-container-context';
+import { AppointmentConfirmationExperience } from '@/features/appointments/appointment-confirmation-experience';
 import {
   AppointmentBookingScreen,
   type BookingCompletionResult,
@@ -52,6 +60,11 @@ type WidgetHandshakeState =
   | { phase: 'logged_out' }
   | { phase: 'blocked' }
   | { phase: 'error'; message: string; retryable: boolean };
+
+type WidgetViewState =
+  | { kind: 'discovery' }
+  | { kind: 'booking'; serviceId: string }
+  | { kind: 'confirmation'; appointmentCode: string };
 
 export const WIDGET_READY_RETRY_MS = 2500;
 export const WIDGET_HANDSHAKE_TIMEOUT_MS = 8000;
@@ -127,11 +140,10 @@ export function WidgetShell({
   allowedOrigins,
   configured,
 }: WidgetShellProps) {
-  const router = useRouter();
   const [state, setState] = useState<WidgetHandshakeState>({ phase: 'connecting' });
   const [showOtpFallback, setShowOtpFallback] = useState(false);
   const [otpFallbackSession, setOtpFallbackSession] = useState<CustomerSessionPublic | null>(null);
-  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
+  const [viewState, setViewState] = useState<WidgetViewState>({ kind: 'discovery' });
   const [handshakeAttempt, setHandshakeAttempt] = useState(0);
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null);
 
@@ -185,11 +197,15 @@ export function WidgetShell({
     verifiedHostOriginRef.current = null;
     pendingReauthReasonRef.current = null;
     setOtpFallbackSession(null);
-    setSelectedServiceId(null);
+    setViewState({ kind: 'discovery' });
     setShowOtpFallback(false);
     setState({ phase: 'connecting' });
     setHandshakeAttempt((attempt) => attempt + 1);
   }, [clearHandshakeTimers, tenantSlug]);
+
+  const handleReturnToDiscovery = useCallback(() => {
+    setViewState({ kind: 'discovery' });
+  }, []);
 
   const handleBookingCompleted = useCallback(
     (result: BookingCompletionResult) => {
@@ -204,17 +220,16 @@ export function WidgetShell({
         );
       }
 
-      router.push(
-        `/${encodeURIComponent(tenantSlug)}/appointments/${encodeURIComponent(
-          result.appointment.appointmentCode
-        )}?presentation=widget&created=1`
-      );
+      setViewState({
+        kind: 'confirmation',
+        appointmentCode: result.appointment.appointmentCode,
+      });
     },
-    [router, targetResolution, tenantSlug]
+    [targetResolution, tenantSlug]
   );
 
   useEffect(() => {
-    if (typeof ResizeObserver === 'undefined' || state.phase !== 'authenticated') {
+    if (typeof ResizeObserver === 'undefined') {
       return undefined;
     }
 
@@ -422,6 +437,8 @@ export function WidgetShell({
         verifiedHostOriginRef.current = null;
         pendingReauthReasonRef.current = null;
         setShowOtpFallback(false);
+        setOtpFallbackSession(null);
+        setViewState({ kind: 'discovery' });
         void logoutWidgetSession(tenantSlug);
         setState({ phase: 'logged_out' });
         return;
@@ -527,16 +544,14 @@ export function WidgetShell({
     };
   }, [allowedOrigins, clearHandshakeTimers, handshakeAttempt, targetResolution, tenantSlug]);
 
+  let content: ReactNode;
+
   if (
     (!targetResolution.ok && targetResolution.reason !== 'hydrating') ||
     state.phase === 'blocked'
   ) {
-    return (
-      <main
-        data-presentation="widget"
-        data-tenant-theme="customer"
-        className="bg-nt-customer-canvas px-3 py-4"
-      >
+    content = (
+      <main className="bg-nt-customer-canvas px-3 py-4">
         <div className="mx-auto w-full max-w-[640px]">
           <Card className="border-nt-crimson-border bg-nt-customer-card p-5">
             <Alert variant="destructive">
@@ -548,60 +563,43 @@ export function WidgetShell({
         </div>
       </main>
     );
-  }
-
-  if (state.phase === 'authenticated') {
-    return (
-      <div data-presentation="widget" data-tenant-theme="customer">
-        <PortalContainerProvider container={portalContainer}>
-          <div ref={containerRef}>
-            {selectedServiceId ? (
-              <>
-                <div className="bg-nt-customer-canvas px-3 pt-3">
-                  <div className="mx-auto w-full max-w-[640px]">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setSelectedServiceId(null)}
-                      className="min-h-[44px]"
-                    >
-                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                      Chọn dịch vụ khác
-                    </Button>
-                  </div>
-                </div>
-                <AppointmentBookingScreen
-                  tenantSlug={tenantSlug}
-                  tenantName={tenantName}
-                  initialServiceId={selectedServiceId}
-                  presentation="widget"
-                  initialSelfSession={otpFallbackSession}
-                  onBookingCompleted={handleBookingCompleted}
-                />
-              </>
-            ) : (
-              <ServiceDiscoveryScreen
-                tenantSlug={tenantSlug}
-                tenantName={tenantName}
-                presentation="widget"
-                onSelectService={(service) => setSelectedServiceId(service.id)}
-              />
-            )}
-          </div>
-        </PortalContainerProvider>
-        <div data-customer-portal-root="" ref={setPortalContainer} />
-      </div>
-    );
-  }
-
-  if (state.phase === 'timeout') {
-    return (
-      <main
-        data-presentation="widget"
-        data-tenant-theme="customer"
-        className="bg-nt-customer-canvas px-3 py-4"
-      >
+  } else if (state.phase === 'authenticated') {
+    if (viewState.kind === 'confirmation') {
+      content = (
+        <AppointmentConfirmationExperience
+          tenantSlug={tenantSlug}
+          appointmentCode={viewState.appointmentCode}
+          tenantName={tenantName}
+          presentation="widget"
+          showCreatedBanner={true}
+          onBookAnother={handleReturnToDiscovery}
+          onViewServices={handleReturnToDiscovery}
+        />
+      );
+    } else if (viewState.kind === 'booking') {
+      content = (
+        <AppointmentBookingScreen
+          tenantSlug={tenantSlug}
+          tenantName={tenantName}
+          initialServiceId={viewState.serviceId}
+          presentation="widget"
+          initialSelfSession={otpFallbackSession}
+          onBookingCompleted={handleBookingCompleted}
+        />
+      );
+    } else {
+      content = (
+        <ServiceDiscoveryScreen
+          tenantSlug={tenantSlug}
+          tenantName={tenantName}
+          presentation="widget"
+          onSelectService={(service) => setViewState({ kind: 'booking', serviceId: service.id })}
+        />
+      );
+    }
+  } else if (state.phase === 'timeout') {
+    content = (
+      <main className="bg-nt-customer-canvas px-3 py-4">
         <div className="mx-auto w-full max-w-[640px] space-y-4">
           <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
             <Alert variant="destructive">
@@ -660,15 +658,9 @@ export function WidgetShell({
         </div>
       </main>
     );
-  }
-
-  if (state.phase === 'logged_out') {
-    return (
-      <main
-        data-presentation="widget"
-        data-tenant-theme="customer"
-        className="bg-nt-customer-canvas px-3 py-4"
-      >
+  } else if (state.phase === 'logged_out') {
+    content = (
+      <main className="bg-nt-customer-canvas px-3 py-4">
         <div className="mx-auto w-full max-w-[640px]">
           <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
             <Alert>
@@ -690,15 +682,9 @@ export function WidgetShell({
         </div>
       </main>
     );
-  }
-
-  if (state.phase === 'error') {
-    return (
-      <main
-        data-presentation="widget"
-        data-tenant-theme="customer"
-        className="bg-nt-customer-canvas px-3 py-4"
-      >
+  } else if (state.phase === 'error') {
+    content = (
+      <main className="bg-nt-customer-canvas px-3 py-4">
         <div className="mx-auto w-full max-w-[640px]">
           <Alert variant="destructive" className="space-y-3">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -722,22 +708,27 @@ export function WidgetShell({
         </div>
       </main>
     );
+  } else {
+    content = (
+      <main className="bg-nt-customer-canvas px-3 py-4">
+        <div
+          role="status"
+          aria-live="polite"
+          className="mx-auto w-full max-w-[640px] rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-5"
+        >
+          <h1 className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</h1>
+          <p className="mt-1 text-sm text-nt-ink-muted">Đang kết nối phiên đặt lịch...</p>
+        </div>
+      </main>
+    );
   }
 
   return (
-    <main
-      data-presentation="widget"
-      data-tenant-theme="customer"
-      className="bg-nt-customer-canvas px-3 py-4"
-    >
-      <div
-        role="status"
-        aria-live="polite"
-        className="mx-auto w-full max-w-[640px] rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-5"
-      >
-        <h1 className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</h1>
-        <p className="mt-1 text-sm text-nt-ink-muted">Đang kết nối phiên đặt lịch...</p>
-      </div>
-    </main>
+    <div data-presentation="widget" data-tenant-theme="customer">
+      <PortalContainerProvider container={portalContainer}>
+        <div ref={containerRef}>{content}</div>
+      </PortalContainerProvider>
+      <div data-customer-portal-root="" ref={setPortalContainer} />
+    </div>
   );
 }
