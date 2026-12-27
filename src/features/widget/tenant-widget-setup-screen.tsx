@@ -257,34 +257,45 @@ export function TenantWidgetSetupScreen({ setup }: TenantWidgetSetupScreenProps)
                 Dán đoạn mã khung nhúng sau vào trang đặt lịch trên website doanh nghiệp.
               </ArchitecturalPaneDescription>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                void handleCopy('iframeSnippet', setup.iframeSnippet, 'Đã sao chép mã nhúng.')
-              }
-            >
-              {copyFeedback.target === 'iframeSnippet' && copyFeedback.status === 'copied' ? (
-                <Check className="h-4 w-4 text-nt-brand" strokeWidth={1.5} aria-hidden="true" />
-              ) : (
-                <Copy className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-              )}
-              Sao chép mã nhúng
-            </Button>
+            {setup.configured ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  void handleCopy('iframeSnippet', setup.iframeSnippet, 'Đã sao chép mã nhúng.')
+                }
+              >
+                {copyFeedback.target === 'iframeSnippet' && copyFeedback.status === 'copied' ? (
+                  <Check className="h-4 w-4 text-nt-brand" strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <Copy className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                )}
+                Sao chép mã nhúng
+              </Button>
+            ) : null}
           </div>
         </ArchitecturalPaneHeader>
         <ArchitecturalPaneContent className="space-y-3">
-          <pre
-            data-testid="widget-iframe-snippet"
-            className="overflow-x-auto rounded-nt-instrument border border-nt-rule bg-nt-well p-4 font-mono text-xs leading-relaxed text-nt-ink"
-          >
-            <code>{setup.iframeSnippet}</code>
-          </pre>
-          <p className="text-xs leading-[1.45] text-nt-ink-muted">
-            Giữ nguyên tiêu đề khung nhúng và không thêm quyền điều hướng trang chính hoặc thông tin
-            xác thực vào đường dẫn.
-          </p>
+          {setup.configured ? (
+            <>
+              <pre
+                data-testid="widget-iframe-snippet"
+                className="overflow-x-auto rounded-nt-instrument border border-nt-rule bg-nt-well p-4 font-mono text-xs leading-relaxed text-nt-ink"
+              >
+                <code>{setup.iframeSnippet}</code>
+              </pre>
+              <p className="text-xs leading-[1.45] text-nt-ink-muted">
+                Giữ nguyên tiêu đề khung nhúng và không thêm quyền điều hướng trang chính hoặc thông
+                tin xác thực vào đường dẫn.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-nt-ink-muted">
+              Chưa có mã nhúng khả dụng. Vui lòng liên hệ bộ phận hỗ trợ nền tảng để kích hoạt tích
+              hợp tiện ích.
+            </p>
+          )}
         </ArchitecturalPaneContent>
       </ArchitecturalPane>
 
