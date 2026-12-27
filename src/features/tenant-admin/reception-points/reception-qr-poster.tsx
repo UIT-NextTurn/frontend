@@ -335,7 +335,7 @@ export function ReceptionQrPoster({
         <div
           role="group"
           aria-label="Chọn khổ giấy"
-          className="inline-flex rounded-nt-control border border-nt-rule bg-nt-well p-0.5"
+          className="inline-flex rounded-nt-control border border-nt-rule-strong bg-nt-well p-0.5"
         >
           {(['A4', 'A5'] as const).map((size) => {
             const active = posterSize === size;
@@ -353,8 +353,8 @@ export function ReceptionQrPoster({
                 className={cn(
                   'min-h-[28px] px-2.5 text-xs',
                   active
-                    ? 'border-nt-rule bg-nt-surface text-nt-ink'
-                    : 'border-transparent text-nt-ink-muted hover:text-nt-ink'
+                    ? 'bg-nt-surface text-nt-ink hover:bg-nt-surface forced-colors:border-2'
+                    : 'border border-transparent text-nt-ink-muted hover:text-nt-ink'
                 )}
               >
                 {size}

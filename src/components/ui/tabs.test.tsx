@@ -132,4 +132,54 @@ describe('Tabs', () => {
       expect(classes).not.toContain('whitespace-nowrap');
     }
   });
+
+  it('applies high-contrast segmented borders when variant="segmented" and leaves unstyled default clean', () => {
+    const { rerender } = render(
+      <Tabs defaultValue="appointment">
+        <TabsList aria-label="Unstyled tabs">
+          <TabsTrigger value="appointment">Lịch hẹn</TabsTrigger>
+          <TabsTrigger value="walkin">Vãng lai</TabsTrigger>
+        </TabsList>
+        <TabsContent value="appointment">Appointment panel</TabsContent>
+        <TabsContent value="walkin">Walk-in panel</TabsContent>
+      </Tabs>
+    );
+
+    const unstyledList = screen.getByRole('tablist', { name: 'Unstyled tabs' });
+    const unstyledTab = screen.getByRole('tab', { name: 'Lịch hẹn' });
+    expect(unstyledList.className).not.toContain('border-nt-rule-strong');
+    expect(unstyledList.className).not.toContain('bg-nt-well');
+    expect(unstyledTab.className).not.toContain('data-[state=active]:border-nt-rule-strong');
+
+    rerender(
+      <Tabs defaultValue="appointment">
+        <TabsList variant="segmented" aria-label="Segmented tabs">
+          <TabsTrigger variant="segmented" value="appointment">
+            Lịch hẹn
+          </TabsTrigger>
+          <TabsTrigger variant="segmented" value="walkin">
+            Vãng lai
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="appointment">Appointment panel</TabsContent>
+        <TabsContent value="walkin">Walk-in panel</TabsContent>
+      </Tabs>
+    );
+
+    const segmentedList = screen.getByRole('tablist', { name: 'Segmented tabs' });
+    expect(segmentedList.className).toContain('border');
+    expect(segmentedList.className).toContain('border-nt-rule-strong');
+    expect(segmentedList.className).toContain('bg-nt-well');
+    expect(segmentedList.className).toContain('p-1');
+
+    const segmentedTabs = screen.getAllByRole('tab');
+    for (const tab of segmentedTabs) {
+      expect(tab.className).toContain('border-transparent');
+      expect(tab.className).toContain('data-[state=active]:border-nt-rule-strong');
+      expect(tab.className).toContain('data-[state=active]:bg-nt-surface');
+      expect(tab.className).toContain('data-[state=active]:text-nt-ink');
+      expect(tab.className).toContain('data-[state=active]:shadow-xs');
+      expect(tab.className).toContain('data-[state=active]:forced-colors:border-2');
+    }
+  });
 });
