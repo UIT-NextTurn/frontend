@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { type Ref, useState } from 'react';
 
 import { FormField } from '@/components/ui/form-field';
+import { Label } from '@/components/ui/label';
 import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 export interface QuotaLimitFieldProps {
+  ref?: Ref<HTMLInputElement>;
   id: string;
   label: string;
   value: number | string;
@@ -25,6 +27,7 @@ export interface QuotaLimitFieldProps {
  * toggle that remembers and restores the last positive finite value.
  */
 export function QuotaLimitField({
+  ref,
   id,
   label,
   value,
@@ -67,6 +70,7 @@ export function QuotaLimitField({
         labelClassName="text-sm font-medium"
       >
         <input
+          ref={ref}
           type="number"
           min={1}
           disabled={disabled}
@@ -89,12 +93,17 @@ export function QuotaLimitField({
     );
   }
 
+  const errorId = `${id}-error`;
+
   const unlimitedToggle = (
     <label className="inline-flex items-center gap-2 text-xs font-medium text-nt-ink-muted">
       <input
+        ref={isUnlimited ? ref : undefined}
         type="checkbox"
         checked={isUnlimited}
         disabled={disabled}
+        aria-invalid={isUnlimited && error ? true : undefined}
+        aria-describedby={isUnlimited && error ? errorId : undefined}
         onChange={(event) => handleToggleUnlimited(event.target.checked)}
         aria-label={`Không giới hạn ${label}`}
       />
@@ -103,22 +112,32 @@ export function QuotaLimitField({
   );
 
   return (
-    <FormField
-      id={id}
-      label={label}
-      labelAction={unlimitedToggle}
-      required={!isUnlimited}
-      error={error}
+    <fieldset
+      aria-describedby={isUnlimited && error ? errorId : undefined}
       className={cn('space-y-2 rounded-nt-control border border-nt-rule p-3.5', className)}
-      labelClassName="text-sm font-medium"
     >
       {isUnlimited ? (
-        <p className="text-xs font-semibold text-nt-platform-accent">Không giới hạn</p>
+        <legend className="float-left text-sm font-medium leading-[1.45] text-nt-ink">
+          {label}
+        </legend>
+      ) : (
+        <Label htmlFor={id} className="float-left text-sm font-medium">
+          {label}
+        </Label>
+      )}
+      <div className="flex items-center justify-end">{unlimitedToggle}</div>
+      {isUnlimited ? (
+        <p className="clear-both text-xs font-semibold text-nt-platform-accent">Không giới hạn</p>
       ) : (
         <input
+          ref={ref}
+          id={id}
           type="number"
           min={1}
           disabled={disabled}
+          aria-required="true"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           value={value}
           onBlur={onBlur}
           onChange={(event) => {
@@ -134,11 +153,16 @@ export function QuotaLimitField({
             onChange(parsed);
           }}
           className={cn(
-            'font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink aria-[invalid=true]:border-nt-crimson-ink aria-[invalid=true]:focus-visible:outline-nt-focus-ring-danger disabled:opacity-60',
+            'clear-both font-tabular min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-surface px-3 text-sm text-nt-ink aria-[invalid=true]:border-nt-crimson-ink aria-[invalid=true]:focus-visible:outline-nt-focus-ring-danger disabled:opacity-60',
             focusRing('platform')
           )}
         />
       )}
-    </FormField>
+      {error ? (
+        <p id={errorId} className="text-xs font-medium text-nt-crimson-ink">
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
   );
 }

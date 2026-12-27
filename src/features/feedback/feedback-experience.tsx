@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
@@ -100,14 +100,16 @@ export interface FeedbackExperienceProps {
  * terminal confirmation card after a successful submission.
  */
 export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProps) {
+  const ratingErrorId = useId();
   const [terminalView, setTerminalView] = useState<FeedbackTerminalView | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
 
   const {
     control,
     handleSubmit,
     clearErrors,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<FeedbackDraftFormInput, unknown, FeedbackDraftFormOutput>({
     resolver: zodResolver(feedbackDraftFormSchema),
     defaultValues: EMPTY_FEEDBACK_DRAFT,
@@ -154,6 +156,7 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
     }
 
     setFormError(null);
+    setIsSending(true);
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -177,10 +180,13 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
       setTerminalView({ kind: 'error', state });
     } catch {
       setFormError(feedbackErrorCopy.unavailable.description);
+    } finally {
+      setIsSending(false);
     }
   };
 
-  const displayedFormError = errors.ratingScore?.message ?? formError;
+  const ratingError = errors.ratingScore?.message;
+  const displayedFormError = ratingError ?? formError;
 
   return (
     <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-8 text-nt-ink">
@@ -231,8 +237,12 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
                     <fieldset className="space-y-2">
                       <legend className="text-sm font-medium text-nt-ink">Mức độ hài lòng</legend>
                       <StarRating
+                        ref={field.ref}
+                        aria-required="true"
+                        aria-invalid={ratingError ? true : undefined}
+                        aria-describedby={ratingError ? ratingErrorId : undefined}
                         value={field.value}
-                        disabled={isSubmitting}
+                        disabled={isSending}
                         onChange={(score) => {
                           clearErrors('ratingScore');
                           setFormError(null);
@@ -250,7 +260,7 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
                     <CriteriaTags
                       tags={view.form.availableCriteriaTags}
                       selected={field.value}
-                      disabled={isSubmitting}
+                      disabled={isSending}
                       onToggle={(tag) => {
                         const nextTags = field.value.includes(tag)
                           ? field.value.filter((item) => item !== tag)
@@ -267,20 +277,24 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
                   render={({ field }) => (
                     <CommentField
                       value={field.value}
-                      disabled={isSubmitting}
+                      disabled={isSending}
                       onChange={field.onChange}
                     />
                   )}
                 />
 
                 {displayedFormError ? (
-                  <p role="alert" className="text-sm font-medium text-nt-crimson-ink">
+                  <p
+                    id={ratingErrorId}
+                    role="alert"
+                    className="text-sm font-medium text-nt-crimson-ink"
+                  >
                     {displayedFormError}
                   </p>
                 ) : null}
 
-                <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
-                  {isSubmitting ? (
+                <Button type="submit" size="lg" className="w-full" disabled={isSending}>
+                  {isSending ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                       Đang gửi đánh giá...

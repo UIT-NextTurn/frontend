@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { createRef, useState } from 'react';
 
 import { RadioCardGroup, RadioCardItem, RadioGroup, RadioGroupItem } from './radio-card-group';
 
@@ -83,5 +83,37 @@ describe('RadioCardGroup and RadioGroup', () => {
     });
     await user.keyboard('{/ArrowRight}');
     expect(onValueChange).toHaveBeenCalledWith('3');
+  });
+
+  it('delegates ref.focus() to the checked radio or first enabled radio and preserves DOM access', () => {
+    const uncheckedRef = createRef<HTMLDivElement>();
+    const { rerender } = render(
+      <RadioCardGroup ref={uncheckedRef} aria-label="Services" value="">
+        <RadioCardItem value="disabled-first" disabled>
+          Disabled First
+        </RadioCardItem>
+        <RadioCardItem value="enabled-first">Enabled First</RadioCardItem>
+        <RadioCardItem value="enabled-second">Enabled Second</RadioCardItem>
+      </RadioCardGroup>
+    );
+
+    expect(uncheckedRef.current?.getAttribute('role')).toBe('radiogroup');
+    act(() => {
+      uncheckedRef.current?.focus();
+    });
+    expect(screen.getByRole('radio', { name: 'Enabled First' })).toHaveFocus();
+
+    const checkedRef = createRef<HTMLDivElement>();
+    rerender(
+      <RadioGroup ref={checkedRef} aria-label="Scores" value="2">
+        <RadioGroupItem value="1" aria-label="One" />
+        <RadioGroupItem value="2" aria-label="Two" />
+      </RadioGroup>
+    );
+
+    act(() => {
+      checkedRef.current?.focus();
+    });
+    expect(screen.getByRole('radio', { name: 'Two' })).toHaveFocus();
   });
 });

@@ -118,6 +118,26 @@ describe('TenantQuotaDrawer', () => {
     });
   });
 
+  it('moves focus to the first invalid quota input on failed submission', async () => {
+    render(
+      <TenantQuotaDrawer
+        tenant={makeTenant()}
+        onClose={jest.fn()}
+        onUpdated={jest.fn()}
+        onRefetchTenant={jest.fn(async () => null)}
+      />
+    );
+
+    const dailyInput = screen.getByLabelText('Hạn ngạch phiếu thứ tự mỗi ngày');
+    fireEvent.change(dailyInput, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu hạn ngạch' }));
+
+    await waitFor(() => {
+      expect(dailyInput).toHaveAttribute('aria-invalid', 'true');
+      expect(dailyInput).toHaveFocus();
+    });
+  });
+
   it('announces client validation errors via LiveAnnouncerProvider on invalid quota submit without per-field role="alert"', async () => {
     render(
       <LiveAnnouncerProvider>

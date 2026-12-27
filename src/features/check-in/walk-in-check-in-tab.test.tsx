@@ -91,13 +91,22 @@ describe('WalkInCheckInTab', () => {
     jest.restoreAllMocks();
   });
 
-  it('validates missing service and invalid phone before calling fetch', async () => {
+  it('validates missing service and invalid phone before calling fetch, links serviceErrorId, and focuses the first enabled service radio', async () => {
     const user = userEvent.setup();
     renderTab({ selectedServiceId: '', customerPhone: '09123' });
 
+    const serviceGroup = screen.getByRole('radiogroup', { name: 'Chọn dịch vụ' });
+    expect(serviceGroup).toHaveAttribute('aria-required', 'true');
+    expect(serviceGroup).not.toHaveAttribute('aria-invalid');
+
     await user.click(screen.getByRole('button', { name: /Lấy số vãng lai/i }));
 
-    expect(await screen.findByText('Vui lòng chọn dịch vụ bạn cần thực hiện.')).toBeInTheDocument();
+    const serviceErrorEl = await screen.findByText('Vui lòng chọn dịch vụ bạn cần thực hiện.');
+    expect(serviceErrorEl).toHaveAttribute('role', 'alert');
+    expect(serviceErrorEl.id).toBeTruthy();
+    expect(serviceGroup).toHaveAttribute('aria-invalid', 'true');
+    expect(serviceGroup).toHaveAttribute('aria-describedby', serviceErrorEl.id);
+    expect(screen.getByRole('radio', { name: /Khám tổng quát/i })).toHaveFocus();
     expect(screen.getByText('Vui lòng nhập số điện thoại gồm đúng 10 chữ số.')).toBeInTheDocument();
     expect(global.fetch).not.toHaveBeenCalled();
   });

@@ -98,18 +98,28 @@ describe('FeedbackExperience', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('requires a star score before submitting', async () => {
+  it('requires a star score before submitting, links the error alert, and focuses the first star radio', async () => {
     const user = userEvent.setup();
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(jsonResponse(FORM_PAYLOAD));
 
     renderExperience();
     await screen.findByText('A-042');
 
+    const radioGroup = screen.getByRole('radiogroup', { name: 'Mức độ hài lòng' });
+    expect(radioGroup).toHaveAttribute('aria-required', 'true');
+    expect(radioGroup).not.toHaveAttribute('aria-invalid');
+    expect(radioGroup).not.toHaveAttribute('aria-describedby');
+
     await user.click(screen.getByRole('button', { name: 'Gửi đánh giá' }));
 
-    expect(
-      screen.getByText('Vui lòng chọn số sao hài lòng trước khi gửi đánh giá.')
-    ).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Vui lòng chọn số sao hài lòng trước khi gửi đánh giá.');
+    expect(alert.id).toBeTruthy();
+    expect(radioGroup).toHaveAttribute('aria-invalid', 'true');
+    expect(radioGroup).toHaveAttribute('aria-describedby', alert.id);
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: '1 sao - Rất không hài lòng' })).toHaveFocus();
+    });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 

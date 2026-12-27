@@ -2,19 +2,56 @@
 
 import * as RadioGroupPrimitive from '@radix-ui/react-radio-group';
 import { Check } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, useImperativeHandle, useRef } from 'react';
 
 import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
+
+function focusRadioGroupItem(root: HTMLDivElement | null, options?: FocusOptions) {
+  if (!root) {
+    return;
+  }
+  const target =
+    root.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]:not([disabled])') ??
+    root.querySelector<HTMLElement>('[role="radio"]:not([disabled])');
+  target?.focus(options);
+}
+
+function useRadioGroupFocusRef(ref: Ref<HTMLDivElement> | undefined) {
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useImperativeHandle(ref, () => {
+    const root = rootRef.current;
+    if (!root) {
+      return null as unknown as HTMLDivElement;
+    }
+
+    return new Proxy(root, {
+      get(target, prop) {
+        if (prop === 'focus') {
+          return (options?: FocusOptions) => {
+            focusRadioGroupItem(target, options);
+          };
+        }
+        const value: unknown = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  }, []);
+
+  return rootRef;
+}
 
 export type RadioGroupProps = ComponentProps<typeof RadioGroupPrimitive.Root>;
 
 /**
  * Accessible RadioGroup primitive wrapping `@radix-ui/react-radio-group` with
- * roving `tabIndex`, arrow-key navigation, and disabled-item skipping.
+ * roving `tabIndex`, arrow-key navigation, disabled-item skipping, and
+ * focus-delegating `ref` forwarding for form error focus management.
  */
-export function RadioGroup({ className, ...props }: RadioGroupProps) {
-  return <RadioGroupPrimitive.Root className={cn(className)} {...props} />;
+export function RadioGroup({ className, ref, ...props }: RadioGroupProps) {
+  const rootRef = useRadioGroupFocusRef(ref);
+  return <RadioGroupPrimitive.Root ref={rootRef} className={cn(className)} {...props} />;
 }
 
 export type RadioGroupItemProps = ComponentProps<typeof RadioGroupPrimitive.Item>;
@@ -42,7 +79,7 @@ export type RadioCardGroupProps = ComponentProps<typeof RadioGroupPrimitive.Root
  * disabled items automatically.
  */
 export function RadioCardGroup({ className, ...props }: RadioCardGroupProps) {
-  return <RadioGroupPrimitive.Root className={cn('grid gap-2', className)} {...props} />;
+  return <RadioGroup className={cn('grid gap-2', className)} {...props} />;
 }
 
 export type RadioCardTone = 'tenant' | 'brand';
