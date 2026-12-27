@@ -272,7 +272,7 @@ function EmailOtpSheetContent({
       z.object({ email: customerEmailSchema }).superRefine((values, ctx) => {
         if (normalizedDisallowedEmail && values.email === normalizedDisallowedEmail) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: 'custom',
             path: ['email'],
             message: 'Email người nhận phải khác email phiên hiện tại.',
           });

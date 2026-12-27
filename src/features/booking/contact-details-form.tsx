@@ -68,7 +68,7 @@ function buildContactFormSchema(requiresFirstPhoneAttestation: boolean) {
 
       if ((values.customerPhoneConfirm ?? '') !== values.customerPhone) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['customerPhoneConfirm'],
           message: 'Số điện thoại nhập lại chưa khớp.',
         });
@@ -76,7 +76,7 @@ function buildContactFormSchema(requiresFirstPhoneAttestation: boolean) {
 
       if (!values.phoneAttested) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['phoneAttested'],
           message: 'Vui lòng xác nhận số điện thoại liên hệ và tra cứu.',
         });

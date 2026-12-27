@@ -20,31 +20,25 @@ export const customerOtpCodeSchema = z
   .trim()
   .regex(/^\d{6}$/, 'Mã xác minh phải gồm đúng 6 chữ số.');
 
-export const customerOtpSendRequestSchema = z
-  .object({
-    tenantCode: tenantCodeSchema,
-    email: customerEmailSchema,
-  })
-  .strict();
+export const customerOtpSendRequestSchema = z.strictObject({
+  tenantCode: tenantCodeSchema,
+  email: customerEmailSchema,
+});
 
 export type CustomerOtpSendRequest = z.infer<typeof customerOtpSendRequestSchema>;
 
-export const customerOtpVerifyRequestSchema = z
-  .object({
-    tenantCode: tenantCodeSchema,
-    email: customerEmailSchema,
-    otp: customerOtpCodeSchema,
-  })
-  .strict();
+export const customerOtpVerifyRequestSchema = z.strictObject({
+  tenantCode: tenantCodeSchema,
+  email: customerEmailSchema,
+  otp: customerOtpCodeSchema,
+});
 
 export type CustomerOtpVerifyRequest = z.infer<typeof customerOtpVerifyRequestSchema>;
 
-export const customerLogoutRequestSchema = z
-  .object({
-    tenantCode: tenantCodeSchema.optional(),
-    clearAll: z.boolean().optional(),
-  })
-  .strict();
+export const customerLogoutRequestSchema = z.strictObject({
+  tenantCode: tenantCodeSchema.optional(),
+  clearAll: z.boolean().optional(),
+});
 
 export type CustomerLogoutRequest = z.infer<typeof customerLogoutRequestSchema>;
 
@@ -89,7 +83,7 @@ export const customerSessionPublicSchema = z
   .superRefine((value, ctx) => {
     if (value.source === 'widget' && value.verifiedEmail === '' && !value.claimedPhone) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['verifiedEmail'],
         message: 'Phiên tiện ích đặt lịch phải có email hoặc số điện thoại hợp lệ.',
       });

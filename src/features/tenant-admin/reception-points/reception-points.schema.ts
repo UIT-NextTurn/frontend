@@ -80,7 +80,7 @@ export const createReceptionPointSchema = z
         values.rotationSeconds < 15
       ) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['rotationSeconds'],
           message: 'Chu kỳ xoay vòng mã QR động phải từ 15 giây trở lên.',
         });

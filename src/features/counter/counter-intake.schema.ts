@@ -100,7 +100,7 @@ export const counterIntakeAppointmentRequestSchema = z
   .superRefine((values, context) => {
     if (!values.appointmentId && !values.qrToken) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['appointmentId'],
         message: 'Vui lòng nhập mã lịch hẹn hoặc mã QR lịch hẹn.',
       });

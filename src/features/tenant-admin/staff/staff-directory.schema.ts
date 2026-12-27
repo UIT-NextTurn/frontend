@@ -40,7 +40,10 @@ export const createStaffSchema = z.object({
     .trim()
     .min(2, 'Họ tên phải có ít nhất 2 ký tự.')
     .max(100, 'Họ tên không được vượt quá 100 ký tự.'),
-  email: z.string().trim().email('Vui lòng nhập địa chỉ email hợp lệ.'),
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email({ error: 'Vui lòng nhập địa chỉ email hợp lệ.' })),
   phoneNumber: z
     .string()
     .trim()

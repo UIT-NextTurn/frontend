@@ -8,11 +8,9 @@ import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
 import { getServerEnv } from '@/lib/env';
 
-const releaseBodySchema = z
-  .object({
-    holdingToken: z.string().trim().min(1, 'Mã giữ chỗ không hợp lệ.'),
-  })
-  .strict();
+const releaseBodySchema = z.strictObject({
+  holdingToken: z.string().trim().min(1, 'Mã giữ chỗ không hợp lệ.'),
+});
 
 /**
  * Releases a temporary `Slot Holding` via `POST /api/v1/public/calendar/slots/{slotId}/release`.

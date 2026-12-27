@@ -71,32 +71,30 @@ export const customerPhoneSchema = z
   .trim()
   .regex(/^\d{10}$/, 'Số điện thoại phải gồm đúng 10 chữ số.');
 
-export const createAppointmentRequestSchema = z
-  .object({
-    slotId: z.string().trim().min(1, 'Vui lòng chọn khung giờ.'),
-    holdingToken: z.string().trim().min(1, 'Phiên giữ chỗ không hợp lệ.'),
-    customerName: z
-      .string()
-      .trim()
-      .min(2, 'Họ tên phải có từ 2 đến 100 ký tự.')
-      .max(100, 'Họ tên phải có từ 2 đến 100 ký tự.'),
-    customerPhone: customerPhoneSchema,
-    customerEmail: customerEmailSchema,
-    notes: z
-      .string()
-      .trim()
-      .max(255, 'Ghi chú tối đa 255 ký tự.')
-      .optional()
-      .transform((value) => (value && value.length > 0 ? value : undefined)),
-    requestedProviderId: z
-      .string()
-      .trim()
-      .max(36, 'Mã điểm phục vụ không hợp lệ.')
-      .optional()
-      .transform((value) => (value && value.length > 0 ? value : undefined)),
-    bookingMode: z.enum(['self', 'delegated']).optional().default('self'),
-  })
-  .strict();
+export const createAppointmentRequestSchema = z.strictObject({
+  slotId: z.string().trim().min(1, 'Vui lòng chọn khung giờ.'),
+  holdingToken: z.string().trim().min(1, 'Phiên giữ chỗ không hợp lệ.'),
+  customerName: z
+    .string()
+    .trim()
+    .min(2, 'Họ tên phải có từ 2 đến 100 ký tự.')
+    .max(100, 'Họ tên phải có từ 2 đến 100 ký tự.'),
+  customerPhone: customerPhoneSchema,
+  customerEmail: customerEmailSchema,
+  notes: z
+    .string()
+    .trim()
+    .max(255, 'Ghi chú tối đa 255 ký tự.')
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : undefined)),
+  requestedProviderId: z
+    .string()
+    .trim()
+    .max(36, 'Mã điểm phục vụ không hợp lệ.')
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : undefined)),
+  bookingMode: z.enum(['self', 'delegated']).optional().default('self'),
+});
 
 export interface CreateAppointmentRequestPayload {
   slotId: string;

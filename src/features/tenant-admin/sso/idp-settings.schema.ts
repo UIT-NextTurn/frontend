@@ -54,7 +54,7 @@ export const configureIdpSchema = z
 
     if (needsDiscovery && !values.discoveryUrl) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['discoveryUrl'],
         message: 'Đường dẫn cấu hình (Discovery URL) là bắt buộc với nhà cung cấp đã chọn.',
       });
@@ -63,7 +63,7 @@ export const configureIdpSchema = z
 
     if (values.discoveryUrl && !isSafeHttpUrl(values.discoveryUrl)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['discoveryUrl'],
         message: 'Đường dẫn phải sử dụng giao thức http:// hoặc https:// hợp lệ.',
       });

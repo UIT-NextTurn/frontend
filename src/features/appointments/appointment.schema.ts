@@ -25,35 +25,29 @@ export const customerPhoneSchema = z
   .transform((value) => value.replace(/[\s().-]+/g, ''))
   .pipe(z.string().regex(/^\d{10}$/, 'Số điện thoại phải gồm đúng 10 chữ số.'));
 
-export const appointmentLookupRequestSchema = z
-  .object({
-    appointmentCode: appointmentCodeSchema,
-    customerPhone: customerPhoneSchema,
-  })
-  .strict();
+export const appointmentLookupRequestSchema = z.strictObject({
+  appointmentCode: appointmentCodeSchema,
+  customerPhone: customerPhoneSchema,
+});
 
 export type AppointmentLookupRequest = z.infer<typeof appointmentLookupRequestSchema>;
 
-export const appointmentQrRevealRequestSchema = z
-  .object({
-    customerPhone: customerPhoneSchema.optional(),
-  })
-  .strict();
+export const appointmentQrRevealRequestSchema = z.strictObject({
+  customerPhone: customerPhoneSchema.optional(),
+});
 
 export type AppointmentQrRevealRequest = z.infer<typeof appointmentQrRevealRequestSchema>;
 
-export const appointmentCancelRequestSchema = z
-  .object({
-    cancellationReason: z.string().max(500, 'Lý do hủy tối đa 500 ký tự.').optional(),
-    reason: z.string().max(500, 'Lý do hủy tối đa 500 ký tự.').optional(),
-    customerPhone: customerPhoneSchema.optional(),
-  })
-  .strict();
+export const appointmentCancelRequestSchema = z.strictObject({
+  cancellationReason: z.string().max(500, 'Lý do hủy tối đa 500 ký tự.').optional(),
+  reason: z.string().max(500, 'Lý do hủy tối đa 500 ký tự.').optional(),
+  customerPhone: customerPhoneSchema.optional(),
+});
 
 export type AppointmentCancelRequest = z.infer<typeof appointmentCancelRequestSchema>;
 
 export const appointmentRescheduleRequestSchema = z
-  .object({
+  .strictObject({
     newSlotId: z.string().trim().min(1, 'Vui lòng chọn khung giờ mới.'),
     requestedProviderId: z
       .string()
@@ -65,11 +59,10 @@ export const appointmentRescheduleRequestSchema = z
     clearRequestedProvider: z.boolean().optional(),
     customerPhone: customerPhoneSchema.optional(),
   })
-  .strict()
   .superRefine((values, ctx) => {
     if (values.clearRequestedProvider === true && typeof values.requestedProviderId === 'string') {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['requestedProviderId'],
         message: 'Không thể vừa chọn điểm phục vụ mới vừa chọn để cơ sở sắp xếp.',
       });
