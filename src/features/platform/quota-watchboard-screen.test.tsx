@@ -1,9 +1,54 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { NuqsTestingAdapter, type UrlUpdateEvent } from 'nuqs/adapters/testing';
 
-import { QuotaWatchboardScreen } from './quota-watchboard-screen';
+import { QuotaWatchboardScreen, type TenantQuotaUsageRow } from './quota-watchboard-screen';
+
+function createMockTenants(count: number): TenantQuotaUsageRow[] {
+  const rows: TenantQuotaUsageRow[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const num = index + 1;
+    const padded = String(num).padStart(2, '0');
+    rows.push({
+      tenantId: `t-${padded}`,
+      tenantCode: `pk-${padded}`,
+      tenantName: `Cơ sở ${padded}`,
+      status: 'ACTIVE',
+      dailyTicketsUsed: 100 - index,
+      dailyTicketQuota: 100,
+      ticketUsagePercentage: 100 - index,
+      activeStaffCount: 5,
+      maxStaffQuota: 20,
+      staffUsagePercentage: 25,
+      activeServicesCount: 3,
+      maxServicesQuota: 20,
+      quotaExceeded: index === 0,
+      alertLevel: index === 0 ? 'CRITICAL' : 'NORMAL',
+    });
+  }
+  return rows;
+}
+
+function mockQuotaFetch(tenants: TenantQuotaUsageRow[]) {
+  return jest.spyOn(global, 'fetch').mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            generatedAt: '2026-12-17T08:00:00',
+            filter: 'ALL',
+            totalTenants: tenants.length,
+            warningCount: 0,
+            criticalCount: 1,
+            tenants,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+  );
+}
 
 describe('QuotaWatchboardScreen', () => {
   afterEach(() => {
@@ -201,5 +246,197 @@ describe('QuotaWatchboardScreen', () => {
     expect(summaryClasses).toContain('sm:divide-y-0');
     expect(summaryClasses).not.toContain('grid-cols-3');
     expect(summaryClasses).not.toContain('divide-x');
+  });
+
+  it('paginates rows to 20 per page by default and navigates with Trang trước / Trang sau', async () => {
+    mockQuotaFetch(createMockTenants(25));
+    const onUrlUpdate = jest.fn<void, [UrlUpdateEvent]>();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { container } = render(
+      <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate}>
+        <QueryClientProvider client={queryClient}>
+          <QuotaWatchboardScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Cơ sở 01')).toBeInTheDocument();
+    });
+
+    expect(container.querySelectorAll('tr[data-quota-row]')).toHaveLength(20);
+    expect(screen.getByText('Đang hiển thị 1–20 / 25 cơ sở (Trang 1/2)')).toBeInTheDocument();
+    expect(screen.getByText('Tổng số: 25 cơ sở · Trang 1/2')).toBeInTheDocument();
+
+    const prevButton = screen.getByRole('button', { name: 'Trang trước' });
+    const nextButton = screen.getByRole('button', { name: 'Trang sau' });
+    expect(prevButton).toBeDisabled();
+    expect(nextButton).toBeEnabled();
+
+    fireEvent.click(nextButton);
+
+    await waitFor(() => {
+      expect(screen.getByText('Cơ sở 21')).toBeInTheDocument();
+    });
+    expect(container.querySelectorAll('tr[data-quota-row]')).toHaveLength(5);
+    expect(screen.queryByText('Cơ sở 01')).not.toBeInTheDocument();
+    expect(screen.getByText('Đang hiển thị 21–25 / 25 cơ sở (Trang 2/2)')).toBeInTheDocument();
+    expect(screen.getByText('Tổng số: 25 cơ sở · Trang 2/2')).toBeInTheDocument();
+    expect(prevButton).toBeEnabled();
+    expect(nextButton).toBeDisabled();
+    expect(onUrlUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ queryString: '?page=2' })
+    );
+
+    fireEvent.click(prevButton);
+
+    await waitFor(() => {
+      expect(screen.getByText('Cơ sở 01')).toBeInTheDocument();
+    });
+    expect(container.querySelectorAll('tr[data-quota-row]')).toHaveLength(20);
+    expect(prevButton).toBeDisabled();
+    expect(nextButton).toBeEnabled();
+    expect(onUrlUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ queryString: '' }));
+  });
+
+  it('changes page size between 20, 50, and 100, updates URL, and resets page to 1', async () => {
+    mockQuotaFetch(createMockTenants(25));
+    const onUrlUpdate = jest.fn<void, [UrlUpdateEvent]>();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { container } = render(
+      <NuqsTestingAdapter hasMemory searchParams="?page=2" onUrlUpdate={onUrlUpdate}>
+        <QueryClientProvider client={queryClient}>
+          <QuotaWatchboardScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Cơ sở 21')).toBeInTheDocument();
+    });
+    expect(container.querySelectorAll('tr[data-quota-row]')).toHaveLength(5);
+
+    const sizeSelect = screen.getByLabelText('Số dòng mỗi trang');
+    fireEvent.change(sizeSelect, { target: { value: '50' } });
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('tr[data-quota-row]')).toHaveLength(25);
+    });
+    expect(screen.getByText('Đang hiển thị 25 cơ sở')).toBeInTheDocument();
+    expect(screen.getByText('Tổng số: 25 cơ sở · Trang 1/1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
+    expect(onUrlUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ queryString: '?size=50' })
+    );
+
+    fireEvent.change(sizeSelect, { target: { value: '100' } });
+    await waitFor(() => {
+      expect(onUrlUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ queryString: '?size=100' })
+      );
+    });
+  });
+
+  it('resets page to 1 when keyword, sortKey, sortDir, or filter changes', async () => {
+    mockQuotaFetch(createMockTenants(25));
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory searchParams="?page=2">
+        <QueryClientProvider client={queryClient}>
+          <QuotaWatchboardScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Tổng số: 25 cơ sở · Trang 2/2')).toBeInTheDocument();
+    });
+
+    // Keyword change resets page to 1
+    fireEvent.change(screen.getByLabelText('Lọc nhanh cơ sở'), {
+      target: { value: 'Cơ sở' },
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Tổng số: 25 cơ sở · Trang 1/2')).toBeInTheDocument();
+    });
+
+    // Navigate back to page 2, then change sortKey
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await waitFor(() => {
+      expect(screen.getByText('Tổng số: 25 cơ sở · Trang 2/2')).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText('Sắp xếp hạn ngạch'), {
+      target: { value: 'tenantName' },
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Tổng số: 25 cơ sở · Trang 1/2')).toBeInTheDocument();
+    });
+
+    // Navigate back to page 2, then toggle sortDir
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await waitFor(() => {
+      expect(screen.getByText('Tổng số: 25 cơ sở · Trang 2/2')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Giảm dần' }));
+    await waitFor(() => {
+      expect(screen.getByText('Tổng số: 25 cơ sở · Trang 1/2')).toBeInTheDocument();
+    });
+
+    // Navigate back to page 2, then switch filter tab
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await waitFor(() => {
+      expect(screen.getByText('Tổng số: 25 cơ sở · Trang 2/2')).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('tab', { name: 'Vượt hạn ngạch vé' }));
+    await waitFor(() => {
+      expect(screen.getByText('Tổng số: 25 cơ sở · Trang 1/2')).toBeInTheDocument();
+    });
+  });
+
+  it('restores page, size, and filter from URL and clamps out-of-range page and invalid size', async () => {
+    const fetchSpy = mockQuotaFetch(createMockTenants(25));
+    const onUrlUpdate = jest.fn<void, [UrlUpdateEvent]>();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { container } = render(
+      <NuqsTestingAdapter
+        hasMemory
+        searchParams="?filter=TICKET_EXCEEDED&page=99&size=35"
+        onUrlUpdate={onUrlUpdate}
+      >
+        <QueryClientProvider client={queryClient}>
+          <QuotaWatchboardScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Cơ sở 21')).toBeInTheDocument();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith('/api/admin/quotas?filter=TICKET_EXCEEDED', {
+      cache: 'no-store',
+    });
+    expect(container.querySelectorAll('tr[data-quota-row]')).toHaveLength(5);
+    expect(screen.getByText('Tổng số: 25 cơ sở · Trang 2/2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Số dòng mỗi trang')).toHaveValue('20');
+    await waitFor(() => {
+      expect(onUrlUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ queryString: '?filter=TICKET_EXCEEDED&page=2' })
+      );
+    });
   });
 });
