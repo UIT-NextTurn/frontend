@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -32,34 +33,101 @@ import {
 } from '@/features/tenant-admin/tenant-admin-api';
 import { cn } from '@/lib/utils';
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function formatShortDate(isoDate: string): string {
+  const [, month, day] = isoDate.split('-');
+  return day && month ? `${day}/${month}` : isoDate;
+}
+
+type SubmitMode = 'close' | 'continue';
+
+interface SavedShiftNotice {
+  workDate: string;
+  count: number;
+}
+
 export interface CreateShiftDrawerProps {
   tenantSlug: string;
   open: boolean;
   todayIso: string;
   activeSpecialists: StaffItem[];
+  initialWorkDate?: string;
+  initialStaffId?: string;
+  initialServiceId?: string;
+  onActiveDateChange?: (nextWorkDate: string) => void;
   onClose: () => void;
 }
 
 /**
  * Recurring shift builder drawer for creating single or multi-day shifts
- * up to the 90-shift cap.
+ * up to the 90-shift cap, with cell-context prefill and continuous
+ * save-and-add-another authoring.
  */
 export function CreateShiftDrawer({
   tenantSlug,
   open,
   todayIso,
   activeSpecialists,
+  initialWorkDate,
+  initialStaffId,
+  initialServiceId,
+  onActiveDateChange,
   onClose,
 }: CreateShiftDrawerProps) {
   const queryClient = useQueryClient();
   const [createError, setCreateError] = useState<string | null>(null);
+  const [lastSavedNotice, setLastSavedNotice] = useState<SavedShiftNotice | null>(null);
+
+  const isServicePivotPrefill = Boolean(initialServiceId && !initialStaffId);
+
+  const specialistOptions = useMemo(() => {
+    if (!isServicePivotPrefill || !initialServiceId) {
+      return activeSpecialists;
+    }
+    return activeSpecialists.filter((staff) =>
+      (staff.assignedServices ?? []).some(
+        (svc) => svc.id === initialServiceId && svc.status === 'ACTIVE'
+      )
+    );
+  }, [activeSpecialists, initialServiceId, isServicePivotPrefill]);
+
+  const noEligibleSpecialistsForService =
+    isServicePivotPrefill && activeSpecialists.length > 0 && specialistOptions.length === 0;
+
+  const resolvedDefaultWorkDate =
+    initialWorkDate && ISO_DATE_PATTERN.test(initialWorkDate) && initialWorkDate >= todayIso
+      ? initialWorkDate
+      : todayIso;
+
+  const resolvedDefaultStaffId = (() => {
+    if (initialStaffId && activeSpecialists.some((staff) => staff.id === initialStaffId)) {
+      return initialStaffId;
+    }
+    if (isServicePivotPrefill) {
+      return specialistOptions.length === 1 ? specialistOptions[0].id : '';
+    }
+    return activeSpecialists[0]?.id ?? '';
+  })();
+
+  const resolvedDefaultServiceId = (() => {
+    if (!resolvedDefaultStaffId) {
+      return '';
+    }
+    const staff = activeSpecialists.find((item) => item.id === resolvedDefaultStaffId);
+    const activeAssigned = (staff?.assignedServices ?? []).filter((svc) => svc.status === 'ACTIVE');
+    if (initialServiceId && activeAssigned.some((svc) => svc.id === initialServiceId)) {
+      return initialServiceId;
+    }
+    return activeAssigned.length === 1 ? activeAssigned[0].id : '';
+  })();
 
   const createForm = useForm<CreateShiftPayload>({
     resolver: zodResolver(createShiftSchema) as never,
     defaultValues: {
-      staffId: activeSpecialists[0]?.id ?? '',
-      serviceId: '',
-      workDate: todayIso,
+      staffId: resolvedDefaultStaffId,
+      serviceId: resolvedDefaultServiceId,
+      workDate: resolvedDefaultWorkDate,
       shiftStart: '08:00',
       shiftEnd: '12:00',
       repeatUntil: '',
@@ -69,6 +137,7 @@ export function CreateShiftDrawer({
 
   const handleInvalidCreateSubmit = useFormValidationAnnouncement<CreateShiftPayload>(() => {
     setCreateError(null);
+    setLastSavedNotice(null);
   });
 
   const selectedCreateStaffId = createForm.watch('staffId');
@@ -79,16 +148,24 @@ export function CreateShiftDrawer({
   const watchedRepeatUntil = createForm.watch('repeatUntil');
   const watchedRepeatDays = createForm.watch('repeatDays');
 
-  const selectedCreateStaff = activeSpecialists.find((s) => s.id === selectedCreateStaffId) ?? null;
+  const selectedCreateStaff = specialistOptions.find((s) => s.id === selectedCreateStaffId) ?? null;
   const assignedServicesForStaff = useMemo(
     () => (selectedCreateStaff?.assignedServices ?? []).filter((svc) => svc.status === 'ACTIVE'),
     [selectedCreateStaff]
   );
 
-  // Auto-select single assigned service, clear if multiple or none.
+  // Auto-select prefilled service or single assigned service, clear if multiple or none.
   useEffect(() => {
     if (!selectedCreateStaff) {
       createForm.setValue('serviceId', '');
+      return;
+    }
+    if (
+      initialServiceId &&
+      !selectedCreateServiceId &&
+      assignedServicesForStaff.some((svc) => svc.id === initialServiceId)
+    ) {
+      createForm.setValue('serviceId', initialServiceId);
       return;
     }
     if (assignedServicesForStaff.length === 1) {
@@ -96,7 +173,13 @@ export function CreateShiftDrawer({
     } else if (!assignedServicesForStaff.some((svc) => svc.id === selectedCreateServiceId)) {
       createForm.setValue('serviceId', '');
     }
-  }, [selectedCreateStaff, assignedServicesForStaff, selectedCreateServiceId, createForm]);
+  }, [
+    selectedCreateStaff,
+    assignedServicesForStaff,
+    selectedCreateServiceId,
+    initialServiceId,
+    createForm,
+  ]);
 
   const selectedServiceRecord = assignedServicesForStaff.find(
     (svc) => svc.id === selectedCreateServiceId
@@ -121,7 +204,6 @@ export function CreateShiftDrawer({
     [watchedWorkDate, watchedRepeatUntil, watchedRepeatDays]
   );
 
-  const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
   const spanExceedsCap =
     ISO_DATE_PATTERN.test(watchedWorkDate) &&
     Boolean(watchedRepeatUntil) &&
@@ -130,7 +212,7 @@ export function CreateShiftDrawer({
   const batchExceedsCap = resolvedBatchDates.length > 90 || spanExceedsCap;
 
   const createShiftMutation = useMutation({
-    mutationFn: async (values: CreateShiftPayload) => {
+    mutationFn: async ({ values }: { values: CreateShiftPayload; mode: SubmitMode }) => {
       const response = await fetch('/api/tenant/calendar/shifts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -141,16 +223,36 @@ export function CreateShiftDrawer({
         'Không thể tạo ca làm việc. Vui lòng thử lại.'
       );
     },
-    onSuccess: async () => {
+    onSuccess: async (data, variables) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['tenant-shifts', tenantSlug] }),
         queryClient.invalidateQueries({ queryKey: ['tenant-day-slots', tenantSlug] }),
         queryClient.invalidateQueries({ queryKey: ['tenant-inspect-slots', tenantSlug] }),
       ]);
       setCreateError(null);
+      if (variables.mode === 'continue') {
+        const createdCount = Array.isArray(data) && data.length > 0 ? data.length : 1;
+        const nextWorkDate = addIsoDays(variables.values.workDate, 1);
+        createForm.reset({
+          staffId: variables.values.staffId,
+          serviceId: variables.values.serviceId,
+          workDate: nextWorkDate,
+          shiftStart: variables.values.shiftStart,
+          shiftEnd: variables.values.shiftEnd,
+          repeatUntil: '',
+          repeatDays: [],
+        });
+        setLastSavedNotice({
+          workDate: variables.values.workDate,
+          count: createdCount,
+        });
+        onActiveDateChange?.(nextWorkDate);
+        return;
+      }
       onClose();
     },
     onError: (error) => {
+      setLastSavedNotice(null);
       if (error instanceof TenantAdminApiError) {
         setCreateError(error.message);
       } else {
@@ -159,7 +261,18 @@ export function CreateShiftDrawer({
     },
   });
 
+  const submitWithMode = (mode: SubmitMode) =>
+    createForm.handleSubmit((values) => {
+      if (durationBelowStandard || batchExceedsCap) {
+        return;
+      }
+      setCreateError(null);
+      setLastSavedNotice(null);
+      createShiftMutation.mutate({ values, mode });
+    }, handleInvalidCreateSubmit);
+
   const toggleRepeatDay = (day: DayOfWeek) => {
+    setLastSavedNotice(null);
     const current = createForm.getValues('repeatDays') ?? [];
     if (current.includes(day)) {
       createForm.setValue(
@@ -174,8 +287,18 @@ export function CreateShiftDrawer({
 
   const handleClose = () => {
     setCreateError(null);
+    setLastSavedNotice(null);
     onClose();
   };
+
+  const isSubmitDisabled =
+    createShiftMutation.isPending ||
+    assignedServicesForStaff.length === 0 ||
+    durationBelowStandard ||
+    batchExceedsCap ||
+    resolvedBatchDates.length === 0;
+  const isSaveAndContinueDisabled = isSubmitDisabled || Boolean(watchedRepeatUntil);
+  const activeSubmitMode = createShiftMutation.variables?.mode;
 
   return (
     <SlideOverDrawer
@@ -196,17 +319,21 @@ export function CreateShiftDrawer({
             Hủy
           </Button>
           <Button
-            type="submit"
-            form="create-shift-form"
-            disabled={
-              createShiftMutation.isPending ||
-              assignedServicesForStaff.length === 0 ||
-              durationBelowStandard ||
-              batchExceedsCap ||
-              resolvedBatchDates.length === 0
-            }
+            type="button"
+            variant="outline"
+            disabled={isSaveAndContinueDisabled}
+            title={watchedRepeatUntil ? 'Không khả dụng khi tạo ca lặp lại' : undefined}
+            className="border-nt-brand text-nt-brand hover:bg-nt-brand-wash/40"
+            onClick={() => void submitWithMode('continue')()}
           >
-            {createShiftMutation.isPending ? 'Đang tạo…' : 'Tạo ca làm việc'}
+            {createShiftMutation.isPending && activeSubmitMode === 'continue'
+              ? 'Đang lưu…'
+              : 'Lưu & tạo ca tiếp'}
+          </Button>
+          <Button type="submit" form="create-shift-form" disabled={isSubmitDisabled}>
+            {createShiftMutation.isPending && activeSubmitMode === 'close'
+              ? 'Đang tạo…'
+              : 'Tạo ca làm việc'}
           </Button>
         </>
       )}
@@ -215,14 +342,23 @@ export function CreateShiftDrawer({
         id="create-shift-form"
         className="space-y-4"
         noValidate
-        onSubmit={createForm.handleSubmit((values) => {
-          if (durationBelowStandard || batchExceedsCap) {
-            return;
+        onChange={() => {
+          if (lastSavedNotice) {
+            setLastSavedNotice(null);
           }
-          setCreateError(null);
-          createShiftMutation.mutate(values);
-        }, handleInvalidCreateSubmit)}
+        }}
+        onSubmit={submitWithMode('close')}
       >
+        {lastSavedNotice && (
+          <Alert variant="success" role="status">
+            <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <AlertDescription>
+              Đã tạo {lastSavedNotice.count} ca ngày {formatShortDate(lastSavedNotice.workDate)}.
+              Sẵn sàng tạo ca tiếp theo.
+            </AlertDescription>
+          </Alert>
+        )}
+
         {createError && (
           <Alert variant="destructive">
             <AlertDescription>{createError}</AlertDescription>
@@ -250,12 +386,30 @@ export function CreateShiftDrawer({
                   Đi tới Nhân sự
                 </Link>
               </div>
+            ) : noEligibleSpecialistsForService ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-3 py-2 text-xs text-nt-amber-ink">
+                <span>Chưa có Điểm phục vụ đang hoạt động nào được phân công dịch vụ này.</span>
+                <Link
+                  href={`/${encodeURIComponent(tenantSlug)}/tenant/staff`}
+                  className="font-semibold underline hover:text-nt-ink"
+                >
+                  Phân công tại Nhân sự
+                </Link>
+              </div>
             ) : null
           }
         >
-          <Select {...createForm.register('staffId')} className="h-11 min-h-0 px-3 py-0">
-            <option value="">Chọn Điểm phục vụ đang hoạt động</option>
-            {activeSpecialists.map((staff) => (
+          <Select
+            {...createForm.register('staffId')}
+            disabled={noEligibleSpecialistsForService}
+            className="h-11 min-h-0 px-3 py-0"
+          >
+            <option value="">
+              {noEligibleSpecialistsForService
+                ? 'Chưa có Điểm phục vụ được phân công dịch vụ này'
+                : 'Chọn Điểm phục vụ đang hoạt động'}
+            </option>
+            {specialistOptions.map((staff) => (
               <option key={staff.id} value={staff.id}>
                 {staff.fullName} ({staff.staffCode})
               </option>
@@ -313,7 +467,12 @@ export function CreateShiftDrawer({
           required
           error={createForm.formState.errors.workDate?.message}
         >
-          <Input type="date" min={todayIso} {...createForm.register('workDate')} />
+          <Input
+            type="date"
+            min={todayIso}
+            className={cn(lastSavedNotice && 'border-nt-brand')}
+            {...createForm.register('workDate')}
+          />
         </FormField>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
