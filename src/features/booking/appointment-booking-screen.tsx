@@ -11,7 +11,11 @@ import { Button } from '@/components/ui/button';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { RadioCardGroup, RadioCardItem } from '@/components/ui/radio-card-group';
 import { CardListSkeleton } from '@/components/ui/skeleton';
-import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
+import { CustomerPageHeader } from '@/features/customer/customer-page-header';
+import {
+  CustomerMainSurface,
+  useCustomerWebShell,
+} from '@/features/customer/customer-web-shell-context';
 import {
   type EmailOtpSendPayload,
   type EmailOtpSendResult,
@@ -785,6 +789,7 @@ export function AppointmentBookingScreen({
 
   const activeBookingContact = isDelegatedEnabled ? activeDelegatedSession : selfSession;
 
+  const { isInsideShell } = useCustomerWebShell();
   const isSlotsAppt009 =
     slotsQuery.error instanceof BookingApiError && slotsQuery.error.errorCode === 'APPT_009';
   const slotsErrorMessage =
@@ -803,22 +808,22 @@ export function AppointmentBookingScreen({
       )}
     >
       <div className="mx-auto w-full max-w-[640px] space-y-5">
-        <header className="space-y-1">
-          {isWidget ? null : (
-            <Link
-              href={`/${encodeURIComponent(tenantSlug)}`}
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand-ink underline-offset-4 hover:underline"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Quay lại danh mục dịch vụ
-            </Link>
-          )}
-          <p className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</p>
-          <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">Đặt lịch hẹn</h1>
-          <p className="text-sm text-nt-ink-muted">
-            Chọn dịch vụ, điểm phục vụ, khung giờ và hoàn tất thông tin đặt hẹn.
-          </p>
-        </header>
+        <CustomerPageHeader
+          tenantName={tenantName}
+          title="Đặt lịch hẹn"
+          description="Chọn dịch vụ, điểm phục vụ, khung giờ và hoàn tất thông tin đặt hẹn."
+          leading={
+            isWidget || isInsideShell ? null : (
+              <Link
+                href={`/${encodeURIComponent(tenantSlug)}`}
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand-ink underline-offset-4 hover:underline"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Quay lại danh mục dịch vụ
+              </Link>
+            )
+          }
+        />
 
         <BookingStepper currentStep={currentStep} hasHold={Boolean(activeHold)} />
 

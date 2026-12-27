@@ -1,25 +1,23 @@
-import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import type { ReactNode } from 'react';
 
 import { CustomerWebShell } from '@/features/customer/customer-web-shell';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
-import { ServiceDiscoveryScreen } from '@/features/discovery/service-discovery-screen';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
 import { resolveTenantBranding } from '@/lib/tenant/branding';
 
-export const metadata: Metadata = {
-  title: 'Khám phá dịch vụ',
-};
-
-export interface TenantDiscoveryPageProps {
+export interface CustomerRouteLayoutProps {
+  children: ReactNode;
   params: Promise<{ tenantSlug: string }>;
 }
 
 /**
- * Customer Service discovery route. The Tenant name is resolved server-side so
- * the page only renders bookable Services for a verified, active Tenant.
+ * Shared public Customer route group layout (`src/app/[tenantSlug]/(customer)`).
+ * Resolves the verified Tenant profile and branding once at the layout boundary
+ * and mounts `CustomerWebShell` for all nine public Customer routes while
+ * keeping operational, Lobby Display, and embedded Widget routes unaffected.
  */
-export default async function TenantDiscoveryPage({ params }: TenantDiscoveryPageProps) {
+export default async function CustomerRouteLayout({ children, params }: CustomerRouteLayoutProps) {
   const { tenantSlug } = await params;
   const profileResult = await fetchTenantProfile(tenantSlug);
 
@@ -38,10 +36,7 @@ export default async function TenantDiscoveryPage({ params }: TenantDiscoveryPag
       tenantName={profileResult.profile.tenantName}
       tenantLogo={branding.logo}
     >
-      <ServiceDiscoveryScreen
-        tenantSlug={tenantSlug}
-        tenantName={profileResult.profile.tenantName}
-      />
+      {children}
     </CustomerWebShell>
   );
 }

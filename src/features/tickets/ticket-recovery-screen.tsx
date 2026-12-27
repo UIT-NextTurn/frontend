@@ -12,7 +12,11 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
-import { CustomerMainSurface } from '@/features/customer/customer-web-shell-context';
+import { CustomerPageHeader } from '@/features/customer/customer-page-header';
+import {
+  CustomerMainSurface,
+  useCustomerWebShell,
+} from '@/features/customer/customer-web-shell-context';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { readTicketLedger, type TicketLedgerEntry } from '@/lib/ledger/ticket-ledger';
 import { saveTicketAccessToken } from '@/lib/tickets/ticket-access-token';
@@ -235,6 +239,7 @@ export function TicketRecoveryScreen({
     return showAllTickets ? [...matchingTickets, ...otherTickets] : matchingTickets;
   }, [hasServiceFilter, matchingTickets, otherTickets, recoveredTickets, showAllTickets]);
 
+  const { isInsideShell } = useCustomerWebShell();
   const isBusy = isSubmitting || isLookingUp;
   const customerPhoneField = register('customerPhone', {
     onChange: () => {
@@ -245,21 +250,25 @@ export function TicketRecoveryScreen({
   return (
     <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
       <div className="mx-auto w-full max-w-md space-y-6">
-        <header className="space-y-1">
-          <Link
-            href={`/${encodeURIComponent(tenantSlug)}`}
-            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand-ink underline-offset-4 hover:underline"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Quay lại trang cơ sở
-          </Link>
-          <p className="text-sm font-semibold text-nt-ink-muted">{tenantName}</p>
-          <h1 className="text-2xl font-bold leading-snug text-nt-ink">Phiếu của bạn</h1>
-          <p className="text-sm leading-relaxed text-nt-ink-muted">
-            Mở lại phiếu thứ tự hôm nay trên thiết bị này hoặc tra cứu bằng số điện thoại đã đăng
-            ký.
-          </p>
-        </header>
+        <CustomerPageHeader
+          tenantName={tenantName}
+          title="Phiếu của bạn"
+          description="Mở lại phiếu thứ tự hôm nay trên thiết bị này hoặc tra cứu bằng số điện thoại đã đăng ký."
+          eyebrowClassName="text-nt-ink-muted"
+          titleClassName="text-2xl leading-snug"
+          descriptionClassName="leading-relaxed"
+          leading={
+            isInsideShell ? null : (
+              <Link
+                href={`/${encodeURIComponent(tenantSlug)}`}
+                className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nt-tenant-brand-ink underline-offset-4 hover:underline"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Quay lại trang cơ sở
+              </Link>
+            )
+          }
+        />
 
         {/* Primary Section: Same-Day Device Ledger (nt.tickets.v1) */}
         <section

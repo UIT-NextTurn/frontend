@@ -2,6 +2,7 @@ import { CalendarDays, CheckCircle2, Clock, Mail, MapPin, Phone, X } from 'lucid
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { CustomerPageHeader } from '@/features/customer/customer-page-header';
 import { cn } from '@/lib/utils';
 
 import {
@@ -108,15 +109,15 @@ export function AppointmentConfirmationCard({
         isWidget ? 'p-4' : 'p-5 sm:p-6'
       )}
     >
-      <header className="space-y-1">
-        <p className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</p>
-        <h1 className="text-[22px] font-bold leading-[1.28] text-nt-ink">
-          {appointment ? 'Lịch hẹn của bạn' : 'Xác minh lịch hẹn'}
-        </h1>
-        <p className="font-mono text-sm font-semibold tracking-wide text-nt-ink-muted">
-          {appointmentCode}
-        </p>
-      </header>
+      <CustomerPageHeader
+        tenantName={tenantName}
+        title={appointment ? 'Lịch hẹn của bạn' : 'Xác minh lịch hẹn'}
+        meta={
+          <p className="font-mono text-sm font-semibold tracking-wide text-nt-ink-muted">
+            {appointmentCode}
+          </p>
+        }
+      />
 
       {successBanner ? (
         <div

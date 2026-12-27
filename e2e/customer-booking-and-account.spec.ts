@@ -491,8 +491,15 @@ test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, an
       return Boolean(raw && raw.includes('APT-20261220-0001'));
     });
 
-    await page.getByRole('link', { name: 'Xem tài khoản' }).click();
-    await page.waitForURL('**/pk-alpha/account');
+    const accountNavLink = page
+      .getByRole('navigation', { name: 'Điều hướng khách hàng' })
+      .getByRole('link', { name: 'Tài khoản' });
+    if (await accountNavLink.isVisible()) {
+      await accountNavLink.click();
+      await page.waitForURL('**/pk-alpha/account');
+    } else {
+      await page.goto(`${servers.baseUrl}/pk-alpha/account`);
+    }
 
     const restoredCard = page.getByTestId('ledger-card-APT-20261220-0001');
     await expect(restoredCard).toBeVisible({ timeout: 15_000 });

@@ -2,10 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { AccountScreen } from '@/features/account/account-screen';
-import { CustomerWebShell } from '@/features/customer/customer-web-shell';
 import { DiscoveryUnavailable } from '@/features/discovery/discovery-unavailable';
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
-import { resolveTenantBranding } from '@/lib/tenant/branding';
 
 export const metadata: Metadata = {
   title: 'Tài khoản khách hàng',
@@ -32,15 +30,5 @@ export default async function TenantAccountPage({ params }: TenantAccountPagePro
     return <DiscoveryUnavailable message={profileResult.message} />;
   }
 
-  const branding = resolveTenantBranding(tenantSlug);
-
-  return (
-    <CustomerWebShell
-      tenantSlug={tenantSlug}
-      tenantName={profileResult.profile.tenantName}
-      tenantLogo={branding.logo}
-    >
-      <AccountScreen tenantSlug={tenantSlug} tenantName={profileResult.profile.tenantName} />
-    </CustomerWebShell>
-  );
+  return <AccountScreen tenantSlug={tenantSlug} tenantName={profileResult.profile.tenantName} />;
 }

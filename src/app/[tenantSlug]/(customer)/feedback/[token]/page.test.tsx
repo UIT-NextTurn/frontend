@@ -1,19 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 
-import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
-
 import FeedbackPage, { metadata } from './page';
-
-jest.mock('@/features/discovery/tenant-profile', () => ({
-  fetchTenantProfile: jest.fn(),
-}));
-
-const mockFetchTenantProfile = jest.mocked(fetchTenantProfile);
 
 describe('/[tenantSlug]/feedback/[token]', () => {
   afterEach(() => {
-    mockFetchTenantProfile.mockReset();
     jest.restoreAllMocks();
   });
 
@@ -22,11 +13,7 @@ describe('/[tenantSlug]/feedback/[token]', () => {
     expect(metadata.title).toBe('Đánh giá trải nghiệm');
   });
 
-  it('renders Customer Feedback inside CustomerWebShell for the route parameters', async () => {
-    mockFetchTenantProfile.mockResolvedValue({
-      ok: true,
-      profile: { tenantCode: 'pk-alpha', tenantName: 'Phòng khám Alpha' },
-    });
+  it('renders Customer Feedback for the route parameters', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -47,10 +34,5 @@ describe('/[tenantSlug]/feedback/[token]', () => {
 
     expect(await screen.findByText('A-042')).toBeInTheDocument();
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('/api/public/pk-alpha/feedback/tok-1');
-    expect(screen.getByRole('link', { name: 'Phòng khám Alpha' })).toHaveAttribute(
-      'href',
-      '/pk-alpha'
-    );
-    expect(screen.getByRole('navigation', { name: 'Điều hướng khách hàng' })).toBeInTheDocument();
   });
 });

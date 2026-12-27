@@ -14,15 +14,19 @@ import { CustomerWebShell } from './customer-web-shell';
 import { CustomerMainSurface } from './customer-web-shell-context';
 
 const mockUsePathname = jest.fn<string | null, []>();
+const mockUseSearchParams = jest.fn<URLSearchParams | null, []>();
 
 jest.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useSearchParams: () => mockUseSearchParams(),
 }));
 
 describe('CustomerWebShell', () => {
   beforeEach(() => {
     mockUsePathname.mockReset();
     mockUsePathname.mockReturnValue('/pk-alpha');
+    mockUseSearchParams.mockReset();
+    mockUseSearchParams.mockReturnValue(new URLSearchParams());
   });
 
   it('renders SkipLink as the first focusable element targeting <main id="main-content" tabIndex={-1}>', async () => {
@@ -93,21 +97,28 @@ describe('CustomerWebShell', () => {
     ['/pk-alpha', 'Dịch vụ'],
     ['/pk-alpha/book', 'Đặt lịch'],
     ['/pk-alpha/tickets/recover', 'Phiếu thứ tự'],
-    ['/pk-alpha/tickets/A-001', 'Phiếu thứ tự'],
     ['/pk-alpha/account', 'Tài khoản'],
   ])(
-    'highlights %s as the active destination with tenant brand tokens',
+    'highlights %s as the active destination on browse routes in both desktop and mobile navigation',
     (pathname, activeLabel) => {
       mockUsePathname.mockReturnValue(pathname);
 
-      render(
+      const { container } = render(
         <CustomerWebShell tenantSlug="pk-alpha" tenantName="Phòng khám Alpha">
           <div>Nội dung</div>
         </CustomerWebShell>
       );
 
+      expect(container.querySelector('[data-customer-web-shell="true"]')).toHaveAttribute(
+        'data-shell-mode',
+        'browse'
+      );
+
       const desktopNav = screen.getByRole('navigation', { name: 'Điều hướng khách hàng' });
       const mobileNav = screen.getByRole('navigation', { name: 'Điều hướng nhanh' });
+      expect(
+        screen.queryByRole('navigation', { name: 'Điều hướng ngữ cảnh' })
+      ).not.toBeInTheDocument();
 
       for (const nav of [desktopNav, mobileNav]) {
         const activeLink = within(nav).getByRole('link', { name: activeLabel });
@@ -125,19 +136,89 @@ describe('CustomerWebShell', () => {
     }
   );
 
-  it('leaves all primary destinations inactive on non-tab routes such as feedback', () => {
-    mockUsePathname.mockReturnValue('/pk-alpha/feedback/tok-1');
+  it.each([
+    [
+      '/pk-alpha/check-in',
+      'Phiếu thứ tự',
+      'Phiếu thứ tự',
+      '/pk-alpha/tickets/recover',
+      'Điểm tiếp đón',
+    ],
+    [
+      '/pk-alpha/tickets/A-001',
+      'Phiếu thứ tự',
+      'Phiếu thứ tự',
+      '/pk-alpha/tickets/recover',
+      'Theo dõi phiếu',
+    ],
+    ['/pk-alpha/appointments/lookup', 'Đặt lịch', 'Đặt lịch', '/pk-alpha/book', 'Tra cứu lịch hẹn'],
+    [
+      '/pk-alpha/appointments/APT-20261220-0001',
+      'Đặt lịch',
+      'Đặt lịch',
+      '/pk-alpha/book',
+      'Chi tiết lịch hẹn',
+    ],
+    [
+      '/pk-alpha/feedback/tok-1',
+      'Phiếu thứ tự',
+      'Phiếu thứ tự',
+      '/pk-alpha/tickets/recover',
+      'Đánh giá',
+    ],
+  ])(
+    'renders focused shell mode on %s with active desktop tab %s, contextual mobile sub-header, and no bottom bar',
+    (pathname, activeDesktopLabel, backLabel, backHref, contextLabel) => {
+      mockUsePathname.mockReturnValue(pathname);
+
+      const { container } = render(
+        <CustomerWebShell tenantSlug="pk-alpha" tenantName="Phòng khám Alpha">
+          <div>Nội dung tập trung</div>
+        </CustomerWebShell>
+      );
+
+      const shellRoot = container.querySelector('[data-customer-web-shell="true"]');
+      expect(shellRoot).toHaveAttribute('data-shell-mode', 'focused');
+
+      const desktopNav = screen.getByRole('navigation', { name: 'Điều hướng khách hàng' });
+      const activeDesktopLink = within(desktopNav).getByRole('link', { name: activeDesktopLabel });
+      expect(activeDesktopLink).toHaveAttribute('aria-current', 'page');
+
+      expect(
+        screen.queryByRole('navigation', { name: 'Điều hướng nhanh' })
+      ).not.toBeInTheDocument();
+
+      const contextualNav = screen.getByRole('navigation', { name: 'Điều hướng ngữ cảnh' });
+      const backLink = within(contextualNav).getByRole('link', { name: backLabel });
+      expect(backLink).toHaveAttribute('href', backHref);
+      expect(backLink.className).toContain('min-h-[44px]');
+      expect(within(contextualNav).getByText(contextLabel)).toBeInTheDocument();
+
+      const mainEl = screen.getByRole('main');
+      expect(mainEl.className).not.toContain('pb-24');
+      expect(
+        document.documentElement.style.getPropertyValue('--nt-customer-bottom-bar-height')
+      ).toBe('0px');
+    }
+  );
+
+  it('bypasses navigation chrome when ?presentation=widget is present in search params', () => {
+    mockUsePathname.mockReturnValue('/pk-alpha/appointments/APT-20261220-0001');
+    mockUseSearchParams.mockReturnValue(new URLSearchParams('presentation=widget&created=1'));
 
     render(
       <CustomerWebShell tenantSlug="pk-alpha" tenantName="Phòng khám Alpha">
-        <div>Đánh giá</div>
+        <CustomerMainSurface data-testid="widget-query-child">
+          Widget Confirmation
+        </CustomerMainSurface>
       </CustomerWebShell>
     );
 
-    const desktopNav = screen.getByRole('navigation', { name: 'Điều hướng khách hàng' });
-    for (const link of within(desktopNav).getAllByRole('link')) {
-      expect(link).not.toHaveAttribute('aria-current');
-    }
+    expect(screen.getByTestId('widget-query-child').tagName).toBe('MAIN');
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Chuyển đến nội dung chính' })
+    ).not.toBeInTheDocument();
   });
 
   it('renders an optional safe tenant logo when provided', () => {
