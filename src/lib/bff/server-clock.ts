@@ -61,10 +61,44 @@ export function resolveServerAdjustedNowMs(
   return clientNowMs + (serverClockOffsetMs ?? 0);
 }
 
+export const DEFAULT_TENANT_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
 /**
  * Formats the shared UTC `workDate` query value (`YYYY-MM-DD`) for today's
  * tickets fetch.
  */
 export function toUtcWorkDate(nowMs: number = Date.now()): string {
   return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+/**
+ * Formats `workDate` (`YYYY-MM-DD`) in the Tenant operational timezone
+ * (`Asia/Ho_Chi_Minh` by default), falling back to local wall-clock parts if
+ * `Intl` timezone data is unavailable.
+ */
+export function toTenantWorkDate(
+  nowMs: number = Date.now(),
+  timeZone: string = DEFAULT_TENANT_TIMEZONE
+): string {
+  const date = new Date(nowMs);
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const year = parts.find((part) => part.type === 'year')?.value;
+    const month = parts.find((part) => part.type === 'month')?.value;
+    const day = parts.find((part) => part.type === 'day')?.value;
+    if (year && month && day) {
+      return `${year}-${month}-${day}`;
+    }
+  } catch {
+    // Fall back to local wall-clock date when Intl timeZone data is unavailable.
+  }
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
