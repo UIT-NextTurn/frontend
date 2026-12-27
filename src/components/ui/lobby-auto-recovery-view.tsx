@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { TimerDisplay, type TimerMilestone } from '@/components/ui/timer-display';
+import { cn } from '@/lib/utils';
 
 export const LOBBY_RETRY_BACKOFF_SECONDS = [5, 10, 20, 30] as const;
 export const LOBBY_RELOAD_COOLDOWN_MS = 60_000;
@@ -20,6 +21,12 @@ export interface LobbyAutoRecoveryViewProps {
   backoffSeconds?: readonly number[];
   reloadCooldownMs?: number;
   fallbackPollSeconds?: number;
+  eyebrow?: string;
+  title?: string;
+  description?: string;
+  alertTitle?: string;
+  alertMessage?: string;
+  retryDisabled?: boolean;
 }
 
 function readLastReloadTimestamp(): number | null {
@@ -59,6 +66,12 @@ export function LobbyAutoRecoveryView({
   backoffSeconds = LOBBY_RETRY_BACKOFF_SECONDS,
   reloadCooldownMs = LOBBY_RELOAD_COOLDOWN_MS,
   fallbackPollSeconds = LOBBY_FALLBACK_POLL_SECONDS,
+  eyebrow = 'Màn hình sảnh chờ',
+  title = 'Màn hình sảnh chờ tạm gián đoạn',
+  description = 'Nền tảng đang tự động kết nối lại bảng gọi số. Quý khách vui lòng chờ trong giây lát.',
+  alertTitle = 'Đang tự động khôi phục kết nối',
+  alertMessage = 'Nền tảng sẽ tự động thử kết nối lại hoặc tải lại màn hình khi máy chủ sẵn sàng.',
+  retryDisabled = false,
 }: LobbyAutoRecoveryViewProps) {
   const { announce } = useLiveAnnouncer();
   const initialDelay = backoffSeconds[0] ?? 5;
@@ -185,14 +198,12 @@ export function LobbyAutoRecoveryView({
         <CardHeader className="space-y-3">
           <span className="inline-flex w-fit items-center gap-2 rounded-nt-control bg-nt-lobby-call-beacon px-3 py-1 text-xs font-semibold text-nt-ink">
             <Tv className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Màn hình sảnh chờ</span>
+            <span>{eyebrow}</span>
           </span>
           <CardTitle as="h1" className="text-2xl text-nt-lobby-ink sm:text-3xl">
-            Màn hình sảnh chờ tạm gián đoạn
+            {title}
           </CardTitle>
-          <CardDescription className="text-base text-nt-lobby-muted">
-            Nền tảng đang tự động kết nối lại bảng gọi số. Quý khách vui lòng chờ trong giây lát.
-          </CardDescription>
+          <CardDescription className="text-base text-nt-lobby-muted">{description}</CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-6">
@@ -201,10 +212,8 @@ export function LobbyAutoRecoveryView({
             className="border-nt-lobby-call-beacon bg-nt-lobby-bg text-nt-lobby-ink [&>svg]:text-nt-lobby-call-beacon"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle as="h2">Đang tự động khôi phục kết nối</AlertTitle>
-            <AlertDescription className="text-nt-lobby-muted">
-              Nền tảng sẽ tự động thử kết nối lại hoặc tải lại màn hình khi máy chủ sẵn sàng.
-            </AlertDescription>
+            <AlertTitle as="h2">{alertTitle}</AlertTitle>
+            <AlertDescription className="text-nt-lobby-muted">{alertMessage}</AlertDescription>
           </Alert>
 
           <div
@@ -263,11 +272,18 @@ export function LobbyAutoRecoveryView({
             <Button
               type="button"
               focusTone="inverse"
+              disabled={retryDisabled}
               className="bg-nt-lobby-call-beacon text-nt-ink hover:bg-nt-lobby-call-beacon hover:opacity-90"
               onClick={handleManualRetry}
             >
-              <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Thử lại ngay</span>
+              <RefreshCw
+                className={cn(
+                  'h-4 w-4 shrink-0',
+                  retryDisabled && 'animate-spin motion-reduce:animate-none'
+                )}
+                aria-hidden="true"
+              />
+              <span>{retryDisabled ? 'Đang kết nối...' : 'Thử lại ngay'}</span>
             </Button>
           </div>
         </CardContent>

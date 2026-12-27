@@ -36,7 +36,16 @@ export default async function TenantBookingPage({ params, searchParams }: Tenant
     if (profileResult.status === 404) {
       notFound();
     }
-    return <DiscoveryUnavailable message={profileResult.message} />;
+    return (
+      <DiscoveryUnavailable
+        surface="customer"
+        status={profileResult.status}
+        message={profileResult.message}
+        eyebrow="Đặt lịch hẹn"
+        title="Không thể mở trang đặt lịch"
+        description="Kết nối tới cơ sở đang tạm gián đoạn. Bạn có thể thử tải lại ngay tại trang này mà không mất đường dẫn đặt lịch."
+      />
+    );
   }
 
   const branding = resolveTenantBranding(tenantSlug);

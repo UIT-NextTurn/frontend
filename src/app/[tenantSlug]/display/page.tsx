@@ -28,7 +28,16 @@ export default async function LobbyDisplayPage({ params }: LobbyDisplayPageProps
     if (profileResult.status === 404) {
       notFound();
     }
-    return <DiscoveryUnavailable message={profileResult.message} />;
+    return (
+      <DiscoveryUnavailable
+        surface="lobby"
+        status={profileResult.status}
+        message={profileResult.message}
+        eyebrow="Màn hình sảnh chờ"
+        title="Màn hình sảnh chờ tạm gián đoạn"
+        description="Nền tảng đang tự động kết nối lại bảng gọi số. Quý khách vui lòng chờ trong giây lát."
+      />
+    );
   }
 
   const initialDisplay = await fetchInitialLobbyDisplay(profileResult.profile.tenantCode);
