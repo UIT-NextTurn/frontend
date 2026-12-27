@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
+import { TenantQueryErrorAlert } from '@/features/tenant-admin/components/tenant-query-error-alert';
 import {
   formatShortTime,
   type TimeSlotItem,
@@ -100,6 +101,15 @@ export function SlotInspectorDrawer({
           />
         ) : !inspectServiceId ? (
           <p className="text-sm text-nt-ink-muted">Chọn dịch vụ và ngày để xem khung giờ.</p>
+        ) : inspectSlotsQuery.isError ? (
+          <TenantQueryErrorAlert
+            error={inspectSlotsQuery.error}
+            fallbackMessage="Không thể tải danh sách khung giờ. Vui lòng thử lại."
+            isRetrying={inspectSlotsQuery.isFetching}
+            onRetry={() => {
+              void inspectSlotsQuery.refetch();
+            }}
+          />
         ) : (inspectSlotsQuery.data ?? []).length === 0 ? (
           <p className="text-sm text-nt-ink-muted">
             Không có khung giờ nào được tạo cho ngày đã chọn.
