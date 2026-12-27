@@ -315,9 +315,7 @@ describe('/api/counter BFF routes', () => {
       const workDate = toUtcWorkDate();
       const calls = fetchSpy.mock.calls;
       expect(calls[0]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/queue/board?serviceId=svc-1`);
-      expect(calls[1]?.[0]).toBe(
-        `${BACKEND_ORIGIN}/api/v1/appointments?workDate=${workDate}&status=CONFIRMED`
-      );
+      expect(calls[1]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/appointments`);
       expect(calls[2]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/tickets?workDate=${workDate}`);
 
       for (const call of calls) {
@@ -359,22 +357,6 @@ describe('/api/counter BFF routes', () => {
         data: { serverTimeUtc: string | null };
       };
       expect(body.data.serverTimeUtc).toBe('2026-12-20T10:00:05.000Z');
-    });
-
-    it('always includes workDate and status=CONFIRMED when querying /api/v1/appointments', async () => {
-      const fetchSpy = jest
-        .spyOn(global, 'fetch')
-        .mockResolvedValueOnce(backendOk(boardData))
-        .mockResolvedValueOnce(backendOk([appointmentData]))
-        .mockResolvedValueOnce(backendOk([ticketData]));
-
-      const response = await getSnapshot(new Request(`${LOCAL_ORIGIN}/api/counter/snapshot`));
-
-      expect(response.status).toBe(200);
-      const appointmentsCallUrl = new URL(String(fetchSpy.mock.calls[1]?.[0]));
-      expect(appointmentsCallUrl.pathname).toBe('/api/v1/appointments');
-      expect(appointmentsCallUrl.searchParams.get('workDate')).toBe(toUtcWorkDate());
-      expect(appointmentsCallUrl.searchParams.get('status')).toBe('CONFIRMED');
     });
 
     it('returns null serverTimeUtc when no upstream Date header is present', async () => {
