@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -132,22 +133,24 @@ export function QuotaWatchboardScreen() {
   const [sortKey, setSortKey] = useState<ClientSortKey>('ticketUsagePercentage');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
-  const { data, isLoading, isError } = useQuery<TenantQuotaMonitoringResponse>({
-    queryKey: ['platform', 'quotas', filter],
-    queryFn: async () => {
-      const response = await fetch(`/api/admin/quotas?filter=${encodeURIComponent(filter)}`, {
-        cache: 'no-store',
-      });
-      if (!response.ok) {
-        throw new Error('Không thể tải bảng theo dõi hạn ngạch.');
-      }
-      const payload = (await response.json()) as {
-        success: true;
-        data: TenantQuotaMonitoringResponse;
-      };
-      return payload.data;
-    },
-  });
+  const { data, isLoading, isError, isFetching, refetch } = useQuery<TenantQuotaMonitoringResponse>(
+    {
+      queryKey: ['platform', 'quotas', filter],
+      queryFn: async () => {
+        const response = await fetch(`/api/admin/quotas?filter=${encodeURIComponent(filter)}`, {
+          cache: 'no-store',
+        });
+        if (!response.ok) {
+          throw new Error('Không thể tải bảng theo dõi hạn ngạch.');
+        }
+        const payload = (await response.json()) as {
+          success: true;
+          data: TenantQuotaMonitoringResponse;
+        };
+        return payload.data;
+      },
+    }
+  );
 
   const filteredAndSortedRows = useMemo(() => {
     const rows = data?.tenants ?? [];
@@ -348,12 +351,11 @@ export function QuotaWatchboardScreen() {
           </p>
 
           {isError ? (
-            <div
-              role="alert"
-              className="rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
-            >
-              Không thể tải bảng giám sát hạn ngạch. Vui lòng thử lại sau.
-            </div>
+            <QueryErrorBanner
+              message="Không thể tải bảng giám sát hạn ngạch. Vui lòng thử lại sau."
+              onRetry={() => void refetch()}
+              isRetrying={isFetching}
+            />
           ) : null}
 
           {/* Paginated Table */}

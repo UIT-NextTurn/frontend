@@ -1042,4 +1042,137 @@ describe('ShiftScheduleScreen', () => {
     expect(await within(dialog).findByText('Ca làm việc bị trùng.')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Hủy' })).toBeEnabled();
   });
+
+  it('shows QueryErrorBanner with retry on prerequisite query failures and suppresses missing-setup prompts', async () => {
+    const user = userEvent.setup();
+    let staffAttempts = 0;
+    let serviceAttempts = 0;
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        staffAttempts += 1;
+        if (staffAttempts === 1) {
+          return new Response(JSON.stringify({ success: false, message: 'Lỗi tải nhân sự.' }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        serviceAttempts += 1;
+        if (serviceAttempts === 1) {
+          return new Response(JSON.stringify({ success: false, message: 'Lỗi tải dịch vụ.' }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+
+    const specialistsBanner = await screen.findByTestId('schedule-specialists-error');
+    const servicesBanner = await screen.findByTestId('schedule-services-error');
+    expect(specialistsBanner).toHaveTextContent('Lỗi tải nhân sự.');
+    expect(servicesBanner).toHaveTextContent('Lỗi tải dịch vụ.');
+    expect(screen.queryByRole('link', { name: 'Tạo dịch vụ' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Tạo Điểm phục vụ' })).not.toBeInTheDocument();
+
+    await user.click(within(specialistsBanner).getByRole('button', { name: 'Thử lại' }));
+    await user.click(within(servicesBanner).getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+    expect(screen.queryByTestId('schedule-specialists-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('schedule-services-error')).not.toBeInTheDocument();
+  });
+
+  it('shows inline retry in CancelShiftDialog when daySlotsQuery fails and re-runs slot check', async () => {
+    const user = userEvent.setup();
+    let slotsAttempts = 0;
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/shifts?')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: [
+              {
+                id: 'shift-1',
+                staffId: 'stf-1',
+                staffCode: 'STF-001',
+                staffFullName: 'Bác sĩ Lan',
+                serviceId: 'svc-1',
+                serviceName: 'Khám tổng quát',
+                workDate: today,
+                shiftStart: '08:00:00',
+                shiftEnd: '12:00:00',
+                status: 'SCHEDULED',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url.startsWith('/api/tenant/calendar/slots?')) {
+        slotsAttempts += 1;
+        if (slotsAttempts === 1) {
+          return new Response(
+            JSON.stringify({ success: false, message: 'Không thể kiểm tra khung giờ.' }),
+            { status: 500, headers: { 'content-type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ success: true, data: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+
+    await user.click(await screen.findByRole('button', { name: /Hủy ca/i }));
+
+    const alertDialog = await screen.findByRole('alertdialog');
+    expect(
+      await within(alertDialog).findByText('Không thể kiểm tra khung giờ.')
+    ).toBeInTheDocument();
+    expect(within(alertDialog).getByRole('button', { name: 'Xác nhận hủy ca' })).toBeDisabled();
+
+    await user.click(within(alertDialog).getByRole('button', { name: 'Thử lại' }));
+
+    await waitFor(() => {
+      expect(within(alertDialog).getByRole('button', { name: 'Xác nhận hủy ca' })).toBeEnabled();
+    });
+    expect(slotsAttempts).toBe(2);
+  });
 });

@@ -418,6 +418,8 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
           analytics={cancellationsQuery.data}
           isLoading={cancellationsQuery.isLoading}
           errorMessage={cancellationsErrorMessage}
+          onRetry={() => void cancellationsQuery.refetch()}
+          isRetrying={cancellationsQuery.isFetching}
         />
       </TabsContent>
 
@@ -426,6 +428,8 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
           analytics={performanceQuery.data}
           isLoading={performanceQuery.isLoading}
           errorMessage={performanceErrorMessage}
+          onRetry={() => void performanceQuery.refetch()}
+          isRetrying={performanceQuery.isFetching}
         />
       </TabsContent>
 
@@ -434,6 +438,8 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
           analytics={feedbackQuery.data}
           isLoading={feedbackQuery.isLoading}
           errorMessage={feedbackErrorMessage}
+          onRetry={() => void feedbackQuery.refetch()}
+          isRetrying={feedbackQuery.isFetching}
         />
       </TabsContent>
     </Tabs>

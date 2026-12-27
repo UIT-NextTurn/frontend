@@ -439,4 +439,53 @@ describe('QuotaWatchboardScreen', () => {
       );
     });
   });
+
+  it('renders QueryErrorBanner with inline retry on fetch failure and recovers on retry', async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+    jest.spyOn(global, 'fetch').mockImplementation(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response(JSON.stringify({ success: false }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            generatedAt: '2026-12-17T08:00:00',
+            filter: 'ALL',
+            totalTenants: 1,
+            warningCount: 0,
+            criticalCount: 0,
+            tenants: createMockTenants(1),
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <QueryClientProvider client={queryClient}>
+          <QuotaWatchboardScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Không thể tải bảng giám sát hạn ngạch. Vui lòng thử lại sau.');
+
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Cơ sở 01')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
 });

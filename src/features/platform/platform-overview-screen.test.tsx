@@ -333,4 +333,30 @@ describe('PlatformOverviewScreen', () => {
     fireEvent.blur(pendingSlice!);
     expect(screen.queryByTestId('donut-chart-tooltip')).not.toBeInTheDocument();
   });
+
+  it('renders QueryErrorBanner with inline retry on fetch failure and recovers when clicked', async () => {
+    let attempts = 0;
+    jest.spyOn(global, 'fetch').mockImplementation(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response(
+          JSON.stringify({ success: false, message: 'Lỗi tải tổng quan nền tảng.' }),
+          { status: 500, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return makeOverviewResponse();
+    });
+
+    renderOverview();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Lỗi tải tổng quan nền tảng.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+    expect(attempts).toBe(2);
+  });
 });

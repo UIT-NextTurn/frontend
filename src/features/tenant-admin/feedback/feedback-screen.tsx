@@ -197,12 +197,16 @@ export function TenantFeedbackScreen({ tenantSlug }: TenantFeedbackScreenProps) 
         summary={summaryQuery.data}
         isLoading={summaryQuery.isLoading}
         errorMessage={summaryErrorMessage}
+        onRetry={() => void summaryQuery.refetch()}
+        isRetrying={summaryQuery.isFetching}
       />
 
       <FeedbackTable
         data={listQuery.data}
         isLoading={listQuery.isLoading}
         errorMessage={listErrorMessage}
+        onRetry={() => void listQuery.refetch()}
+        isRetrying={listQuery.isFetching}
         page={filters.page}
         size={filters.size}
         onPageChange={handlePageChange}

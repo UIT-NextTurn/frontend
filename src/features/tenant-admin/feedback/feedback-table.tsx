@@ -2,7 +2,7 @@
 
 import { Star } from 'lucide-react';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { RATING_STARS } from '@/features/tenant-admin/analytics/analytics-model';
@@ -22,6 +22,8 @@ export interface FeedbackTableProps {
   data: PaginatedResult<FeedbackItem> | undefined;
   isLoading: boolean;
   errorMessage: string | null;
+  onRetry?: () => void;
+  isRetrying?: boolean;
   page: number;
   size: PageSize;
   onPageChange: (nextPage: number) => void;
@@ -64,6 +66,8 @@ export function FeedbackTable({
   data,
   isLoading,
   errorMessage,
+  onRetry,
+  isRetrying,
   page,
   size,
   onPageChange,
@@ -71,9 +75,12 @@ export function FeedbackTable({
 }: FeedbackTableProps) {
   if (errorMessage) {
     return (
-      <Alert variant="destructive" data-testid="feedback-list-error">
-        <AlertDescription>{errorMessage}</AlertDescription>
-      </Alert>
+      <QueryErrorBanner
+        message={errorMessage}
+        onRetry={onRetry}
+        isRetrying={isRetrying}
+        data-testid="feedback-list-error"
+      />
     );
   }
 
