@@ -201,12 +201,17 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
     return rows;
   }, [urlState.pivot, shifts, allSpecialists, allServices]);
 
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createDraft, setCreateDraft] = useState<{
+    workDate: string;
+    staffId?: string;
+    serviceId?: string;
+  } | null>(null);
   const [editingShift, setEditingShift] = useState<ShiftItem | null>(null);
   const [cancellingShift, setCancellingShift] = useState<ShiftItem | null>(null);
   const [slotsDrawerOpen, setSlotsDrawerOpen] = useState(false);
   const [policyDrawerOpen, setPolicyDrawerOpen] = useState(false);
   const calendarScrollRef = useRef<HTMLDivElement>(null);
+  const headerCreateWorkDate = mondayIso > todayIso ? mondayIso : todayIso;
 
   useHorizontalWheelScroll(calendarScrollRef);
 
@@ -233,7 +238,10 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
               <Settings2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               <span>Chính sách đặt hẹn</span>
             </Button>
-            <Button type="button" onClick={() => setCreateOpen(true)}>
+            <Button
+              type="button"
+              onClick={() => setCreateDraft({ workDate: headerCreateWorkDate })}
+            >
               <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Tạo ca làm việc</span>
             </Button>
@@ -434,6 +442,13 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
 
                       {weekDates.map((dateIso) => {
                         const isPast = dateIso < todayIso;
+                        const canQuickAdd = !row.inactive && !isPast;
+                        const isActiveCreateCell =
+                          createDraft !== null &&
+                          createDraft.workDate === dateIso &&
+                          (urlState.pivot === 'staff'
+                            ? createDraft.staffId === row.id
+                            : createDraft.serviceId === row.id);
                         const cellShifts = shifts.filter((shift) =>
                           urlState.pivot === 'staff'
                             ? shift.staffId === row.id && shift.workDate === dateIso
@@ -445,7 +460,9 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                             key={dateIso}
                             className={cn(
                               'border-b border-r border-nt-rule p-2 last:border-r-0',
-                              isPast && 'bg-nt-well/70'
+                              isPast && 'bg-nt-well/70',
+                              isActiveCreateCell &&
+                                'bg-nt-brand-wash/40 ring-2 ring-inset ring-nt-brand'
                             )}
                           >
                             <div className="space-y-1.5">
@@ -531,6 +548,25 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                   </div>
                                 );
                               })}
+
+                              {canQuickAdd && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Thêm ca cho ${row.title} ngày ${formatDayHeader(dateIso)}`}
+                                  onClick={() =>
+                                    setCreateDraft(
+                                      urlState.pivot === 'staff'
+                                        ? { workDate: dateIso, staffId: row.id }
+                                        : { workDate: dateIso, serviceId: row.id }
+                                    )
+                                  }
+                                  className="w-full border-dashed border-nt-rule-strong bg-transparent px-2 text-xs font-medium text-nt-ink-muted hover:border-nt-brand hover:bg-nt-brand-wash/35 hover:text-nt-brand"
+                                >
+                                  + Thêm ca
+                                </Button>
+                              )}
                             </div>
                           </td>
                         );
@@ -544,13 +580,19 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
         </section>
       </div>
 
-      {createOpen && (
+      {createDraft && (
         <CreateShiftDrawer
           tenantSlug={tenantSlug}
           open
           todayIso={todayIso}
           activeSpecialists={activeSpecialists}
-          onClose={() => setCreateOpen(false)}
+          initialWorkDate={createDraft.workDate}
+          initialStaffId={createDraft.staffId}
+          initialServiceId={createDraft.serviceId}
+          onActiveDateChange={(nextWorkDate) =>
+            setCreateDraft((prev) => (prev ? { ...prev, workDate: nextWorkDate } : prev))
+          }
+          onClose={() => setCreateDraft(null)}
         />
       )}
 

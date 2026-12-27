@@ -1014,4 +1014,91 @@ test.describe('Tenant Administrator Portal E2E', () => {
     await expect(page.getByTestId('reminder-result')).toContainText('2');
     expect(tenantState.reminderRunCalls).toBe(1);
   });
+
+  test('supports cell quick-add prefill and continuous Lưu & tạo ca tiếp authoring on /schedule', async ({
+    page,
+  }) => {
+    const todayIso = getVietnamTodayIso();
+    const nextWeekDates = getNextWeekIsoDates(todayIso);
+    const mondayIso = nextWeekDates[0];
+    const tuesdayIso = nextWeekDates[1];
+    const formatDdMm = (iso: string) => {
+      const [, month, day] = iso.split('-');
+      return `${day}/${month}`;
+    };
+
+    const generalService = {
+      id: 'svc-1',
+      serviceCode: 'SVC-0001',
+      serviceName: 'Khám tổng quát',
+      standardDuration: 30,
+      price: 200000,
+      status: 'ACTIVE' as const,
+      createdAt: '2026-12-20T08:00:00Z',
+      updatedAt: '2026-12-20T08:00:00Z',
+    };
+    tenantState.services = [generalService];
+    tenantState.staff = [
+      {
+        id: 'sp-1',
+        staffCode: 'SP-001',
+        keycloakUserId: null,
+        fullName: 'BS. Nguyễn Minh Anh',
+        email: 'minhanh@pk-alpha.vn',
+        phoneNumber: '0901234567',
+        role: 'SPECIALIST',
+        status: 'ACTIVE',
+        assignedServices: [generalService],
+        createdAt: '2026-12-20T08:00:00Z',
+        updatedAt: '2026-12-20T08:00:00Z',
+      },
+      {
+        id: 'sp-2',
+        staffCode: 'SP-002',
+        keycloakUserId: null,
+        fullName: 'BS. Trần Thu Hà',
+        email: 'thuha@pk-alpha.vn',
+        phoneNumber: '0902345678',
+        role: 'SPECIALIST',
+        status: 'ACTIVE',
+        assignedServices: [generalService],
+        createdAt: '2026-12-20T08:00:00Z',
+        updatedAt: '2026-12-20T08:00:00Z',
+      },
+    ];
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL('**/pk-alpha/tenant');
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/schedule?week=${mondayIso}`);
+
+    await expect(page.getByRole('heading', { name: 'Lịch ca làm việc' })).toBeVisible();
+    await expect(page.getByText('BS. Trần Thu Hà')).toBeVisible();
+
+    // Open CreateShiftDrawer from Monday's cell for BS. Trần Thu Hà.
+    await page
+      .getByRole('button', { name: `Thêm ca cho BS. Trần Thu Hà ngày ${formatDdMm(mondayIso)}` })
+      .click();
+    const drawer = page.getByRole('dialog', { name: 'Tạo ca làm việc' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByLabel('Điểm phục vụ')).toHaveValue('sp-2');
+    await expect(drawer.getByLabel('Dịch vụ')).toHaveValue('svc-1');
+    await expect(drawer.getByLabel('Ngày làm việc')).toHaveValue(mondayIso);
+
+    // Save & add another: Monday shift renders behind open drawer, workDate advances to Tuesday.
+    await drawer.getByRole('button', { name: 'Lưu & tạo ca tiếp' }).click();
+    await expect(drawer).toContainText(
+      `Đã tạo 1 ca ngày ${formatDdMm(mondayIso)}. Sẵn sàng tạo ca tiếp theo.`
+    );
+    await expect(drawer.getByLabel('Ngày làm việc')).toHaveValue(tuesdayIso);
+    await expect(drawer.getByLabel('Điểm phục vụ')).toHaveValue('sp-2');
+    await expect(drawer.getByLabel('Dịch vụ')).toHaveValue('svc-1');
+    await expect(page.getByText('08:00–12:00')).toBeVisible();
+
+    // Adjust Tuesday hours and save & close with primary button.
+    await drawer.getByLabel('Giờ bắt đầu').fill('13:30');
+    await drawer.getByLabel('Giờ kết thúc').fill('17:30');
+    await drawer.getByRole('button', { name: 'Tạo ca làm việc' }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page.getByText('13:30–17:30')).toBeVisible();
+  });
 });

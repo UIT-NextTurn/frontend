@@ -21,7 +21,7 @@ function renderWithProviders(ui: ReactNode) {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <NuqsTestingAdapter>{ui}</NuqsTestingAdapter>
+      <NuqsTestingAdapter hasMemory>{ui}</NuqsTestingAdapter>
     </QueryClientProvider>
   );
 }
@@ -1041,5 +1041,468 @@ describe('ShiftScheduleScreen', () => {
     );
     expect(await within(dialog).findByText('Ca làm việc bị trùng.')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Hủy' })).toBeEnabled();
+  });
+
+  it('renders + Thêm ca only in active today/future cells across staff and service pivots and syncs header button to future week Monday', async () => {
+    const user = userEvent.setup();
+    const fixedToday = '2026-12-23'; // Wednesday (week: Mon 21 .. Sun 27)
+    const multiStaff = {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'stf-active',
+            staffCode: 'STF-001',
+            fullName: 'Bác sĩ Lan',
+            role: 'SPECIALIST',
+            status: 'ACTIVE',
+            assignedServices: [
+              {
+                id: 'svc-active',
+                serviceCode: 'SVC-001',
+                serviceName: 'Khám tổng quát',
+                standardDuration: 30,
+                price: 150000,
+                status: 'ACTIVE',
+              },
+            ],
+          },
+          {
+            id: 'stf-inactive',
+            staffCode: 'STF-002',
+            fullName: 'Bác sĩ Cũ',
+            role: 'SPECIALIST',
+            status: 'INACTIVE',
+            assignedServices: [],
+          },
+        ],
+        page: 1,
+        size: 100,
+        totalElements: 2,
+        totalPages: 1,
+        clamped: false,
+      },
+    };
+
+    const multiServices = {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'svc-active',
+            serviceCode: 'SVC-001',
+            serviceName: 'Khám tổng quát',
+            standardDuration: 30,
+            price: 150000,
+            status: 'ACTIVE',
+          },
+          {
+            id: 'svc-inactive',
+            serviceCode: 'SVC-002',
+            serviceName: 'Dịch vụ ngưng',
+            standardDuration: 30,
+            price: 100000,
+            status: 'INACTIVE',
+          },
+        ],
+        page: 1,
+        size: 100,
+        totalElements: 2,
+        totalPages: 1,
+        clamped: false,
+      },
+    };
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(multiStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(multiServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/shifts?')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: [
+              {
+                id: 'sh-inactive',
+                staffId: 'stf-inactive',
+                staffCode: 'STF-002',
+                staffFullName: 'Bác sĩ Cũ',
+                serviceId: 'svc-inactive',
+                serviceName: 'Dịch vụ ngưng',
+                workDate: fixedToday,
+                shiftStart: '08:00:00',
+                shiftEnd: '10:00:00',
+                status: 'SCHEDULED',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={fixedToday} />);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+    expect(screen.getByText('Bác sĩ Cũ')).toBeInTheDocument();
+
+    // Past days (21/12, 22/12) and inactive row (Bác sĩ Cũ) have NO + Thêm ca triggers.
+    expect(
+      screen.queryByRole('button', { name: 'Thêm ca cho Bác sĩ Lan ngày 21/12' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Thêm ca cho Bác sĩ Lan ngày 22/12' })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Thêm ca cho Bác sĩ Cũ/ })).not.toBeInTheDocument();
+
+    // Active row today (23/12) and future (24/12..27/12) render + Thêm ca triggers (5 cells).
+    const staffQuickAddButtons = screen.getAllByRole('button', {
+      name: /^Thêm ca cho Bác sĩ Lan ngày /,
+    });
+    expect(staffQuickAddButtons).toHaveLength(5);
+
+    // Clicking Thursday 24/12 prefills staff and workDate.
+    await user.click(screen.getByRole('button', { name: 'Thêm ca cho Bác sĩ Lan ngày 24/12' }));
+    const staffDialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
+    expect(within(staffDialog).getByLabelText('Điểm phục vụ')).toHaveValue('stf-active');
+    expect(within(staffDialog).getByLabelText('Dịch vụ')).toHaveValue('svc-active');
+    expect(within(staffDialog).getByLabelText('Ngày làm việc')).toHaveValue('2026-12-24');
+    await user.click(within(staffDialog).getByRole('button', { name: 'Hủy' }));
+
+    // Navigating to next week syncs header "Tạo ca làm việc" to next week's Monday (2026-12-28).
+    await user.click(screen.getByRole('button', { name: 'Tuần sau' }));
+    await user.click(screen.getByRole('button', { name: 'Tạo ca làm việc' }));
+    const futureHeaderDialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
+    expect(within(futureHeaderDialog).getByLabelText('Ngày làm việc')).toHaveValue('2026-12-28');
+    await user.click(within(futureHeaderDialog).getByRole('button', { name: 'Hủy' }));
+
+    // Returning to current week and switching to service pivot renders triggers only for active service.
+    await user.click(screen.getByRole('button', { name: 'Hôm nay' }));
+    await user.click(screen.getByRole('button', { name: 'Dịch vụ x Ngày' }));
+    expect(await screen.findByRole('rowheader', { name: /Khám tổng quát/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Thêm ca cho Dịch vụ ngưng/ })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole('button', { name: /^Thêm ca cho Khám tổng quát ngày / })
+    ).toHaveLength(5);
+  });
+
+  it('filters specialists in service pivot mode, auto-selects when one matches, and links to Nhân sự when none match', async () => {
+    const user = userEvent.setup();
+    const fixedToday = '2026-12-23';
+
+    const staffPayload = {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'stf-1',
+            staffCode: 'STF-001',
+            fullName: 'Bác sĩ Lan',
+            role: 'SPECIALIST',
+            status: 'ACTIVE',
+            assignedServices: [
+              {
+                id: 'svc-one',
+                serviceCode: 'SVC-001',
+                serviceName: 'Khám nội',
+                standardDuration: 30,
+                price: 150000,
+                status: 'ACTIVE',
+              },
+              {
+                id: 'svc-two',
+                serviceCode: 'SVC-002',
+                serviceName: 'Khám ngoại',
+                standardDuration: 30,
+                price: 200000,
+                status: 'ACTIVE',
+              },
+            ],
+          },
+          {
+            id: 'stf-2',
+            staffCode: 'STF-002',
+            fullName: 'Bác sĩ Hùng',
+            role: 'SPECIALIST',
+            status: 'ACTIVE',
+            assignedServices: [
+              {
+                id: 'svc-two',
+                serviceCode: 'SVC-002',
+                serviceName: 'Khám ngoại',
+                standardDuration: 30,
+                price: 200000,
+                status: 'ACTIVE',
+              },
+            ],
+          },
+        ],
+        page: 1,
+        size: 100,
+        totalElements: 2,
+        totalPages: 1,
+        clamped: false,
+      },
+    };
+
+    const servicesPayload = {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'svc-one',
+            serviceCode: 'SVC-001',
+            serviceName: 'Khám nội',
+            standardDuration: 30,
+            price: 150000,
+            status: 'ACTIVE',
+          },
+          {
+            id: 'svc-two',
+            serviceCode: 'SVC-002',
+            serviceName: 'Khám ngoại',
+            standardDuration: 30,
+            price: 200000,
+            status: 'ACTIVE',
+          },
+          {
+            id: 'svc-none',
+            serviceCode: 'SVC-003',
+            serviceName: 'Siêu âm',
+            standardDuration: 30,
+            price: 250000,
+            status: 'ACTIVE',
+          },
+        ],
+        page: 1,
+        size: 100,
+        totalElements: 3,
+        totalPages: 1,
+        clamped: false,
+      },
+    };
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(staffPayload), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(servicesPayload), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={fixedToday} />);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Dịch vụ x Ngày' }));
+    expect(await screen.findByRole('rowheader', { name: /Khám nội/ })).toBeInTheDocument();
+
+    // 1. Service with 1 eligible specialist auto-selects specialist and service.
+    await user.click(screen.getByRole('button', { name: 'Thêm ca cho Khám nội ngày 24/12' }));
+    const oneMatchDialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
+    const oneMatchStaffSelect = within(oneMatchDialog).getByLabelText('Điểm phục vụ');
+    expect(oneMatchStaffSelect).toHaveValue('stf-1');
+    expect(within(oneMatchStaffSelect).queryByText(/Bác sĩ Hùng/)).not.toBeInTheDocument();
+    expect(within(oneMatchDialog).getByLabelText('Dịch vụ')).toHaveValue('svc-one');
+    expect(within(oneMatchDialog).getByLabelText('Ngày làm việc')).toHaveValue('2026-12-24');
+    await user.click(within(oneMatchDialog).getByRole('button', { name: 'Hủy' }));
+
+    // 2. Service with 2 eligible specialists shows both and preselects service when user picks one.
+    await user.click(screen.getByRole('button', { name: 'Thêm ca cho Khám ngoại ngày 25/12' }));
+    const twoMatchDialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
+    const twoMatchStaffSelect = within(twoMatchDialog).getByLabelText('Điểm phục vụ');
+    expect(twoMatchStaffSelect).toHaveValue('');
+    await user.selectOptions(twoMatchStaffSelect, 'stf-1');
+    await waitFor(() => {
+      expect(within(twoMatchDialog).getByLabelText('Dịch vụ')).toHaveValue('svc-two');
+    });
+    await user.click(within(twoMatchDialog).getByRole('button', { name: 'Hủy' }));
+    await user.click(await screen.findByRole('button', { name: 'Bỏ thay đổi' }));
+
+    // 3. Service with 0 eligible specialists displays inline guidance link to Nhân sự and disables submit.
+    await user.click(screen.getByRole('button', { name: 'Thêm ca cho Siêu âm ngày 26/12' }));
+    const zeroMatchDialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
+    expect(
+      within(zeroMatchDialog).getByText(
+        'Chưa có Điểm phục vụ đang hoạt động nào được phân công dịch vụ này.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(zeroMatchDialog).getByRole('link', { name: 'Phân công tại Nhân sự' })
+    ).toHaveAttribute('href', '/pk-alpha/tenant/staff');
+    expect(within(zeroMatchDialog).getByRole('button', { name: 'Tạo ca làm việc' })).toBeDisabled();
+    expect(
+      within(zeroMatchDialog).getByRole('button', { name: 'Lưu & tạo ca tiếp' })
+    ).toBeDisabled();
+  });
+
+  it('supports continuous Lưu & tạo ca tiếp authoring, disables it for recurrence, and keeps workDate intact on CAL_010 conflict', async () => {
+    const user = userEvent.setup();
+    const fixedToday = '2026-12-23';
+    const createdShifts: Array<{
+      id: string;
+      staffId: string;
+      staffCode: string;
+      staffFullName: string;
+      serviceId: string;
+      serviceName: string;
+      workDate: string;
+      shiftStart: string;
+      shiftEnd: string;
+      status: 'SCHEDULED';
+    }> = [];
+    const postPayloads: Array<Record<string, unknown>> = [];
+    let shouldFailNextPost = false;
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?')) {
+        return new Response(JSON.stringify(sampleStaff), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?')) {
+        return new Response(JSON.stringify(sampleServices), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/calendar/shifts?')) {
+        return new Response(JSON.stringify({ success: true, data: createdShifts }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/calendar/shifts' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        postPayloads.push(body);
+        if (shouldFailNextPost) {
+          shouldFailNextPost = false;
+          return new Response(
+            JSON.stringify({
+              success: false,
+              errorCode: 'CAL_010',
+              message:
+                'Ca làm việc bị trùng khung giờ với một ca khác đã tồn tại. Không có ca nào được tạo trong lô này.',
+            }),
+            { status: 409, headers: { 'content-type': 'application/json' } }
+          );
+        }
+        const created = {
+          id: `sh-${createdShifts.length + 1}`,
+          staffId: String(body.staffId),
+          staffCode: 'STF-001',
+          staffFullName: 'Bác sĩ Lan',
+          serviceId: String(body.serviceId),
+          serviceName: 'Khám tổng quát',
+          workDate: String(body.workDate),
+          shiftStart: `${String(body.shiftStart)}:00`,
+          shiftEnd: `${String(body.shiftEnd)}:00`,
+          status: 'SCHEDULED' as const,
+        };
+        createdShifts.push(created);
+        return new Response(JSON.stringify({ success: true, data: [created] }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+    });
+
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={fixedToday} />);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    // Open from Thursday 24/12 cell.
+    await user.click(screen.getByRole('button', { name: 'Thêm ca cho Bác sĩ Lan ngày 24/12' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
+    expect(within(dialog).getByLabelText('Ngày làm việc')).toHaveValue('2026-12-24');
+
+    // Click "Lưu & tạo ca tiếp": saves 24/12, refreshes matrix, keeps drawer open, advances to 25/12.
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu & tạo ca tiếp' }));
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByText('Đã tạo 1 ca ngày 24/12. Sẵn sàng tạo ca tiếp theo.')
+      ).toBeInTheDocument();
+    });
+    expect(within(dialog).getByLabelText('Điểm phục vụ')).toHaveValue('stf-1');
+    expect(within(dialog).getByLabelText('Dịch vụ')).toHaveValue('svc-1');
+    expect(within(dialog).getByLabelText('Ngày làm việc')).toHaveValue('2026-12-25');
+    expect(within(dialog).getByLabelText('Giờ bắt đầu')).toHaveValue('08:00');
+    expect(within(dialog).getByLabelText('Giờ kết thúc')).toHaveValue('12:00');
+    expect(postPayloads[0]).toMatchObject({
+      staffId: 'stf-1',
+      serviceId: 'svc-1',
+      workDate: '2026-12-24',
+      shiftStart: '08:00',
+      shiftEnd: '12:00',
+    });
+
+    // Newly saved shift renders in the matrix behind the open drawer.
+    await waitFor(() => {
+      expect(screen.getByText('08:00–12:00')).toBeInTheDocument();
+    });
+
+    // Editing a field clears the inline confirmation banner.
+    const startInput = within(dialog).getByLabelText('Giờ bắt đầu');
+    await user.clear(startInput);
+    await user.type(startInput, '09:00');
+    expect(
+      within(dialog).queryByText('Đã tạo 1 ca ngày 24/12. Sẵn sàng tạo ca tiếp theo.')
+    ).not.toBeInTheDocument();
+
+    // Setting repeatUntil disables "Lưu & tạo ca tiếp" while keeping "Tạo ca làm việc" enabled.
+    const repeatUntilInput = within(dialog).getByLabelText(
+      'Lặp lại đến ngày (không bắt buộc, tối đa 90 ngày)'
+    );
+    await user.type(repeatUntilInput, '2026-12-27');
+    expect(within(dialog).getByRole('button', { name: 'Lưu & tạo ca tiếp' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Tạo ca làm việc' })).toBeEnabled();
+
+    // Clearing repeatUntil re-enables "Lưu & tạo ca tiếp".
+    await user.clear(repeatUntilInput);
+    expect(within(dialog).getByRole('button', { name: 'Lưu & tạo ca tiếp' })).toBeEnabled();
+
+    // Backend CAL_010 conflict keeps workDate at 2026-12-25 and form values intact.
+    shouldFailNextPost = true;
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu & tạo ca tiếp' }));
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Ca làm việc bị trùng khung giờ với một ca khác đã tồn tại.'
+      );
+    });
+    expect(within(dialog).getByLabelText('Ngày làm việc')).toHaveValue('2026-12-25');
+    expect(within(dialog).getByLabelText('Giờ bắt đầu')).toHaveValue('09:00');
+
+    // Primary "Tạo ca làm việc" saves and closes the drawer.
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo ca làm việc' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Tạo ca làm việc' })).not.toBeInTheDocument();
+    });
+    expect(createdShifts).toHaveLength(2);
   });
 });
