@@ -1,5 +1,14 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { PortalContainerProvider } from '@/components/ui/portal-container-context';
 
 import { CustomerWebShell } from './customer-web-shell';
 import { CustomerMainSurface } from './customer-web-shell-context';
@@ -182,5 +191,92 @@ describe('CustomerWebShell', () => {
       screen.queryByRole('link', { name: 'Chuyển đến nội dung chính' })
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Phòng khám Alpha' })).not.toBeInTheDocument();
+  });
+
+  it('mounts a sibling [data-customer-portal-root] inside CustomerWebShell and portals dialogs inside [data-tenant-theme="customer"]', async () => {
+    const { container } = render(
+      <div data-tenant-slug="pk-alpha">
+        <CustomerWebShell tenantSlug="pk-alpha" tenantName="Phòng khám Alpha">
+          <CustomerMainSurface>
+            <Dialog open>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Chọn dịch vụ</DialogTitle>
+                  <DialogDescription>Hộp thoại khách hàng trong vỏ web.</DialogDescription>
+                </DialogHeader>
+              </DialogContent>
+            </Dialog>
+          </CustomerMainSurface>
+        </CustomerWebShell>
+      </div>
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Chọn dịch vụ' });
+    const portalRoots = container.querySelectorAll('[data-customer-portal-root]');
+    expect(portalRoots).toHaveLength(1);
+
+    const portalRoot = portalRoots[0];
+    const shellRoot = container.querySelector('[data-customer-web-shell="true"]');
+    expect(portalRoot.parentElement).toBe(shellRoot);
+    expect(portalRoot.contains(dialog)).toBe(true);
+    expect(shellRoot?.querySelector('main')).toHaveAttribute('aria-hidden', 'true');
+    expect(shellRoot?.querySelector('header')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('mounts a sibling [data-customer-portal-root] for standalone CustomerMainSurface and skips duplicating it inside an ancestor PortalContainerProvider', async () => {
+    const { container } = render(
+      <div data-tenant-slug="pk-alpha">
+        <CustomerMainSurface data-testid="standalone-main">
+          <Dialog open>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Đổi lịch hẹn</DialogTitle>
+                <DialogDescription>Hộp thoại trong màn hình độc lập.</DialogDescription>
+              </DialogHeader>
+            </DialogContent>
+          </Dialog>
+        </CustomerMainSurface>
+      </div>
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Đổi lịch hẹn' });
+    const portalRoots = container.querySelectorAll('[data-customer-portal-root]');
+    expect(portalRoots).toHaveLength(1);
+    const standaloneMain = screen.getByTestId('standalone-main');
+    expect(portalRoots[0].contains(dialog)).toBe(true);
+    expect(standaloneMain.contains(portalRoots[0])).toBe(false);
+    expect(standaloneMain.parentElement).toHaveAttribute('data-tenant-theme', 'customer');
+    expect(portalRoots[0].parentElement).toBe(standaloneMain.parentElement);
+    expect(standaloneMain).toHaveAttribute('aria-hidden', 'true');
+
+    // When an ancestor PortalContainerProvider already exists (e.g. WidgetShell),
+    // CustomerMainSurface does not mount a nested [data-customer-portal-root].
+    const externalHost = document.createElement('div');
+    document.body.appendChild(externalHost);
+    try {
+      const scoped = render(
+        <PortalContainerProvider container={externalHost}>
+          <CustomerMainSurface data-testid="scoped-main">
+            <Dialog open>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Hộp thoại nhúng</DialogTitle>
+                  <DialogDescription>Dùng chung vùng cổng của vỏ nhúng.</DialogDescription>
+                </DialogHeader>
+              </DialogContent>
+            </Dialog>
+          </CustomerMainSurface>
+        </PortalContainerProvider>
+      );
+
+      await waitFor(() => {
+        expect(externalHost.contains(screen.getByRole('dialog', { name: 'Hộp thoại nhúng' }))).toBe(
+          true
+        );
+      });
+      expect(scoped.container.querySelectorAll('[data-customer-portal-root]')).toHaveLength(0);
+    } finally {
+      externalHost.remove();
+    }
   });
 });

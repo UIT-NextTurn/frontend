@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import { CUSTOMER_COOKIE_NAMES, getCustomerTokenCookieNames } from '@/lib/auth/customer-session';
 import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
 
 import { GET } from './route';
@@ -137,7 +138,7 @@ describe('GET /api/public/[tenantSlug]/tickets/recover', () => {
     expect(blockedRes.headers.get('retry-after')).toBeTruthy();
   });
 
-  it('forwards X-Phone-Verification-Token and customer access cookie as Bearer JWT', async () => {
+  it('forwards X-Phone-Verification-Token and tenant-scoped customer access cookie as Bearer JWT', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -154,13 +155,14 @@ describe('GET /api/public/[tenantSlug]/tickets/recover', () => {
       )
     );
 
+    const tenantCookieName = getCustomerTokenCookieNames('clinic-sai-gon').accessToken;
     const request = new Request(
       'http://localhost:3000/api/public/clinic-sai-gon/tickets/recover?customerPhone=0901234567',
       {
         headers: {
           'x-forwarded-for': '10.0.1.5',
           'x-phone-verification-token': 'NTPV.verified.sig',
-          cookie: 'nt_customer_access_token=eyJhbGciOiJSUzI1NiJ9.payload.sig',
+          cookie: `${tenantCookieName}=eyJhbGciOiJSUzI1NiJ9.payload.sig`,
         },
       }
     );
@@ -180,5 +182,68 @@ describe('GET /api/public/[tenantSlug]/tickets/recover', () => {
     );
     const json = (await response.json()) as { data: Array<Record<string, unknown>> };
     expect(json.data[0]?.ticketAccessToken).toBe('NTTK.recovered.sig');
+  });
+
+  it('does not forward legacy or cross-tenant customer access cookies as Authorization Bearer', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+
+    const otherTenantCookieName = getCustomerTokenCookieNames('other-clinic').accessToken;
+    const request = new Request(
+      'http://localhost:3000/api/public/clinic-sai-gon/tickets/recover?customerPhone=0901234567',
+      {
+        headers: {
+          'x-forwarded-for': '10.0.1.6',
+          cookie: `${CUSTOMER_COOKIE_NAMES.accessToken}=legacy.jwt.token; ${otherTenantCookieName}=other.tenant.jwt`,
+        },
+      }
+    );
+
+    const response = await GET(request, routeContext('clinic-sai-gon'));
+
+    expect(response.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    const headers = init.headers as Record<string, string>;
+    expect(headers['X-Tenant-Code']).toBe('clinic-sai-gon');
+    expect(headers.Authorization).toBeUndefined();
+  });
+
+  it('forwards only the active tenant cookie when legacy and foreign cookies are also present', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+
+    const activeTenantCookieName = getCustomerTokenCookieNames('clinic-sai-gon').accessToken;
+    const otherTenantCookieName = getCustomerTokenCookieNames('other-clinic').accessToken;
+    const request = new Request(
+      'http://localhost:3000/api/public/clinic-sai-gon/tickets/recover?customerPhone=0901234567',
+      {
+        headers: {
+          'x-forwarded-for': '10.0.1.7',
+          cookie: `${CUSTOMER_COOKIE_NAMES.accessToken}=legacy.jwt.token; ${otherTenantCookieName}=other.tenant.jwt; ${activeTenantCookieName}=active.tenant.jwt`,
+        },
+      }
+    );
+
+    const response = await GET(request, routeContext('clinic-sai-gon'));
+
+    expect(response.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `${BACKEND_ORIGIN}/api/v1/public/tickets/recover?customerPhone=0901234567`,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'X-Tenant-Code': 'clinic-sai-gon',
+          Authorization: 'Bearer active.tenant.jwt',
+        }),
+      })
+    );
   });
 });

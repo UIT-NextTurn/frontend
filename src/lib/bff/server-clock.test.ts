@@ -1,10 +1,12 @@
 /** @jest-environment node */
 
 import {
+  DEFAULT_TENANT_TIMEZONE,
   computeServerClockOffsetMs,
   normalizeServerTimeFromDateHeader,
   parseServerTimeUtc,
   resolveServerAdjustedNowMs,
+  toTenantWorkDate,
   toUtcWorkDate,
 } from './server-clock';
 
@@ -59,5 +61,22 @@ describe('server clock utilities', () => {
   it('formats the shared UTC workDate', () => {
     expect(toUtcWorkDate(Date.parse('2026-12-20T23:59:59Z'))).toBe('2026-12-20');
     expect(toUtcWorkDate(Date.parse('2026-12-21T00:00:00Z'))).toBe('2026-12-21');
+  });
+
+  it('formats the Tenant operational timezone workDate across UTC midnight', () => {
+    expect(DEFAULT_TENANT_TIMEZONE).toBe('Asia/Ho_Chi_Minh');
+    expect(toTenantWorkDate(Date.parse('2026-12-24T16:59:59Z'))).toBe('2026-12-24');
+    expect(toTenantWorkDate(Date.parse('2026-12-24T17:00:00Z'))).toBe('2026-12-25');
+    expect(toTenantWorkDate(Date.parse('2026-12-24T18:36:00Z'))).toBe('2026-12-25');
+  });
+
+  it('falls back to local wall-clock YYYY-MM-DD when Intl timeZone formatting fails', () => {
+    const sampleMs = Date.parse('2026-12-24T18:36:00Z');
+    const localDate = new Date(sampleMs);
+    const expectedLocal = `${localDate.getFullYear()}-${String(localDate.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(localDate.getDate()).padStart(2, '0')}`;
+    expect(toTenantWorkDate(sampleMs, 'Invalid/Timezone')).toBe(expectedLocal);
   });
 });

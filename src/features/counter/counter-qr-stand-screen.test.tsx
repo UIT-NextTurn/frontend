@@ -504,6 +504,67 @@ describe('CounterQrStandScreen', () => {
     expect(mockedFetchQr).toHaveBeenCalledTimes(1);
   });
 
+  it('recovers without aborting the fresh QR fetch when reloading after a CHECKIN_003 refresh failure', async () => {
+    mockedFetchPoints
+      .mockResolvedValueOnce([makePoint()])
+      .mockResolvedValueOnce([makePoint({ status: 'INACTIVE' })])
+      .mockResolvedValueOnce([makePoint({ status: 'ACTIVE' })]);
+
+    const recoveredFetch: {
+      resolve: ((value: CounterReceptionQr) => void) | null;
+      signal?: AbortSignal;
+    } = { resolve: null };
+
+    mockedFetchQr
+      .mockResolvedValueOnce(makeQr({ remainingSeconds: 5 }))
+      .mockRejectedValueOnce(
+        new CounterApiError('Điểm tiếp đón đang tạm ngưng.', 409, { errorCode: 'CHECKIN_003' })
+      )
+      .mockImplementationOnce(
+        (pointId, signal) =>
+          new Promise<CounterReceptionQr>((resolve) => {
+            expect(pointId).toBe('rp-1');
+            recoveredFetch.signal = signal;
+            recoveredFetch.resolve = resolve;
+          })
+      );
+
+    renderStand({}, { searchParams: 'pointId=rp-1' });
+    await flushPromises();
+    expect(screen.getByTestId('qr-code-svg')).toHaveAttribute(
+      'data-value',
+      'https://app.nextturn.vn/pk-alpha/check-in?token=token-1'
+    );
+
+    await advanceTimers(3_000);
+    expect(mockedFetchPoints).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('qr-inactive-placeholder')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại Điểm tiếp đón' }));
+    await flushPromises();
+
+    expect(mockedFetchPoints).toHaveBeenCalledTimes(3);
+    expect(mockedFetchQr).toHaveBeenCalledTimes(3);
+    expect(recoveredFetch.signal?.aborted).toBe(false);
+    expect(screen.getByTestId('qr-loading')).toBeInTheDocument();
+
+    recoveredFetch.resolve?.(
+      makeQr({
+        qrToken: 'token-recovered',
+        checkInUrl: 'https://app.nextturn.vn/pk-alpha/check-in?token=token-recovered',
+        remainingSeconds: 45,
+      })
+    );
+    await flushPromises();
+
+    expect(screen.getByTestId('qr-code-svg')).toHaveAttribute(
+      'data-value',
+      'https://app.nextturn.vn/pk-alpha/check-in?token=token-recovered'
+    );
+    expect(screen.queryByTestId('qr-inactive-placeholder')).not.toBeInTheDocument();
+    expect(mockedFetchPoints).toHaveBeenCalledTimes(3);
+  });
+
   it('shows the retry notice when the initial DYNAMIC fetch fails, then recovers on automatic retry', async () => {
     mockedFetchPoints.mockResolvedValue([makePoint()]);
     mockedFetchQr
@@ -1035,5 +1096,67 @@ describe('CounterQrStandScreen', () => {
 
     await advanceTimers(30_000);
     expect(mockedFetchQr).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers without aborting the fresh QR fetch when retrying after an HTTP 401 refresh failure', async () => {
+    mockedFetchPoints
+      .mockResolvedValueOnce([makePoint()])
+      .mockResolvedValueOnce([makePoint({ status: 'ACTIVE' })]);
+
+    const recoveredFetch: {
+      resolve: ((value: CounterReceptionQr) => void) | null;
+      signal?: AbortSignal;
+    } = { resolve: null };
+
+    mockedFetchQr
+      .mockResolvedValueOnce(makeQr({ remainingSeconds: 5 }))
+      .mockRejectedValueOnce(
+        new CounterApiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401, {
+          errorCode: 'SYS_008',
+        })
+      )
+      .mockImplementationOnce(
+        (pointId, signal) =>
+          new Promise<CounterReceptionQr>((resolve) => {
+            expect(pointId).toBe('rp-1');
+            recoveredFetch.signal = signal;
+            recoveredFetch.resolve = resolve;
+          })
+      );
+
+    renderStand({}, { searchParams: 'pointId=rp-1' });
+    await flushPromises();
+    expect(screen.getByTestId('qr-code-svg')).toHaveAttribute(
+      'data-value',
+      'https://app.nextturn.vn/pk-alpha/check-in?token=token-1'
+    );
+
+    await advanceTimers(3_000);
+    expect(screen.getByTestId('counter-session-expired-card')).toBeInTheDocument();
+    expect(mockedFetchPoints).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await flushPromises();
+
+    expect(mockedFetchPoints).toHaveBeenCalledTimes(2);
+    expect(mockedFetchQr).toHaveBeenCalledTimes(3);
+    expect(recoveredFetch.signal?.aborted).toBe(false);
+    expect(screen.getByTestId('qr-loading')).toBeInTheDocument();
+
+    recoveredFetch.resolve?.(
+      makeQr({
+        qrToken: 'token-recovered-401',
+        checkInUrl: 'https://app.nextturn.vn/pk-alpha/check-in?token=token-recovered-401',
+        remainingSeconds: 45,
+      })
+    );
+    await flushPromises();
+
+    expect(screen.getByTestId('qr-code-svg')).toHaveAttribute(
+      'data-value',
+      'https://app.nextturn.vn/pk-alpha/check-in?token=token-recovered-401'
+    );
+    expect(screen.queryByTestId('counter-session-expired-card')).not.toBeInTheDocument();
+    expect(mockedFetchPoints).toHaveBeenCalledTimes(2);
   });
 });

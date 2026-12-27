@@ -221,6 +221,8 @@ export type MockRouteHandler = (ctx: MockRouteContext) => Promise<boolean> | boo
 export interface StartE2eServersOptions {
   /** Extension point for Wave 2 (Counter Staff, Tenant Admin, Platform Governance) route handlers. */
   extraRouteHandlers?: readonly MockRouteHandler[];
+  /** Optional environment variable overrides forwarded to the spawned Next.js server process. */
+  env?: Record<string, string>;
 }
 
 export interface E2eServerHandle {

@@ -409,6 +409,7 @@ export async function startE2eServers(
               allowedOrigins: [E2E_WIDGET_HOST_ORIGIN],
             },
           }),
+        ...(options.env ?? {}),
       },
       stdio: 'pipe',
     }

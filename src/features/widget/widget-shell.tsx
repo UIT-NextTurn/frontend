@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { PortalContainerProvider } from '@/components/ui/portal-container-context';
 import {
   AppointmentBookingScreen,
   type BookingCompletionResult,
@@ -132,6 +133,7 @@ export function WidgetShell({
   const [otpFallbackSession, setOtpFallbackSession] = useState<CustomerSessionPublic | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [handshakeAttempt, setHandshakeAttempt] = useState(0);
+  const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastPostedHeightRef = useRef<number | null>(null);
@@ -549,43 +551,46 @@ export function WidgetShell({
   }
 
   if (state.phase === 'authenticated') {
-    if (selectedServiceId) {
-      return (
-        <div ref={containerRef} data-presentation="widget" data-tenant-theme="customer">
-          <div className="bg-nt-customer-canvas px-3 pt-3">
-            <div className="mx-auto w-full max-w-[640px]">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setSelectedServiceId(null)}
-                className="min-h-[44px]"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                Chọn dịch vụ khác
-              </Button>
-            </div>
-          </div>
-          <AppointmentBookingScreen
-            tenantSlug={tenantSlug}
-            tenantName={tenantName}
-            initialServiceId={selectedServiceId}
-            presentation="widget"
-            initialSelfSession={otpFallbackSession}
-            onBookingCompleted={handleBookingCompleted}
-          />
-        </div>
-      );
-    }
-
     return (
-      <div ref={containerRef} data-presentation="widget" data-tenant-theme="customer">
-        <ServiceDiscoveryScreen
-          tenantSlug={tenantSlug}
-          tenantName={tenantName}
-          presentation="widget"
-          onSelectService={(service) => setSelectedServiceId(service.id)}
-        />
+      <div data-presentation="widget" data-tenant-theme="customer">
+        <PortalContainerProvider container={portalContainer}>
+          <div ref={containerRef}>
+            {selectedServiceId ? (
+              <>
+                <div className="bg-nt-customer-canvas px-3 pt-3">
+                  <div className="mx-auto w-full max-w-[640px]">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedServiceId(null)}
+                      className="min-h-[44px]"
+                    >
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      Chọn dịch vụ khác
+                    </Button>
+                  </div>
+                </div>
+                <AppointmentBookingScreen
+                  tenantSlug={tenantSlug}
+                  tenantName={tenantName}
+                  initialServiceId={selectedServiceId}
+                  presentation="widget"
+                  initialSelfSession={otpFallbackSession}
+                  onBookingCompleted={handleBookingCompleted}
+                />
+              </>
+            ) : (
+              <ServiceDiscoveryScreen
+                tenantSlug={tenantSlug}
+                tenantName={tenantName}
+                presentation="widget"
+                onSelectService={(service) => setSelectedServiceId(service.id)}
+              />
+            )}
+          </div>
+        </PortalContainerProvider>
+        <div data-customer-portal-root="" ref={setPortalContainer} />
       </div>
     );
   }

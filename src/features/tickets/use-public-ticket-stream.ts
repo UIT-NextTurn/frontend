@@ -14,6 +14,7 @@ import {
   applyPublicTicketStreamUpdate,
   buildPublicTicketStreamUrl,
   createPublicTicketRecoveryPolicy,
+  fetchPublicTicketSnapshot,
   isTerminalTicketStatus,
   readPublicTicketSnapshot,
   type PublicTicketContext,
@@ -78,9 +79,11 @@ function toStreamEvent(event: SseLifecycleEvent): PublicTicketStreamEvent {
 /**
  * Runs one unauthenticated Public Queue Ticket stream with the ISS-005
  * recovery policy: live `COMPLETED`/`NO_SHOW` frames enter `terminal`
- * immediately, while an unexpected `CLOSED` spends one REST snapshot and at
- * most one reconnect before settling to `lost`. `refresh` resets that budget
- * and opens a fresh cold-start stream.
+ * immediately (with live `COMPLETED` frames that omit `feedbackToken`
+ * triggering one final REST snapshot to hydrate it in memory), while an
+ * unexpected `CLOSED` spends one REST snapshot and at most one reconnect
+ * before settling to `lost`. `refresh` resets that budget and opens a fresh
+ * cold-start stream.
  */
 export function usePublicTicketStream({
   tenantCode,
@@ -89,7 +92,7 @@ export function usePublicTicketStream({
   enabled = true,
   eventSourceFactory,
   gracePeriodMs,
-  fetchSnapshot,
+  fetchSnapshot = fetchPublicTicketSnapshot,
 }: UsePublicTicketStreamOptions): PublicTicketStreamResult {
   const streamKey = createStreamKey({ tenantCode, ticketCode });
   const [state, setState] = useState<PublicTicketHookState>(() => createInitialState(streamKey));
@@ -110,6 +113,19 @@ export function usePublicTicketStream({
     const effectKey = createStreamKey(effectContext);
     let lifecycle: SseLifecycle | null = null;
     let cancelled = false;
+    let generation = 0;
+    let completionSnapshotRequested = false;
+
+    const applySnapshot = (snapshot: PublicTicketSnapshot, expectedGeneration?: number) => {
+      if (cancelled || (expectedGeneration !== undefined && expectedGeneration !== generation)) {
+        return;
+      }
+
+      setState((previous) => {
+        const base = previous.streamKey === effectKey ? previous : createInitialState(effectKey);
+        return { ...base, ticket: snapshot };
+      });
+    };
 
     const policy = createPublicTicketRecoveryPolicy({
       tenantCode,
@@ -117,14 +133,7 @@ export function usePublicTicketStream({
       ticketAccessToken,
       fetchSnapshot,
       onSnapshot: (snapshot) => {
-        if (cancelled) {
-          return;
-        }
-
-        setState((previous) => {
-          const base = previous.streamKey === effectKey ? previous : createInitialState(effectKey);
-          return { ...base, ticket: snapshot };
-        });
+        applySnapshot(snapshot);
       },
     });
 
@@ -149,6 +158,26 @@ export function usePublicTicketStream({
 
       if (ticket && isTerminalTicketStatus(ticket.status)) {
         lifecycle?.enterTerminal();
+
+        const hasFeedbackToken = Boolean(
+          ticket.feedbackToken && ticket.feedbackToken.trim().length > 0
+        );
+        if (ticket.status === 'COMPLETED' && !hasFeedbackToken && !completionSnapshotRequested) {
+          completionSnapshotRequested = true;
+          const requestGeneration = generation;
+          try {
+            void Promise.resolve(fetchSnapshot(effectContext)).then(
+              (snapshot) => {
+                applySnapshot(snapshot, requestGeneration);
+              },
+              () => {
+                // Keep the completed SSE frame intact when the final REST snapshot fails.
+              }
+            );
+          } catch {
+            // Keep the completed SSE frame intact if fetchSnapshot throws synchronously.
+          }
+        }
       }
     };
 
@@ -168,6 +197,8 @@ export function usePublicTicketStream({
     });
 
     refreshRef.current = () => {
+      generation += 1;
+      completionSnapshotRequested = false;
       policy.reset();
       lifecycle?.refresh();
     };
@@ -176,6 +207,7 @@ export function usePublicTicketStream({
 
     return () => {
       cancelled = true;
+      generation += 1;
       refreshRef.current = null;
       lifecycle?.destroy();
     };
