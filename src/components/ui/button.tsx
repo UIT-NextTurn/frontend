@@ -19,6 +19,10 @@ export const buttonVariants = cva(
           'border border-nt-rule-strong bg-transparent text-nt-ink hover:bg-nt-well focus-visible:outline-nt-focus-ring disabled:opacity-60 aria-disabled:opacity-60 aria-disabled:hover:bg-transparent',
         destructive:
           'bg-nt-crimson-ink text-nt-on-brand hover:bg-nt-crimson-ink/90 focus-visible:outline-nt-focus-ring-danger disabled:opacity-60 aria-disabled:opacity-60 aria-disabled:hover:bg-nt-crimson-ink',
+        'warning-wash':
+          'border border-nt-amber-ink bg-nt-amber-wash text-nt-amber-ink hover:bg-nt-amber-wash/80 focus-visible:outline-nt-focus-ring disabled:opacity-60 aria-disabled:opacity-60 aria-disabled:hover:bg-nt-amber-wash forced-colors:border-2',
+        'danger-wash':
+          'border border-nt-crimson-ink bg-nt-crimson-wash text-nt-crimson-ink hover:bg-nt-crimson-wash/80 focus-visible:outline-nt-focus-ring-danger disabled:opacity-60 aria-disabled:opacity-60 aria-disabled:hover:bg-nt-crimson-wash forced-colors:border-2',
         ghost:
           'text-nt-ink hover:bg-nt-well focus-visible:outline-nt-focus-ring disabled:opacity-60 aria-disabled:opacity-60 aria-disabled:hover:bg-transparent',
       },

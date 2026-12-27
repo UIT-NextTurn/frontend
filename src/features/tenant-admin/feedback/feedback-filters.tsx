@@ -8,7 +8,6 @@ import {
   SELECT_CLASSNAME,
   type TenantFilterOption,
 } from '@/features/tenant-admin/shared/tenant-admin-helpers';
-import { cn } from '@/lib/utils';
 
 import type { FeedbackFilterState } from './feedback-model';
 import { FEEDBACK_RATING_SCORES, type FeedbackRatingScore } from './feedback.schema';
@@ -141,14 +140,10 @@ export function FeedbackFilterToolbar({
 
         <Button
           type="button"
-          variant="secondary"
+          variant={filters.negativeOnly ? 'danger-wash' : 'secondary'}
           aria-pressed={filters.negativeOnly}
           data-testid="feedback-negative-toggle"
           onClick={onNegativeOnlyToggle}
-          className={cn(
-            filters.negativeOnly &&
-              'border-nt-crimson-border bg-nt-crimson-wash text-nt-crimson-ink hover:bg-nt-crimson-wash'
-          )}
         >
           Chỉ xem đánh giá tiêu cực
         </Button>

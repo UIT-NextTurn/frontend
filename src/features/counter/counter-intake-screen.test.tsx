@@ -339,6 +339,7 @@ describe('CounterIntakeScreen', () => {
   });
 
   it('requires an active Reception Point before enabling intake and hides non-today Appointments', async () => {
+    const user = userEvent.setup();
     renderScreen();
     await waitForRows();
 
@@ -355,7 +356,7 @@ describe('CounterIntakeScreen', () => {
       'Chưa xác định được điểm tiếp đón. Vui lòng quét mã tại quầy.'
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Khách vãng lai' }));
+    await user.click(screen.getByRole('tab', { name: 'Khách vãng lai' }));
     expect(screen.getByLabelText('Dịch vụ')).toBeDisabled();
     expect(screen.getByLabelText('Số điện thoại (bắt buộc, 10 chữ số)')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Lấy số vãng lai' })).toBeDisabled();
@@ -364,39 +365,45 @@ describe('CounterIntakeScreen', () => {
       'Chưa xác định được điểm tiếp đón. Vui lòng quét mã tại quầy.'
     );
 
-    const user = userEvent.setup();
     await user.selectOptions(pointSelect, 'rp-1');
     expect(pointSelect).toHaveValue('rp-1');
     expect(readRememberedReceptionPointId('pk-alpha', 'cs-1')).toBe('rp-1');
     expect(screen.getByTestId('appointment-row-APT-20261220-0001')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Lịch hẹn' }));
+    await user.click(screen.getByRole('tab', { name: 'Lịch hẹn' }));
     expect(screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn')).toBeEnabled();
   });
 
   it('wires complete tablist and tabpanel ARIA with roving tabindex and arrow navigation', async () => {
+    const user = userEvent.setup();
     renderScreen();
     await waitForRows();
 
     const tablist = screen.getByRole('tablist', { name: 'Hình thức tiếp nhận' });
+    expect(tablist.className).toContain('border-nt-rule-strong');
     const appointmentTab = within(tablist).getByRole('tab', { name: 'Lịch hẹn' });
     const walkInTab = within(tablist).getByRole('tab', { name: 'Khách vãng lai' });
 
     expect(appointmentTab).toHaveAttribute('id', 'intake-tab-appointment');
     expect(appointmentTab).toHaveAttribute('aria-controls', 'intake-panel-appointment');
     expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
-    expect(appointmentTab).toHaveAttribute('tabindex', '0');
+    expect(appointmentTab.className).toContain('data-[state=active]:border-nt-rule-strong');
     expect(walkInTab).toHaveAttribute('id', 'intake-tab-walkin');
     expect(walkInTab).toHaveAttribute('aria-controls', 'intake-panel-walkin');
     expect(walkInTab).toHaveAttribute('aria-selected', 'false');
-    expect(walkInTab).toHaveAttribute('tabindex', '-1');
 
     const appointmentPanel = screen.getByRole('tabpanel', { name: 'Lịch hẹn' });
     expect(appointmentPanel).toHaveAttribute('id', 'intake-panel-appointment');
     expect(appointmentPanel).toHaveAttribute('aria-labelledby', 'intake-tab-appointment');
     expect(appointmentPanel).toHaveAttribute('tabindex', '0');
 
-    appointmentTab.focus();
-    fireEvent.keyDown(appointmentTab, { key: 'ArrowRight' });
+    act(() => {
+      appointmentTab.focus();
+    });
+    expect(appointmentTab).toHaveFocus();
+    expect(appointmentTab).toHaveAttribute('tabindex', '0');
+    expect(walkInTab).toHaveAttribute('tabindex', '-1');
+
+    await user.keyboard('{ArrowRight}');
     expect(walkInTab).toHaveAttribute('aria-selected', 'true');
     expect(walkInTab).toHaveAttribute('tabindex', '0');
     expect(appointmentTab).toHaveAttribute('tabindex', '-1');
@@ -406,19 +413,19 @@ describe('CounterIntakeScreen', () => {
     expect(walkInPanel).toHaveAttribute('aria-labelledby', 'intake-tab-walkin');
     expect(walkInPanel).toHaveAttribute('tabindex', '0');
 
-    fireEvent.keyDown(walkInTab, { key: 'ArrowLeft' });
+    await user.keyboard('{ArrowLeft}');
     expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
     expect(appointmentTab).toHaveFocus();
 
-    fireEvent.keyDown(appointmentTab, { key: 'End' });
+    await user.keyboard('{End}');
     expect(walkInTab).toHaveAttribute('aria-selected', 'true');
     expect(walkInTab).toHaveFocus();
 
-    fireEvent.keyDown(walkInTab, { key: 'Home' });
+    await user.keyboard('{Home}');
     expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
     expect(appointmentTab).toHaveFocus();
 
-    fireEvent.keyDown(appointmentTab, { key: 'Tab' });
+    await user.keyboard('{Tab}');
     expect(appointmentTab).toHaveAttribute('aria-selected', 'true');
   });
 

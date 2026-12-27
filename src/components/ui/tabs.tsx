@@ -46,18 +46,32 @@ export function Tabs({ value, defaultValue, onValueChange, className, ...props }
   );
 }
 
-export type TabsListProps = ComponentProps<typeof TabsPrimitive.List>;
+export type TabsVariant = 'unstyled' | 'segmented';
 
-export function TabsList({ className, ...props }: TabsListProps) {
+export interface TabsListProps extends ComponentProps<typeof TabsPrimitive.List> {
+  variant?: TabsVariant;
+}
+
+export function TabsList({ className, variant = 'unstyled', ...props }: TabsListProps) {
   return (
-    <TabsPrimitive.List className={cn('inline-flex items-center gap-1', className)} {...props} />
+    <TabsPrimitive.List
+      className={cn(
+        'inline-flex items-center gap-1',
+        variant === 'segmented' && 'rounded-nt-control border border-nt-rule-strong bg-nt-well p-1',
+        className
+      )}
+      {...props}
+    />
   );
 }
 
-export type TabsTriggerProps = ComponentProps<typeof TabsPrimitive.Trigger>;
+export interface TabsTriggerProps extends ComponentProps<typeof TabsPrimitive.Trigger> {
+  variant?: TabsVariant;
+}
 
 export function TabsTrigger({
   className,
+  variant = 'unstyled',
   value,
   'aria-controls': ariaControls,
   ...props
@@ -79,6 +93,8 @@ export function TabsTrigger({
       value={value}
       className={cn(
         'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-normal text-center rounded-nt-control px-3 py-2 text-sm font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:whitespace-nowrap',
+        variant === 'segmented' &&
+          'border border-transparent text-nt-ink-muted hover:text-nt-ink data-[state=active]:border-nt-rule-strong data-[state=active]:bg-nt-surface data-[state=active]:text-nt-ink data-[state=active]:shadow-xs data-[state=active]:forced-colors:border-2',
         focusRing(),
         className
       )}

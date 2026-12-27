@@ -551,9 +551,13 @@ describe('ReceptionPointsScreen', () => {
       expect(qrSvg.innerHTML).toMatch(/#[0-9a-f]{6}/i);
 
       // Toggle A5 poster size.
+      const sizeGroup = screen.getByRole('group', { name: 'Chọn khổ giấy' });
+      expect(sizeGroup.className).toContain('border-nt-rule-strong');
       const a5Button = screen.getByRole('button', { name: 'A5' });
       await user.click(a5Button);
       expect(a5Button).toHaveAttribute('aria-pressed', 'true');
+      expect(a5Button.className).toContain('border-nt-rule-strong');
+      expect(a5Button.className.split(/\s+/)).not.toContain('border-nt-rule');
       expect(poster).toHaveAttribute('data-qr-poster-size', 'A5');
 
       // Trigger window.print().

@@ -78,6 +78,31 @@ describe('UI primitives', () => {
     expect(compactButton.className).toContain('min-w-6');
   });
 
+  it('renders warning-wash and danger-wash Button variants with >= 3:1 ink borders and solid focus outlines', () => {
+    render(
+      <>
+        <Button variant="warning-wash">Gọi lại</Button>
+        <Button variant="danger-wash">Chỉ xem đánh giá tiêu cực</Button>
+      </>
+    );
+
+    const warningButton = screen.getByRole('button', { name: 'Gọi lại' });
+    expect(warningButton.className).toContain('border-nt-amber-ink');
+    expect(warningButton.className).toContain('bg-nt-amber-wash');
+    expect(warningButton.className).toContain('text-nt-amber-ink');
+    expect(warningButton.className).toContain('focus-visible:outline-nt-focus-ring');
+    expect(warningButton.className).toContain('forced-colors:border-2');
+    expect(warningButton.className).not.toContain('border-nt-amber-border');
+
+    const dangerButton = screen.getByRole('button', { name: 'Chỉ xem đánh giá tiêu cực' });
+    expect(dangerButton.className).toContain('border-nt-crimson-ink');
+    expect(dangerButton.className).toContain('bg-nt-crimson-wash');
+    expect(dangerButton.className).toContain('text-nt-crimson-ink');
+    expect(dangerButton.className).toContain('focus-visible:outline-nt-focus-ring-danger');
+    expect(dangerButton.className).toContain('forced-colors:border-2');
+    expect(dangerButton.className).not.toContain('border-nt-crimson-border');
+  });
+
   it('associates Label with Input and forwards ref + invalid state + solid focus-visible outline', () => {
     const inputRef = createRef<HTMLInputElement>();
 

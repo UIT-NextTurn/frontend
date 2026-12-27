@@ -194,6 +194,8 @@ describe('TenantFeedbackScreen', () => {
 
     const toggle = screen.getByRole('button', { name: 'Chỉ xem đánh giá tiêu cực' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle.className).toContain('border-nt-crimson-ink');
+    expect(toggle.className).not.toContain('border-nt-crimson-border');
 
     expect(await screen.findByTestId('feedback-summary-total')).toHaveTextContent('9');
     expect(screen.getByTestId('feedback-summary-average')).toHaveTextContent('4,4/5,0');

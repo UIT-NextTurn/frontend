@@ -2,19 +2,13 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapPin, RefreshCw } from 'lucide-react';
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import {
   CounterAppointmentIntakePanel,
@@ -105,11 +99,6 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   const [appointmentPanel, setAppointmentPanel] = useState<AppointmentPanelState | null>(null);
   const [walkInServiceId, setWalkInServiceId] = useState('');
 
-  const tabRefs = useRef<Record<IntakeTab, HTMLButtonElement | null>>({
-    appointment: null,
-    walkin: null,
-  });
-
   const receptionPointsQuery = useQuery<CounterReceptionPoint[], Error>({
     queryKey: counterIntakeQueryKeys.receptionPoints(tenantCode),
     queryFn: ({ signal }) => fetchCounterReceptionPoints(signal),
@@ -185,29 +174,6 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
 
   const loadReceptionPoints = () => receptionPointsQuery.refetch();
   const loadAppointments = () => appointmentsQuery.refetch();
-
-  const selectIntakeTab = (tab: IntakeTab, moveFocus = false) => {
-    setActiveTab(tab);
-    if (moveFocus) {
-      tabRefs.current[tab]?.focus();
-    }
-  };
-
-  const handleIntakeTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    let nextTab: IntakeTab | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      nextTab = activeTab === 'appointment' ? 'walkin' : 'appointment';
-    } else if (event.key === 'Home') {
-      nextTab = 'appointment';
-    } else if (event.key === 'End') {
-      nextTab = 'walkin';
-    }
-    if (!nextTab) {
-      return;
-    }
-    event.preventDefault();
-    selectIntakeTab(nextTab, true);
-  };
 
   const handleSelectReceptionPoint = (value: string) => {
     const nextId = value.trim() || null;
@@ -498,101 +464,83 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                 </Alert>
               ) : null}
 
-              <div
-                role="tablist"
-                aria-label="Hình thức tiếp nhận"
-                className="grid grid-cols-2 gap-1 rounded-nt-control bg-nt-well p-1"
-              >
-                <Button
-                  ref={(element) => {
-                    tabRefs.current.appointment = element;
-                  }}
-                  id="intake-tab-appointment"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  role="tab"
-                  aria-selected={activeTab === 'appointment'}
-                  aria-controls="intake-panel-appointment"
-                  tabIndex={activeTab === 'appointment' ? 0 : -1}
-                  onClick={() => selectIntakeTab('appointment')}
-                  onKeyDown={handleIntakeTabKeyDown}
-                  className={cn(
-                    'text-xs',
-                    activeTab === 'appointment'
-                      ? 'bg-nt-surface text-nt-ink shadow-xs hover:bg-nt-surface'
-                      : 'text-nt-ink-muted hover:text-nt-ink'
-                  )}
-                >
-                  Lịch hẹn
-                </Button>
-                <Button
-                  ref={(element) => {
-                    tabRefs.current.walkin = element;
-                  }}
-                  id="intake-tab-walkin"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  role="tab"
-                  aria-selected={activeTab === 'walkin'}
-                  aria-controls="intake-panel-walkin"
-                  tabIndex={activeTab === 'walkin' ? 0 : -1}
-                  onClick={() => selectIntakeTab('walkin')}
-                  onKeyDown={handleIntakeTabKeyDown}
-                  className={cn(
-                    'text-xs',
-                    activeTab === 'walkin'
-                      ? 'bg-nt-surface text-nt-ink shadow-xs hover:bg-nt-surface'
-                      : 'text-nt-ink-muted hover:text-nt-ink'
-                  )}
-                >
-                  Khách vãng lai
-                </Button>
-              </div>
-
-              <div
-                role="tabpanel"
-                id="intake-panel-appointment"
-                aria-labelledby="intake-tab-appointment"
-                tabIndex={0}
-                hidden={activeTab !== 'appointment'}
+              <Tabs
+                value={activeTab}
+                onValueChange={(nextValue) => {
+                  if (nextValue === 'appointment' || nextValue === 'walkin') {
+                    setActiveTab(nextValue);
+                  }
+                }}
                 className="space-y-3"
               >
-                <CounterAppointmentIntakePanel
-                  selectedPoint={selectedPoint}
-                  appointmentInput={appointmentInput}
-                  onAppointmentInputChange={setAppointmentInput}
-                  isSubmitting={isSubmittingAppointment}
-                  fieldError={appointmentFieldError}
-                  panel={appointmentPanel}
-                  onSubmit={handleAppointmentFormSubmit}
-                  onRetry={handleRetryAppointment}
-                  onSwitchToWalkIn={handleSwitchToWalkIn}
-                  onReloadReceptionPoints={() => void loadReceptionPoints()}
-                />
-              </div>
+                <TabsList
+                  variant="segmented"
+                  aria-label="Hình thức tiếp nhận"
+                  className="grid w-full grid-cols-2 gap-1"
+                >
+                  <TabsTrigger
+                    variant="segmented"
+                    value="appointment"
+                    id="intake-tab-appointment"
+                    aria-controls="intake-panel-appointment"
+                    className="text-xs"
+                  >
+                    Lịch hẹn
+                  </TabsTrigger>
+                  <TabsTrigger
+                    variant="segmented"
+                    value="walkin"
+                    id="intake-tab-walkin"
+                    aria-controls="intake-panel-walkin"
+                    className="text-xs"
+                  >
+                    Khách vãng lai
+                  </TabsTrigger>
+                </TabsList>
 
-              <div
-                role="tabpanel"
-                id="intake-panel-walkin"
-                aria-labelledby="intake-tab-walkin"
-                tabIndex={0}
-                hidden={activeTab !== 'walkin'}
-                className="space-y-3"
-              >
-                <CounterWalkInIntakePanel
-                  tenantSlug={tenantSlug}
-                  selectedPoint={selectedPoint}
-                  scopedServiceId={scopedServiceId}
-                  activeServices={activeServices}
-                  serviceId={walkInServiceId}
-                  onServiceChange={setWalkInServiceId}
-                  onIssued={(ticket) => setIssuedNotice({ kind: 'walkin', ticket })}
-                  onSubmissionStart={() => setIssuedNotice(null)}
-                  onReloadReceptionPoints={() => void loadReceptionPoints()}
-                />
-              </div>
+                <TabsContent
+                  value="appointment"
+                  id="intake-panel-appointment"
+                  aria-labelledby="intake-tab-appointment"
+                  forceMount
+                  hidden={activeTab !== 'appointment'}
+                  className="space-y-3 data-[state=inactive]:hidden"
+                >
+                  <CounterAppointmentIntakePanel
+                    selectedPoint={selectedPoint}
+                    appointmentInput={appointmentInput}
+                    onAppointmentInputChange={setAppointmentInput}
+                    isSubmitting={isSubmittingAppointment}
+                    fieldError={appointmentFieldError}
+                    panel={appointmentPanel}
+                    onSubmit={handleAppointmentFormSubmit}
+                    onRetry={handleRetryAppointment}
+                    onSwitchToWalkIn={handleSwitchToWalkIn}
+                    onReloadReceptionPoints={() => void loadReceptionPoints()}
+                  />
+                </TabsContent>
+
+                <TabsContent
+                  value="walkin"
+                  id="intake-panel-walkin"
+                  aria-labelledby="intake-tab-walkin"
+                  forceMount
+                  hidden={activeTab !== 'walkin'}
+                  className="space-y-3 data-[state=inactive]:hidden"
+                >
+                  <CounterWalkInIntakePanel
+                    tenantSlug={tenantSlug}
+                    selectedPoint={selectedPoint}
+                    scopedServiceId={scopedServiceId}
+                    activeServices={activeServices}
+                    serviceId={walkInServiceId}
+                    onServiceChange={setWalkInServiceId}
+                    onIssued={(ticket) => setIssuedNotice({ kind: 'walkin', ticket })}
+                    onSubmissionStart={() => setIssuedNotice(null)}
+                    onReloadReceptionPoints={() => void loadReceptionPoints()}
+                  />
+                </TabsContent>
+              </Tabs>
             </section>
 
             <CounterAppointmentLookupList
