@@ -28,7 +28,16 @@ export default async function CheckInPage({ params, searchParams }: CheckInPageP
     if (profileResult.status === 404) {
       notFound();
     }
-    return <DiscoveryUnavailable message={profileResult.message} />;
+    return (
+      <DiscoveryUnavailable
+        surface="customer"
+        status={profileResult.status}
+        message={profileResult.message}
+        eyebrow="Check-in tại điểm tiếp đón"
+        title="Không thể mở trang check-in"
+        description="Kết nối tới cơ sở đang tạm gián đoạn. Bạn có thể thử tải lại ngay tại trang này mà không cần quét lại mã QR."
+      />
+    );
   }
 
   return (

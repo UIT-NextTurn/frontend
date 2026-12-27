@@ -28,7 +28,16 @@ export default async function TenantWidgetPage({ params }: TenantWidgetPageProps
     if (profileResult.status === 404) {
       notFound();
     }
-    return <DiscoveryUnavailable message={profileResult.message} />;
+    return (
+      <DiscoveryUnavailable
+        surface="widget"
+        status={profileResult.status}
+        message={profileResult.message}
+        eyebrow="Tiện ích đặt lịch"
+        title="Không thể hiển thị tiện ích đặt lịch"
+        description="Kết nối tới cơ sở đang tạm gián đoạn. Bạn có thể thử tải lại ngay trong khung này."
+      />
+    );
   }
 
   const publicConfig = getWidgetTenantPublicConfig(tenantSlug);

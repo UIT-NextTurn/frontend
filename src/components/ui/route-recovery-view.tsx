@@ -25,9 +25,11 @@ export interface RouteRecoveryViewProps {
   alertTitle?: string;
   alertMessage?: string;
   retryLabel?: string;
+  retryDisabled?: boolean;
   onRetry?: () => void;
   primaryAction?: RecoveryLinkAction;
   secondaryAction?: RecoveryLinkAction;
+  footerNote?: string;
 }
 
 function getContainerClassName(mode: RecoveryMode, contained: boolean): string {
@@ -137,9 +139,11 @@ export function RouteRecoveryView({
   alertTitle,
   alertMessage,
   retryLabel = 'Thử lại',
+  retryDisabled = false,
   onRetry,
   primaryAction,
   secondaryAction,
+  footerNote,
 }: RouteRecoveryViewProps) {
   const isWidget = mode === 'widget';
   const isNotFound = kind === 'not-found';
@@ -199,9 +203,16 @@ export function RouteRecoveryView({
                 type="button"
                 variant={primaryVariant}
                 className={cn('w-full sm:w-auto', primaryClassName)}
+                disabled={retryDisabled}
                 onClick={onRetry}
               >
-                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <RotateCcw
+                  className={cn(
+                    'h-4 w-4 shrink-0',
+                    retryDisabled && 'animate-spin motion-reduce:animate-none'
+                  )}
+                  aria-hidden="true"
+                />
                 <span>{retryLabel}</span>
               </Button>
             ) : null}
@@ -218,6 +229,10 @@ export function RouteRecoveryView({
               ? renderActionLink(effectiveSecondaryAction, 'secondary')
               : null}
           </div>
+
+          {!isWidget && footerNote ? (
+            <p className="text-center text-xs text-nt-ink-muted">{footerNote}</p>
+          ) : null}
         </CardContent>
       </Card>
     </Wrapper>

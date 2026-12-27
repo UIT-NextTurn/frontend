@@ -40,7 +40,16 @@ export default async function PublicTicketPage({ params }: PublicTicketPageProps
     if (profileResult.status === 404) {
       notFound();
     }
-    return <DiscoveryUnavailable message={profileResult.message} />;
+    return (
+      <DiscoveryUnavailable
+        surface="customer"
+        status={profileResult.status}
+        message={profileResult.message}
+        eyebrow="Theo dõi phiếu thứ tự"
+        title="Không thể mở trang theo dõi phiếu"
+        description="Kết nối tới cơ sở đang tạm gián đoạn. Bạn có thể thử tải lại ngay tại trang này mà không mất mã phiếu."
+      />
+    );
   }
 
   const branding = resolveTenantBranding(profileResult.profile.tenantCode);

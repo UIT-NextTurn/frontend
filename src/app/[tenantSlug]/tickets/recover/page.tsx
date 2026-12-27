@@ -45,7 +45,16 @@ export default async function TicketRecoverPage({ params, searchParams }: Ticket
     if (profileResult.status === 404) {
       notFound();
     }
-    return <DiscoveryUnavailable message={profileResult.message} />;
+    return (
+      <DiscoveryUnavailable
+        surface="customer"
+        status={profileResult.status}
+        message={profileResult.message}
+        eyebrow="Tra cứu phiếu thứ tự"
+        title="Không thể mở trang tra cứu phiếu"
+        description="Kết nối tới cơ sở đang tạm gián đoạn. Bạn có thể thử tải lại ngay tại trang này để tiếp tục tra cứu."
+      />
+    );
   }
 
   const branding = resolveTenantBranding(profileResult.profile.tenantCode);

@@ -7,9 +7,14 @@ import { getWidgetTenantPublicConfig } from '@/lib/widget/widget-config';
 
 import TenantWidgetPage from './page';
 
+const mockedRefresh = jest.fn();
+
 jest.mock('next/navigation', () => ({
   notFound: jest.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
+  }),
+  useRouter: () => ({
+    refresh: mockedRefresh,
   }),
 }));
 
@@ -82,7 +87,7 @@ describe('TenantWidgetPage', () => {
     expect(mockedNotFound).toHaveBeenCalledTimes(1);
   });
 
-  it('renders DiscoveryUnavailable when the Tenant is inactive or not found', async () => {
+  it('renders DiscoveryUnavailable in widget mode with retry and no links when the Tenant is inactive', async () => {
     mockedFetchTenantProfile.mockResolvedValueOnce({
       ok: false,
       status: 403,
@@ -92,9 +97,15 @@ describe('TenantWidgetPage', () => {
     const element = await TenantWidgetPage({
       params: Promise.resolve({ tenantSlug: 'pk-suspended' }),
     });
-    render(element);
+    const { container } = render(element);
 
-    expect(screen.getByText('Cơ sở hiện chưa sẵn sàng hoạt động.')).toBeInTheDocument();
+    expect(container.querySelector('[data-recovery-mode="widget"]')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Không thể hiển thị tiện ích đặt lịch' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Cơ sở hiện chưa sẵn sàng hoạt động.');
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mock-widget-shell')).not.toBeInTheDocument();
   });
 

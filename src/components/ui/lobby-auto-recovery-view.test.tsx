@@ -158,4 +158,24 @@ describe('LobbyAutoRecoveryView', () => {
       'Đang thử kết nối lại màn hình sảnh chờ.'
     );
   });
+
+  it('supports custom alert copy and disables manual retry while pending', () => {
+    const { container } = render(
+      <LiveAnnouncerProvider>
+        <LobbyAutoRecoveryView
+          onRetry={jest.fn()}
+          onReload={jest.fn()}
+          alertTitle="Cơ sở chưa sẵn sàng"
+          alertMessage="Không thể kết nối đến nền tảng đặt lịch."
+          retryDisabled
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const main = container.querySelector('main') as HTMLElement;
+    const alert = within(main).getByRole('alert');
+    expect(alert).toHaveTextContent('Cơ sở chưa sẵn sàng');
+    expect(alert).toHaveTextContent('Không thể kết nối đến nền tảng đặt lịch.');
+    expect(screen.getByRole('button', { name: 'Đang kết nối...' })).toBeDisabled();
+  });
 });

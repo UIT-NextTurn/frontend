@@ -9,6 +9,9 @@ jest.mock('next/navigation', () => ({
   notFound: jest.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),
+  useRouter: () => ({
+    refresh: jest.fn(),
+  }),
 }));
 
 jest.mock('@/features/discovery/tenant-profile', () => ({
