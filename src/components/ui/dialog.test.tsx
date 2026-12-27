@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from './dialog';
+import { PortalContainerProvider } from './portal-container-context';
 
 function TestDialogHarness({
   preventClose = false,
@@ -136,5 +137,187 @@ describe('Dialog primitive', () => {
     const overriddenDialog = screen.getByRole('dialog', { name: 'Hộp thoại cuộn' });
     expect(overriddenDialog.className).toContain('max-h-[85vh]');
     expect(overriddenDialog.className).not.toContain('max-h-[calc(100dvh-2rem)]');
+  });
+
+  it('portals to document.body by default when outside PortalContainerProvider', () => {
+    const { container } = render(
+      <div data-testid="app-root">
+        <Dialog open>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Hộp thoại mặc định</DialogTitle>
+              <DialogDescription>Gắn trực tiếp vào document.body.</DialogDescription>
+            </DialogHeader>
+          </DialogContent>
+        </Dialog>
+      </div>
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Hộp thoại mặc định' });
+    expect(dialog.parentElement).toBe(document.body);
+    expect(container.contains(dialog)).toBe(false);
+  });
+
+  it('portals into the nearest PortalContainerProvider host and hides sibling content while keeping themed ancestors exposed', async () => {
+    function ScopedHarness() {
+      const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
+      const [open, setOpen] = useState(false);
+
+      return (
+        <div data-tenant-slug="pk-alpha">
+          <div data-tenant-theme="customer">
+            <PortalContainerProvider container={portalHost}>
+              <main data-testid="page-main">
+                <Button type="button" onClick={() => setOpen(true)}>
+                  Mở hộp thoại thương hiệu
+                </Button>
+                <Dialog open={open} onOpenChange={setOpen}>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Hộp thoại khách hàng</DialogTitle>
+                      <DialogDescription>Kế thừa biến thương hiệu theo cơ sở.</DialogDescription>
+                    </DialogHeader>
+                  </DialogContent>
+                </Dialog>
+              </main>
+            </PortalContainerProvider>
+            <div data-customer-portal-root="" ref={setPortalHost} />
+          </div>
+        </div>
+      );
+    }
+
+    const user = userEvent.setup();
+    const { container } = render(<ScopedHarness />);
+
+    await user.click(screen.getByRole('button', { name: 'Mở hộp thoại thương hiệu' }));
+
+    const tenantWrapper = container.querySelector('[data-tenant-slug="pk-alpha"]');
+    const themeWrapper = container.querySelector('[data-tenant-theme="customer"]');
+    const portalRoot = container.querySelector('[data-customer-portal-root]');
+    const pageMain = screen.getByTestId('page-main');
+    const dialog = screen.getByRole('dialog', { name: 'Hộp thoại khách hàng' });
+
+    expect(portalRoot).not.toBeNull();
+    expect(portalRoot?.contains(dialog)).toBe(true);
+    expect(themeWrapper?.contains(dialog)).toBe(true);
+    expect(tenantWrapper?.contains(dialog)).toBe(true);
+
+    // Radix hideOthers keeps ancestor chain exposed while hiding sibling main content.
+    expect(tenantWrapper).not.toHaveAttribute('aria-hidden', 'true');
+    expect(themeWrapper).not.toHaveAttribute('aria-hidden', 'true');
+    expect(portalRoot).not.toHaveAttribute('aria-hidden', 'true');
+    expect(pageMain).toHaveAttribute('aria-hidden', 'true');
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(pageMain).not.toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('allows explicit container prop to override context and container={null} to fall back to document.body', () => {
+    const customHost = document.createElement('div');
+    customHost.setAttribute('data-custom-host', 'true');
+    document.body.appendChild(customHost);
+
+    try {
+      function OverrideHarness({ explicitContainer }: { explicitContainer: HTMLElement | null }) {
+        const [contextHost, setContextHost] = useState<HTMLDivElement | null>(null);
+
+        return (
+          <div data-tenant-theme="customer">
+            <PortalContainerProvider container={contextHost}>
+              <Dialog open>
+                <DialogContent container={explicitContainer}>
+                  <DialogHeader>
+                    <DialogTitle>Hộp thoại ghi đè</DialogTitle>
+                    <DialogDescription>Kiểm tra container truyền trực tiếp.</DialogDescription>
+                  </DialogHeader>
+                </DialogContent>
+              </Dialog>
+            </PortalContainerProvider>
+            <div data-customer-portal-root="" ref={setContextHost} />
+          </div>
+        );
+      }
+
+      const { rerender, container } = render(<OverrideHarness explicitContainer={customHost} />);
+      const overriddenDialog = screen.getByRole('dialog', { name: 'Hộp thoại ghi đè' });
+      expect(customHost.contains(overriddenDialog)).toBe(true);
+      expect(
+        container.querySelector('[data-customer-portal-root]')?.contains(overriddenDialog)
+      ).toBe(false);
+
+      rerender(<OverrideHarness explicitContainer={null} />);
+      const bodyDialog = screen.getByRole('dialog', { name: 'Hộp thoại ghi đè' });
+      expect(bodyDialog.parentElement).toBe(document.body);
+    } finally {
+      customHost.remove();
+    }
+  });
+
+  it('stacks nested dialogs inside the scoped portal host, hides the outer sheet while nested is open, and restores aria-hidden on close', async () => {
+    function NestedDialogsHarness() {
+      const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
+      const [outerOpen, setOuterOpen] = useState(false);
+      const [innerOpen, setInnerOpen] = useState(false);
+
+      return (
+        <div data-tenant-slug="pk-alpha">
+          <div data-tenant-theme="customer">
+            <PortalContainerProvider container={portalHost}>
+              <main data-testid="nested-main">
+                <Button type="button" onClick={() => setOuterOpen(true)}>
+                  Mở hộp thoại ngoài
+                </Button>
+                <Dialog open={outerOpen} onOpenChange={setOuterOpen}>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Hộp thoại hủy lịch</DialogTitle>
+                      <DialogDescription>Xác nhận hủy lịch hẹn.</DialogDescription>
+                    </DialogHeader>
+                    <Button type="button" onClick={() => setInnerOpen(true)}>
+                      Xác minh bằng email
+                    </Button>
+                    <Dialog open={innerOpen} onOpenChange={setInnerOpen}>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Xác minh OTP</DialogTitle>
+                          <DialogDescription>Nhập mã xác minh từ email.</DialogDescription>
+                        </DialogHeader>
+                      </DialogContent>
+                    </Dialog>
+                  </DialogContent>
+                </Dialog>
+              </main>
+            </PortalContainerProvider>
+            <div data-customer-portal-root="" ref={setPortalHost} />
+          </div>
+        </div>
+      );
+    }
+
+    const user = userEvent.setup();
+    const { container } = render(<NestedDialogsHarness />);
+
+    await user.click(screen.getByRole('button', { name: 'Mở hộp thoại ngoài' }));
+    const outerDialog = screen.getByRole('dialog', { name: 'Hộp thoại hủy lịch' });
+    const portalRoot = container.querySelector('[data-customer-portal-root]');
+    expect(portalRoot?.contains(outerDialog)).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Xác minh bằng email' }));
+
+    const innerDialog = screen.getByRole('dialog', { name: 'Xác minh OTP' });
+    expect(portalRoot?.contains(innerDialog)).toBe(true);
+    expect(innerDialog).not.toHaveAttribute('aria-hidden', 'true');
+    expect(outerDialog).toHaveAttribute('aria-hidden', 'true');
+    expect(portalRoot).not.toHaveAttribute('aria-hidden', 'true');
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Xác minh OTP' })).not.toBeInTheDocument();
+    });
+    expect(outerDialog).not.toHaveAttribute('aria-hidden', 'true');
   });
 });

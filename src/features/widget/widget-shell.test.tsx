@@ -1309,6 +1309,17 @@ describe('WidgetShell', () => {
       const bookingScreen = await screen.findByTestId('widget-booking-screen');
       expect(bookingScreen).toHaveAttribute('data-initial-email', 'otp@example.vn');
 
+      // [data-customer-portal-root] must be a sibling of the ResizeObserver-observed
+      // container inside [data-tenant-theme="customer"] so modal mounts do not trigger resizes.
+      const widgetRoot = bookingScreen.closest(
+        '[data-presentation="widget"][data-tenant-theme="customer"]'
+      );
+      expect(widgetRoot).not.toBeNull();
+      const portalRoot = widgetRoot?.querySelector('[data-customer-portal-root]');
+      expect(portalRoot).not.toBeNull();
+      expect(portalRoot?.parentElement).toBe(widgetRoot);
+      expect(portalRoot?.contains(bookingScreen)).toBe(false);
+
       // Trigger ResizeObserver -> posts NEXTTURN_WIDGET_RESIZE to referrer-resolved origin
       act(() => {
         resizeCallback?.(
