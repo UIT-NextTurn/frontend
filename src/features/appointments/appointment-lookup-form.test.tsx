@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 
 import { AppointmentApiError, lookupAppointment } from './appointment-api';
 import { AppointmentLookupForm } from './appointment-lookup-form';
@@ -121,5 +123,26 @@ describe('AppointmentLookupForm', () => {
     );
 
     expect(screen.getByLabelText('Mã lịch hẹn')).toHaveValue('APT-20261211-0007');
+  });
+
+  it('announces error count and first invalid message via LiveAnnouncerProvider without per-field role="alert"', async () => {
+    const user = userEvent.setup();
+    render(
+      <LiveAnnouncerProvider>
+        <AppointmentLookupForm tenantSlug="pk-alpha" onResolved={jest.fn()} />
+      </LiveAnnouncerProvider>
+    );
+
+    const assertiveRegion = screen.getByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Tra cứu lịch hẹn' }));
+
+    await waitFor(() => {
+      expect(assertiveRegion.textContent).toBe(
+        'Có 2 lỗi cần kiểm tra: Mã lịch hẹn không đúng định dạng.'
+      );
+    });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByText('Mã lịch hẹn không đúng định dạng.')).not.toHaveAttribute('role');
+    expect(screen.getByText('Số điện thoại phải gồm đúng 10 chữ số.')).not.toHaveAttribute('role');
   });
 });

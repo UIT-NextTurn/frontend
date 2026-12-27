@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+
 import { ContactDetailsForm } from './contact-details-form';
 
 describe('ContactDetailsForm', () => {
@@ -158,5 +160,56 @@ describe('ContactDetailsForm', () => {
         notes: undefined,
       });
     });
+  });
+
+  it('announces client validation summary including phoneAttested checkbox error via LiveAnnouncerProvider while keeping inline errors non-live', async () => {
+    const user = userEvent.setup();
+    render(
+      <LiveAnnouncerProvider>
+        <ContactDetailsForm
+          verifiedEmail="an@example.vn"
+          claimedPhone={undefined}
+          selectedServicePointName="Để cơ sở sắp xếp"
+          isSubmitting={false}
+          onSubmit={jest.fn()}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const assertiveRegion = screen.getByRole('alert');
+    expect(assertiveRegion).toHaveAttribute('data-live-announcer', 'assertive');
+
+    await user.type(screen.getByLabelText('Họ và tên'), 'Nguyễn Văn An');
+    await user.type(screen.getByLabelText('Số điện thoại liên hệ'), '0901234567');
+    await user.type(screen.getByLabelText('Nhập lại số điện thoại'), '0901234567');
+
+    // Leave phoneAttested unchecked and submit.
+    const submitButton = screen.getByRole('button', { name: 'Xác nhận đặt hẹn' });
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(assertiveRegion.textContent).toBe(
+        'Có 1 lỗi cần kiểm tra: Vui lòng xác nhận số điện thoại liên hệ và tra cứu.'
+      );
+    });
+
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Có 1 lỗi cần kiểm tra' })).toBeInTheDocument();
+
+    const attestCheckbox = screen.getByRole('checkbox', {
+      name: /Tôi xác nhận số điện thoại này dùng để liên hệ và tra cứu lịch hẹn/i,
+    });
+    const attestError = screen.getByText('Vui lòng xác nhận số điện thoại liên hệ và tra cứu.');
+    expect(attestCheckbox).toHaveAttribute('aria-invalid', 'true');
+    expect(attestCheckbox).toHaveAttribute('aria-describedby', attestError.id);
+    expect(attestError).not.toHaveAttribute('role');
+
+    // Repeat submit with the same unchecked state re-announces cleanly.
+    const firstAnnouncement = assertiveRegion.textContent;
+    await user.click(submitButton);
+    await waitFor(() => {
+      expect(assertiveRegion.textContent).not.toBe(firstAnnouncement);
+    });
+    expect(assertiveRegion.textContent).toContain(firstAnnouncement!);
   });
 });

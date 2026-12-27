@@ -16,10 +16,12 @@ import {
   DataTableSortableHead,
   type DataTableSortDirection,
 } from '@/components/ui/data-table';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { TableSkeleton } from '@/components/ui/skeleton';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
@@ -182,6 +184,10 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
       price: 0,
       status: 'ACTIVE',
     },
+  });
+
+  const handleInvalidSubmit = useFormValidationAnnouncement<UpdateServicePayload>(() => {
+    setDrawerError(null);
   });
 
   const watchedDuration = form.watch('standardDuration');
@@ -589,13 +595,18 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
           onSubmit={form.handleSubmit((values) => {
             setDrawerError(null);
             saveMutation.mutate(values);
-          })}
+          }, handleInvalidSubmit)}
         >
           {drawerError && (
             <Alert variant="destructive">
               <AlertDescription>{drawerError}</AlertDescription>
             </Alert>
           )}
+
+          <FormErrorSummary
+            errors={form.formState.errors}
+            show={form.formState.isSubmitted && !drawerError}
+          />
 
           <FormField
             id="serviceName"

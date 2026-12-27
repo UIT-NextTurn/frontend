@@ -8,9 +8,11 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import {
   addIsoDays,
@@ -63,6 +65,10 @@ export function CreateShiftDrawer({
       repeatUntil: '',
       repeatDays: [],
     },
+  });
+
+  const handleInvalidCreateSubmit = useFormValidationAnnouncement<CreateShiftPayload>(() => {
+    setCreateError(null);
   });
 
   const selectedCreateStaffId = createForm.watch('staffId');
@@ -215,13 +221,18 @@ export function CreateShiftDrawer({
           }
           setCreateError(null);
           createShiftMutation.mutate(values);
-        })}
+        }, handleInvalidCreateSubmit)}
       >
         {createError && (
           <Alert variant="destructive">
             <AlertDescription>{createError}</AlertDescription>
           </Alert>
         )}
+
+        <FormErrorSummary
+          errors={createForm.formState.errors}
+          show={createForm.formState.isSubmitted && !createError}
+        />
 
         <FormField
           id="shift-staffId"
