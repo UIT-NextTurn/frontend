@@ -114,7 +114,7 @@ export const createShiftSchema = z
   .superRefine((values, ctx) => {
     if (parseTimeToMinutes(values.shiftEnd) <= parseTimeToMinutes(values.shiftStart)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['shiftEnd'],
         message: 'Giờ bắt đầu phải trước giờ kết thúc.',
       });
@@ -123,7 +123,7 @@ export const createShiftSchema = z
     if (values.repeatUntil) {
       if (!ISO_DATE_PATTERN.test(values.repeatUntil)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['repeatUntil'],
           message: 'Ngày kết thúc lặp không hợp lệ.',
         });
@@ -132,7 +132,7 @@ export const createShiftSchema = z
 
       if (values.repeatUntil < values.workDate) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['repeatUntil'],
           message: 'Ngày kết thúc lặp không được trước ngày bắt đầu.',
         });
@@ -142,7 +142,7 @@ export const createShiftSchema = z
       const diffDays = diffIsoDays(values.workDate, values.repeatUntil);
       if (diffDays > 89) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['repeatUntil'],
           message: 'Chuỗi lặp tối đa 90 ngày (tính cả ngày bắt đầu).',
         });
@@ -156,7 +156,7 @@ export const createShiftSchema = z
       });
       if (resolvedDates.length > 90) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['repeatUntil'],
           message: 'Mỗi lần tạo tối đa 90 ca làm việc.',
         });
@@ -174,7 +174,7 @@ export const updateShiftSchema = z
   .superRefine((values, ctx) => {
     if (parseTimeToMinutes(values.shiftEnd) <= parseTimeToMinutes(values.shiftStart)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['shiftEnd'],
         message: 'Giờ bắt đầu phải trước giờ kết thúc.',
       });
