@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 
 import {
   CallingTicketCard,
@@ -28,6 +28,7 @@ export interface CounterKanbanBoardProps {
   isBusy: boolean;
   pendingAction?: PendingCounterAction | null;
   serverNowMs?: number;
+  serverClockOffsetMs?: number | null;
   onRecall: (ticket: CounterBoardTicket) => void;
   onServe: (ticket: CounterBoardTicket) => void;
   onComplete: (ticket: CounterBoardTicket) => void;
@@ -76,7 +77,7 @@ function BoardColumn({ id, title, count, emptyMessage, children }: BoardColumnPr
  * Primary 3-column Kanban board (Đang gọi, Đang phục vụ, Đang chờ). Contains
  * zero HOLD, SKIP, or TRANSFER controls.
  */
-export function CounterKanbanBoard({
+export const CounterKanbanBoard = memo(function CounterKanbanBoard({
   callingTickets,
   servingTickets,
   waitingTickets,
@@ -85,6 +86,7 @@ export function CounterKanbanBoard({
   isBusy,
   pendingAction = null,
   serverNowMs = Number.NaN,
+  serverClockOffsetMs,
   onRecall,
   onServe,
   onComplete,
@@ -146,6 +148,7 @@ export function CounterKanbanBoard({
             onComplete={onComplete}
             serviceStandardDuration={resolveTicketStandardDuration(ticket, fullTickets, services)}
             serverNowMs={serverNowMs}
+            serverClockOffsetMs={serverClockOffsetMs}
             autoCompletionEnabled={autoCompletionEnabled}
             shortcutsEnabled={shortcutsEnabled}
           />
@@ -164,4 +167,4 @@ export function CounterKanbanBoard({
       </BoardColumn>
     </div>
   );
-}
+});

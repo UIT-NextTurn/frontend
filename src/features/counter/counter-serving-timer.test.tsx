@@ -151,4 +151,60 @@ describe('ServingServiceTimer', () => {
     );
     expect(screen.getByRole('alert')).toHaveTextContent(/C-009.*Sắp tự động hoàn thành/i);
   });
+
+  it('ticks every second using serverClockOffsetMs when serverNowMs is omitted, pauses while hidden, and syncs on visible', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T10:00:30.000Z'));
+
+    let visibility: DocumentVisibilityState = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+
+    render(
+      <ServingServiceTimer
+        ticket={{ id: 't-serve-live', ticketCode: 'C-010', servedAt: '2026-12-20 10:00:00' }}
+        serviceStandardDuration={1}
+        serverClockOffsetMs={5_000}
+        autoCompletionEnabled
+      />
+    );
+
+    // 10:00:30 + 5s offset = 10:00:35 -> 00:35 elapsed
+    expect(screen.getByTestId('serving-elapsed-t-serve-live')).toHaveTextContent('00:35');
+
+    act(() => {
+      jest.advanceTimersByTime(3_000);
+    });
+    expect(screen.getByTestId('serving-elapsed-t-serve-live')).toHaveTextContent('00:38');
+
+    // Hide the tab: timer pauses and does not re-render while hidden
+    visibility = 'hidden';
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(screen.getByTestId('serving-elapsed-t-serve-live')).toHaveTextContent('00:38');
+
+    // Return to visible: immediately syncs to current server-adjusted time (01:08 -> overtime)
+    visibility = 'visible';
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.getByTestId('serving-elapsed-t-serve-live')).toHaveTextContent('01:08');
+    expect(screen.getByTestId('serving-timer-content-t-serve-live')).toHaveAttribute(
+      'data-tone',
+      'overtime'
+    );
+
+    // Continues ticking after returning to visible
+    act(() => {
+      jest.advanceTimersByTime(2_000);
+    });
+    expect(screen.getByTestId('serving-elapsed-t-serve-live')).toHaveTextContent('01:10');
+  });
 });
