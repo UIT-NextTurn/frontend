@@ -293,7 +293,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
       setDeleteError(
         error instanceof TenantAdminApiError
           ? error.message
-          : 'Không thể ngừng hoạt động dịch vụ. Vui lòng thử lại.'
+          : 'Không thể xóa dịch vụ. Vui lòng thử lại.'
       );
     },
   });
@@ -514,7 +514,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                               variant="outline"
                               size="sm"
                               className="min-h-[34px] px-2.5 text-xs text-nt-crimson-ink hover:bg-nt-crimson-wash"
-                              aria-label={`Ngừng hoạt động ${service.serviceName}`}
+                              aria-label={`Xóa ${service.serviceName}`}
                               onClick={() => {
                                 setDeleteError(null);
                                 setDeletingService(service);
@@ -525,7 +525,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                                 strokeWidth={1.5}
                                 aria-hidden="true"
                               />
-                              <span>Ngừng hoạt động</span>
+                              <span>Xóa</span>
                             </Button>
                           )}
                         </div>
@@ -678,13 +678,13 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
             deleteMutation.mutate(deletingService.id);
           }
         }}
-        title="Ngừng hoạt động dịch vụ"
+        title="Xóa dịch vụ"
         description={
           deletingService
-            ? `Dịch vụ "${deletingService.serviceName}" sẽ chuyển sang trạng thái ngừng hoạt động và ẩn khỏi luồng đặt hẹn mới.`
+            ? `Dịch vụ "${deletingService.serviceName}" sẽ bị ẩn khỏi tất cả danh sách và bộ lọc (bao gồm cả bộ lọc Ngừng hoạt động), trong khi dữ liệu lịch sử vẫn được lưu giữ.`
             : ''
         }
-        confirmLabel="Xác nhận ngừng hoạt động"
+        confirmLabel="Xác nhận xóa"
         variant="destructive"
         isPending={deleteMutation.isPending}
         errorMessage={deleteError}

@@ -207,9 +207,9 @@ test.describe('Tenant Administrator Portal E2E', () => {
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
     await expect(page.getByText('Khám tim mạch nâng cao')).toBeVisible();
 
-    // Soft-deactivate Service.
-    await page.getByRole('button', { name: 'Ngừng hoạt động Khám tim mạch nâng cao' }).click();
-    await page.getByRole('button', { name: 'Xác nhận ngừng hoạt động' }).click();
+    // Soft-delete Service.
+    await page.getByRole('button', { name: 'Xóa Khám tim mạch nâng cao' }).click();
+    await page.getByRole('button', { name: 'Xác nhận xóa' }).click();
     await expect(page.getByText('Khám tim mạch nâng cao')).toHaveCount(0);
 
     // /staff CRUD + client/BFF sort fallback + soft-delete hardDelete=false enforcement.
@@ -242,8 +242,8 @@ test.describe('Tenant Administrator Portal E2E', () => {
     await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
     await expect(page.locator('tr', { hasText: 'Bác sĩ Minh' })).toContainText('0912345679');
 
-    await page.getByRole('button', { name: 'Ngừng hoạt động Bác sĩ Minh' }).click();
-    await page.getByRole('button', { name: 'Xác nhận ngừng hoạt động' }).click();
+    await page.getByRole('button', { name: 'Xóa Bác sĩ Minh' }).click();
+    await page.getByRole('button', { name: 'Xác nhận xóa' }).click();
     const deactivatedRow = page.locator('tr', { hasText: 'Bác sĩ Minh' });
     await expect(deactivatedRow).toContainText('Ngừng hoạt động');
     await expect.poll(() => tenantState.staffDeleteQueries.length).toBe(1);
