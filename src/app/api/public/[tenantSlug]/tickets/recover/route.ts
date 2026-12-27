@@ -10,7 +10,7 @@ import {
 } from '@/lib/bff/envelope';
 import { projectPublicTicketListResponse } from '@/lib/bff/public-projections';
 import { CUSTOMER_RATE_LIMIT_POLICIES, enforceCustomerRateLimits } from '@/lib/bff/rate-limit';
-import { CUSTOMER_COOKIE_NAMES } from '@/lib/auth/customer-session';
+import { getCustomerTokenCookieNames } from '@/lib/auth/customer-session';
 import { getServerEnv } from '@/lib/env';
 
 const phoneSchema = z
@@ -96,9 +96,10 @@ export async function GET(
     rawVerificationToken && rawVerificationToken.trim().length > 0
       ? rawVerificationToken.trim()
       : null;
+  const customerCookieNames = getCustomerTokenCookieNames(parsedTenantCode.data);
   const customerAccessToken = readCookieFromHeader(
     request.headers.get('cookie'),
-    CUSTOMER_COOKIE_NAMES.accessToken
+    customerCookieNames.accessToken
   );
 
   const upstreamHeaders: Record<string, string> = {
