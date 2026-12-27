@@ -285,9 +285,19 @@ describe('ShiftScheduleScreen', () => {
     });
 
     await user.click(within(dialog).getByRole('button', { name: 'Chỉnh sửa giờ' }));
-    expect(
-      await screen.findByRole('dialog', { name: 'Chỉnh sửa giờ ca làm việc' })
-    ).toBeInTheDocument();
+    const editDialog = await screen.findByRole('dialog', { name: 'Chỉnh sửa giờ ca làm việc' });
+    expect(editDialog).toBeInTheDocument();
+
+    const editStartField = within(editDialog).getByLabelText('Giờ bắt đầu').closest('div');
+    const editEndField = within(editDialog).getByLabelText('Giờ kết thúc').closest('div');
+    expect(editStartField?.className.split(/\s+/)).toContain('min-w-0');
+    expect(editEndField?.className.split(/\s+/)).toContain('min-w-0');
+    const editTimeGrid = editStartField?.parentElement;
+    const editTimeGridClasses = editTimeGrid?.className.split(/\s+/) ?? [];
+    expect(editTimeGridClasses).toContain('grid-cols-1');
+    expect(editTimeGridClasses).toContain('gap-3');
+    expect(editTimeGridClasses).toContain('sm:grid-cols-2');
+    expect(editTimeGridClasses).not.toContain('grid-cols-2');
   });
 
   it('opens Booking Policy drawer, loads settings, and validates inputs', async () => {
@@ -430,6 +440,17 @@ describe('ShiftScheduleScreen', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
     const staffLink = within(drawer).getByRole('link', { name: 'Phân công tại Nhân sự' });
     expect(staffLink).toHaveAttribute('href', '/pk-alpha/tenant/staff');
+
+    const createStartField = within(drawer).getByLabelText('Giờ bắt đầu').closest('div');
+    const createEndField = within(drawer).getByLabelText('Giờ kết thúc').closest('div');
+    expect(createStartField?.className.split(/\s+/)).toContain('min-w-0');
+    expect(createEndField?.className.split(/\s+/)).toContain('min-w-0');
+    const createTimeGrid = createStartField?.parentElement;
+    const createTimeGridClasses = createTimeGrid?.className.split(/\s+/) ?? [];
+    expect(createTimeGridClasses).toContain('grid-cols-1');
+    expect(createTimeGridClasses).toContain('gap-3');
+    expect(createTimeGridClasses).toContain('sm:grid-cols-2');
+    expect(createTimeGridClasses).not.toContain('grid-cols-2');
   });
 
   describe('week calendar horizontal wheel scrolling', () => {

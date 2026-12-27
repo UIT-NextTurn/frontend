@@ -305,11 +305,12 @@ export function CreateShiftDrawer({
           <Input type="date" min={todayIso} {...createForm.register('workDate')} />
         </FormField>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FormField
             id="shift-start"
             label="Giờ bắt đầu"
             required
+            className="min-w-0"
             error={createForm.formState.errors.shiftStart?.message}
           >
             <Input type="time" {...createForm.register('shiftStart')} />
@@ -318,6 +319,7 @@ export function CreateShiftDrawer({
             id="shift-end"
             label="Giờ kết thúc"
             required
+            className="min-w-0"
             error={
               createForm.formState.errors.shiftEnd?.message ??
               (durationBelowStandard && selectedServiceRecord

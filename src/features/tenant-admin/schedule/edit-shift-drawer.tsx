@@ -129,11 +129,12 @@ export function EditShiftDrawer({ tenantSlug, shift, onClose }: EditShiftDrawerP
           </Alert>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FormField
             id="edit-shift-start"
             label="Giờ bắt đầu"
             required
+            className="min-w-0"
             error={editForm.formState.errors.shiftStart?.message}
           >
             <Input type="time" {...editForm.register('shiftStart')} />
@@ -142,6 +143,7 @@ export function EditShiftDrawer({ tenantSlug, shift, onClose }: EditShiftDrawerP
             id="edit-shift-end"
             label="Giờ kết thúc"
             required
+            className="min-w-0"
             error={editForm.formState.errors.shiftEnd?.message}
           >
             <Input type="time" {...editForm.register('shiftEnd')} />
