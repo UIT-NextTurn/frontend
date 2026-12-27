@@ -108,7 +108,10 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
           requestUrl.searchParams.get('appointmentDate') ??
           new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
         const todayIso = new Date().toISOString().slice(0, 10);
-        if (appointmentDate <= todayIso || state.noSlotDates.has(appointmentDate)) {
+        const dateBlocked = state.allowTodaySlots
+          ? appointmentDate < todayIso
+          : appointmentDate <= todayIso;
+        if (dateBlocked || state.noSlotDates.has(appointmentDate)) {
           writeJson(response, 200, { success: true, data: [] });
           return true;
         }
@@ -624,6 +627,88 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
           data: ticket,
         });
         return true;
+      }
+
+      const publicFeedbackMatch = /^\/api\/v1\/public\/feedback\/([^/]+)$/.exec(pathName);
+      if (publicFeedbackMatch) {
+        const token = decodeURIComponent(publicFeedbackMatch[1] ?? '');
+        const hasPublicFeedbackState =
+          state.feedbackForms.has(token) ||
+          state.feedbackFailures.has(token) ||
+          state.feedbackSubmittedTokens.has(token);
+
+        if (hasPublicFeedbackState) {
+          if (request.method === 'GET') {
+            const failure = state.feedbackFailures.get(token);
+            if (failure) {
+              writeJson(response, failure.status, {
+                success: false,
+                errorCode: failure.errorCode,
+                message: failure.message,
+              });
+              return true;
+            }
+            if (state.feedbackSubmittedTokens.has(token)) {
+              writeJson(response, 409, {
+                success: false,
+                errorCode: 'FEEDBACK_003',
+                message: 'Feedback already submitted',
+              });
+              return true;
+            }
+            const form = state.feedbackForms.get(token);
+            if (!form) {
+              writeJson(response, 404, {
+                success: false,
+                errorCode: 'FEEDBACK_001',
+                message: 'Feedback link not found',
+              });
+              return true;
+            }
+            writeJson(response, 200, { success: true, data: form });
+            return true;
+          }
+
+          if (request.method === 'POST') {
+            const body = await readJsonBody(request);
+            const failure = state.feedbackFailures.get(token);
+            if (failure) {
+              writeJson(response, failure.status, {
+                success: false,
+                errorCode: failure.errorCode,
+                message: failure.message,
+              });
+              return true;
+            }
+            if (state.feedbackSubmittedTokens.has(token)) {
+              writeJson(response, 409, {
+                success: false,
+                errorCode: 'FEEDBACK_003',
+                message: 'Feedback already submitted',
+              });
+              return true;
+            }
+            const form = state.feedbackForms.get(token);
+            if (!form) {
+              writeJson(response, 404, {
+                success: false,
+                errorCode: 'FEEDBACK_001',
+                message: 'Feedback link not found',
+              });
+              return true;
+            }
+            state.feedbackSubmittedTokens.add(token);
+            state.feedbackSubmitCalls.push({ token, body });
+            writeJson(response, 200, {
+              success: true,
+              data: {
+                ...form,
+                ratingScore: typeof body.ratingScore === 'number' ? body.ratingScore : null,
+              },
+            });
+            return true;
+          }
+        }
       }
 
       return false;

@@ -575,4 +575,63 @@ test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, an
     expect(servers.state.appointments.get('APT-20261220-0001')?.workDate).toBe(rescheduleTargetIso);
     await expectNoHorizontalOverflow(page);
   });
+
+  test('looks up appointments on /appointments/lookup and handles 404 APPT_001 and 503 SYS_001 errors', async ({
+    page,
+  }) => {
+    const tomorrowIso = getTomorrowIsoUtc();
+    const lookupCode = 'APT-20261220-0777';
+    servers.state.appointments.set(lookupCode, {
+      id: 'appt-uuid-0777',
+      appointmentCode: lookupCode,
+      tenantCode: 'pk-alpha',
+      tenantName: 'Phòng khám Alpha',
+      serviceId: 'svc-1',
+      serviceCode: 'SVC-0001',
+      serviceName: 'Khám tổng quát',
+      slotId: `slot-${tomorrowIso}-0900`,
+      workDate: tomorrowIso,
+      slotStart: '09:00:00',
+      slotEnd: '09:30:00',
+      customerName: 'Nguyễn Tra Cứu',
+      customerPhone: '0904445555',
+      customerEmail: 'tracuu@example.vn',
+      requestedProviderId: null,
+      requestedProviderName: null,
+      qrToken: 'qr-e2e-0777',
+      status: 'CONFIRMED',
+      canModify: true,
+      createdAt: new Date().toISOString(),
+    });
+
+    await page.goto(`${servers.baseUrl}/pk-alpha/appointments/lookup`);
+    await expect(page.getByLabel('Mã lịch hẹn')).toBeVisible();
+
+    // 1. Unknown appointment code -> 404 APPT_001 Vietnamese alert without leaking raw code.
+    await page.getByLabel('Mã lịch hẹn').fill('APT-20261220-9999');
+    await page.getByLabel('Số điện thoại').fill('0904445555');
+    await page.getByRole('button', { name: 'Tra cứu lịch hẹn', exact: true }).click();
+
+    const notFoundAlert = page.getByRole('alert').first();
+    await expect(notFoundAlert).toBeVisible();
+    await expect(notFoundAlert).not.toContainText('APPT_001');
+
+    // 2. Simulated upstream 503 SYS_001 -> shows recovery error without navigating away.
+    servers.state.appointmentLookupFailCodes.add(lookupCode);
+    await page.getByLabel('Mã lịch hẹn').fill(lookupCode);
+    await page.getByLabel('Số điện thoại').fill('0904445555');
+    await page.getByRole('button', { name: 'Tra cứu lịch hẹn', exact: true }).click();
+
+    await expect(page.getByRole('alert').first()).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('SYS_001');
+    expect(page.url()).toContain('/pk-alpha/appointments/lookup');
+
+    // 3. Clear failure -> valid lookup redirects to /pk-alpha/appointments/[code] and renders details.
+    servers.state.appointmentLookupFailCodes.delete(lookupCode);
+    await page.getByRole('button', { name: 'Tra cứu lịch hẹn', exact: true }).click();
+
+    await page.waitForURL(`**/pk-alpha/appointments/${lookupCode}`);
+    await expect(page.getByText('Khám tổng quát')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(lookupCode).first()).toBeVisible();
+  });
 });

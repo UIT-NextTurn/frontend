@@ -14,6 +14,7 @@ export interface MockPlatformTenant {
   adminEmail: string;
   phoneNumber: string;
   status: 'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'REJECTED';
+  rejectionReason?: string | null;
   activeStaffCount: number;
   todayTicketsCount: number;
   quotas: MockPlatformQuota | null;
@@ -45,6 +46,9 @@ export interface PlatformMockState {
   overviewFetchCount: number;
   registerCalls: Array<Record<string, unknown>>;
   approveCalls: string[];
+  rejectCalls: Array<{ tenantId: string; reason: string }>;
+  suspendCalls: string[];
+  activateCalls: string[];
   quotaPutCalls: Array<{ tenantId: string; body: Record<string, unknown> }>;
   failQuotaPutRemaining: Map<string, number>;
 }
@@ -81,6 +85,9 @@ export function createPlatformMockState(): PlatformMockState {
     overviewFetchCount: 0,
     registerCalls: [],
     approveCalls: [],
+    rejectCalls: [],
+    suspendCalls: [],
+    activateCalls: [],
     quotaPutCalls: [],
     failQuotaPutRemaining: new Map(),
   };
@@ -93,6 +100,9 @@ export function resetPlatformMockState(state: PlatformMockState): void {
   state.overviewFetchCount = 0;
   state.registerCalls = [];
   state.approveCalls = [];
+  state.rejectCalls = [];
+  state.suspendCalls = [];
+  state.activateCalls = [];
   state.quotaPutCalls = [];
   state.failQuotaPutRemaining.clear();
 }
@@ -243,6 +253,98 @@ export function createMockPlatformRoutes(platformState: PlatformMockState): Mock
           maxServices: 20,
           maxAppointments: 500,
         };
+        tenant.updatedAt = new Date().toISOString();
+        writeJson(response, 200, { success: true, data: tenant });
+        return true;
+      }
+
+      const rejectMatch = /^\/api\/v1\/central\/tenants\/([^/]+)\/reject$/.exec(pathName);
+      if (rejectMatch && request.method === 'POST') {
+        const tenantId = decodeURIComponent(rejectMatch[1]);
+        const body = await readJsonBody(request);
+        const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+        platformState.rejectCalls.push({ tenantId, reason });
+        const tenant = platformState.tenants.find((item) => item.id === tenantId);
+        if (!tenant) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'TENANT_001',
+            message: 'Tenant not found',
+          });
+          return true;
+        }
+        if (!reason) {
+          writeJson(response, 400, {
+            success: false,
+            errorCode: 'TENANT_020',
+            message: 'Rejection reason is required',
+          });
+          return true;
+        }
+        if (tenant.status !== 'PENDING_APPROVAL') {
+          writeJson(response, 409, {
+            success: false,
+            errorCode: 'TENANT_019',
+            message: 'Tenant is not pending approval',
+          });
+          return true;
+        }
+        tenant.status = 'REJECTED';
+        tenant.rejectionReason = reason;
+        tenant.updatedAt = new Date().toISOString();
+        writeJson(response, 200, { success: true, data: tenant });
+        return true;
+      }
+
+      const suspendMatch = /^\/api\/v1\/central\/tenants\/([^/]+)\/suspend$/.exec(pathName);
+      if (suspendMatch && request.method === 'POST') {
+        const tenantId = decodeURIComponent(suspendMatch[1]);
+        platformState.suspendCalls.push(tenantId);
+        const tenant = platformState.tenants.find((item) => item.id === tenantId);
+        if (!tenant) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'TENANT_001',
+            message: 'Tenant not found',
+          });
+          return true;
+        }
+        if (tenant.status !== 'ACTIVE') {
+          writeJson(response, 409, {
+            success: false,
+            errorCode: 'TENANT_019',
+            message: 'Only active tenants can be suspended',
+          });
+          return true;
+        }
+        tenant.status = 'SUSPENDED';
+        tenant.updatedAt = new Date().toISOString();
+        writeJson(response, 200, { success: true, data: tenant });
+        return true;
+      }
+
+      const activateMatch = /^\/api\/v1\/central\/tenants\/([^/]+)\/activate$/.exec(pathName);
+      if (activateMatch && request.method === 'POST') {
+        const tenantId = decodeURIComponent(activateMatch[1]);
+        platformState.activateCalls.push(tenantId);
+        const tenant = platformState.tenants.find((item) => item.id === tenantId);
+        if (!tenant) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'TENANT_001',
+            message: 'Tenant not found',
+          });
+          return true;
+        }
+        if (tenant.status !== 'SUSPENDED') {
+          writeJson(response, 409, {
+            success: false,
+            errorCode: 'TENANT_019',
+            message: 'Only suspended tenants can be activated',
+          });
+          return true;
+        }
+        tenant.status = 'ACTIVE';
         tenant.updatedAt = new Date().toISOString();
         writeJson(response, 200, { success: true, data: tenant });
         return true;

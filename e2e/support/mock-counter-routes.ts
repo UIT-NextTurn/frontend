@@ -72,6 +72,9 @@ export interface CounterMockState {
   qrTokensByPointId: Map<string, string>;
   boardFetchCount: number;
   actionCalls: CounterCallRecord[];
+  appointmentCancelCalls: Array<{ appointmentId: string; body: Record<string, unknown> }>;
+  appointmentRescheduleCalls: Array<{ appointmentId: string; body: Record<string, unknown> }>;
+  appointmentMutationFailures: Map<string, { status: number; errorCode: string; message: string }>;
   conflictTicketIds: Set<string>;
   onConflictRefetchState: Map<string, 'SERVING' | 'COMPLETED' | 'NO_SHOW'>;
 }
@@ -88,6 +91,9 @@ export function createCounterMockState(): CounterMockState {
     qrTokensByPointId: new Map(),
     boardFetchCount: 0,
     actionCalls: [],
+    appointmentCancelCalls: [],
+    appointmentRescheduleCalls: [],
+    appointmentMutationFailures: new Map(),
     conflictTicketIds: new Set(),
     onConflictRefetchState: new Map(),
   };
@@ -104,6 +110,9 @@ export function resetCounterMockState(state: CounterMockState): void {
   state.qrTokensByPointId.clear();
   state.boardFetchCount = 0;
   state.actionCalls = [];
+  state.appointmentCancelCalls = [];
+  state.appointmentRescheduleCalls = [];
+  state.appointmentMutationFailures.clear();
   state.conflictTicketIds.clear();
   state.onConflictRefetchState.clear();
 }
@@ -208,6 +217,85 @@ export function createMockCounterRoutes(counterState: CounterMockState): MockRou
         writeJson(response, 200, {
           success: true,
           data: counterState.appointments,
+        });
+        return true;
+      }
+
+      const appointmentCancelMatch = /^\/api\/v1\/appointments\/([^/]+)\/cancel$/.exec(pathName);
+      if (request.method === 'POST' && appointmentCancelMatch) {
+        const appointmentId = decodeURIComponent(appointmentCancelMatch[1]);
+        const body = await readJsonBody(request);
+        counterState.appointmentCancelCalls.push({ appointmentId, body });
+
+        const failure = counterState.appointmentMutationFailures.get(appointmentId);
+        if (failure) {
+          writeJson(response, failure.status, {
+            success: false,
+            errorCode: failure.errorCode,
+            message: failure.message,
+          });
+          return true;
+        }
+
+        const record = counterState.appointments.find((item) => item.id === appointmentId);
+        if (!record) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'APPT_001',
+            message: 'Appointment not found',
+          });
+          return true;
+        }
+
+        record.status = 'CANCELLED';
+        record.canModify = false;
+        writeJson(response, 200, {
+          success: true,
+          data: record,
+        });
+        return true;
+      }
+
+      const appointmentRescheduleMatch = /^\/api\/v1\/appointments\/([^/]+)\/reschedule$/.exec(
+        pathName
+      );
+      if (request.method === 'PUT' && appointmentRescheduleMatch) {
+        const appointmentId = decodeURIComponent(appointmentRescheduleMatch[1]);
+        const body = await readJsonBody(request);
+        counterState.appointmentRescheduleCalls.push({ appointmentId, body });
+
+        const failure = counterState.appointmentMutationFailures.get(appointmentId);
+        if (failure) {
+          writeJson(response, failure.status, {
+            success: false,
+            errorCode: failure.errorCode,
+            message: failure.message,
+          });
+          return true;
+        }
+
+        const record = counterState.appointments.find((item) => item.id === appointmentId);
+        if (!record) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'APPT_001',
+            message: 'Appointment not found',
+          });
+          return true;
+        }
+
+        if (typeof body.newSlotId === 'string') {
+          record.slotId = body.newSlotId;
+          const slotMatch = /^slot-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})$/.exec(body.newSlotId);
+          if (slotMatch) {
+            record.workDate = slotMatch[1];
+            record.slotStart = `${slotMatch[2]}:${slotMatch[3]}:00`;
+            record.slotEnd = `${slotMatch[2]}:30:00`;
+          }
+        }
+        writeJson(response, 200, {
+          success: true,
+          data: record,
         });
         return true;
       }

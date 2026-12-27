@@ -124,6 +124,12 @@ export interface MockLobbyDisplayRecord {
   generatedAt: string;
 }
 
+export interface MockFeedbackFailure {
+  status: number;
+  errorCode: string;
+  message: string;
+}
+
 export interface MockBackendState {
   platformAdminOutage: boolean;
   tokenExchangeCalls: number;
@@ -139,12 +145,18 @@ export interface MockBackendState {
   slotServicePointMap: Record<string, string[]>;
   /** Optional `YYYY-MM-DD` dates forced to have no available Time Slots. */
   noSlotDates: Set<string>;
+  /** Allow same-day slot queries (used by counter reschedule flows). */
+  allowTodaySlots: boolean;
   otpSendCalls: Array<{ email: string; tenantCode: string }>;
   otpVerifyCalls: Array<{ email: string; otp: string; tenantCode: string }>;
   holdCalls: Array<{ slotId: string; tenantCode: string }>;
   createAppointmentCalls: Array<Record<string, unknown>>;
   appointmentLookupFailCodes: Set<string>;
   appointmentLookupCalls: Array<{ appointmentCode: string; customerPhone: string }>;
+  feedbackForms: Map<string, Record<string, unknown>>;
+  feedbackFailures: Map<string, MockFeedbackFailure>;
+  feedbackSubmittedTokens: Set<string>;
+  feedbackSubmitCalls: Array<{ token: string; body: Record<string, unknown> }>;
   receptionPointsByToken: Map<string, MockReceptionPointRecord>;
   expiredCheckInSubmitTokens: Set<string>;
   walkInDuplicatePhones: Map<string, string>;
