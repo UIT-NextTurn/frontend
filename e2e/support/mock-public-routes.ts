@@ -100,6 +100,81 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
         return true;
       }
 
+      if (request.method === 'GET' && pathName === '/api/v1/public/specialists/availability') {
+        const fromDate = requestUrl.searchParams.get('fromDate') ?? '';
+        const toDate = requestUrl.searchParams.get('toDate') ?? '';
+        if (state.calendarSettings.specialistSelectionMode === 'NONE' || !fromDate || !toDate) {
+          writeJson(response, 200, { success: true, data: [] });
+          return true;
+        }
+
+        const rangeDates: string[] = [];
+        const startCursor = new Date(`${fromDate}T00:00:00.000Z`);
+        const endCursor = new Date(`${toDate}T00:00:00.000Z`);
+        if (!Number.isNaN(startCursor.getTime()) && !Number.isNaN(endCursor.getTime())) {
+          for (
+            let cursor = new Date(startCursor);
+            cursor <= endCursor && rangeDates.length < 60;
+            cursor.setUTCDate(cursor.getUTCDate() + 1)
+          ) {
+            rangeDates.push(cursor.toISOString().slice(0, 10));
+          }
+        }
+
+        const specialistsWithDates = state.specialists
+          .map((sp) => {
+            const dates = sp.availableDates
+              ? sp.availableDates
+                  .filter((dateIso) => dateIso >= fromDate && dateIso <= toDate)
+                  .sort()
+              : rangeDates;
+            return {
+              id: sp.id,
+              staffCode: sp.staffCode,
+              fullName: sp.fullName,
+              availableDates: dates,
+            };
+          })
+          .filter((sp) => sp.availableDates.length > 0);
+
+        writeJson(response, 200, {
+          success: true,
+          data: specialistsWithDates,
+        });
+        return true;
+      }
+
+      if (
+        request.method === 'GET' &&
+        pathName === '/api/v1/public/appointments/slots/availability'
+      ) {
+        const fromDate = requestUrl.searchParams.get('fromDate') ?? '';
+        const toDate = requestUrl.searchParams.get('toDate') ?? '';
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const availableDates: string[] = [];
+        const startCursor = new Date(`${fromDate}T00:00:00.000Z`);
+        const endCursor = new Date(`${toDate}T00:00:00.000Z`);
+        if (!Number.isNaN(startCursor.getTime()) && !Number.isNaN(endCursor.getTime())) {
+          for (
+            let cursor = new Date(startCursor);
+            cursor <= endCursor && availableDates.length < 60;
+            cursor.setUTCDate(cursor.getUTCDate() + 1)
+          ) {
+            const dateIso = cursor.toISOString().slice(0, 10);
+            const dateBlocked = state.allowTodaySlots ? dateIso < todayIso : dateIso <= todayIso;
+            if (!dateBlocked && !state.noSlotDates.has(dateIso)) {
+              availableDates.push(dateIso);
+            }
+          }
+        }
+
+        writeJson(response, 200, {
+          success: true,
+          data: availableDates,
+        });
+        return true;
+      }
+
       if (request.method === 'GET' && pathName === '/api/v1/public/appointments/slots') {
         const serviceId = requestUrl.searchParams.get('serviceId') ?? 'svc-1';
         const matchedService =

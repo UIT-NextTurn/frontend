@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildMappedBookingErrorResponse } from '@/features/booking/booking-bff-errors';
+import { fetchCachedCalendarSettings } from '@/features/booking/calendar-settings-service';
 import { loadMonthSlotAvailability } from '@/features/booking/slot-availability-service';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { getServerEnv } from '@/lib/env';
@@ -12,18 +13,11 @@ const monthSchema = z
   .trim()
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Tháng đặt hẹn không đúng định dạng.');
 
-const calendarSettingsEnvelopeSchema = z.object({
-  success: z.literal(true),
-  data: z.object({
-    minLeadTimeHours: z.number().int().nonnegative().default(0),
-    maxAdvanceBookingDays: z.number().int().nonnegative().default(30),
-  }),
-});
-
 /**
- * Checks per-date Time Slot availability for a single calendar month (`YYYY-MM`)
- * within the Tenant's `maxAdvanceBookingDays` booking window so Step 1 can grey out
- * unavailable dates without browser 404 noise or multi-month over-fetching.
+ * Checks Time Slot availability for a single calendar month (`YYYY-MM`)
+ * within the Tenant's `maxAdvanceBookingDays` booking window via the bulk
+ * backend availability endpoint so Step 1 can grey out unavailable dates
+ * without browser 404 noise or per-day fan-out.
  */
 export async function GET(
   request: Request,
@@ -64,50 +58,19 @@ export async function GET(
     );
   }
 
-  let settingsUpstream: Response;
-  try {
-    settingsUpstream = await fetch(`${backendUrl}/api/v1/public/calendar/settings`, {
-      method: 'GET',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'X-Tenant-Code': parsedTenant.data,
-      },
-      credentials: 'omit',
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.'
-    );
-  }
+  const settingsResult = await fetchCachedCalendarSettings(backendUrl, parsedTenant.data);
+  if (!settingsResult.ok) {
+    if (settingsResult.kind === 'mapped' && settingsResult.upstreamError) {
+      return buildMappedBookingErrorResponse(settingsResult.upstreamError);
+    }
 
-  let settingsPayload: unknown;
-  try {
-    settingsPayload = await settingsUpstream.json();
-  } catch {
     return buildBffErrorResponse(
-      502,
+      settingsResult.status,
       'SYS_001',
-      'Phản hồi cấu hình lịch hẹn không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!settingsUpstream.ok) {
-    return buildMappedBookingErrorResponse({
-      upstreamStatus: settingsUpstream.status,
-      payload: settingsPayload,
-      retryAfterHeader: settingsUpstream.headers.get('retry-after'),
-    });
-  }
-
-  const parsedSettings = calendarSettingsEnvelopeSchema.safeParse(settingsPayload);
-  if (!parsedSettings.success) {
-    return buildBffErrorResponse(
-      502,
-      'SYS_001',
-      'Phản hồi cấu hình lịch hẹn không hợp lệ. Vui lòng thử lại sau.'
+      settingsResult.kind === 'invalid_upstream'
+        ? 'Phản hồi cấu hình lịch hẹn không hợp lệ. Vui lòng thử lại sau.'
+        : (settingsResult.message ??
+            'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.')
     );
   }
 
@@ -116,8 +79,8 @@ export async function GET(
     tenantCode: parsedTenant.data,
     serviceId,
     month: parsedMonth.data,
-    minLeadTimeHours: parsedSettings.data.data.minLeadTimeHours,
-    maxAdvanceBookingDays: parsedSettings.data.data.maxAdvanceBookingDays,
+    minLeadTimeHours: settingsResult.settings.minLeadTimeHours,
+    maxAdvanceBookingDays: settingsResult.settings.maxAdvanceBookingDays,
   });
 
   return NextResponse.json(

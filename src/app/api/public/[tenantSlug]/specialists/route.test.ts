@@ -82,41 +82,46 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
     });
   });
 
-  it('fans out once per date with bounded concurrency, deduplicates by id, and caches by Service and date', async () => {
-    let activeRequests = 0;
-    let maxConcurrent = 0;
-    let specialistCalls = 0;
+  it('calls the bulk range endpoint once per cold window, strips PII, and caches by tenant/service/range', async () => {
+    let specialistRangeCalls = 0;
+    let settingsCalls = 0;
+    const requestedUrls: string[] = [];
 
     jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
+      requestedUrls.push(url);
       if (url.includes('/api/v1/public/calendar/settings')) {
+        settingsCalls += 1;
         return jsonResponse(settingsPayload('OPTIONAL', 5));
       }
 
-      specialistCalls += 1;
-      activeRequests += 1;
-      maxConcurrent = Math.max(maxConcurrent, activeRequests);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      activeRequests -= 1;
-
-      const parsedUrl = new URL(url);
-      const date = parsedUrl.searchParams.get('date');
-      if (date === '2026-12-11') {
-        return jsonResponse({
-          success: true,
-          data: [{ id: 'sp-1', staffCode: 'STF-1', fullName: 'Bác sĩ Lan', phone: '0999999999' }],
-        });
-      }
-      if (date === '2026-12-13') {
+      if (url.includes('/api/v1/public/specialists/availability')) {
+        specialistRangeCalls += 1;
+        const parsedUrl = new URL(url);
+        expect(parsedUrl.searchParams.get('fromDate')).toBe('2026-12-11');
+        expect(parsedUrl.searchParams.get('toDate')).toBe('2026-12-16');
         return jsonResponse({
           success: true,
           data: [
-            { id: 'sp-1', staffCode: 'STF-1', fullName: 'Bác sĩ Lan', email: 'secret@clinic.vn' },
-            { id: 'sp-2', staffCode: 'STF-2', fullName: 'Phòng C302' },
+            {
+              id: 'sp-1',
+              staffCode: 'STF-1',
+              fullName: 'Bác sĩ Lan',
+              phone: '0999999999',
+              email: 'secret@clinic.vn',
+              availableDates: ['2026-12-13', '2026-12-11'],
+            },
+            {
+              id: 'sp-2',
+              staffCode: 'STF-2',
+              fullName: 'Phòng C302',
+              availableDates: ['2026-12-13'],
+            },
           ],
         });
       }
-      return jsonResponse({ success: true, data: [] });
+
+      throw new Error(`Unexpected upstream URL: ${url}`);
     });
 
     const first = await GET(
@@ -124,8 +129,8 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
       routeContext('pk-alpha')
     );
     expect(first.status).toBe(200);
-    expect(specialistCalls).toBe(6);
-    expect(maxConcurrent).toBeLessThanOrEqual(4);
+    expect(settingsCalls).toBe(1);
+    expect(specialistRangeCalls).toBe(1);
 
     const body = await first.json();
     expect(body.data.specialistSelectionMode).toBe('OPTIONAL');
@@ -146,21 +151,24 @@ describe('GET /api/public/[tenantSlug]/specialists', () => {
     expect(JSON.stringify(body)).not.toContain('0999999999');
     expect(JSON.stringify(body)).not.toContain('secret@clinic.vn');
 
-    // Second call for the same service + dates hits the per-(service, date) cache.
+    // Second call for the same service + window hits both settings and range caches.
     const second = await GET(
       makeRequest('?serviceId=svc-1&fromDate=2026-12-11'),
       routeContext('pk-alpha')
     );
     expect(second.status).toBe(200);
-    expect(specialistCalls).toBe(6);
+    expect(settingsCalls).toBe(1);
+    expect(specialistRangeCalls).toBe(1);
 
-    // Different serviceId misses cache and queries upstream again.
+    // Different serviceId reuses cached settings and makes 1 bulk range call.
     const otherService = await GET(
       makeRequest('?serviceId=svc-2&fromDate=2026-12-11'),
       routeContext('pk-alpha')
     );
     expect(otherService.status).toBe(200);
-    expect(specialistCalls).toBe(12);
+    expect(settingsCalls).toBe(1);
+    expect(specialistRangeCalls).toBe(2);
+    expect(requestedUrls.some((url) => url.includes('/api/v1/public/specialists?'))).toBe(false);
   });
 
   it('rejects invalid tenant slug or missing serviceId with 400 SYS_002', async () => {

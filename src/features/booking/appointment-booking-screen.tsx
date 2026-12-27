@@ -296,11 +296,14 @@ export function AppointmentBookingScreen({
   }, [activeServices, explicitServiceId]);
 
   const selectedServiceId = selectedService?.id ?? null;
+  const queryServiceId = servicesQuery.isSuccess
+    ? selectedServiceId
+    : (selectedServiceId ?? explicitServiceId);
 
   const directoryQuery = useQuery({
-    queryKey: ['booking', tenantSlug, 'specialists', selectedServiceId],
-    queryFn: () => fetchSpecialistDirectory(tenantSlug, selectedServiceId ?? ''),
-    enabled: Boolean(selectedServiceId),
+    queryKey: ['booking', tenantSlug, 'specialists', queryServiceId],
+    queryFn: () => fetchSpecialistDirectory(tenantSlug, queryServiceId ?? ''),
+    enabled: Boolean(queryServiceId),
   });
 
   const directory = directoryQuery.data ?? null;
@@ -319,9 +322,16 @@ export function AppointmentBookingScreen({
     selfSessionOverride ??
     (sessionQuery.data?.status === 'authenticated' ? sessionQuery.data.session : null);
 
+  const currentUtcMonth = new Date().toISOString().slice(0, 7);
   const firstWindowMonth = directory?.windowDates[0]?.slice(0, 7) ?? null;
   const activeVisibleMonth = useMemo(() => {
-    if (!directory || directory.windowDates.length === 0) {
+    if (!directory) {
+      if (!queryServiceId || directoryQuery.isError) {
+        return null;
+      }
+      return visibleMonthOverride ?? currentUtcMonth;
+    }
+    if (directory.windowDates.length === 0) {
       return null;
     }
     if (
@@ -331,13 +341,20 @@ export function AppointmentBookingScreen({
       return visibleMonthOverride;
     }
     return firstWindowMonth;
-  }, [directory, visibleMonthOverride, firstWindowMonth]);
+  }, [
+    directory,
+    directoryQuery.isError,
+    queryServiceId,
+    visibleMonthOverride,
+    currentUtcMonth,
+    firstWindowMonth,
+  ]);
 
   const availabilityQuery = useQuery({
-    queryKey: ['booking', tenantSlug, 'slot-availability', selectedServiceId, activeVisibleMonth],
+    queryKey: ['booking', tenantSlug, 'slot-availability', queryServiceId, activeVisibleMonth],
     queryFn: () =>
-      fetchMonthSlotAvailability(tenantSlug, selectedServiceId ?? '', activeVisibleMonth ?? ''),
-    enabled: Boolean(selectedServiceId && activeVisibleMonth),
+      fetchMonthSlotAvailability(tenantSlug, queryServiceId ?? '', activeVisibleMonth ?? ''),
+    enabled: Boolean(queryServiceId && activeVisibleMonth),
     retry: false,
   });
 

@@ -1510,4 +1510,93 @@ describe('AppointmentBookingScreen', () => {
     expect(thumb).toHaveClass('bg-nt-tenant-brand-contrast');
     expect(thumb).not.toHaveClass('bg-nt-customer-card', 'bg-nt-ink-muted');
   });
+
+  it('starts servicesQuery, directoryQuery, and availabilityQuery concurrently when initialServiceId is provided', async () => {
+    let resolveServices!: (value: typeof sampleServices) => void;
+    let resolveDirectory!: (value: typeof optionalDirectory) => void;
+    mockFetchServices.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveServices = resolve;
+        })
+    );
+    mockFetchDirectory.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDirectory = resolve;
+        })
+    );
+    mockFetchMonthAvailability.mockResolvedValue({
+      month: '2026-12',
+      checkedDates: optionalDirectory.windowDates,
+      availableDates: ['2026-12-12', '2026-12-14'],
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    // Before servicesQuery or directoryQuery resolve, all three queries must already be in flight.
+    await waitFor(() => {
+      expect(mockFetchServices).toHaveBeenCalledWith('pk-alpha');
+      expect(mockFetchDirectory).toHaveBeenCalledWith('pk-alpha', 'svc-1');
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2026-12');
+    });
+
+    await act(async () => {
+      resolveServices(sampleServices);
+      resolveDirectory(optionalDirectory);
+    });
+
+    expect(await screen.findByRole('button', { name: /2026-12-12/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2026-12-13/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /2026-12-14/ })).toBeEnabled();
+    // Same month reconciled without redundant month availability fetches.
+    expect(mockFetchMonthAvailability).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconciles month availability when directory.windowDates[0] falls in a later month', async () => {
+    const nextMonthDirectory = {
+      ...optionalDirectory,
+      windowDates: ['2027-01-02', '2027-01-03'],
+      specialists: [
+        {
+          id: 'sp-1',
+          staffCode: 'STF-01',
+          fullName: 'Bác sĩ Lan',
+          availableDates: ['2027-01-02'],
+        },
+      ],
+    };
+    mockFetchDirectory.mockResolvedValue(nextMonthDirectory);
+    mockFetchMonthAvailability.mockImplementation(async (slug, serviceId, month) => {
+      void slug;
+      void serviceId;
+      return {
+        month,
+        checkedDates: month === '2027-01' ? ['2027-01-02', '2027-01-03'] : [],
+        availableDates: month === '2027-01' ? ['2027-01-02'] : [],
+      };
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await waitFor(() => {
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2026-12');
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith('pk-alpha', 'svc-1', '2027-01');
+    });
+
+    expect(await screen.findByRole('button', { name: /2027-01-02/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2027-01-03/ })).toBeDisabled();
+  });
 });

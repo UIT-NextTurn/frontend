@@ -3,37 +3,54 @@ import 'server-only';
 import { z } from 'zod';
 
 import {
-  calendarSettingsWithModeSchema,
   publicSpecialistSchema,
-  type CalendarSettingsWithMode,
+  specialistDirectoryItemSchema,
   type PublicSpecialist,
   type SpecialistDirectoryData,
   type SpecialistDirectoryItem,
 } from '@/features/booking/booking.schema';
+import {
+  fetchCachedCalendarSettings,
+  resetCalendarSettingsCache,
+} from '@/features/booking/calendar-settings-service';
 import { buildBookingWindowDates } from '@/features/booking/slot-filtering';
 import type { MapBackendErrorInput } from '@/lib/bff/envelope';
 
-export const SPECIALIST_DIRECTORY_CONCURRENCY = 4;
 const CACHE_TTL_MS = 60_000;
 const MAX_CACHE_ENTRIES = 2_000;
 
-interface CacheEntry {
+interface SingleDateCacheEntry {
   expiresAtMs: number;
   specialists: PublicSpecialist[];
 }
 
-const CACHE_SYMBOL = Symbol.for('nextturn.booking.specialistDirectoryCache');
-
-interface GlobalWithDirectoryCache {
-  [CACHE_SYMBOL]?: Map<string, CacheEntry>;
+interface RangeCacheEntry {
+  expiresAtMs: number;
+  specialists: SpecialistDirectoryItem[];
 }
 
-function getCacheMap(): Map<string, CacheEntry> {
+const CACHE_SYMBOL = Symbol.for('nextturn.booking.specialistDirectoryCache');
+const RANGE_CACHE_SYMBOL = Symbol.for('nextturn.booking.specialistDirectoryRangeCache');
+
+interface GlobalWithDirectoryCache {
+  [CACHE_SYMBOL]?: Map<string, SingleDateCacheEntry>;
+  [RANGE_CACHE_SYMBOL]?: Map<string, RangeCacheEntry>;
+}
+
+function getCacheMap(): Map<string, SingleDateCacheEntry> {
   const globalTarget = globalThis as typeof globalThis & GlobalWithDirectoryCache;
   if (!globalTarget[CACHE_SYMBOL]) {
-    globalTarget[CACHE_SYMBOL] = new Map<string, CacheEntry>();
+    globalTarget[CACHE_SYMBOL] = new Map<string, SingleDateCacheEntry>();
   }
   return globalTarget[CACHE_SYMBOL];
+}
+
+function getRangeCacheMap(): Map<string, RangeCacheEntry> {
+  const globalTarget = globalThis as typeof globalThis & GlobalWithDirectoryCache;
+  if (!globalTarget[RANGE_CACHE_SYMBOL]) {
+    globalTarget[RANGE_CACHE_SYMBOL] = new Map<string, RangeCacheEntry>();
+  }
+  return globalTarget[RANGE_CACHE_SYMBOL];
 }
 
 /**
@@ -41,10 +58,21 @@ function getCacheMap(): Map<string, CacheEntry> {
  */
 export function resetSpecialistDirectoryCache(): void {
   getCacheMap().clear();
+  getRangeCacheMap().clear();
+  resetCalendarSettingsCache();
 }
 
 function makeCacheKey(tenantCode: string, serviceId: string, date: string): string {
   return `${tenantCode}:${serviceId}:${date}`;
+}
+
+function makeRangeCacheKey(
+  tenantCode: string,
+  serviceId: string,
+  fromDate: string,
+  toDate: string
+): string {
+  return `${tenantCode}:${serviceId}:${fromDate}:${toDate}`;
 }
 
 function readCachedDate(
@@ -92,14 +120,61 @@ function writeCachedDate(
   });
 }
 
-const settingsEnvelopeSchema = z.object({
-  success: z.literal(true),
-  data: calendarSettingsWithModeSchema,
-});
+function readCachedRange(
+  tenantCode: string,
+  serviceId: string,
+  fromDate: string,
+  toDate: string,
+  nowMs: number
+): SpecialistDirectoryItem[] | null {
+  const cache = getRangeCacheMap();
+  const key = makeRangeCacheKey(tenantCode, serviceId, fromDate, toDate);
+  const entry = cache.get(key);
+  if (!entry) {
+    return null;
+  }
+
+  if (entry.expiresAtMs <= nowMs) {
+    cache.delete(key);
+    return null;
+  }
+
+  return entry.specialists;
+}
+
+function writeCachedRange(
+  tenantCode: string,
+  serviceId: string,
+  fromDate: string,
+  toDate: string,
+  specialists: SpecialistDirectoryItem[],
+  nowMs: number
+): void {
+  const cache = getRangeCacheMap();
+  const key = makeRangeCacheKey(tenantCode, serviceId, fromDate, toDate);
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
+
+  cache.set(key, {
+    expiresAtMs: nowMs + CACHE_TTL_MS,
+    specialists,
+  });
+}
 
 const specialistsEnvelopeSchema = z.object({
   success: z.literal(true),
   data: z.array(publicSpecialistSchema),
+});
+
+const specialistRangeEnvelopeSchema = z.object({
+  success: z.literal(true),
+  data: z.array(specialistDirectoryItemSchema),
 });
 
 export type SpecialistDirectoryResult =
@@ -111,71 +186,6 @@ export type SpecialistDirectoryResult =
       message?: string;
       upstreamError?: MapBackendErrorInput;
     };
-
-async function fetchCalendarSettingsWithMode(
-  backendUrl: string,
-  tenantCode: string
-): Promise<
-  | { ok: true; settings: CalendarSettingsWithMode }
-  | Extract<SpecialistDirectoryResult, { ok: false }>
-> {
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${backendUrl}/api/v1/public/calendar/settings`, {
-      method: 'GET',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'X-Tenant-Code': tenantCode,
-      },
-      credentials: 'omit',
-    });
-  } catch {
-    return {
-      ok: false,
-      kind: 'connectivity',
-      status: 503,
-      message: 'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.',
-    };
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return {
-      ok: false,
-      kind: 'invalid_upstream',
-      status: upstream.status === 503 ? 503 : 502,
-      message: 'Phản hồi chính sách đặt hẹn không hợp lệ. Vui lòng thử lại sau.',
-    };
-  }
-
-  if (!upstream.ok) {
-    return {
-      ok: false,
-      kind: 'mapped',
-      status: upstream.status,
-      upstreamError: {
-        upstreamStatus: upstream.status,
-        payload,
-        retryAfterHeader: upstream.headers.get('retry-after'),
-      },
-    };
-  }
-
-  const parsed = settingsEnvelopeSchema.safeParse(payload);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      kind: 'invalid_upstream',
-      status: 502,
-      message: 'Phản hồi chính sách đặt hẹn không hợp lệ. Vui lòng thử lại sau.',
-    };
-  }
-
-  return { ok: true, settings: parsed.data.data };
-}
 
 async function fetchSpecialistsForSingleDate(
   backendUrl: string,
@@ -251,25 +261,93 @@ async function fetchSpecialistsForSingleDate(
   return { ok: true, specialists: parsed.data.data };
 }
 
-async function runWithBoundedConcurrency<T, R>(
-  items: readonly T[],
-  limit: number,
-  worker: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let nextIndex = 0;
-
-  async function runWorker(): Promise<void> {
-    while (nextIndex < items.length) {
-      const currentIndex = nextIndex;
-      nextIndex += 1;
-      results[currentIndex] = await worker(items[currentIndex]);
-    }
+async function fetchSpecialistsForRange(
+  backendUrl: string,
+  tenantCode: string,
+  serviceId: string,
+  fromDate: string,
+  toDate: string,
+  windowDates: readonly string[],
+  nowMs: number
+): Promise<
+  | { ok: true; specialists: SpecialistDirectoryItem[] }
+  | Extract<SpecialistDirectoryResult, { ok: false }>
+> {
+  const cached = readCachedRange(tenantCode, serviceId, fromDate, toDate, nowMs);
+  if (cached !== null) {
+    return { ok: true, specialists: cached };
   }
 
-  const workerCount = Math.min(Math.max(1, limit), items.length);
-  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
-  return results;
+  let upstream: Response;
+  try {
+    const query = new URLSearchParams({ serviceId, fromDate, toDate }).toString();
+    upstream = await fetch(`${backendUrl}/api/v1/public/specialists/availability?${query}`, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+        'X-Tenant-Code': tenantCode,
+      },
+      credentials: 'omit',
+    });
+  } catch {
+    return {
+      ok: false,
+      kind: 'connectivity',
+      status: 503,
+      message: 'Không thể kết nối đến danh sách điểm phục vụ. Vui lòng thử lại sau.',
+    };
+  }
+
+  let payload: unknown;
+  try {
+    payload = await upstream.json();
+  } catch {
+    return {
+      ok: false,
+      kind: 'invalid_upstream',
+      status: upstream.status === 503 ? 503 : 502,
+      message: 'Phản hồi danh sách điểm phục vụ không hợp lệ. Vui lòng thử lại sau.',
+    };
+  }
+
+  if (!upstream.ok) {
+    return {
+      ok: false,
+      kind: 'mapped',
+      status: upstream.status,
+      upstreamError: {
+        upstreamStatus: upstream.status,
+        payload,
+        retryAfterHeader: upstream.headers.get('retry-after'),
+      },
+    };
+  }
+
+  const parsed = specialistRangeEnvelopeSchema.safeParse(payload);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      kind: 'invalid_upstream',
+      status: 502,
+      message: 'Phản hồi danh sách điểm phục vụ không hợp lệ. Vui lòng thử lại sau.',
+    };
+  }
+
+  const windowDateSet = new Set(windowDates);
+  const specialists: SpecialistDirectoryItem[] = parsed.data.data
+    .map((entry) => ({
+      id: entry.id,
+      staffCode: entry.staffCode,
+      fullName: entry.fullName,
+      availableDates: Array.from(
+        new Set(entry.availableDates.filter((dateIso) => windowDateSet.has(dateIso)))
+      ).sort(),
+    }))
+    .filter((entry) => entry.availableDates.length > 0);
+
+  writeCachedRange(tenantCode, serviceId, fromDate, toDate, specialists, nowMs);
+  return { ok: true, specialists };
 }
 
 export interface LoadSpecialistDirectoryOptions {
@@ -282,17 +360,19 @@ export interface LoadSpecialistDirectoryOptions {
 }
 
 /**
- * Builds the Service Point directory for a Service by calling `GET /api/v1/public/specialists`
- * once per date in the `maxAdvanceBookingDays` window with bounded concurrency, caching
- * responses by `(tenantCode, serviceId, date)` and deduplicating Service Points by `id`.
+ * Builds the Service Point directory for a Service using the bulk date-range endpoint
+ * `GET /api/v1/public/specialists/availability` for the booking window (or the single-date
+ * endpoint when `singleDate` is passed), reusing the shared short-TTL calendar settings cache.
  */
 export async function loadSpecialistDirectory(
   options: LoadSpecialistDirectoryOptions
 ): Promise<SpecialistDirectoryResult> {
   const now = options.now ?? new Date();
-  const settingsResult = await fetchCalendarSettingsWithMode(
+  const nowMs = now.getTime();
+  const settingsResult = await fetchCachedCalendarSettings(
     options.backendUrl,
-    options.tenantCode
+    options.tenantCode,
+    nowMs
   );
   if (!settingsResult.ok) {
     return settingsResult;
@@ -304,11 +384,11 @@ export async function loadSpecialistDirectory(
     ? [options.singleDate]
     : buildBookingWindowDates(startDate, settings.maxAdvanceBookingDays);
 
-  if (settings.specialistSelectionMode === 'NONE') {
+  if (settings.specialistSelectionMode === 'NONE' || windowDates.length === 0) {
     return {
       ok: true,
       data: {
-        specialistSelectionMode: 'NONE',
+        specialistSelectionMode: settings.specialistSelectionMode,
         minLeadTimeHours: settings.minLeadTimeHours,
         maxAdvanceBookingDays: settings.maxAdvanceBookingDays,
         cancellationDeadlineHours: settings.cancellationDeadlineHours,
@@ -318,59 +398,40 @@ export async function loadSpecialistDirectory(
     };
   }
 
-  const perDateResults = await runWithBoundedConcurrency(
-    windowDates,
-    SPECIALIST_DIRECTORY_CONCURRENCY,
-    async (date) => ({
-      date,
-      result: await fetchSpecialistsForSingleDate(
-        options.backendUrl,
-        options.tenantCode,
-        options.serviceId,
-        date,
-        now.getTime()
-      ),
-    })
-  );
-
-  for (const item of perDateResults) {
-    if (!item.result.ok) {
-      return item.result;
+  let specialists: SpecialistDirectoryItem[];
+  if (options.singleDate) {
+    const singleResult = await fetchSpecialistsForSingleDate(
+      options.backendUrl,
+      options.tenantCode,
+      options.serviceId,
+      options.singleDate,
+      nowMs
+    );
+    if (!singleResult.ok) {
+      return singleResult;
     }
-  }
-
-  const directoryById = new Map<
-    string,
-    { id: string; staffCode: string; fullName: string; dates: Set<string> }
-  >();
-
-  for (const item of perDateResults) {
-    if (!item.result.ok) {
-      continue;
-    }
-    for (const specialist of item.result.specialists) {
-      const existing = directoryById.get(specialist.id);
-      if (existing) {
-        existing.dates.add(item.date);
-      } else {
-        directoryById.set(specialist.id, {
-          id: specialist.id,
-          staffCode: specialist.staffCode,
-          fullName: specialist.fullName,
-          dates: new Set([item.date]),
-        });
-      }
-    }
-  }
-
-  const specialists: SpecialistDirectoryItem[] = Array.from(directoryById.values()).map(
-    (entry) => ({
+    const singleDate = options.singleDate;
+    specialists = singleResult.specialists.map((entry) => ({
       id: entry.id,
       staffCode: entry.staffCode,
       fullName: entry.fullName,
-      availableDates: Array.from(entry.dates).sort(),
-    })
-  );
+      availableDates: [singleDate],
+    }));
+  } else {
+    const rangeResult = await fetchSpecialistsForRange(
+      options.backendUrl,
+      options.tenantCode,
+      options.serviceId,
+      windowDates[0],
+      windowDates[windowDates.length - 1],
+      windowDates,
+      nowMs
+    );
+    if (!rangeResult.ok) {
+      return rangeResult;
+    }
+    specialists = rangeResult.specialists;
+  }
 
   return {
     ok: true,
