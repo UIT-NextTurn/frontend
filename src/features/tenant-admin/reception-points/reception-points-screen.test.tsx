@@ -71,6 +71,10 @@ describe('ReceptionPointsScreen', () => {
     renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
 
     expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+    const lobbyDisplayLink = screen.getByRole('link', { name: 'Mở màn hình sảnh' });
+    expect(lobbyDisplayLink).toHaveAttribute('href', '/pk-alpha/display');
+    expect(lobbyDisplayLink).toHaveAttribute('target', '_blank');
+    expect(lobbyDisplayLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.queryByRole('button', { name: /chỉnh sửa/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /xóa/i })).not.toBeInTheDocument();
 

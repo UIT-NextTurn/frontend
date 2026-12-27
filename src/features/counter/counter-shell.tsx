@@ -4,7 +4,9 @@ import { ClipboardList, LayoutDashboard, QrCode, type LucideIcon } from 'lucide-
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useCallback, useSyncExternalStore } from 'react';
 
+import { TenantSurfaceSwitcher } from '@/components/tenant-surface-switcher';
 import { PortalShell, type PortalNavGroup } from '@/components/ui/portal-shell';
+import type { StaffRole } from '@/features/auth/auth-session.schema';
 import { LogoutButton } from '@/features/auth/logout-button';
 import {
   buildCounterNavItems,
@@ -31,6 +33,7 @@ export interface CounterShellProps {
   tenantCode: string;
   fullName: string;
   email: string;
+  primaryRole?: StaffRole;
   children: ReactNode;
 }
 
@@ -82,8 +85,10 @@ export function CounterShell({
   tenantCode,
   fullName,
   email,
+  primaryRole = 'COUNTER_STAFF',
   children,
 }: CounterShellProps) {
+  const roleSubtitle = primaryRole === 'TENANT_ADMIN' ? 'Quản trị viên cơ sở' : 'Nhân viên quầy';
   const pathname = usePathname() ?? '';
   const subscribe = useCallback(
     (onStoreChange: () => void) => subscribeCollapse(tenantCode, onStoreChange),
@@ -133,22 +138,19 @@ export function CounterShell({
             <p className="truncate text-sm font-semibold tracking-tight text-nt-on-brand">
               NextTurn
             </p>
-            <p className="truncate text-[11px] text-nt-on-brand/70">Nhân viên quầy</p>
+            <p className="truncate text-[11px] text-nt-on-brand/70">{roleSubtitle}</p>
           </div>
         ) : null
       }
-      railSubHeader={({ collapsed: isCollapsed }) =>
-        !isCollapsed ? (
-          <div className="border-b border-nt-on-brand/15 px-3 py-2.5">
-            <div className="flex items-center justify-between gap-2 rounded-nt-instrument border border-nt-on-brand/20 bg-nt-on-brand/10 px-2.5 py-1.5">
-              <span className="text-[11px] text-nt-on-brand/75">Mã cơ sở</span>
-              <span className="truncate font-mono text-xs font-semibold text-nt-on-brand">
-                {tenantCode}
-              </span>
-            </div>
-          </div>
-        ) : null
-      }
+      railSubHeader={({ collapsed: isCollapsed }) => (
+        <TenantSurfaceSwitcher
+          tenantSlug={tenantSlug}
+          tenantCode={tenantCode}
+          currentSurface="counter"
+          primaryRole={primaryRole}
+          collapsed={isCollapsed}
+        />
+      )}
       railFooter={({ collapsed: isCollapsed }) => (
         <div className="p-2.5">
           {!isCollapsed && (

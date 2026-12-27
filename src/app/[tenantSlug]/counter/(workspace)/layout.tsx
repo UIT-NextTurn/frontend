@@ -32,6 +32,7 @@ export default async function CounterWorkspaceLayout({
       tenantCode={tenantCode}
       fullName={session.fullName}
       email={session.email}
+      primaryRole={session.primaryRole}
     >
       {children}
     </CounterShell>

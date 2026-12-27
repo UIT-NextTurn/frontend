@@ -327,9 +327,11 @@ describe('TenantAdminOverviewScreen', () => {
     expect(formattedGeneratedAt).not.toBeNull();
     expect(screen.getByText(formattedGeneratedAt ?? '')).toBeInTheDocument();
 
-    expect(screen.getByText('Cảnh báo vượt định mức tại quầy')).toBeInTheDocument();
-    expect(screen.getByText('Quầy phục vụ')).toBeInTheDocument();
-    expect(screen.getByText('Quầy 02')).toBeInTheDocument();
+    const overtimeHeading = screen.getByText('Cảnh báo vượt định mức tại quầy');
+    expect(overtimeHeading).toBeInTheDocument();
+    const overtimePane = overtimeHeading.parentElement?.parentElement as HTMLElement;
+    expect(within(overtimePane).getByText('Quầy phục vụ')).toBeInTheDocument();
+    expect(within(overtimePane).getByText('Quầy 02')).toBeInTheDocument();
     expect(screen.getByText('Điểm phục vụ')).toBeInTheDocument();
     expect(screen.getByText('Bác sĩ Lan')).toBeInTheDocument();
     expect(screen.getByText('Dịch vụ')).toBeInTheDocument();
@@ -428,9 +430,13 @@ describe('TenantAdminOverviewScreen', () => {
     render(<TenantAdminOverviewScreen tenantSlug="pk-alpha" />, { wrapper: createWrapper() });
     expect(await screen.findByText('42')).toBeInTheDocument();
 
-    expect(screen.getByText('Cảnh báo vượt định mức tại quầy')).toBeInTheDocument();
-    expect(screen.getByText('Không có cảnh báo vượt định mức tại quầy.')).toBeInTheDocument();
-    expect(screen.queryByText('Quầy phục vụ')).not.toBeInTheDocument();
+    const overtimeHeading = screen.getByText('Cảnh báo vượt định mức tại quầy');
+    expect(overtimeHeading).toBeInTheDocument();
+    const overtimePane = overtimeHeading.parentElement?.parentElement as HTMLElement;
+    expect(
+      within(overtimePane).getByText('Không có cảnh báo vượt định mức tại quầy.')
+    ).toBeInTheDocument();
+    expect(within(overtimePane).queryByText('Quầy phục vụ')).not.toBeInTheDocument();
   });
 
   it('shows Mất kết nối and manual Làm mới, resetting the stream guard and refetching both endpoints once', async () => {
