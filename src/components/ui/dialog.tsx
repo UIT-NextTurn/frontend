@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { usePortalContainer } from '@/components/ui/portal-container-context';
 import { useRestoreFocusOnClose } from '@/components/ui/use-restore-focus';
 import { cn } from '@/lib/utils';
 
@@ -57,6 +58,7 @@ export interface DialogContentProps extends ComponentProps<typeof DialogPrimitiv
   showCloseButton?: boolean;
   closeLabel?: string;
   align?: 'center' | 'bottom-sm-center';
+  container?: ComponentProps<typeof DialogPrimitive.Portal>['container'];
 }
 
 export function DialogContent({
@@ -66,6 +68,7 @@ export function DialogContent({
   showCloseButton = true,
   closeLabel = 'Đóng',
   align = 'center',
+  container,
   children,
   onEscapeKeyDown,
   onPointerDownOutside,
@@ -74,13 +77,17 @@ export function DialogContent({
   onCloseAutoFocus,
   ...props
 }: DialogContentProps) {
+  const contextPortalContainer = usePortalContainer();
+  const resolvedContainer =
+    container !== undefined ? (container ?? undefined) : (contextPortalContainer ?? undefined);
+
   const { handleOpenAutoFocus, handleCloseAutoFocus } = useRestoreFocusOnClose({
     onOpenAutoFocus,
     onCloseAutoFocus,
   });
 
   return (
-    <DialogPortal>
+    <DialogPortal container={resolvedContainer}>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         onOpenAutoFocus={handleOpenAutoFocus}
