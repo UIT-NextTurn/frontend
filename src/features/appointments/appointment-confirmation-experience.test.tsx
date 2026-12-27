@@ -464,4 +464,97 @@ describe('AppointmentConfirmationExperience', () => {
       });
     });
   });
+
+  it('renders widget-mode footer actions that invoke callbacks when provided and remain visible after cancellation', async () => {
+    const user = userEvent.setup();
+    const onBookAnother = jest.fn();
+    const onViewServices = jest.fn();
+    mockFetchConfirmation.mockResolvedValueOnce(confirmationData);
+    mockCancel.mockResolvedValueOnce({
+      ...confirmationData.appointment,
+      status: 'CANCELLED',
+      canModify: false,
+    });
+
+    renderExperience({
+      presentation: 'widget',
+      showCreatedBanner: true,
+      onBookAnother,
+      onViewServices,
+    });
+
+    const bookAnotherBtn = await screen.findByRole('button', { name: 'Đặt lịch hẹn khác' });
+    const viewServicesBtn = screen.getByRole('button', { name: 'Xem danh sách dịch vụ' });
+    expect(bookAnotherBtn).toBeInTheDocument();
+    expect(viewServicesBtn).toBeInTheDocument();
+
+    await user.click(bookAnotherBtn);
+    await user.click(viewServicesBtn);
+    expect(onBookAnother).toHaveBeenCalledTimes(1);
+    expect(onViewServices).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Hủy lịch hẹn' }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận hủy lịch' }));
+
+    expect(await screen.findByText('Đã hủy lịch hẹn thành công.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đặt lịch hẹn khác' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xem danh sách dịch vụ' })).toBeInTheDocument();
+  });
+
+  it('links widget-mode footer actions and notFound recovery back to /<tenantSlug>/widget on direct visits', async () => {
+    mockFetchConfirmation.mockResolvedValueOnce(confirmationData);
+
+    const { unmount } = renderExperience({
+      presentation: 'widget',
+      showCreatedBanner: true,
+    });
+
+    expect(await screen.findByRole('link', { name: 'Đặt lịch hẹn khác' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/widget'
+    );
+    expect(screen.getByRole('link', { name: 'Xem danh sách dịch vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/widget'
+    );
+
+    unmount();
+
+    mockFetchConfirmation.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 404,
+        errorCode: 'SYS_001',
+        message: 'Không tìm thấy lịch hẹn phù hợp.',
+      })
+    );
+
+    renderExperience({ presentation: 'widget' });
+
+    expect(await screen.findByText('Không tìm thấy lịch hẹn')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem danh sách dịch vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/widget'
+    );
+  });
+
+  it('invokes recovery callback in widget-mode notFound state when provided', async () => {
+    const user = userEvent.setup();
+    const onViewServices = jest.fn();
+    mockFetchConfirmation.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 404,
+        errorCode: 'SYS_001',
+        message: 'Không tìm thấy lịch hẹn phù hợp.',
+      })
+    );
+
+    renderExperience({
+      presentation: 'widget',
+      onViewServices,
+    });
+
+    const recoveryBtn = await screen.findByRole('button', { name: 'Xem danh sách dịch vụ' });
+    await user.click(recoveryBtn);
+    expect(onViewServices).toHaveBeenCalledTimes(1);
+  });
 });
