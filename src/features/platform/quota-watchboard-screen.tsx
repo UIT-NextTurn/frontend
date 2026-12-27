@@ -3,8 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
-import { parseAsString, useQueryState } from 'nuqs';
-import { useMemo, useState } from 'react';
+import { parseAsInteger, parseAsString, useQueryState } from 'nuqs';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
@@ -13,6 +13,13 @@ import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import type { TenantStatus } from '@/features/platform/tenant.types';
+import {
+  clampPage,
+  DEFAULT_PAGE_SIZE,
+  normalizePageNumber,
+  normalizePageSize,
+  PAGE_SIZE_OPTIONS,
+} from '@/lib/bff/pagination';
 import { cn } from '@/lib/utils';
 
 export type QuotaWatchboardFilter = 'ALL' | 'TICKET_EXCEEDED' | 'STAFF_WARNING';
@@ -86,9 +93,9 @@ function getQuotaStatusMeta(alertLevel: QuotaAlertLevel): {
 }
 
 /**
- * Unpaged Platform Quota Watchboard (`/admin/quotas`, Ticket 06).
- * Persists `filter=ALL|TICKET_EXCEEDED|STAFF_WARNING` in URL via `nuqs`,
- * performs client-side keyword search and sorting over all returned rows,
+ * Platform Quota Watchboard (`/admin/quotas`, Ticket 06) with client-side pagination.
+ * Persists `filter=ALL|TICKET_EXCEEDED|STAFF_WARNING`, `page`, and `size` in URL via `nuqs`,
+ * performs client-side keyword search, sorting, and pagination over returned rows,
  * renders `-` for non-active rows, renders `-1` quotas as `Không giới hạn`
  * with a neutral full bar, and deep-links `Điều chỉnh` to
  * `/admin/tenants?tenant=<id>&drawer=quotas`.
@@ -102,8 +109,25 @@ export function QuotaWatchboardScreen() {
       clearOnDefault: true,
     })
   );
+  const [rawPage, setPage] = useQueryState(
+    'page',
+    parseAsInteger.withDefault(1).withOptions({
+      history: 'replace',
+      shallow: true,
+      clearOnDefault: true,
+    })
+  );
+  const [rawSize, setSize] = useQueryState(
+    'size',
+    parseAsInteger.withDefault(DEFAULT_PAGE_SIZE).withOptions({
+      history: 'replace',
+      shallow: true,
+      clearOnDefault: true,
+    })
+  );
 
   const filter = normalizeFilter(rawFilter);
+  const size = normalizePageSize(rawSize);
   const [keyword, setKeyword] = useState('');
   const [sortKey, setSortKey] = useState<ClientSortKey>('ticketUsagePercentage');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -172,6 +196,29 @@ export function QuotaWatchboardScreen() {
     });
   }, [data, keyword, sortKey, sortDir]);
 
+  const totalElements = filteredAndSortedRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalElements / size));
+  const normalizedPage = normalizePageNumber(rawPage);
+  const page = clampPage(normalizedPage, totalPages);
+
+  useEffect(() => {
+    if (rawSize !== size) {
+      void setSize(size);
+    }
+  }, [rawSize, size, setSize]);
+
+  useEffect(() => {
+    if (data && rawPage !== page) {
+      void setPage(page);
+    }
+  }, [data, rawPage, page, setPage]);
+
+  const startIndex = (page - 1) * size;
+  const paginatedRows = useMemo(
+    () => filteredAndSortedRows.slice(startIndex, startIndex + size),
+    [filteredAndSortedRows, startIndex, size]
+  );
+
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5">
       <div>
@@ -210,7 +257,10 @@ export function QuotaWatchboardScreen() {
       <Tabs
         value={filter}
         activationMode="manual"
-        onValueChange={(nextValue) => void setRawFilter(nextValue)}
+        onValueChange={(nextValue) => {
+          void setRawFilter(nextValue);
+          void setPage(1);
+        }}
         className="space-y-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -235,7 +285,10 @@ export function QuotaWatchboardScreen() {
               <input
                 type="search"
                 value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
+                onChange={(e) => {
+                  setKeyword(e.target.value);
+                  void setPage(1);
+                }}
                 placeholder="Lọc nhanh tên hoặc mã cơ sở..."
                 aria-label="Lọc nhanh cơ sở"
                 className="h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-xs placeholder:text-nt-ink-subtle"
@@ -245,7 +298,10 @@ export function QuotaWatchboardScreen() {
             <select
               aria-label="Sắp xếp hạn ngạch"
               value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as ClientSortKey)}
+              onChange={(e) => {
+                setSortKey(e.target.value as ClientSortKey);
+                void setPage(1);
+              }}
               className="h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold"
             >
               <option value="ticketUsagePercentage">% sử dụng vé</option>
@@ -257,17 +313,38 @@ export function QuotaWatchboardScreen() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+              onClick={() => {
+                setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+                void setPage(1);
+              }}
               className="h-9 min-h-0 bg-nt-platform-surface text-xs"
             >
               {sortDir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
             </Button>
+
+            <select
+              aria-label="Số dòng mỗi trang"
+              value={size}
+              onChange={(e) => {
+                void setSize(normalizePageSize(Number(e.target.value)));
+                void setPage(1);
+              }}
+              className="font-tabular h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold text-nt-ink"
+            >
+              {PAGE_SIZE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt} / trang
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
         <TabsContent value={filter} className="space-y-5">
           <p className="font-tabular text-xs text-nt-ink-muted">
-            Đang hiển thị {filteredAndSortedRows.length} cơ sở
+            {totalPages > 1 && paginatedRows.length > 0
+              ? `Đang hiển thị ${startIndex + 1}–${startIndex + paginatedRows.length} / ${totalElements} cơ sở (Trang ${page}/${totalPages})`
+              : `Đang hiển thị ${totalElements} cơ sở`}
           </p>
 
           {isError ? (
@@ -279,7 +356,7 @@ export function QuotaWatchboardScreen() {
             </div>
           ) : null}
 
-          {/* Unpaged Table */}
+          {/* Paginated Table */}
           <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
             <DataTable>
               <DataTableCaption>Bảng giám sát hạn ngạch cơ sở toàn nền tảng</DataTableCaption>
@@ -316,14 +393,14 @@ export function QuotaWatchboardScreen() {
                       />
                     </td>
                   </tr>
-                ) : filteredAndSortedRows.length === 0 ? (
+                ) : paginatedRows.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-nt-ink-muted">
                       Không có cơ sở nào phù hợp.
                     </td>
                   </tr>
                 ) : (
-                  filteredAndSortedRows.map((row) => {
+                  paginatedRows.map((row) => {
                     const isActive = row.status === 'ACTIVE';
                     const isUnlimitedTickets = row.dailyTicketQuota === -1;
                     const clampedTicketPct = Math.min(100, Math.max(0, row.ticketUsagePercentage));
@@ -470,6 +547,35 @@ export function QuotaWatchboardScreen() {
                 )}
               </tbody>
             </DataTable>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="flex items-center justify-between text-xs text-nt-ink-muted">
+            <span className="font-tabular">
+              Tổng số: {totalElements} cơ sở · Trang {page}/{totalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => void setPage(Math.max(1, page - 1))}
+                className="bg-nt-platform-surface text-xs"
+              >
+                Trang trước
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page >= totalPages}
+                onClick={() => void setPage(Math.min(totalPages, page + 1))}
+                className="bg-nt-platform-surface text-xs"
+              >
+                Trang sau
+              </Button>
+            </div>
           </div>
         </TabsContent>
       </Tabs>
