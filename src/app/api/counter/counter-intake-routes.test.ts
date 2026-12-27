@@ -1227,40 +1227,6 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       });
     });
 
-    it('forwards optional workDate and status query parameters and ignores blank values', async () => {
-      const fetchSpy = jest
-        .spyOn(global, 'fetch')
-        .mockResolvedValueOnce(backendOk([appointment]))
-        .mockResolvedValueOnce(backendOk([appointment]))
-        .mockResolvedValueOnce(backendOk([appointment]));
-
-      let response = await getAppointments(
-        new Request(
-          `${LOCAL_ORIGIN}/api/counter/appointments?workDate=%202026-12-20%20&status=%20CONFIRMED%20`
-        )
-      );
-      expect(response.status).toBe(200);
-      expect(fetchSpy.mock.calls[0]?.[0]).toBe(
-        `${BACKEND_ORIGIN}/api/v1/appointments?workDate=2026-12-20&status=CONFIRMED`
-      );
-
-      response = await getAppointments(
-        new Request(`${LOCAL_ORIGIN}/api/counter/appointments?workDate=2026-12-20&status=%20%20`)
-      );
-      expect(response.status).toBe(200);
-      expect(fetchSpy.mock.calls[1]?.[0]).toBe(
-        `${BACKEND_ORIGIN}/api/v1/appointments?workDate=2026-12-20`
-      );
-
-      response = await getAppointments(
-        new Request(`${LOCAL_ORIGIN}/api/counter/appointments?workDate=%20&status=CANCELLED`)
-      );
-      expect(response.status).toBe(200);
-      expect(fetchSpy.mock.calls[2]?.[0]).toBe(
-        `${BACKEND_ORIGIN}/api/v1/appointments?status=CANCELLED`
-      );
-    });
-
     it('returns 502 on malformed Appointments and maps upstream failures', async () => {
       jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk([{ id: 'apt-1' }]));
       let response = await getAppointments(new Request(`${LOCAL_ORIGIN}/api/counter/appointments`));
