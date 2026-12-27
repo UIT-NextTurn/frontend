@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { KpiGridSkeleton } from '@/components/ui/skeleton';
 import {
   formatCount,
@@ -15,6 +15,8 @@ export interface FeedbackSummaryStripProps {
   summary: FeedbackSummaryResponse | undefined;
   isLoading: boolean;
   errorMessage: string | null;
+  onRetry?: () => void;
+  isRetrying?: boolean;
 }
 
 /**
@@ -26,12 +28,17 @@ export function FeedbackSummaryStrip({
   summary,
   isLoading,
   errorMessage,
+  onRetry,
+  isRetrying,
 }: FeedbackSummaryStripProps) {
   if (errorMessage) {
     return (
-      <Alert variant="destructive" data-testid="feedback-summary-error">
-        <AlertDescription>{errorMessage}</AlertDescription>
-      </Alert>
+      <QueryErrorBanner
+        message={errorMessage}
+        onRetry={onRetry}
+        isRetrying={isRetrying}
+        data-testid="feedback-summary-error"
+      />
     );
   }
 

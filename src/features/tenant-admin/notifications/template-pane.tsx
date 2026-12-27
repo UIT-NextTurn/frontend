@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -16,6 +16,8 @@ export interface TemplatePaneProps {
   templates: NotificationTemplateItem[] | undefined;
   isLoading: boolean;
   errorMessage: string | null;
+  onRetry?: () => void;
+  isRetrying?: boolean;
   selectedCode: NotificationTemplateCode;
   onSelectTemplate: (code: NotificationTemplateCode) => void;
   onTemplateSaved: (template: NotificationTemplateItem) => void;
@@ -30,6 +32,8 @@ export function TemplatePane({
   templates,
   isLoading,
   errorMessage,
+  onRetry,
+  isRetrying,
   selectedCode,
   onSelectTemplate,
   onTemplateSaved,
@@ -62,9 +66,12 @@ export function TemplatePane({
       </div>
 
       {errorMessage ? (
-        <Alert variant="destructive" data-testid="template-list-error">
-          <AlertDescription>{errorMessage}</AlertDescription>
-        </Alert>
+        <QueryErrorBanner
+          message={errorMessage}
+          onRetry={onRetry}
+          isRetrying={isRetrying}
+          data-testid="template-list-error"
+        />
       ) : isLoading && !templates ? (
         <FormPaneSkeleton fields={4} showActions label="Đang tải mẫu thông báo…" />
       ) : !templates || templates.length === 0 ? (

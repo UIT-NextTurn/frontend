@@ -21,6 +21,7 @@ import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
@@ -325,13 +326,16 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
         </header>
 
         {pointsQuery.isError && (
-          <Alert variant="destructive" className="print:hidden">
-            <AlertDescription>
-              {pointsQuery.error instanceof TenantAdminApiError
+          <QueryErrorBanner
+            className="print:hidden"
+            message={
+              pointsQuery.error instanceof TenantAdminApiError
                 ? pointsQuery.error.message
-                : 'Không thể tải danh sách điểm tiếp đón. Vui lòng thử lại.'}
-            </AlertDescription>
-          </Alert>
+                : 'Không thể tải danh sách điểm tiếp đón. Vui lòng thử lại.'
+            }
+            onRetry={() => void pointsQuery.refetch()}
+            isRetrying={pointsQuery.isFetching}
+          />
         )}
 
         {statusError && deactivatingPoint === null && (
@@ -554,13 +558,16 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
                       <FormPaneSkeleton fields={2} showActions={false} label="Đang tải mã QR…" />
                     </div>
                   ) : qrQuery.isError ? (
-                    <Alert variant="destructive" className="print:hidden">
-                      <AlertDescription>
-                        {qrQuery.error instanceof TenantAdminApiError
+                    <QueryErrorBanner
+                      className="print:hidden"
+                      message={
+                        qrQuery.error instanceof TenantAdminApiError
                           ? qrQuery.error.message
-                          : 'Không thể tải mã QR. Vui lòng thử lại.'}
-                      </AlertDescription>
-                    </Alert>
+                          : 'Không thể tải mã QR. Vui lòng thử lại.'
+                      }
+                      onRetry={() => void qrQuery.refetch()}
+                      isRetrying={qrQuery.isFetching}
+                    />
                   ) : qrQuery.data ? (
                     selectedPoint.qrMode === 'STATIC' ? (
                       <div className="space-y-3 print:space-y-0">

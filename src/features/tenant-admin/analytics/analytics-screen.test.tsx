@@ -1323,4 +1323,59 @@ describe('TenantAnalyticsScreen', () => {
     expect(feedbackUrls).toHaveLength(1);
     expect(feedbackUrls[0]?.searchParams.get('staffId')).toBe('staff-1');
   });
+
+  it('renders inline retry buttons in all analytics tabs and recovers on refetch', async () => {
+    const user = userEvent.setup();
+    let cancellationsAttempts = 0;
+    let performanceAttempts = 0;
+    let feedbackAttempts = 0;
+
+    installFetchMock({
+      cancellations: () => {
+        cancellationsAttempts += 1;
+        if (cancellationsAttempts === 1) {
+          return jsonResponse({ success: false, message: 'Lỗi tải hủy lịch.' }, 500);
+        }
+        return jsonResponse({ success: true, data: sampleCancellations });
+      },
+      performance: () => {
+        performanceAttempts += 1;
+        if (performanceAttempts === 1) {
+          return jsonResponse({ success: false, message: 'Lỗi tải hiệu suất.' }, 500);
+        }
+        return jsonResponse({ success: true, data: samplePerformance });
+      },
+      feedback: () => {
+        feedbackAttempts += 1;
+        if (feedbackAttempts === 1) {
+          return jsonResponse({ success: false, message: 'Lỗi tải xu hướng hài lòng.' }, 500);
+        }
+        return jsonResponse({ success: true, data: sampleFeedbackTrends });
+      },
+    });
+
+    renderScreen();
+
+    const cancellationsError = await screen.findByTestId('cancellations-error');
+    expect(cancellationsError).toHaveTextContent('Lỗi tải hủy lịch.');
+    await user.click(within(cancellationsError).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByTestId('hourly-stacked-bar')).toBeInTheDocument();
+    expect(cancellationsAttempts).toBe(2);
+
+    await user.click(screen.getByRole('tab', { name: 'Hiệu suất dịch vụ và nhân sự' }));
+    const performanceError = await screen.findByTestId('performance-error');
+    expect(performanceError).toHaveTextContent('Lỗi tải hiệu suất.');
+    await user.click(within(performanceError).getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('performance-error')).not.toBeInTheDocument();
+    });
+    expect(performanceAttempts).toBe(2);
+
+    await user.click(screen.getByRole('tab', { name: 'Xu hướng hài lòng' }));
+    const feedbackError = await screen.findByTestId('feedback-error');
+    expect(feedbackError).toHaveTextContent('Lỗi tải xu hướng hài lòng.');
+    await user.click(within(feedbackError).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByTestId('weekly-csat-chart')).toBeInTheDocument();
+    expect(feedbackAttempts).toBe(2);
+  });
 });

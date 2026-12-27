@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
@@ -221,13 +222,15 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
         )}
 
         {idpQuery.isError && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {idpQuery.error instanceof TenantAdminApiError
+          <QueryErrorBanner
+            message={
+              idpQuery.error instanceof TenantAdminApiError
                 ? idpQuery.error.message
-                : 'Không thể tải cấu hình nhà cung cấp danh tính. Vui lòng thử lại.'}
-            </AlertDescription>
-          </Alert>
+                : 'Không thể tải cấu hình nhà cung cấp danh tính. Vui lòng thử lại.'
+            }
+            onRetry={() => void idpQuery.refetch()}
+            isRetrying={idpQuery.isFetching}
+          />
         )}
 
         {submitSuccess && (

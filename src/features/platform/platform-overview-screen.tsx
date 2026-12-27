@@ -10,6 +10,7 @@ import { AccessibleChartFrame } from '@/components/ui/accessible-chart-frame';
 import { Button } from '@/components/ui/button';
 import { ChartTooltip, useChartTooltip } from '@/components/ui/chart-tooltip';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import {
   OVERVIEW_RANGE_OPTIONS,
   OVERVIEW_REFRESH_INTERVAL_SECONDS,
@@ -406,12 +407,11 @@ export function PlatformOverviewScreen() {
       </div>
 
       {errorMessage ? (
-        <div
-          role="alert"
-          className="rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
-        >
-          {errorMessage}
-        </div>
+        <QueryErrorBanner
+          message={errorMessage}
+          onRetry={handleManualRefresh}
+          isRetrying={isFetching}
+        />
       ) : null}
 
       {/* Unified KPI Strip */}
