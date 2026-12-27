@@ -351,6 +351,47 @@ test.describe('Lobby Display, QR Check-in, and Perforated Queue Ticket E2E', () 
     await expect(openTicketLink).toHaveAttribute('href', '/pk-alpha/tickets/A105');
   });
 
+  test('auto-submits and filters recovered tickets when /tickets/recover opens with customerPhone and serviceId query params', async ({
+    page,
+  }) => {
+    const otherServiceTicket = buildPublicTicket('B202', {
+      serviceId: 'svc-2',
+      serviceCode: 'SVC-0002',
+      serviceName: 'Xét nghiệm máu',
+    });
+    const matchingServiceTicket = buildPublicTicket('A105', {
+      serviceId: 'svc-1',
+      serviceCode: 'SVC-0001',
+      serviceName: 'Khám tổng quát',
+    });
+    servers.state.tickets.set('B202', otherServiceTicket);
+    servers.state.tickets.set('A105', matchingServiceTicket);
+    servers.state.ticketRecoverByPhone.set('0907778888', ['B202', 'A105']);
+
+    await page.goto(
+      `${servers.baseUrl}/pk-alpha/tickets/recover?customerPhone=0907778888&serviceId=svc-1`
+    );
+
+    await expect(page.getByLabel(/Số điện thoại/)).toHaveValue('0907778888');
+
+    const ticketList = page.locator('[data-recovered-ticket-list="true"]');
+    await expect(ticketList).toBeVisible();
+    await expect(ticketList.locator('li')).toHaveCount(1);
+    await expect(ticketList).toContainText('A105');
+    await expect(ticketList).not.toContainText('B202');
+    await expect(ticketList.locator('[data-service-match-badge="true"]')).toHaveText(
+      'Dịch vụ đã chọn'
+    );
+
+    // Toggle to view all recovered tickets for that phone (matching service stays first).
+    await page.getByRole('button', { name: 'Xem tất cả phiếu (2)' }).click();
+    await expect(ticketList.locator('li')).toHaveCount(2);
+    await expect(ticketList.locator('li').nth(0)).toContainText('A105');
+    await expect(ticketList.locator('li').nth(0)).toHaveAttribute('data-matching-service', 'true');
+    await expect(ticketList.locator('li').nth(1)).toContainText('B202');
+    await expect(ticketList.locator('li').nth(1)).toHaveAttribute('data-matching-service', 'false');
+  });
+
   test('streams live perforated Queue Ticket updates and stops cleanly on terminal 204 closure without reconnect loops', async ({
     page,
   }) => {

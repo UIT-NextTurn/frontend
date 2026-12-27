@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, CalendarCheck, Phone, Search, Ticket } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -21,6 +21,8 @@ export interface TicketRecoveryScreenProps {
   tenantSlug: string;
   tenantName: string;
   todayWorkDate?: string;
+  initialPhone?: string;
+  initialServiceId?: string;
 }
 
 interface RecoverErrorPayload {
@@ -33,17 +35,66 @@ interface RecoverSuccessPayload {
   data: ProjectedPublicTicket[];
 }
 
+const PHONE_REGEX = /^[0-9]{10}$/;
+
 const ticketRecoveryFormSchema = z.object({
   customerPhone: z
     .string()
     .trim()
-    .regex(/^[0-9]{10}$/, 'Vui lòng nhập số điện thoại gồm đúng 10 chữ số.'),
+    .regex(PHONE_REGEX, 'Vui lòng nhập số điện thoại gồm đúng 10 chữ số.'),
 });
 
 type TicketRecoveryFormInput = z.input<typeof ticketRecoveryFormSchema>;
 type TicketRecoveryFormOutput = z.output<typeof ticketRecoveryFormSchema>;
 
 const EMPTY_RECOVERY_ANNOUNCEMENT = 'Không tìm thấy phiếu đang hoạt động hôm nay.';
+
+type RecoveryLookupResult =
+  | { kind: 'ok'; tickets: ProjectedPublicTicket[] }
+  | { kind: 'empty' }
+  | { kind: 'error'; message: string };
+
+async function fetchRecoveredTickets(
+  tenantSlug: string,
+  customerPhone: string
+): Promise<RecoveryLookupResult> {
+  try {
+    const search = new URLSearchParams({ customerPhone });
+    const response = await fetch(
+      `/api/public/${encodeURIComponent(tenantSlug)}/tickets/recover?${search.toString()}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+      }
+    );
+
+    const payload = (await response.json()) as RecoverSuccessPayload | RecoverErrorPayload;
+
+    if (!response.ok) {
+      const err = payload as RecoverErrorPayload;
+      if (response.status === 404 || err.errorCode === 'TICKET_009') {
+        return { kind: 'empty' };
+      }
+      return {
+        kind: 'error',
+        message: err.message ?? 'Không thể tra cứu phiếu lúc này. Vui lòng thử lại sau.',
+      };
+    }
+
+    const list = (payload as RecoverSuccessPayload).data ?? [];
+    for (const item of list) {
+      if (item.ticketAccessToken) {
+        saveTicketAccessToken(tenantSlug, item.ticketCode, item.ticketAccessToken);
+      }
+    }
+    return { kind: 'ok', tickets: list };
+  } catch {
+    return {
+      kind: 'error',
+      message: 'Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.',
+    };
+  }
+}
 
 /**
  * Queue Ticket recovery screen (`/<tenantSlug>/tickets/recover`).
@@ -55,14 +106,34 @@ export function TicketRecoveryScreen({
   tenantSlug,
   tenantName,
   todayWorkDate,
+  initialPhone,
+  initialServiceId,
 }: TicketRecoveryScreenProps) {
   const { announce } = useLiveAnnouncer();
+  const normalizedInitialPhone = initialPhone?.trim() ?? '';
+  const normalizedInitialServiceId = initialServiceId?.trim() || null;
+
   const [deviceTickets] = useState<TicketLedgerEntry[]>(() =>
     readTicketLedger(tenantSlug, { todayWorkDate })
   );
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isEmptyResult, setIsEmptyResult] = useState(false);
+  const [isLookingUp, setIsLookingUp] = useState(() => PHONE_REGEX.test(normalizedInitialPhone));
   const [recoveredTickets, setRecoveredTickets] = useState<ProjectedPublicTicket[]>([]);
+  const [activeServiceId, setActiveServiceId] = useState<string | null>(normalizedInitialServiceId);
+  const [showAllTickets, setShowAllTickets] = useState(false);
+  const [hasEditedPhone, setHasEditedPhone] = useState(false);
+
+  const isMountedRef = useRef(true);
+  const hasAutoSubmittedRef = useRef(false);
+  const lookupRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const {
     register,
@@ -71,63 +142,105 @@ export function TicketRecoveryScreen({
   } = useForm<TicketRecoveryFormInput, unknown, TicketRecoveryFormOutput>({
     resolver: zodResolver(ticketRecoveryFormSchema),
     defaultValues: {
-      customerPhone: '',
+      customerPhone: normalizedInitialPhone,
     },
   });
 
-  const onValidSubmit = async (values: TicketRecoveryFormOutput) => {
-    setSubmitError(null);
-    setIsEmptyResult(false);
-
-    try {
-      const search = new URLSearchParams({ customerPhone: values.customerPhone });
-      const response = await fetch(
-        `/api/public/${encodeURIComponent(tenantSlug)}/tickets/recover?${search.toString()}`,
-        {
-          method: 'GET',
-          cache: 'no-store',
-        }
-      );
-
-      const payload = (await response.json()) as RecoverSuccessPayload | RecoverErrorPayload;
-
-      if (!response.ok) {
-        const err = payload as RecoverErrorPayload;
-        if (response.status === 404 || err.errorCode === 'TICKET_009') {
-          setRecoveredTickets([]);
-          setIsEmptyResult(true);
-          announce(EMPTY_RECOVERY_ANNOUNCEMENT, 'polite');
-          return;
-        }
+  const applyLookupResult = useCallback(
+    (result: RecoveryLookupResult) => {
+      if (result.kind === 'empty') {
         setRecoveredTickets([]);
-        setSubmitError(err.message ?? 'Không thể tra cứu phiếu lúc này. Vui lòng thử lại sau.');
+        setIsEmptyResult(true);
+        announce(EMPTY_RECOVERY_ANNOUNCEMENT, 'polite');
+      } else if (result.kind === 'error') {
+        setRecoveredTickets([]);
+        setSubmitError(result.message);
+      } else {
+        setRecoveredTickets(result.tickets);
+        setIsEmptyResult(result.tickets.length === 0);
+        announce(
+          result.tickets.length === 0
+            ? EMPTY_RECOVERY_ANNOUNCEMENT
+            : `Tìm thấy ${result.tickets.length} phiếu đang hoạt động hôm nay.`,
+          'polite'
+        );
+      }
+      setIsLookingUp(false);
+    },
+    [announce]
+  );
+
+  useEffect(() => {
+    if (hasAutoSubmittedRef.current || !PHONE_REGEX.test(normalizedInitialPhone)) {
+      return;
+    }
+    hasAutoSubmittedRef.current = true;
+    const requestId = ++lookupRequestIdRef.current;
+    void fetchRecoveredTickets(tenantSlug, normalizedInitialPhone).then((result) => {
+      if (!isMountedRef.current || lookupRequestIdRef.current !== requestId) {
         return;
       }
+      applyLookupResult(result);
+    });
+  }, [applyLookupResult, normalizedInitialPhone, tenantSlug]);
 
-      const list = (payload as RecoverSuccessPayload).data ?? [];
-      for (const item of list) {
-        if (item.ticketAccessToken) {
-          saveTicketAccessToken(tenantSlug, item.ticketCode, item.ticketAccessToken);
-        }
-      }
-      setRecoveredTickets(list);
-      setIsEmptyResult(list.length === 0);
-      announce(
-        list.length === 0
-          ? EMPTY_RECOVERY_ANNOUNCEMENT
-          : `Tìm thấy ${list.length} phiếu đang hoạt động hôm nay.`,
-        'polite'
-      );
-    } catch {
-      setRecoveredTickets([]);
-      setSubmitError('Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.');
+  const onValidSubmit = async (values: TicketRecoveryFormOutput) => {
+    if (hasEditedPhone || values.customerPhone !== normalizedInitialPhone) {
+      setActiveServiceId(null);
+      setShowAllTickets(false);
     }
+    setIsLookingUp(true);
+    setSubmitError(null);
+    setIsEmptyResult(false);
+    const requestId = ++lookupRequestIdRef.current;
+    const result = await fetchRecoveredTickets(tenantSlug, values.customerPhone);
+    if (!isMountedRef.current || lookupRequestIdRef.current !== requestId) {
+      return;
+    }
+    applyLookupResult(result);
   };
 
   const handleInvalidSubmit = () => {
     setSubmitError(null);
     setIsEmptyResult(false);
   };
+
+  const { matchingTickets, otherTickets } = useMemo(() => {
+    if (!activeServiceId) {
+      return { matchingTickets: [] as ProjectedPublicTicket[], otherTickets: recoveredTickets };
+    }
+    const matching: ProjectedPublicTicket[] = [];
+    const others: ProjectedPublicTicket[] = [];
+    for (const ticket of recoveredTickets) {
+      if (ticket.serviceId?.trim() === activeServiceId) {
+        matching.push(ticket);
+      } else {
+        others.push(ticket);
+      }
+    }
+    return { matchingTickets: matching, otherTickets: others };
+  }, [activeServiceId, recoveredTickets]);
+
+  const hasServiceFilter = activeServiceId !== null;
+  const hasMatchingServiceTickets = hasServiceFilter && matchingTickets.length > 0;
+  const isServiceFilterFallback =
+    hasServiceFilter && recoveredTickets.length > 0 && matchingTickets.length === 0;
+  const displayedTickets = useMemo(() => {
+    if (!hasServiceFilter) {
+      return recoveredTickets;
+    }
+    if (matchingTickets.length === 0) {
+      return recoveredTickets;
+    }
+    return showAllTickets ? [...matchingTickets, ...otherTickets] : matchingTickets;
+  }, [hasServiceFilter, matchingTickets, otherTickets, recoveredTickets, showAllTickets]);
+
+  const isBusy = isSubmitting || isLookingUp;
+  const customerPhoneField = register('customerPhone', {
+    onChange: () => {
+      setHasEditedPhone(true);
+    },
+  });
 
   return (
     <CustomerMainSurface className="min-h-screen bg-nt-customer-canvas px-4 py-6 text-nt-ink sm:py-10">
@@ -204,7 +317,9 @@ export function TicketRecoveryScreen({
           </div>
 
           <form
-            onSubmit={handleSubmit(onValidSubmit, handleInvalidSubmit)}
+            onSubmit={(event) => {
+              void handleSubmit(onValidSubmit, handleInvalidSubmit)(event);
+            }}
             className="mt-4 space-y-4"
             noValidate
           >
@@ -223,18 +338,18 @@ export function TicketRecoveryScreen({
                 maxLength={10}
                 placeholder="0901234567"
                 className="min-h-12 text-base"
-                {...register('customerPhone')}
+                {...customerPhoneField}
               />
             </FormField>
 
             <Button
               type="submit"
               size="lg"
-              disabled={isSubmitting}
+              disabled={isBusy}
               className="w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
             >
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{isSubmitting ? 'Đang tìm phiếu...' : 'Tìm phiếu đang hoạt động'}</span>
+              <span>{isBusy ? 'Đang tìm phiếu...' : 'Tìm phiếu đang hoạt động'}</span>
             </Button>
           </form>
 
@@ -269,31 +384,84 @@ export function TicketRecoveryScreen({
             </div>
           ) : null}
 
-          {recoveredTickets.length > 0 ? (
+          {isServiceFilterFallback ? (
+            <div
+              data-service-filter-fallback="true"
+              className="mt-4 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash p-3 text-sm text-nt-amber-ink"
+            >
+              Không tìm thấy phiếu khớp với dịch vụ đã chọn. Đang hiển thị tất cả{' '}
+              {recoveredTickets.length} phiếu đang hoạt động của số điện thoại này.
+            </div>
+          ) : null}
+
+          {hasMatchingServiceTickets && otherTickets.length > 0 ? (
+            <div
+              data-service-filter-controls="true"
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-nt-control border border-nt-rule bg-nt-paper px-3 py-2 text-xs text-nt-ink-muted"
+            >
+              <span>
+                {showAllTickets
+                  ? `Đang hiển thị tất cả ${recoveredTickets.length} phiếu (ưu tiên dịch vụ đã chọn).`
+                  : `Đang lọc theo dịch vụ đã chọn (${matchingTickets.length}/${recoveredTickets.length} phiếu).`}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowAllTickets((prev) => !prev)}
+              >
+                {showAllTickets
+                  ? 'Chỉ xem dịch vụ đã chọn'
+                  : `Xem tất cả phiếu (${recoveredTickets.length})`}
+              </Button>
+            </div>
+          ) : null}
+
+          {displayedTickets.length > 0 ? (
             <ul className="mt-4 space-y-2.5" data-recovered-ticket-list="true">
-              {recoveredTickets.map((ticket) => (
-                <li key={ticket.ticketCode}>
-                  <Link
-                    href={`/${encodeURIComponent(tenantSlug)}/tickets/${encodeURIComponent(ticket.ticketCode)}`}
-                    className="flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash/40 px-4 py-3 transition-colors hover:border-nt-brand-border"
+              {displayedTickets.map((ticket) => {
+                const isMatchingService =
+                  hasMatchingServiceTickets && ticket.serviceId?.trim() === activeServiceId;
+
+                return (
+                  <li
+                    key={ticket.ticketCode}
+                    data-matching-service={isMatchingService ? 'true' : 'false'}
                   >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-tabular text-lg font-bold text-nt-ink">
-                          {ticket.ticketCode}
-                        </span>
-                        <SemanticStatusBadge status={ticket.status} />
+                    <Link
+                      href={`/${encodeURIComponent(tenantSlug)}/tickets/${encodeURIComponent(ticket.ticketCode)}`}
+                      className={
+                        isMatchingService
+                          ? 'flex min-h-14 items-center justify-between gap-3 rounded-nt-control border-2 border-nt-brand-border bg-nt-brand-wash/60 px-4 py-3 transition-colors hover:border-nt-brand'
+                          : 'flex min-h-14 items-center justify-between gap-3 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash/40 px-4 py-3 transition-colors hover:border-nt-brand-border'
+                      }
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-tabular text-lg font-bold text-nt-ink">
+                            {ticket.ticketCode}
+                          </span>
+                          <SemanticStatusBadge status={ticket.status} />
+                          {isMatchingService ? (
+                            <span
+                              data-service-match-badge="true"
+                              className="inline-flex items-center rounded-nt-pill border border-nt-brand-border bg-nt-paper px-2 py-0.5 text-xs font-semibold text-nt-brand-ink"
+                            >
+                              Dịch vụ đã chọn
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 truncate text-xs text-nt-ink-muted">
+                          {ticket.serviceName ?? 'Dịch vụ tại quầy'}
+                        </p>
                       </div>
-                      <p className="truncate text-xs text-nt-ink-muted">
-                        {ticket.serviceName ?? 'Dịch vụ tại quầy'}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-xs font-semibold text-nt-brand-ink">
-                      Mở phiếu
-                    </span>
-                  </Link>
-                </li>
-              ))}
+                      <span className="shrink-0 text-xs font-semibold text-nt-brand-ink">
+                        Mở phiếu
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
         </section>
