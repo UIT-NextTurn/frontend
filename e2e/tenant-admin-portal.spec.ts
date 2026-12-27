@@ -26,6 +26,19 @@ function getVietnamTodayIso(): string {
   return `${y}-${m}-${d}`;
 }
 
+function getNextWeekIsoDates(todayIso: string): string[] {
+  const [y, m, d] = todayIso.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const day = date.getUTCDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  date.setUTCDate(date.getUTCDate() + diffToMonday + 7);
+  return Array.from(Array(7).keys(), (index) => {
+    const current = new Date(date.getTime());
+    current.setUTCDate(date.getUTCDate() + index);
+    return current.toISOString().slice(0, 10);
+  });
+}
+
 test.beforeAll(async () => {
   tenantState = createTenantAdminMockState();
   servers = await startE2eServers({
@@ -697,6 +710,108 @@ test.describe('Tenant Administrator Portal E2E', () => {
     await expect(
       page.getByRole('region', { name: 'Bảng dữ liệu xếp hạng nhân sự' })
     ).toHaveAttribute('tabindex', '0');
+  });
+
+  test('keeps focused shift action buttons unobstructed by the sticky schedule column on Shift+Tab', async ({
+    page,
+  }) => {
+    const todayIso = getVietnamTodayIso();
+    const nextWeekDates = getNextWeekIsoDates(todayIso);
+    tenantState.shifts = nextWeekDates.map((workDate, index) => ({
+      id: `shift-sticky-${index + 1}`,
+      staffId: 'stf-1',
+      staffCode: 'STF-001',
+      staffFullName: 'Bác sĩ Lan',
+      serviceId: 'svc-1',
+      serviceName: 'Khám tổng quát',
+      workDate,
+      shiftStart: '08:00:00',
+      shiftEnd: '12:00:00',
+      status: 'SCHEDULED',
+      createdAt: `${todayIso} 07:00:00`,
+    }));
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL('**/pk-alpha/tenant');
+    await page.goto(`${servers.baseUrl}/pk-alpha/tenant/schedule?week=${nextWeekDates[0]}`);
+
+    await expect(page.getByRole('heading', { name: 'Lịch ca làm việc' })).toBeVisible();
+    await expect(page.getByRole('rowheader', { name: /Bác sĩ Lan/ })).toBeVisible();
+
+    const scrollContainer = page.getByTestId('schedule-calendar-scroll');
+    await expect(scrollContainer).toBeVisible();
+
+    const shiftActionButtons = scrollContainer.locator('tbody button');
+    await expect(shiftActionButtons).toHaveCount(14);
+
+    const viewportWidth = page.viewportSize()?.width ?? 1280;
+
+    if (viewportWidth < 640) {
+      const mobileScrollPaddingLeft = await scrollContainer.evaluate(
+        (el) => window.getComputedStyle(el).scrollPaddingLeft
+      );
+      expect(['auto', '0px']).toContain(mobileScrollPaddingLeft);
+      return;
+    }
+
+    // Use a desktop viewport >= 640px (sm) where the 1050px schedule table
+    // overflows multiple day columns behind the 210px sticky leading column.
+    await page.setViewportSize({ width: 800, height: 720 });
+
+    const rawScrollPaddingLeft = await scrollContainer.evaluate(
+      (el) => window.getComputedStyle(el).scrollPaddingLeft
+    );
+    const computedScrollPaddingLeft = Number.parseFloat(rawScrollPaddingLeft);
+    expect(computedScrollPaddingLeft).toBeGreaterThanOrEqual(210);
+
+    const maxScrollLeft = await scrollContainer.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth - el.clientWidth;
+      return el.scrollLeft;
+    });
+    expect(maxScrollLeft).toBeGreaterThan(210);
+
+    await shiftActionButtons.last().focus();
+
+    let previousScrollLeft = maxScrollLeft;
+    let unobscuredScrollCount = 0;
+
+    for (let step = 0; step < 14; step += 1) {
+      if (step > 0) {
+        await page.keyboard.press('Shift+Tab');
+      }
+
+      const focusMetrics = await scrollContainer.evaluate((containerEl) => {
+        const active = document.activeElement as HTMLElement | null;
+        const headerEl = containerEl.querySelector('thead th');
+        if (!active || !headerEl) {
+          return null;
+        }
+        const activeRect = active.getBoundingClientRect();
+        const headerRect = headerEl.getBoundingClientRect();
+        return {
+          tagName: active.tagName,
+          label: active.getAttribute('aria-label') ?? active.textContent?.trim() ?? '',
+          activeLeft: activeRect.left,
+          activeRight: activeRect.right,
+          headerRight: headerRect.right,
+          scrollLeft: containerEl.scrollLeft,
+        };
+      });
+
+      expect(focusMetrics).not.toBeNull();
+      expect(focusMetrics?.tagName).toBe('BUTTON');
+      expect(focusMetrics?.label).toMatch(/Chỉnh sửa giờ ca|Hủy ca/);
+      // WCAG 2.2 SC 2.4.11: focused control is never hidden behind the sticky column.
+      expect(focusMetrics!.activeRight).toBeGreaterThan(focusMetrics!.headerRight);
+
+      if (focusMetrics!.scrollLeft < previousScrollLeft) {
+        unobscuredScrollCount += 1;
+        expect(focusMetrics!.activeLeft).toBeGreaterThanOrEqual(focusMetrics!.headerRight);
+        previousScrollLeft = focusMetrics!.scrollLeft;
+      }
+    }
+
+    expect(unobscuredScrollCount).toBeGreaterThan(0);
   });
 
   test('manages reception points (create, status toggle, static QR fetch and rotation) on /tenant/reception-points', async ({

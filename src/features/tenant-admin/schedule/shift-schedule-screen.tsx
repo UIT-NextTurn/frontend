@@ -330,6 +330,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
             ref={calendarScrollRef}
             data-testid="schedule-calendar-scroll"
             aria-label={`Bảng lịch ca làm việc theo ${urlState.pivot === 'staff' ? 'Điểm phục vụ' : 'dịch vụ'} tuần ${formatDayHeader(weekStart)} – ${formatDayHeader(weekEnd)}`}
+            stickyStartOffset={218}
             className="rounded-nt-pane overscroll-x-contain"
           >
             <DataTable className="min-w-[1050px] table-fixed border-separate border-spacing-0 text-xs">
