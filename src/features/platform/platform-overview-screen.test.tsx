@@ -258,4 +258,79 @@ describe('PlatformOverviewScreen', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(callsWhilePaused + 1);
     });
   });
+
+  it('shows accessible tooltips on line chart date columns via hover, keyboard focus, and Escape dismissal', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(makeOverviewResponse());
+
+    renderOverview();
+
+    await waitFor(() => {
+      expect(screen.getByText('1250')).toBeInTheDocument();
+    });
+
+    const hitTarget = document.querySelector('[data-series-hit-target="2026-12-17"]');
+    expect(hitTarget).not.toBeNull();
+    expect(hitTarget).toHaveAttribute('tabindex', '0');
+
+    // Hover opens the shared ChartTooltip with reportDate and all three counts
+    fireEvent.mouseEnter(hitTarget!);
+    const tooltip = screen.getByTestId('traffic-chart-tooltip');
+    expect(tooltip).toHaveAttribute('role', 'tooltip');
+    expect(tooltip).toHaveTextContent('2026-12-17');
+    expect(tooltip).toHaveTextContent('Phát hành');
+    expect(tooltip).toHaveTextContent('340');
+    expect(tooltip).toHaveTextContent('Hoàn thành');
+    expect(tooltip).toHaveTextContent('290');
+    expect(tooltip).toHaveTextContent('Vắng mặt');
+    expect(tooltip).toHaveTextContent('12');
+    expect(hitTarget).toHaveAttribute('aria-describedby', tooltip.id);
+
+    // Escape dismisses the tooltip
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('traffic-chart-tooltip')).not.toBeInTheDocument();
+
+    // Keyboard focus re-opens and blur closes
+    fireEvent.focus(hitTarget!);
+    expect(screen.getByTestId('traffic-chart-tooltip')).toHaveTextContent('2026-12-17');
+
+    fireEvent.blur(hitTarget!);
+    expect(screen.queryByTestId('traffic-chart-tooltip')).not.toBeInTheDocument();
+  });
+
+  it('shows accessible tooltips on tenant status donut slices with label, count, and share percentage', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(makeOverviewResponse());
+
+    renderOverview();
+
+    await waitFor(() => {
+      expect(screen.getByText('1250')).toBeInTheDocument();
+    });
+
+    const activeSlice = document.querySelector('[data-donut-slice="ACTIVE"]');
+    expect(activeSlice).not.toBeNull();
+    expect(activeSlice).toHaveAttribute('tabindex', '0');
+
+    // Hover shows ACTIVE label, count (5), and share (5 / 8 = 62.5%)
+    fireEvent.mouseEnter(activeSlice!);
+    const tooltip = screen.getByTestId('donut-chart-tooltip');
+    expect(tooltip).toHaveAttribute('role', 'tooltip');
+    expect(tooltip).toHaveTextContent('Hoạt động');
+    expect(tooltip).toHaveTextContent('5 cơ sở (62.5%)');
+    expect(activeSlice).toHaveAttribute('aria-describedby', tooltip.id);
+
+    // Escape dismisses tooltip
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('donut-chart-tooltip')).not.toBeInTheDocument();
+
+    // Keyboard focus on PENDING_APPROVAL slice shows 2 cơ sở (25%)
+    const pendingSlice = document.querySelector('[data-donut-slice="PENDING_APPROVAL"]');
+    expect(pendingSlice).not.toBeNull();
+    fireEvent.focus(pendingSlice!);
+    const pendingTooltip = screen.getByTestId('donut-chart-tooltip');
+    expect(pendingTooltip).toHaveTextContent('Chờ phê duyệt');
+    expect(pendingTooltip).toHaveTextContent('2 cơ sở (25%)');
+
+    fireEvent.blur(pendingSlice!);
+    expect(screen.queryByTestId('donut-chart-tooltip')).not.toBeInTheDocument();
+  });
 });

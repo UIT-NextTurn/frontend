@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { AccessibleChartFrame } from '@/components/ui/accessible-chart-frame';
 import { Button } from '@/components/ui/button';
+import { ChartTooltip, useChartTooltip } from '@/components/ui/chart-tooltip';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import {
   OVERVIEW_RANGE_OPTIONS,
@@ -55,6 +56,15 @@ function buildSeriesCoordinates(
 
 function toPolylinePoints(coords: ReadonlyArray<{ x: number; y: number }>): string {
   return coords.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+}
+
+function formatSharePercentage(count: number, total: number): string {
+  if (total <= 0) {
+    return '0%';
+  }
+  const raw = (count / total) * 100;
+  const formatted = Number.isInteger(raw) ? String(raw) : raw.toFixed(1).replace(/\.0$/, '');
+  return `${formatted}%`;
 }
 
 const DONUT_STROKE_CLASSES: Record<
@@ -144,6 +154,13 @@ export function PlatformOverviewScreen() {
   const [isAutoRefreshPaused, setIsAutoRefreshPaused] = useState(false);
   const [secondsRemaining, setSecondsRemaining] = useState(OVERVIEW_REFRESH_INTERVAL_SECONDS);
   const secondsRef = useRef(OVERVIEW_REFRESH_INTERVAL_SECONDS);
+  const lineTooltip = useChartTooltip<FilledTicketSeriesPoint>();
+  const donutTooltip = useChartTooltip<{
+    status: 'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'REJECTED';
+    label: string;
+    count: number;
+    shareLabel: string;
+  }>();
 
   const {
     data: overview = null,
@@ -203,6 +220,7 @@ export function PlatformOverviewScreen() {
     if (option === days) {
       return;
     }
+    lineTooltip.close();
     secondsRef.current = OVERVIEW_REFRESH_INTERVAL_SECONDS;
     setSecondsRemaining(OVERVIEW_REFRESH_INTERVAL_SECONDS);
     void setRawDays(option);
@@ -277,16 +295,31 @@ export function PlatformOverviewScreen() {
     const circumference = 2 * Math.PI * radius;
     const safeTotal = Math.max(1, totalDonutCount);
     const segments: Array<
-      (typeof donutSlices)[number] & { dashArray: string; dashOffset: number }
+      (typeof donutSlices)[number] & {
+        dashArray: string;
+        dashOffset: number;
+        xPercent: number;
+        yPercent: number;
+        shareLabel: string;
+      }
     > = [];
     let runningOffset = 0;
 
     for (const slice of donutSlices) {
       const length = (slice.count / safeTotal) * circumference;
+      const startFraction = runningOffset / circumference;
+      const sliceFraction = length / circumference;
+      const midAngle = -Math.PI / 2 + (startFraction + sliceFraction / 2) * 2 * Math.PI;
+      const centroidX = 70 + radius * Math.cos(midAngle);
+      const centroidY = 70 + radius * Math.sin(midAngle);
+
       segments.push({
         ...slice,
         dashArray: `${length} ${Math.max(0, circumference - length)}`,
         dashOffset: -runningOffset,
+        xPercent: (centroidX / 140) * 100,
+        yPercent: (centroidY / 140) * 100,
+        shareLabel: formatSharePercentage(slice.count, totalDonutCount),
       });
       runningOffset += length;
     }
@@ -504,109 +537,191 @@ export function PlatformOverviewScreen() {
             >
               {({ isTableExpanded, summaryId }) => (
                 <>
-                  <svg
-                    viewBox="0 0 640 220"
-                    role="img"
-                    aria-label={`Biểu đồ lưu lượng phiếu thứ tự ${days} ngày`}
-                    aria-describedby={isTableExpanded ? undefined : summaryId}
-                    aria-hidden={isTableExpanded || undefined}
-                    data-series-days={filledSeries.length}
-                    className="h-56 w-full"
-                  >
-                    <line
-                      x1="24"
-                      y1="196"
-                      x2="616"
-                      y2="196"
-                      className="stroke-nt-rule"
-                      strokeWidth="1"
-                    />
-                    <line
-                      x1="24"
-                      y1="110"
-                      x2="616"
-                      y2="110"
-                      className="stroke-nt-well"
-                      strokeWidth="1"
-                    />
-                    <line
-                      x1="24"
-                      y1="24"
-                      x2="616"
-                      y2="24"
-                      className="stroke-nt-well"
-                      strokeWidth="1"
-                    />
+                  <div className="relative">
+                    <svg
+                      viewBox="0 0 640 220"
+                      role="img"
+                      aria-label={`Biểu đồ lưu lượng phiếu thứ tự ${days} ngày`}
+                      aria-describedby={isTableExpanded ? undefined : summaryId}
+                      aria-hidden={isTableExpanded || undefined}
+                      data-series-days={filledSeries.length}
+                      className="h-56 w-full"
+                    >
+                      <line
+                        x1="24"
+                        y1="196"
+                        x2="616"
+                        y2="196"
+                        className="stroke-nt-rule"
+                        strokeWidth="1"
+                      />
+                      <line
+                        x1="24"
+                        y1="110"
+                        x2="616"
+                        y2="110"
+                        className="stroke-nt-well"
+                        strokeWidth="1"
+                      />
+                      <line
+                        x1="24"
+                        y1="24"
+                        x2="616"
+                        y2="24"
+                        className="stroke-nt-well"
+                        strokeWidth="1"
+                      />
 
-                    {filledSeries.length > 0 ? (
-                      <>
-                        <polyline
-                          data-series-line="issued"
-                          fill="none"
-                          className="stroke-nt-platform-accent"
-                          strokeWidth="2.5"
-                          points={toPolylinePoints(issuedCoords)}
-                        />
-                        <polyline
-                          data-series-line="completed"
-                          fill="none"
-                          className="stroke-nt-brand"
-                          strokeWidth="2"
-                          strokeDasharray="6 4"
-                          points={toPolylinePoints(completedCoords)}
-                        />
-                        <polyline
-                          data-series-line="no-show"
-                          fill="none"
-                          className="stroke-nt-crimson-ink"
-                          strokeWidth="2"
-                          strokeDasharray="2 3"
-                          points={toPolylinePoints(noShowCoords)}
-                        />
+                      {filledSeries.length > 0 ? (
+                        <>
+                          {issuedCoords.map(({ point, x }) =>
+                            lineTooltip.activeItem?.id === point.reportDate ? (
+                              <line
+                                key={`guide-${point.reportDate}`}
+                                x1={x}
+                                y1="24"
+                                x2={x}
+                                y2="196"
+                                className="stroke-nt-rule-strong"
+                                strokeWidth="1"
+                                strokeDasharray="3 3"
+                                aria-hidden="true"
+                              />
+                            ) : null
+                          )}
 
-                        {issuedCoords.map(({ point, x, y, value }) => (
-                          <circle
-                            key={`issued-${point.reportDate}`}
-                            data-series-marker="issued"
-                            cx={x}
-                            cy={y}
-                            r="3"
-                            className="fill-nt-platform-surface stroke-nt-platform-accent"
-                            strokeWidth="1.75"
-                          >
-                            <title>{`${point.reportDate} — Phát hành: ${value}`}</title>
-                          </circle>
-                        ))}
+                          <polyline
+                            data-series-line="issued"
+                            fill="none"
+                            className="stroke-nt-platform-accent"
+                            strokeWidth="2.5"
+                            points={toPolylinePoints(issuedCoords)}
+                          />
+                          <polyline
+                            data-series-line="completed"
+                            fill="none"
+                            className="stroke-nt-brand"
+                            strokeWidth="2"
+                            strokeDasharray="6 4"
+                            points={toPolylinePoints(completedCoords)}
+                          />
+                          <polyline
+                            data-series-line="no-show"
+                            fill="none"
+                            className="stroke-nt-crimson-ink"
+                            strokeWidth="2"
+                            strokeDasharray="2 3"
+                            points={toPolylinePoints(noShowCoords)}
+                          />
 
-                        {completedCoords.map(({ point, x, y, value }) => (
-                          <rect
-                            key={`completed-${point.reportDate}`}
-                            data-series-marker="completed"
-                            x={x - 3}
-                            y={y - 3}
-                            width="6"
-                            height="6"
-                            className="fill-nt-platform-surface stroke-nt-brand"
-                            strokeWidth="1.5"
-                          >
-                            <title>{`${point.reportDate} — Hoàn thành: ${value}`}</title>
-                          </rect>
-                        ))}
+                          {issuedCoords.map(({ point, x, y }) => (
+                            <circle
+                              key={`issued-${point.reportDate}`}
+                              data-series-marker="issued"
+                              cx={x}
+                              cy={y}
+                              r="3"
+                              className="fill-nt-platform-surface stroke-nt-platform-accent"
+                              strokeWidth="1.75"
+                            />
+                          ))}
 
-                        {noShowCoords.map(({ point, x, y, value }) => (
-                          <polygon
-                            key={`no-show-${point.reportDate}`}
-                            data-series-marker="no-show"
-                            points={`${x.toFixed(1)},${(y - 3.5).toFixed(1)} ${(x + 3.5).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + 3.5).toFixed(1)} ${(x - 3.5).toFixed(1)},${y.toFixed(1)}`}
-                            className="fill-nt-platform-surface stroke-nt-crimson-ink"
-                            strokeWidth="1.5"
-                          >
-                            <title>{`${point.reportDate} — Vắng mặt: ${value}`}</title>
-                          </polygon>
-                        ))}
-                      </>
-                    ) : null}
-                  </svg>
+                          {completedCoords.map(({ point, x, y }) => (
+                            <rect
+                              key={`completed-${point.reportDate}`}
+                              data-series-marker="completed"
+                              x={x - 3}
+                              y={y - 3}
+                              width="6"
+                              height="6"
+                              className="fill-nt-platform-surface stroke-nt-brand"
+                              strokeWidth="1.5"
+                            />
+                          ))}
+
+                          {noShowCoords.map(({ point, x, y }) => (
+                            <polygon
+                              key={`no-show-${point.reportDate}`}
+                              data-series-marker="no-show"
+                              points={`${x.toFixed(1)},${(y - 3.5).toFixed(1)} ${(x + 3.5).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + 3.5).toFixed(1)} ${(x - 3.5).toFixed(1)},${y.toFixed(1)}`}
+                              className="fill-nt-platform-surface stroke-nt-crimson-ink"
+                              strokeWidth="1.5"
+                            />
+                          ))}
+
+                          {filledSeries.map((point, index) => {
+                            const issuedCoord = issuedCoords[index];
+                            const completedCoord = completedCoords[index];
+                            const noShowCoord = noShowCoords[index];
+                            if (!issuedCoord || !completedCoord || !noShowCoord) {
+                              return null;
+                            }
+                            const x = issuedCoord.x;
+                            const topY = Math.min(issuedCoord.y, completedCoord.y, noShowCoord.y);
+                            const step =
+                              filledSeries.length === 1 ? 592 : 592 / (filledSeries.length - 1);
+                            const colX = filledSeries.length === 1 ? 24 : Math.max(0, x - step / 2);
+                            const colWidth =
+                              filledSeries.length === 1 ? 592 : Math.min(640 - colX, step);
+
+                            return (
+                              <rect
+                                key={`hit-${point.reportDate}`}
+                                data-series-hit-target={point.reportDate}
+                                x={colX}
+                                y={16}
+                                width={colWidth}
+                                height={188}
+                                fill="transparent"
+                                role="graphics-symbol"
+                                aria-label={`Ngày ${point.reportDate}: Phát hành ${point.ticketsIssued}, Hoàn thành ${point.ticketsCompleted}, Vắng mặt ${point.ticketsNoShow}`}
+                                className="cursor-pointer outline-none focus-visible:stroke-nt-focus-ring focus-visible:stroke-2"
+                                {...lineTooltip.getTriggerProps(
+                                  {
+                                    id: point.reportDate,
+                                    data: point,
+                                    xPercent: (x / 640) * 100,
+                                    yPercent: (topY / 220) * 100,
+                                  },
+                                  { disabled: isTableExpanded }
+                                )}
+                              />
+                            );
+                          })}
+                        </>
+                      ) : null}
+                    </svg>
+
+                    <ChartTooltip {...lineTooltip.tooltipProps} testId="traffic-chart-tooltip">
+                      {lineTooltip.activeItem ? (
+                        <div className="space-y-1">
+                          <p className="font-mono font-semibold text-nt-surface">
+                            {lineTooltip.activeItem.data.reportDate}
+                          </p>
+                          <dl className="space-y-0.5 text-xs">
+                            <div className="flex items-center justify-between gap-4">
+                              <dt className="text-nt-surface/80">Phát hành</dt>
+                              <dd className="font-tabular font-semibold">
+                                {lineTooltip.activeItem.data.ticketsIssued}
+                              </dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-4">
+                              <dt className="text-nt-surface/80">Hoàn thành</dt>
+                              <dd className="font-tabular font-semibold">
+                                {lineTooltip.activeItem.data.ticketsCompleted}
+                              </dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-4">
+                              <dt className="text-nt-surface/80">Vắng mặt</dt>
+                              <dd className="font-tabular font-semibold">
+                                {lineTooltip.activeItem.data.ticketsNoShow}
+                              </dd>
+                            </div>
+                          </dl>
+                        </div>
+                      ) : null}
+                    </ChartTooltip>
+                  </div>
                   {filledSeries.length > 0 ? (
                     <div className="flex items-center justify-between px-6 font-mono text-xs text-nt-ink-subtle">
                       <span>{filledSeries[0]?.reportDate}</span>
@@ -627,39 +742,74 @@ export function PlatformOverviewScreen() {
           </p>
 
           <div className="my-4 flex justify-center">
-            <svg
-              viewBox="0 0 140 140"
-              className="h-36 w-36"
-              role="img"
-              aria-label="Biểu đồ trạng thái cơ sở"
-            >
-              <circle
-                cx="70"
-                cy="70"
-                r="52"
-                fill="none"
-                strokeWidth="16"
-                className="stroke-nt-well"
-              />
-              {donutSegments.map((segment) => (
+            <div className="relative h-36 w-36">
+              <svg
+                viewBox="0 0 140 140"
+                className="h-36 w-36"
+                role="img"
+                aria-label="Biểu đồ trạng thái cơ sở"
+              >
                 <circle
-                  key={segment.status}
-                  data-donut-slice={segment.status}
                   cx="70"
                   cy="70"
                   r="52"
                   fill="none"
                   strokeWidth="16"
-                  strokeDasharray={segment.dashArray}
-                  strokeDashoffset={segment.dashOffset}
-                  transform="rotate(-90 70 70)"
-                  className={DONUT_STROKE_CLASSES[segment.status]}
+                  className="stroke-nt-well"
                 />
-              ))}
-              <text x="70" y="74" textAnchor="middle" className="fill-nt-ink text-lg font-bold">
-                {overview ? overview.totalTenants : '—'}
-              </text>
-            </svg>
+                {donutSegments.map((segment) => (
+                  <circle
+                    key={segment.status}
+                    data-donut-slice={segment.status}
+                    cx="70"
+                    cy="70"
+                    r="52"
+                    fill="none"
+                    strokeWidth="16"
+                    strokeDasharray={segment.dashArray}
+                    strokeDashoffset={segment.dashOffset}
+                    transform="rotate(-90 70 70)"
+                    role="graphics-symbol"
+                    aria-label={`${segment.label}: ${segment.count} cơ sở (${segment.shareLabel})`}
+                    className={cn(
+                      DONUT_STROKE_CLASSES[segment.status],
+                      segment.count > 0 && 'cursor-pointer outline-none focus-visible:opacity-80'
+                    )}
+                    {...donutTooltip.getTriggerProps(
+                      {
+                        id: segment.status,
+                        data: {
+                          status: segment.status,
+                          label: segment.label,
+                          count: segment.count,
+                          shareLabel: segment.shareLabel,
+                        },
+                        xPercent: segment.xPercent,
+                        yPercent: segment.yPercent,
+                      },
+                      { disabled: segment.count === 0 }
+                    )}
+                  />
+                ))}
+                <text x="70" y="74" textAnchor="middle" className="fill-nt-ink text-lg font-bold">
+                  {overview ? overview.totalTenants : '—'}
+                </text>
+              </svg>
+
+              <ChartTooltip {...donutTooltip.tooltipProps} testId="donut-chart-tooltip">
+                {donutTooltip.activeItem ? (
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-nt-surface">
+                      {donutTooltip.activeItem.data.label}
+                    </p>
+                    <p className="font-tabular text-nt-surface/90">
+                      {donutTooltip.activeItem.data.count} cơ sở (
+                      {donutTooltip.activeItem.data.shareLabel})
+                    </p>
+                  </div>
+                ) : null}
+              </ChartTooltip>
+            </div>
           </div>
 
           <ul className="space-y-2 text-sm" data-donut-legend="true">
