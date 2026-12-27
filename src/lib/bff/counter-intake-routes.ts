@@ -569,11 +569,16 @@ export async function handleCounterAppointmentsRequest(request: Request): Promis
     return auth.response;
   }
 
+  const url = new URL(request.url);
+  const workDate = url.searchParams.get('workDate')?.trim() || undefined;
+  const status = url.searchParams.get('status')?.trim() || undefined;
+
   const result = await proxyCounterBackend({
     path: '/api/v1/appointments',
     method: 'GET',
     accessToken: auth.accessToken,
     tenantCode: auth.tenantCode,
+    query: { workDate, status },
   });
   if (!result.ok) {
     return buildIntakeProxyFailureResponse(result);
