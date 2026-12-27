@@ -10,7 +10,7 @@ import type { ReactElement, ReactNode } from 'react';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-import type { CounterBoardTicket } from './counter-snapshot.schema';
+import type { CounterBoardTicket, CounterService, CounterTicket } from './counter-snapshot.schema';
 import { CallingTicketCard, ServingTicketCard, WaitingTicketCard } from './counter-ticket-cards';
 import { CounterKanbanBoard, type CounterKanbanBoardProps } from './counter-kanban-board';
 
@@ -714,5 +714,148 @@ describe('CounterKanbanBoard', () => {
     expect(
       within(updatedFirstCard).getByRole('button', { name: 'Hoàn thành' })
     ).not.toHaveAttribute('aria-keyshortcuts');
+  });
+
+  it('resolves SERVING durations from indexed fullTickets and services with first-match-wins and null/zero fallbacks', () => {
+    const servedAt = '2026-12-20 10:00:00';
+    const serverNowMs = Date.UTC(2026, 11, 20, 10, 15, 0); // 15:00 elapsed
+
+    const servingTickets = [
+      makeTicket({
+        id: 't-serve-dup',
+        ticketCode: 'C-101',
+        status: 'SERVING',
+        serviceId: 'svc-1',
+        servedAt,
+      }),
+      makeTicket({
+        id: 't-serve-fallback',
+        ticketCode: 'C-102',
+        status: 'SERVING',
+        serviceId: 'svc-dup',
+        servedAt,
+      }),
+      makeTicket({
+        id: 't-serve-null',
+        ticketCode: 'C-103',
+        status: 'SERVING',
+        serviceId: 'svc-null',
+        servedAt,
+      }),
+      makeTicket({
+        id: 't-serve-zero',
+        ticketCode: 'C-104',
+        status: 'SERVING',
+        serviceId: 'svc-zero',
+        servedAt,
+      }),
+    ];
+
+    const baseFullTicket: CounterTicket = {
+      id: 't-base',
+      ticketCode: 'C-000',
+      sequenceNumber: 1,
+      workDate: '2026-12-20',
+      serviceId: 'svc-1',
+      serviceCode: 'SVC-0001',
+      serviceName: 'Khám tổng quát',
+      serviceStandardDuration: 15,
+      appointmentId: null,
+      appointmentCode: null,
+      receptionPointId: null,
+      receptionPointName: null,
+      counterStaffId: null,
+      counterStaffName: null,
+      counterLabel: null,
+      providerId: null,
+      providerName: null,
+      recallCount: 0,
+      version: 1,
+      autoCompleted: false,
+      actualDuration: null,
+      customerType: 'WALK_IN',
+      customerName: null,
+      customerPhone: null,
+      status: 'SERVING',
+      currentServingNumber: null,
+      queuePosition: null,
+      peopleAheadCount: null,
+      estimatedWaitMinutes: null,
+      approachingTurnAlert: false,
+      feedbackToken: null,
+      feedbackExpiresAt: null,
+      issuedAt: null,
+      calledAt: null,
+      servedAt,
+      completedAt: null,
+    };
+
+    const fullTickets: CounterTicket[] = [
+      // First match wins: 10m standard -> 15:00 elapsed hits 150% (auto_complete_imminent)
+      { ...baseFullTicket, id: 't-serve-dup', serviceStandardDuration: 10 },
+      { ...baseFullTicket, id: 't-serve-dup', serviceStandardDuration: 60 },
+      // Zero ticket duration falls back to services catalog
+      {
+        ...baseFullTicket,
+        id: 't-serve-fallback',
+        serviceId: 'svc-dup',
+        serviceStandardDuration: 0,
+      },
+      // Null ticket duration falls back to zero-duration service -> normal tone
+      {
+        ...baseFullTicket,
+        id: 't-serve-zero',
+        serviceId: 'svc-zero',
+        serviceStandardDuration: null,
+      },
+    ];
+
+    const baseService: CounterService = {
+      id: 'svc-1',
+      serviceCode: 'SVC-0001',
+      serviceName: 'Khám tổng quát',
+      standardDuration: 15,
+      price: 150000,
+      status: 'ACTIVE',
+      createdAt: null,
+      updatedAt: null,
+    };
+
+    const services: CounterService[] = [
+      // First match wins: 15m standard -> 15:00 elapsed hits 100% (overtime)
+      { ...baseService, id: 'svc-dup', standardDuration: 15 },
+      { ...baseService, id: 'svc-dup', standardDuration: 45 },
+      { ...baseService, id: 'svc-null', standardDuration: null },
+      { ...baseService, id: 'svc-zero', standardDuration: 0 },
+    ];
+
+    render(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          servingTickets,
+          fullTickets,
+          services,
+          serverNowMs,
+          autoCompletionEnabled: true,
+        })}
+      />
+    );
+
+    expect(screen.getByTestId('serving-timer-content-t-serve-dup')).toHaveAttribute(
+      'data-tone',
+      'auto_complete_imminent'
+    );
+    expect(screen.getByTestId('serving-timer-content-t-serve-fallback')).toHaveAttribute(
+      'data-tone',
+      'overtime'
+    );
+    expect(screen.getByTestId('serving-timer-content-t-serve-null')).toHaveAttribute(
+      'data-tone',
+      'normal'
+    );
+    expect(screen.getByTestId('serving-timer-content-t-serve-zero')).toHaveAttribute(
+      'data-tone',
+      'normal'
+    );
   });
 });
