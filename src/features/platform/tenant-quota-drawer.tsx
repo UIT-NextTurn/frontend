@@ -78,13 +78,14 @@ export function TenantQuotaDrawer({
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [sys005Failures, setSys005Failures] = useState(0);
   const [tenant013Status, setTenant013Status] = useState<TenantStatus | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const {
     control,
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<TenantQuotaFormInput, unknown, TenantQuotaFormOutput>({
     resolver: zodResolver(tenantQuotaFormSchema),
     defaultValues: getDefaultQuotaValues(tenant),
@@ -116,6 +117,7 @@ export function TenantQuotaDrawer({
 
   const onValidSubmit = async (values: TenantQuotaFormOutput) => {
     setDrawerError(null);
+    setIsSaving(true);
 
     try {
       const response = await fetch(`/api/admin/tenants/${encodeURIComponent(tenant.id)}/quotas`, {
@@ -181,6 +183,8 @@ export function TenantQuotaDrawer({
       onUpdated();
     } catch {
       setDrawerError('Không thể kết nối đến nền tảng cập nhật hạn ngạch.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -192,13 +196,13 @@ export function TenantQuotaDrawer({
     <Drawer
       open
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !isSubmitting) {
+        if (!nextOpen && !isSaving) {
           onClose();
         }
       }}
     >
       <DrawerContent
-        preventClose={isSubmitting}
+        preventClose={isSaving}
         showCloseButton={false}
         overlayClassName="bg-nt-platform-rail/50"
         className="bg-nt-platform-surface"
@@ -217,7 +221,7 @@ export function TenantQuotaDrawer({
               </div>
             </DrawerDescription>
           </div>
-          <DrawerCloseButton disabled={isSubmitting} />
+          <DrawerCloseButton disabled={isSaving} />
         </DrawerHeader>
 
         <DrawerBody className="space-y-5 p-5">
@@ -241,7 +245,7 @@ export function TenantQuotaDrawer({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={isSubmitting}
+                  disabled={isSaving}
                   onClick={() => void handleSubmit(onValidSubmit, handleInvalidSubmit)()}
                   className="border-nt-crimson-ink text-xs"
                 >
@@ -343,12 +347,13 @@ export function TenantQuotaDrawer({
                 name="maxStaffs"
                 render={({ field }) => (
                   <QuotaLimitField
+                    ref={field.ref}
                     id="quota-max-staffs"
                     label="Hạn ngạch nhân sự tối đa"
                     value={field.value}
                     onChange={field.onChange}
                     error={errors.maxStaffs?.message}
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                   />
                 )}
               />
@@ -359,6 +364,7 @@ export function TenantQuotaDrawer({
                 render={({ field }) => (
                   <QuotaLimitField
                     key={`dailyTicketQuota-${presetResetNonce}`}
+                    ref={field.ref}
                     id="quota-dailyTicketQuota"
                     label="Hạn ngạch phiếu thứ tự mỗi ngày"
                     value={field.value}
@@ -366,7 +372,7 @@ export function TenantQuotaDrawer({
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.dailyTicketQuota}
                     error={errors.dailyTicketQuota?.message}
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                   />
                 )}
               />
@@ -377,6 +383,7 @@ export function TenantQuotaDrawer({
                 render={({ field }) => (
                   <QuotaLimitField
                     key={`maxServices-${presetResetNonce}`}
+                    ref={field.ref}
                     id="quota-maxServices"
                     label="Hạn ngạch dịch vụ"
                     value={field.value}
@@ -384,7 +391,7 @@ export function TenantQuotaDrawer({
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxServices}
                     error={errors.maxServices?.message}
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                   />
                 )}
               />
@@ -395,6 +402,7 @@ export function TenantQuotaDrawer({
                 render={({ field }) => (
                   <QuotaLimitField
                     key={`maxAppointments-${presetResetNonce}`}
+                    ref={field.ref}
                     id="quota-maxAppointments"
                     label="Hạn ngạch lịch hẹn tương lai"
                     value={field.value}
@@ -402,7 +410,7 @@ export function TenantQuotaDrawer({
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxAppointments}
                     error={errors.maxAppointments?.message}
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                   />
                 )}
               />
@@ -421,17 +429,12 @@ export function TenantQuotaDrawer({
         </DrawerBody>
 
         <DrawerFooter className="p-4">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
             Đóng
           </Button>
           {isEditable ? (
-            <Button
-              type="submit"
-              variant="platform"
-              form="quota-drawer-form"
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? 'Đang lưu...' : 'Lưu hạn ngạch'}
+            <Button type="submit" variant="platform" form="quota-drawer-form" disabled={isSaving}>
+              {isSaving ? 'Đang lưu...' : 'Lưu hạn ngạch'}
             </Button>
           ) : null}
         </DrawerFooter>

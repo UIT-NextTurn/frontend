@@ -55,13 +55,14 @@ interface ProvisionErrorPayload {
  */
 export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioningModalProps) {
   const [formError, setFormError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const {
     control,
     register,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<ProvisioningFormValues>({
     resolver: zodResolver(provisioningFormSchema),
     mode: 'onChange',
@@ -81,6 +82,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
 
   const onSubmit = async (values: ProvisioningFormValues) => {
     setFormError(null);
+    setIsSaving(true);
     const quotas = normalizeTenantQuotas({
       maxStaffs: Number(values.maxStaffs),
       dailyTicketQuota: Number(values.dailyTicketQuota),
@@ -124,6 +126,8 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
       onSuccess(createdCode);
     } catch {
       setFormError('Không thể kết nối đến nền tảng tạo cơ sở. Vui lòng thử lại.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -131,13 +135,13 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
     <Dialog
       open
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !isSubmitting) {
+        if (!nextOpen && !isSaving) {
           onClose();
         }
       }}
     >
       <DialogContent
-        preventClose={isSubmitting}
+        preventClose={isSaving}
         showCloseButton={false}
         overlayClassName="bg-nt-platform-rail/60"
         className="max-h-[90vh] max-w-2xl overflow-y-auto bg-nt-platform-surface p-6"
@@ -150,7 +154,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
               khẩu qua email kích hoạt.
             </DialogDescription>
           </div>
-          <DialogCloseButton disabled={isSubmitting} />
+          <DialogCloseButton disabled={isSaving} />
         </div>
 
         {formError ? (
@@ -268,12 +272,13 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                 name="maxStaffs"
                 render={({ field }) => (
                   <QuotaLimitField
+                    ref={field.ref}
                     id="prov-max-staffs"
                     label="Nhân sự tối đa (>= 1)"
                     value={(field.value ?? '') as number | string}
                     onChange={field.onChange}
                     error={errors.maxStaffs?.message}
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                   />
                 )}
               />
@@ -283,6 +288,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                 name="dailyTicketQuota"
                 render={({ field }) => (
                   <QuotaLimitField
+                    ref={field.ref}
                     id="prov-daily-tickets"
                     label="Vé mỗi ngày"
                     value={(field.value ?? '') as number | string}
@@ -290,7 +296,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.dailyTicketQuota}
                     error={errors.dailyTicketQuota?.message}
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                   />
                 )}
               />
@@ -300,6 +306,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                 name="maxServices"
                 render={({ field }) => (
                   <QuotaLimitField
+                    ref={field.ref}
                     id="prov-max-services"
                     label="Số dịch vụ"
                     value={(field.value ?? '') as number | string}
@@ -307,7 +314,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxServices}
                     error={errors.maxServices?.message}
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                   />
                 )}
               />
@@ -317,6 +324,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                 name="maxAppointments"
                 render={({ field }) => (
                   <QuotaLimitField
+                    ref={field.ref}
                     id="prov-max-appts"
                     label="Lịch hẹn tương lai"
                     value={(field.value ?? '') as number | string}
@@ -324,7 +332,7 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
                     allowUnlimited
                     fallbackFiniteValue={ENTERPRISE_QUOTA_PRESET.maxAppointments}
                     error={errors.maxAppointments?.message}
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                   />
                 )}
               />
@@ -332,11 +340,11 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
           </fieldset>
 
           <DialogFooter className="border-t border-nt-rule pt-4">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
               Hủy
             </Button>
-            <Button type="submit" variant="platform" disabled={isSubmitting}>
-              {isSubmitting ? 'Đang tạo...' : 'Tạo cơ sở'}
+            <Button type="submit" variant="platform" disabled={isSaving}>
+              {isSaving ? 'Đang tạo...' : 'Tạo cơ sở'}
             </Button>
           </DialogFooter>
         </form>

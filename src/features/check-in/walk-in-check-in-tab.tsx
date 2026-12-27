@@ -248,7 +248,9 @@ export function WalkInCheckInTab({
               name="serviceId"
               render={({ field }) => (
                 <RadioCardGroup
+                  ref={field.ref}
                   aria-label="Chọn dịch vụ"
+                  aria-required="true"
                   aria-invalid={serviceError ? true : undefined}
                   aria-describedby={serviceError ? serviceErrorId : undefined}
                   value={field.value}

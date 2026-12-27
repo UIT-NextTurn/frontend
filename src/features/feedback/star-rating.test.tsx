@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
 
 import { StarRating } from './star-rating';
 
@@ -58,5 +59,29 @@ describe('StarRating', () => {
       expect(onChange).toHaveBeenCalledWith(3);
     });
     await user.keyboard('{/ArrowRight}');
+  });
+
+  it('forwards ref, aria-required, aria-invalid, and aria-describedby to RadioGroup', () => {
+    const ref = createRef<HTMLDivElement>();
+    render(
+      <StarRating
+        ref={ref}
+        value={null}
+        onChange={jest.fn()}
+        aria-required="true"
+        aria-invalid="true"
+        aria-describedby="rating-err"
+      />
+    );
+
+    const group = screen.getByRole('radiogroup', { name: 'Mức độ hài lòng' });
+    expect(group).toHaveAttribute('aria-required', 'true');
+    expect(group).toHaveAttribute('aria-invalid', 'true');
+    expect(group).toHaveAttribute('aria-describedby', 'rating-err');
+
+    act(() => {
+      ref.current?.focus();
+    });
+    expect(screen.getByRole('radio', { name: '1 sao - Rất không hài lòng' })).toHaveFocus();
   });
 });

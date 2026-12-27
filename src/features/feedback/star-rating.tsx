@@ -2,7 +2,7 @@
 
 import { Star } from 'lucide-react';
 
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-card-group';
+import { RadioGroup, RadioGroupItem, type RadioGroupProps } from '@/components/ui/radio-card-group';
 import { cn } from '@/lib/utils';
 
 export const FEEDBACK_RATING_LABELS: Record<number, string> = {
@@ -15,7 +15,10 @@ export const FEEDBACK_RATING_LABELS: Record<number, string> = {
 
 const RATING_SCORES = [1, 2, 3, 4, 5] as const;
 
-export interface StarRatingProps {
+export interface StarRatingProps extends Pick<
+  RadioGroupProps,
+  'ref' | 'aria-required' | 'aria-invalid' | 'aria-describedby'
+> {
   value: number | null;
   onChange: (score: number) => void;
   disabled?: boolean;
@@ -26,10 +29,22 @@ export interface StarRatingProps {
  * radio with a 48px touch target, roving `tabIndex`, arrow-key navigation, and
  * its Vietnamese accessible label.
  */
-export function StarRating({ value, onChange, disabled = false }: StarRatingProps) {
+export function StarRating({
+  ref,
+  value,
+  onChange,
+  disabled = false,
+  'aria-required': ariaRequired,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
+}: StarRatingProps) {
   return (
     <RadioGroup
+      ref={ref}
       aria-label="Mức độ hài lòng"
+      aria-required={ariaRequired}
+      aria-invalid={ariaInvalid}
+      aria-describedby={ariaDescribedBy}
       value={value !== null ? String(value) : ''}
       disabled={disabled}
       onValueChange={(nextValue) => {

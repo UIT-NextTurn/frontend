@@ -110,4 +110,29 @@ describe('TenantProvisioningModal', () => {
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('moves focus to the first invalid quota input when identity fields are valid', async () => {
+    render(<TenantProvisioningModal onClose={jest.fn()} onSuccess={jest.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Tên cơ sở *'), {
+      target: { value: 'Phòng khám Gamma' },
+    });
+    fireEvent.change(screen.getByLabelText('Mã cơ sở *'), { target: { value: 'pk-gamma' } });
+    fireEvent.change(screen.getByLabelText('Số điện thoại *'), {
+      target: { value: '0912345678' },
+    });
+    fireEvent.change(screen.getByLabelText('Email quản trị *'), {
+      target: { value: 'admin@gamma.vn' },
+    });
+
+    const dailyInput = screen.getByLabelText('Vé mỗi ngày');
+    fireEvent.change(dailyInput, { target: { value: '0' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo cơ sở' }));
+
+    await waitFor(() => {
+      expect(dailyInput).toHaveAttribute('aria-invalid', 'true');
+      expect(dailyInput).toHaveFocus();
+    });
+  });
 });
