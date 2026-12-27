@@ -16,7 +16,7 @@ import { useFormValidationAnnouncement } from '@/components/ui/use-form-validati
 import { customerEmailSchema } from '@/features/customer-auth/customer-otp.schema';
 import { cn } from '@/lib/utils';
 
-import { customerPhoneSchema, type SpecialistDirectoryItem } from './booking.schema';
+import { customerPhoneSchema, type ServicePointDirectoryItem } from './booking.schema';
 import { POOLED_SERVICE_POINT_LABEL } from './service-point-picker';
 
 export interface ContactDetailsFormValues {
@@ -28,8 +28,8 @@ export interface ContactDetailsFormValues {
 
 export interface Appt017RecoveryState {
   message: string;
-  alternativeSpecialists: readonly SpecialistDirectoryItem[];
-  onChooseReplacement: (specialistId: string) => void;
+  alternativeServicePoints: readonly ServicePointDirectoryItem[];
+  onChooseReplacement: (servicePointId: string) => void;
   onChoosePooled: () => void;
 }
 
@@ -206,17 +206,17 @@ export function ContactDetailsForm({
           <AlertDescription className="space-y-3">
             <p>{appt017Recovery.message}</p>
             <div className="flex flex-wrap gap-2">
-              {appt017Recovery.alternativeSpecialists.map((specialist) => (
+              {appt017Recovery.alternativeServicePoints.map((servicePoint) => (
                 <Button
-                  key={specialist.id}
+                  key={servicePoint.id}
                   type="button"
                   variant="secondary"
                   size="default"
                   disabled={isSubmitting}
-                  onClick={() => appt017Recovery.onChooseReplacement(specialist.id)}
+                  onClick={() => appt017Recovery.onChooseReplacement(servicePoint.id)}
                   className="min-h-[44px] border-nt-amber-ink bg-nt-customer-card text-nt-ink"
                 >
-                  {specialist.fullName}
+                  {servicePoint.fullName}
                 </Button>
               ))}
               <Button

@@ -6,9 +6,11 @@ import {
   CounterServicePointDock,
   type CounterServicePointDockProps,
 } from './counter-service-point-dock';
-import type { CounterSpecialistLoad } from './counter-snapshot.schema';
+import type { CounterServicePointLoad } from './counter-snapshot.schema';
 
-function makeSpecialist(overrides: Partial<CounterSpecialistLoad> = {}): CounterSpecialistLoad {
+function makeServicePoint(
+  overrides: Partial<CounterServicePointLoad> = {}
+): CounterServicePointLoad {
   return {
     staffId: 'sp-lan',
     staffCode: 'SP-01',
@@ -45,17 +47,17 @@ function buildProps(
   overrides: Partial<CounterServicePointDockProps> = {}
 ): CounterServicePointDockProps {
   return {
-    specialists: [
-      makeSpecialist(),
-      makeSpecialist({
+    servicePoints: [
+      makeServicePoint(),
+      makeServicePoint({
         staffId: 'sp-unavailable',
         fullName: 'Bác sĩ Bình',
         available: false,
         busyServingCount: 1,
         servedCountToday: 2,
       }),
-      makeSpecialist({ staffId: 'sp-reserved', fullName: 'Bác sĩ Dũng' }),
-      makeSpecialist({ staffId: 'sp-committed', fullName: 'Bác sĩ Em' }),
+      makeServicePoint({ staffId: 'sp-reserved', fullName: 'Bác sĩ Dũng' }),
+      makeServicePoint({ staffId: 'sp-committed', fullName: 'Bác sĩ Em' }),
     ],
     evaluation,
     selectedProviderId: null,
@@ -66,7 +68,7 @@ function buildProps(
 }
 
 describe('CounterServicePointDock', () => {
-  it('lists specialists with availability, workload counts, reservation, and commitment labels', () => {
+  it('lists service points with availability, workload counts, reservation, and commitment labels', () => {
     render(<CounterServicePointDock {...buildProps()} />);
 
     expect(
@@ -154,7 +156,7 @@ describe('CounterServicePointDock', () => {
     );
   });
 
-  it('locks the auto and specialist selection controls for an appointed ticket', () => {
+  it('locks the auto and service point selection controls for an appointed ticket', () => {
     render(
       <CounterServicePointDock
         {...buildProps({
@@ -172,8 +174,8 @@ describe('CounterServicePointDock', () => {
     expect(screen.queryByTestId('dock-selection-helper')).not.toBeInTheDocument();
   });
 
-  it('shows an empty state when a Service has no specialists', () => {
-    render(<CounterServicePointDock {...buildProps({ specialists: [] })} />);
+  it('shows an empty state when a Service has no service points', () => {
+    render(<CounterServicePointDock {...buildProps({ servicePoints: [] })} />);
 
     expect(screen.getByText('Chưa có Điểm phục vụ khả dụng.')).toBeInTheDocument();
   });

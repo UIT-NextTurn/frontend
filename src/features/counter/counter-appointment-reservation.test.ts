@@ -366,7 +366,7 @@ describe('counter appointment reservation helpers', () => {
       'sp-linked': { ticketId: 't-walkin-linked', providerId: 'sp-linked', status: 'CALLING' },
     });
     const items = buildServicePointDockItems({
-      specialists: [
+      servicePoints: [
         {
           staffId: 'sp-lan',
           staffCode: 'SP-01',

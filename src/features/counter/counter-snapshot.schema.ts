@@ -84,7 +84,7 @@ export const counterBoardTicketSchema = z.object({
 
 export type CounterBoardTicket = z.infer<typeof counterBoardTicketSchema>;
 
-export const counterSpecialistLoadSchema = z.object({
+export const counterServicePointLoadSchema = z.object({
   staffId: nullableString,
   staffCode: nullableString,
   fullName: nullableString,
@@ -93,7 +93,7 @@ export const counterSpecialistLoadSchema = z.object({
   available: nullableBoolean,
 });
 
-export type CounterSpecialistLoad = z.infer<typeof counterSpecialistLoadSchema>;
+export type CounterServicePointLoad = z.infer<typeof counterServicePointLoadSchema>;
 
 const nullishArray = <T extends z.ZodType>(schema: T) =>
   z
@@ -108,12 +108,29 @@ export const counterQueueBoardSchema = z.object({
   callingTickets: nullishArray(counterBoardTicketSchema),
   servingTickets: nullishArray(counterBoardTicketSchema),
   completedTickets: nullishArray(counterBoardTicketSchema),
-  specialists: nullishArray(counterSpecialistLoadSchema),
+  servicePoints: nullishArray(counterServicePointLoadSchema),
   autoCompleteEnabled: z.boolean().nullish(),
   autoCompletionEnabled: z.boolean().nullish(),
 });
 
 export type CounterQueueBoard = z.infer<typeof counterQueueBoardSchema>;
+
+export const backendCounterQueueBoardSchema = z
+  .object({
+    workDate: nullableString,
+    serviceId: nullableString,
+    waitingTickets: nullishArray(counterBoardTicketSchema),
+    callingTickets: nullishArray(counterBoardTicketSchema),
+    servingTickets: nullishArray(counterBoardTicketSchema),
+    completedTickets: nullishArray(counterBoardTicketSchema),
+    specialists: nullishArray(counterServicePointLoadSchema),
+    autoCompleteEnabled: z.boolean().nullish(),
+    autoCompletionEnabled: z.boolean().nullish(),
+  })
+  .transform(({ specialists, ...rest }): CounterQueueBoard => ({
+    ...rest,
+    servicePoints: specialists,
+  }));
 
 /**
  * Resolves the Tenant auto-completion policy from the board snapshot. Until

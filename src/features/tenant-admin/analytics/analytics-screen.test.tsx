@@ -78,7 +78,7 @@ const staffPayload = {
         id: 'staff-1',
         staffCode: 'STAFF-0001',
         fullName: 'Bác sĩ Lan',
-        role: 'SPECIALIST',
+        role: 'SERVICE_POINT',
         status: 'ACTIVE',
       },
     ],
@@ -917,7 +917,7 @@ describe('TenantAnalyticsScreen', () => {
     );
   });
 
-  it('loads every filter option page, labels inactive records, and scopes the tab 3 staff filter to SPECIALIST', async () => {
+  it('loads every filter option page, labels inactive records, and scopes the tab 3 staff filter to SERVICE_POINT', async () => {
     const user = userEvent.setup();
     const fetchSpy = installFetchMock({
       services: (url) => {
@@ -972,7 +972,7 @@ describe('TenantAnalyticsScreen', () => {
                   id: 'staff-1',
                   staffCode: 'STAFF-0001',
                   fullName: 'Bác sĩ Lan',
-                  role: 'SPECIALIST',
+                  role: 'SERVICE_POINT',
                   status: 'ACTIVE',
                 },
                 {
@@ -998,7 +998,7 @@ describe('TenantAnalyticsScreen', () => {
                 id: 'staff-3',
                 staffCode: 'STAFF-0003',
                 fullName: 'Bác sĩ Minh',
-                role: 'SPECIALIST',
+                role: 'SERVICE_POINT',
                 status: 'INACTIVE',
               },
             ],
@@ -1144,7 +1144,7 @@ describe('TenantAnalyticsScreen', () => {
             id: 'staff-1',
             staffCode: 'STAFF-0001',
             fullName: 'Bác sĩ Lan',
-            role: 'SPECIALIST',
+            role: 'SERVICE_POINT',
             status: 'ACTIVE',
           },
           {
@@ -1257,7 +1257,7 @@ describe('TenantAnalyticsScreen', () => {
               id: 'staff-1',
               staffCode: 'STAFF-0001',
               fullName: 'Bác sĩ Lan',
-              role: 'SPECIALIST',
+              role: 'SERVICE_POINT',
               status: 'ACTIVE',
             },
             {

@@ -21,10 +21,10 @@ import {
   type CreateAppointmentRequestPayload,
   type CreatedAppointmentSummary,
   createdAppointmentSummarySchema,
+  type ServicePointDirectoryData,
+  servicePointDirectoryResponseSchema,
   type SlotHolding,
   slotHoldingSchema,
-  type SpecialistDirectoryData,
-  specialistDirectoryResponseSchema,
   type TimeSlot,
   timeSlotSchema,
 } from './booking.schema';
@@ -58,7 +58,7 @@ export class BookingApiError extends Error {
 
 const directorySuccessSchema = z.object({
   success: z.literal(true),
-  data: specialistDirectoryResponseSchema,
+  data: servicePointDirectoryResponseSchema,
 });
 
 const slotsSuccessSchema = z.object({
@@ -229,7 +229,7 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
-export interface FetchSpecialistDirectoryOptions {
+export interface FetchServicePointDirectoryOptions {
   fromDate?: string;
   signal?: AbortSignal;
 }
@@ -237,11 +237,11 @@ export interface FetchSpecialistDirectoryOptions {
 /**
  * Loads the Service Point directory and Tenant calendar policy for one Service.
  */
-export async function fetchSpecialistDirectory(
+export async function fetchServicePointDirectory(
   tenantSlug: string,
   serviceId: string,
-  options: FetchSpecialistDirectoryOptions = {}
-): Promise<SpecialistDirectoryData> {
+  options: FetchServicePointDirectoryOptions = {}
+): Promise<ServicePointDirectoryData> {
   const params = new URLSearchParams({ serviceId });
   if (options.fromDate) {
     params.set('fromDate', options.fromDate);
@@ -250,7 +250,7 @@ export async function fetchSpecialistDirectory(
   let response: Response;
   try {
     response = await fetch(
-      `/api/public/${encodeURIComponent(tenantSlug)}/specialists?${params.toString()}`,
+      `/api/public/${encodeURIComponent(tenantSlug)}/service-points?${params.toString()}`,
       {
         method: 'GET',
         cache: 'no-store',

@@ -92,7 +92,7 @@ import { useCounterSnapshot } from './use-counter-snapshot';
 const EMPTY_TICKETS: CounterBoardTicket[] = [];
 const EMPTY_APPOINTMENTS: CounterSnapshot['appointments'] = [];
 const EMPTY_FULL_TICKETS: CounterSnapshot['tickets'] = [];
-const EMPTY_SPECIALISTS: CounterSnapshot['board']['specialists'] = [];
+const EMPTY_SERVICE_POINTS: CounterSnapshot['board']['servicePoints'] = [];
 const EMPTY_CALL_LABELS: string[] = [];
 const COARSE_CLOCK_INTERVAL_MS = 15_000;
 const TOAST_DURATION_MS = 6_000;
@@ -448,7 +448,10 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     [callingTickets, servingTickets, localClaim]
   );
 
-  const specialists = useMemo(() => snapshot?.board.specialists ?? EMPTY_SPECIALISTS, [snapshot]);
+  const servicePoints = useMemo(
+    () => snapshot?.board.servicePoints ?? EMPTY_SERVICE_POINTS,
+    [snapshot]
+  );
   const serverNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, clientNowMs);
   const snapshotAppointments = snapshot?.appointments ?? EMPTY_APPOINTMENTS;
   const snapshotTickets = snapshot?.tickets ?? EMPTY_FULL_TICKETS;
@@ -905,7 +908,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         const resolution = resolveServeDispatch({
           ticket,
           selectedProviderId,
-          specialists,
+          servicePoints,
           evaluation: evaluateReservationsAtActionTime(),
         });
         if (resolution.kind === 'blocked') {
@@ -944,7 +947,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     [
       isMutationInFlight,
       selectedProviderId,
-      specialists,
+      servicePoints,
       evaluateReservationsAtActionTime,
       runMutation,
       handleTransitionError,
@@ -1193,7 +1196,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                 </div>
                 {selectedService ? (
                   <CounterServicePointDock
-                    specialists={specialists}
+                    servicePoints={servicePoints}
                     evaluation={reservationEvaluation}
                     selectedProviderId={selectedProviderId}
                     isOverrideLocked={isDockOverrideLocked}

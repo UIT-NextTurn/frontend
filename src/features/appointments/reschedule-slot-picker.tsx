@@ -18,14 +18,14 @@ import {
   BookingApiError,
   fetchAvailableSlots,
   fetchMonthSlotAvailability,
-  fetchSpecialistDirectory,
+  fetchServicePointDirectory,
   sendDelegatedBookingOtp,
   verifyDelegatedBookingOtp,
 } from '@/features/booking/booking-client';
 import { BookingDatePicker } from '@/features/booking/booking-date-picker';
 import type {
-  SpecialistDirectoryData,
-  SpecialistDirectoryItem,
+  ServicePointDirectoryData,
+  ServicePointDirectoryItem,
   TimeSlot,
 } from '@/features/booking/booking.schema';
 import {
@@ -66,7 +66,7 @@ export const RESCHEDULE_NO_HOLD_NOTICE =
 
 export const rescheduleSlotPickerQueryKeys = {
   directory: (tenantSlug: string, serviceId: string) =>
-    ['appointments', 'reschedule', tenantSlug, 'specialists', serviceId] as const,
+    ['appointments', 'reschedule', tenantSlug, 'service-points', serviceId] as const,
   monthAvailability: (tenantSlug: string, serviceId: string, month: string) =>
     ['appointments', 'reschedule', tenantSlug, 'slot-availability', serviceId, month] as const,
   slots: (tenantSlug: string, serviceId: string, date: string) =>
@@ -78,7 +78,7 @@ const EMPTY_SLOTS: TimeSlot[] = [];
 type VerificationStep = 'idle' | 'delegated_otp' | 'phone';
 
 function pickInitialDate(
-  directory: SpecialistDirectoryData,
+  directory: ServicePointDirectoryData,
   servicePointId: string | null,
   preferredDate: string
 ): string | null {
@@ -89,15 +89,15 @@ function pickInitialDate(
     return directory.windowDates[0] ?? null;
   }
 
-  const specialist = directory.specialists.find((sp) => sp.id === servicePointId);
-  if (!specialist || specialist.availableDates.length === 0) {
+  const servicePoint = directory.servicePoints.find((sp) => sp.id === servicePointId);
+  if (!servicePoint || servicePoint.availableDates.length === 0) {
     return null;
   }
 
-  if (specialist.availableDates.includes(preferredDate)) {
+  if (servicePoint.availableDates.includes(preferredDate)) {
     return preferredDate;
   }
-  return specialist.availableDates[0] ?? null;
+  return servicePoint.availableDates[0] ?? null;
 }
 
 interface RescheduleSlotPickerContentProps {
@@ -138,10 +138,10 @@ function RescheduleSlotPickerContent({
   const [errorText, setErrorText] = useState<string | null>(null);
   const [verificationStep, setVerificationStep] = useState<VerificationStep>('idle');
 
-  const directoryQuery = useQuery<SpecialistDirectoryData, Error>({
+  const directoryQuery = useQuery<ServicePointDirectoryData, Error>({
     queryKey: rescheduleSlotPickerQueryKeys.directory(tenantSlug, appointment.serviceId),
     queryFn: ({ signal }) =>
-      fetchSpecialistDirectory(tenantSlug, appointment.serviceId, { signal }),
+      fetchServicePointDirectory(tenantSlug, appointment.serviceId, { signal }),
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -246,38 +246,38 @@ function RescheduleSlotPickerContent({
     onPreventCloseChange(isSubmitting || verificationStep !== 'idle');
   }, [isSubmitting, verificationStep, onPreventCloseChange]);
 
-  const selectedSpecialist = useMemo<SpecialistDirectoryItem | null>(() => {
+  const selectedServicePoint = useMemo<ServicePointDirectoryItem | null>(() => {
     if (!directory || !selectedServicePointId) {
       return null;
     }
-    return directory.specialists.find((sp) => sp.id === selectedServicePointId) ?? null;
+    return directory.servicePoints.find((sp) => sp.id === selectedServicePointId) ?? null;
   }, [directory, selectedServicePointId]);
 
   const enabledDates = useMemo<ReadonlySet<string> | null>(() => {
     if (selectedServicePointId === null) {
       return monthAvailableDates;
     }
-    if (!selectedSpecialist) {
+    if (!selectedServicePoint) {
       // Explicit Service Point has zero shifts in the window: block all dates rather than falling back to pooled.
       return new Set<string>();
     }
-    const specialistDates = new Set(selectedSpecialist.availableDates);
+    const servicePointDates = new Set(selectedServicePoint.availableDates);
     if (!monthAvailableDates) {
-      return specialistDates;
+      return servicePointDates;
     }
     const intersection = new Set<string>();
-    for (const dateIso of specialistDates) {
+    for (const dateIso of servicePointDates) {
       if (monthAvailableDates.has(dateIso)) {
         intersection.add(dateIso);
       }
     }
     return intersection;
-  }, [selectedServicePointId, selectedSpecialist, monthAvailableDates]);
+  }, [selectedServicePointId, selectedServicePoint, monthAvailableDates]);
 
   const isExplicitProviderUnavailableForWindow = Boolean(
     directory &&
     selectedServicePointId !== null &&
-    (!selectedSpecialist || selectedSpecialist.availableDates.length === 0)
+    (!selectedServicePoint || selectedServicePoint.availableDates.length === 0)
   );
 
   const slotEligibility = useMemo(
@@ -300,12 +300,12 @@ function RescheduleSlotPickerContent({
     slotEligibility.leadTimeBlocked.length === 0
   );
 
-  const appt017Alternatives = useMemo<SpecialistDirectoryItem[]>(() => {
+  const appt017Alternatives = useMemo<ServicePointDirectoryItem[]>(() => {
     if (!directory || !selectedSlot) {
       return [];
     }
     const slotProviderIds = selectedSlot.availableServicePointIds;
-    return directory.specialists.filter((sp) => {
+    return directory.servicePoints.filter((sp) => {
       if (sp.id === selectedServicePointId) {
         return false;
       }
@@ -420,7 +420,7 @@ function RescheduleSlotPickerContent({
   const activeServicePointLabel =
     selectedServicePointId === null
       ? POOLED_SERVICE_POINT_LABEL
-      : (selectedSpecialist?.fullName ??
+      : (selectedServicePoint?.fullName ??
         appointment.requestedProviderName ??
         'Điểm phục vụ đã chọn');
 
@@ -526,8 +526,8 @@ function RescheduleSlotPickerContent({
       ) : directory ? (
         <div className="space-y-4">
           <ServicePointDirectoryPicker
-            specialistSelectionMode={directory.specialistSelectionMode}
-            specialists={directory.specialists}
+            servicePointSelectionMode={directory.servicePointSelectionMode}
+            servicePoints={directory.servicePoints}
             selectedServicePointId={selectedServicePointId}
             disabled={isSubmitting}
             onSelectServicePoint={handleSelectServicePoint}
@@ -543,7 +543,7 @@ function RescheduleSlotPickerContent({
                   lòng chọn điểm phục vụ khác hoặc chọn {POOLED_SERVICE_POINT_LABEL}.
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {directory.specialists
+                  {directory.servicePoints
                     .filter(
                       (sp) => sp.availableDates.length > 0 && sp.id !== selectedServicePointId
                     )
@@ -580,7 +580,7 @@ function RescheduleSlotPickerContent({
             disabled={isSubmitting}
             isLoadingAvailability={availabilityLoading}
             emptyMessage={
-              selectedSpecialist
+              selectedServicePoint
                 ? undefined
                 : 'Chưa có khung giờ trống trong tháng này. Vui lòng chọn tháng khác hoặc thử lại sau.'
             }
@@ -635,21 +635,21 @@ function RescheduleSlotPickerContent({
               <AlertDescription className="space-y-3">
                 <p>{appt017Message}</p>
                 <div className="flex flex-wrap gap-2">
-                  {appt017Alternatives.map((specialist) => (
+                  {appt017Alternatives.map((servicePoint) => (
                     <Button
-                      key={specialist.id}
+                      key={servicePoint.id}
                       type="button"
                       variant="secondary"
                       size="default"
                       disabled={isSubmitting}
                       onClick={() => {
-                        setSelectedServicePointId(specialist.id);
+                        setSelectedServicePointId(servicePoint.id);
                         setAppt017Message(null);
                         setErrorText(null);
                       }}
                       className="min-h-[44px] border-nt-amber-ink bg-nt-customer-card text-nt-ink"
                     >
-                      {specialist.fullName}
+                      {servicePoint.fullName}
                     </Button>
                   ))}
                   <Button

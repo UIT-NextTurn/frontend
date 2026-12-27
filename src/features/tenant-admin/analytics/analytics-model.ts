@@ -143,7 +143,7 @@ export function buildAnalyticsUrlPatch(
 /**
  * Returns the staff filter ID when compatible with the active analytics tab,
  * or `null` when the `feedback` tab is active and the matched staff member is
- * not a Service Point (`role === 'SPECIALIST'`).
+ * not a Service Point (`role === 'SERVICE_POINT'`).
  */
 export function sanitizeStaffIdForAnalyticsTab(
   staffId: string | null | undefined,
@@ -155,7 +155,7 @@ export function sanitizeStaffIdForAnalyticsTab(
     return normalizedStaffId;
   }
   const matchedStaff = staffList.find((item) => item.id === normalizedStaffId);
-  if (matchedStaff && matchedStaff.role !== 'SPECIALIST') {
+  if (matchedStaff && matchedStaff.role !== 'SERVICE_POINT') {
     return null;
   }
   return normalizedStaffId;

@@ -42,7 +42,7 @@ import {
   createBookingAppointment,
   fetchAvailableSlots,
   fetchMonthSlotAvailability,
-  fetchSpecialistDirectory,
+  fetchServicePointDirectory,
   holdBookingSlot,
   releaseBookingSlot,
   sendDelegatedBookingOtp,
@@ -302,8 +302,8 @@ export function AppointmentBookingScreen({
   const selectedServiceId = selectedService?.id ?? null;
 
   const directoryQuery = useQuery({
-    queryKey: ['booking', tenantSlug, 'specialists', selectedServiceId],
-    queryFn: () => fetchSpecialistDirectory(tenantSlug, selectedServiceId ?? ''),
+    queryKey: ['booking', tenantSlug, 'service-points', selectedServiceId],
+    queryFn: () => fetchServicePointDirectory(tenantSlug, selectedServiceId ?? ''),
     enabled: Boolean(selectedServiceId),
   });
 
@@ -345,37 +345,37 @@ export function AppointmentBookingScreen({
     retry: false,
   });
 
-  const selectedSpecialist = useMemo(() => {
+  const selectedServicePoint = useMemo(() => {
     if (!directory || !selectedServicePointId) {
       return null;
     }
-    return directory.specialists.find((item) => item.id === selectedServicePointId) ?? null;
+    return directory.servicePoints.find((item) => item.id === selectedServicePointId) ?? null;
   }, [directory, selectedServicePointId]);
 
-  const selectedServicePointName = selectedSpecialist?.fullName ?? POOLED_SERVICE_POINT_LABEL;
+  const selectedServicePointName = selectedServicePoint?.fullName ?? POOLED_SERVICE_POINT_LABEL;
 
   const enabledDates = useMemo<ReadonlySet<string> | null>(() => {
     const monthAvailable = availabilityQuery.data
       ? new Set(availabilityQuery.data.availableDates)
       : null;
 
-    if (!selectedSpecialist) {
+    if (!selectedServicePoint) {
       return monthAvailable;
     }
 
-    const specialistDates = new Set(selectedSpecialist.availableDates);
+    const servicePointDates = new Set(selectedServicePoint.availableDates);
     if (!monthAvailable) {
-      return specialistDates;
+      return servicePointDates;
     }
 
     const intersection = new Set<string>();
-    for (const dateIso of specialistDates) {
+    for (const dateIso of servicePointDates) {
       if (monthAvailable.has(dateIso)) {
         intersection.add(dateIso);
       }
     }
     return intersection;
-  }, [selectedSpecialist, availabilityQuery.data]);
+  }, [selectedServicePoint, availabilityQuery.data]);
 
   function handleDelegatedToggle(next: boolean): void {
     if (onDelegatedBookingChange) {
@@ -651,7 +651,7 @@ export function AppointmentBookingScreen({
     setAppt017Message(null);
 
     const effectiveProviderId =
-      directory?.specialistSelectionMode === 'OPTIONAL' && selectedServicePointId
+      directory?.servicePointSelectionMode === 'OPTIONAL' && selectedServicePointId
         ? selectedServicePointId
         : undefined;
 
@@ -761,7 +761,7 @@ export function AppointmentBookingScreen({
     }
 
     const slotProviderIds = activeHold.slot.availableServicePointIds;
-    const alternativeSpecialists = directory.specialists.filter((sp) => {
+    const alternativeServicePoints = directory.servicePoints.filter((sp) => {
       if (sp.id === selectedServicePointId) {
         return false;
       }
@@ -773,9 +773,9 @@ export function AppointmentBookingScreen({
 
     return {
       message: appt017Message,
-      alternativeSpecialists,
-      onChooseReplacement: (specialistId: string) => {
-        setSelectedServicePointId(specialistId);
+      alternativeServicePoints,
+      onChooseReplacement: (servicePointId: string) => {
+        setSelectedServicePointId(servicePointId);
         setAppt017Message(null);
         setSubmitErrorMessage(null);
       },
@@ -957,8 +957,8 @@ export function AppointmentBookingScreen({
               ) : directory ? (
                 <div className="space-y-5 border-t border-nt-rule pt-4">
                   <ServicePointDirectoryPicker
-                    specialistSelectionMode={directory.specialistSelectionMode}
-                    specialists={directory.specialists}
+                    servicePointSelectionMode={directory.servicePointSelectionMode}
+                    servicePoints={directory.servicePoints}
                     selectedServicePointId={selectedServicePointId}
                     onSelectServicePoint={handleSelectServicePoint}
                   />
@@ -971,7 +971,7 @@ export function AppointmentBookingScreen({
                       Boolean(activeVisibleMonth) && availabilityQuery.isPending
                     }
                     emptyMessage={
-                      selectedSpecialist
+                      selectedServicePoint
                         ? undefined
                         : 'Chưa có khung giờ trống trong tháng này. Vui lòng chọn tháng khác hoặc thử lại sau.'
                     }

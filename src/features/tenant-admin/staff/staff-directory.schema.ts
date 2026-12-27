@@ -2,8 +2,35 @@ import { z } from 'zod';
 
 import { serviceResponseSchema } from '@/features/tenant-admin/services/service-catalog.schema';
 
-export const STAFF_ROLES = ['ADMIN', 'COUNTER', 'SPECIALIST'] as const;
+export const STAFF_ROLES = ['ADMIN', 'COUNTER', 'SERVICE_POINT'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
+
+export const BACKEND_STAFF_ROLES = ['ADMIN', 'COUNTER', 'SPECIALIST'] as const;
+export type BackendStaffRole = (typeof BACKEND_STAFF_ROLES)[number];
+
+export function toBackendStaffRole(role: StaffRole): BackendStaffRole {
+  return role === 'SERVICE_POINT' ? 'SPECIALIST' : role;
+}
+
+export function fromBackendStaffRole(role: BackendStaffRole): StaffRole {
+  return role === 'SPECIALIST' ? 'SERVICE_POINT' : role;
+}
+
+export function parseStaffRoleQueryToBackend(
+  rawRole: string | null | undefined
+): BackendStaffRole | undefined {
+  const trimmed = rawRole?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (trimmed === 'SERVICE_POINT' || trimmed === 'SPECIALIST') {
+    return 'SPECIALIST';
+  }
+  if (trimmed === 'ADMIN' || trimmed === 'COUNTER') {
+    return trimmed;
+  }
+  return undefined;
+}
 
 export const STAFF_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
 export type StaffStatus = (typeof STAFF_STATUSES)[number];
@@ -11,10 +38,10 @@ export type StaffStatus = (typeof STAFF_STATUSES)[number];
 export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   ADMIN: 'Quản trị viên cơ sở',
   COUNTER: 'Nhân viên quầy',
-  SPECIALIST: 'Điểm phục vụ',
+  SERVICE_POINT: 'Điểm phục vụ',
 };
 
-export const SPECIALIST_NO_LOGIN_CAPTION = 'Danh sách phân ca — không đăng nhập nền tảng';
+export const SERVICE_POINT_NO_LOGIN_CAPTION = 'Danh sách phân ca — không đăng nhập nền tảng';
 
 export const VN_PHONE_PATTERN = /^(0[35789])[0-9]{8}$/;
 
@@ -33,6 +60,15 @@ export const staffResponseSchema = z.object({
 });
 
 export type StaffItem = z.infer<typeof staffResponseSchema>;
+
+export const backendStaffResponseSchema = staffResponseSchema
+  .extend({
+    role: z.enum(BACKEND_STAFF_ROLES),
+  })
+  .transform((staff): StaffItem => ({
+    ...staff,
+    role: fromBackendStaffRole(staff.role),
+  }));
 
 export const createStaffSchema = z.object({
   fullName: z

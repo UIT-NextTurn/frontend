@@ -75,7 +75,7 @@ describe('tenant-admin shared helpers', () => {
       const url = new URL(String(input), 'http://localhost:3000');
       const page = Number(url.searchParams.get('page'));
       expect(url.searchParams.get('size')).toBe('100');
-      expect(url.searchParams.get('role')).toBe('SPECIALIST');
+      expect(url.searchParams.get('role')).toBe('SERVICE_POINT');
       if (page === 1) {
         return jsonResponse({
           success: true,
@@ -95,18 +95,18 @@ describe('tenant-admin shared helpers', () => {
     });
 
     const items = await fetchAllPaginatedOptions<{ id: string }>('/api/tenant/staff', {
-      role: 'SPECIALIST',
+      role: 'SERVICE_POINT',
     });
 
     expect(items.map((item) => item.id)).toEqual(['a', 'b', 'c']);
     expect(fetchSpy).toHaveBeenCalledTimes(3);
-    expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/staff?page=1&size=100&role=SPECIALIST', {
+    expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/staff?page=1&size=100&role=SERVICE_POINT', {
       cache: 'no-store',
     });
-    expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/staff?page=2&size=100&role=SPECIALIST', {
+    expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/staff?page=2&size=100&role=SERVICE_POINT', {
       cache: 'no-store',
     });
-    expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/staff?page=3&size=100&role=SPECIALIST', {
+    expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/staff?page=3&size=100&role=SERVICE_POINT', {
       cache: 'no-store',
     });
   });

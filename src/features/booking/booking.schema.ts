@@ -3,42 +3,42 @@ import { z } from 'zod';
 import { customerEmailSchema } from '@/features/customer-auth/customer-otp.schema';
 import { bookedForModeSchema, type BookedForMode } from '@/lib/ledger/customer-ledger';
 
-export const specialistSelectionModeSchema = z.enum(['NONE', 'OPTIONAL']);
-export type SpecialistSelectionMode = z.infer<typeof specialistSelectionModeSchema>;
+export const servicePointSelectionModeSchema = z.enum(['NONE', 'OPTIONAL']);
+export type ServicePointSelectionMode = z.infer<typeof servicePointSelectionModeSchema>;
 
 export const calendarSettingsWithModeSchema = z.object({
   minLeadTimeHours: z.number().int().nonnegative(),
   maxAdvanceBookingDays: z.number().int().nonnegative(),
   cancellationDeadlineHours: z.number().int().nonnegative(),
-  specialistSelectionMode: specialistSelectionModeSchema.default('NONE'),
+  servicePointSelectionMode: servicePointSelectionModeSchema.default('NONE'),
 });
 
 export type CalendarSettingsWithMode = z.infer<typeof calendarSettingsWithModeSchema>;
 
-export const publicSpecialistSchema = z.object({
+export const publicServicePointSchema = z.object({
   id: z.string().trim().min(1),
   staffCode: z.string().trim().min(1),
   fullName: z.string().trim().min(1),
 });
 
-export type PublicSpecialist = z.infer<typeof publicSpecialistSchema>;
+export type PublicServicePoint = z.infer<typeof publicServicePointSchema>;
 
-export const specialistDirectoryItemSchema = publicSpecialistSchema.extend({
+export const servicePointDirectoryItemSchema = publicServicePointSchema.extend({
   availableDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
 });
 
-export type SpecialistDirectoryItem = z.infer<typeof specialistDirectoryItemSchema>;
+export type ServicePointDirectoryItem = z.infer<typeof servicePointDirectoryItemSchema>;
 
-export const specialistDirectoryResponseSchema = z.object({
-  specialistSelectionMode: specialistSelectionModeSchema,
+export const servicePointDirectoryResponseSchema = z.object({
+  servicePointSelectionMode: servicePointSelectionModeSchema,
   minLeadTimeHours: z.number().int().nonnegative(),
   maxAdvanceBookingDays: z.number().int().nonnegative(),
   cancellationDeadlineHours: z.number().int().nonnegative(),
   windowDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
-  specialists: z.array(specialistDirectoryItemSchema),
+  servicePoints: z.array(servicePointDirectoryItemSchema),
 });
 
-export type SpecialistDirectoryData = z.infer<typeof specialistDirectoryResponseSchema>;
+export type ServicePointDirectoryData = z.infer<typeof servicePointDirectoryResponseSchema>;
 
 export const timeSlotSchema = z.object({
   id: z.string().trim().min(1),

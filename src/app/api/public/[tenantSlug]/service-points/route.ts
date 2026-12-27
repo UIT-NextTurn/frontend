@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildMappedBookingErrorResponse } from '@/features/booking/booking-bff-errors';
-import { loadSpecialistDirectory } from '@/features/booking/specialist-directory-service';
+import { loadServicePointDirectory } from '@/features/booking/service-point-directory-service';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { getServerEnv } from '@/lib/env';
 
@@ -60,7 +60,7 @@ export async function GET(
     );
   }
 
-  const result = await loadSpecialistDirectory({
+  const result = await loadServicePointDirectory({
     backendUrl,
     tenantCode: parsedTenant.data,
     serviceId,

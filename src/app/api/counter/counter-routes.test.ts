@@ -331,12 +331,48 @@ describe('/api/counter BFF routes', () => {
       await expect(response.json()).resolves.toMatchObject({
         success: true,
         data: {
-          board: { workDate: '2026-12-20', serviceId: 'svc-1' },
+          board: { workDate: '2026-12-20', serviceId: 'svc-1', servicePoints: [] },
           appointments: [{ id: 'apt-1', requestedProviderId: 'staff-1' }],
           tickets: [{ id: 't-1', ticketCode: 'A-001', status: 'CALLING' }],
           serverTimeUtc: '2026-12-20T10:00:00.000Z',
         },
       });
+    });
+
+    it('maps upstream board.specialists to board.servicePoints', async () => {
+      const boardWithSpecialists = {
+        ...boardData,
+        specialists: [
+          {
+            staffId: 'sp-1',
+            staffCode: 'STF-001',
+            fullName: 'Bác sĩ Lan',
+            busyServingCount: 0,
+            servedCountToday: 4,
+            available: true,
+          },
+        ],
+      };
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(boardWithSpecialists))
+        .mockResolvedValueOnce(backendOk([]))
+        .mockResolvedValueOnce(backendOk([]));
+
+      const response = await getSnapshot(new Request(`${LOCAL_ORIGIN}/api/counter/snapshot`));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.data.board.servicePoints).toEqual([
+        {
+          staffId: 'sp-1',
+          staffCode: 'STF-001',
+          fullName: 'Bác sĩ Lan',
+          busyServingCount: 0,
+          servedCountToday: 4,
+          available: true,
+        },
+      ]);
+      expect(body.data.board.specialists).toBeUndefined();
     });
 
     it('omits blank serviceId and falls back to another upstream Date header', async () => {

@@ -24,8 +24,8 @@ export const DAY_OF_WEEK_LABELS: Record<DayOfWeek, string> = {
   SUNDAY: 'CN',
 };
 
-export const SPECIALIST_SELECTION_MODES = ['NONE', 'OPTIONAL'] as const;
-export type SpecialistSelectionMode = (typeof SPECIALIST_SELECTION_MODES)[number];
+export const SERVICE_POINT_SELECTION_MODES = ['NONE', 'OPTIONAL'] as const;
+export type ServicePointSelectionMode = (typeof SERVICE_POINT_SELECTION_MODES)[number];
 
 export const shiftResponseSchema = z.object({
   id: z.string().min(1),
@@ -63,11 +63,25 @@ export const calendarSettingsResponseSchema = z.object({
   minLeadTimeHours: z.number().int().min(0),
   maxAdvanceBookingDays: z.number().int().min(1),
   cancellationDeadlineHours: z.number().int().min(0),
-  specialistSelectionMode: z.enum(SPECIALIST_SELECTION_MODES),
+  servicePointSelectionMode: z.enum(SERVICE_POINT_SELECTION_MODES),
   updatedAt: z.string().nullable().optional(),
 });
 
 export type CalendarSettings = z.infer<typeof calendarSettingsResponseSchema>;
+
+export const backendCalendarSettingsResponseSchema = z
+  .object({
+    id: z.string().optional(),
+    minLeadTimeHours: z.number().int().min(0),
+    maxAdvanceBookingDays: z.number().int().min(1),
+    cancellationDeadlineHours: z.number().int().min(0),
+    specialistSelectionMode: z.enum(SERVICE_POINT_SELECTION_MODES),
+    updatedAt: z.string().nullable().optional(),
+  })
+  .transform(({ specialistSelectionMode, ...rest }): CalendarSettings => ({
+    ...rest,
+    servicePointSelectionMode: specialistSelectionMode,
+  }));
 
 export const updateCalendarSettingsSchema = z.object({
   minLeadTimeHours: z
@@ -82,10 +96,18 @@ export const updateCalendarSettingsSchema = z.object({
     .number({ message: 'Vui lòng nhập số giờ hợp lệ.' })
     .int('Phải là số nguyên.')
     .min(0, 'Thời hạn hủy lịch không được âm.'),
-  specialistSelectionMode: z.enum(SPECIALIST_SELECTION_MODES),
+  servicePointSelectionMode: z.enum(SERVICE_POINT_SELECTION_MODES),
 });
 
 export type UpdateCalendarSettingsPayload = z.infer<typeof updateCalendarSettingsSchema>;
+
+export function toBackendCalendarSettingsPayload(payload: UpdateCalendarSettingsPayload) {
+  const { servicePointSelectionMode, ...rest } = payload;
+  return {
+    ...rest,
+    specialistSelectionMode: servicePointSelectionMode,
+  };
+}
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

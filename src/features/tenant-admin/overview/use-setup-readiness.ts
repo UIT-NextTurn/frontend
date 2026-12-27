@@ -13,7 +13,7 @@ import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-a
 import type { PaginatedResult } from '@/lib/bff/pagination';
 
 export const SETUP_SERVICES_ENDPOINT = '/api/tenant/services?status=ACTIVE&size=1&page=1';
-export const SETUP_SPECIALISTS_ENDPOINT = '/api/tenant/staff?role=SPECIALIST&size=100&page=1';
+export const SETUP_SERVICE_POINTS_ENDPOINT = '/api/tenant/staff?role=SERVICE_POINT&size=100&page=1';
 export const SETUP_SHIFTS_ENDPOINT = '/api/tenant/calendar/shifts';
 export const SETUP_RECEPTION_POINTS_ENDPOINT = '/api/tenant/reception-points';
 
@@ -44,7 +44,7 @@ export const setupReadinessQueryKey = (tenantSlug: string) =>
 
 interface SetupReadinessSnapshot {
   hasActiveService: boolean;
-  hasAssignedActiveSpecialist: boolean;
+  hasAssignedActiveServicePoint: boolean;
   hasUpcomingShift: boolean;
   hasActiveReceptionPoint: boolean;
 }
@@ -62,7 +62,7 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 
 export function evaluateSetupReadiness(params: {
   activeServices: PaginatedResult<ServiceItem>;
-  specialists: PaginatedResult<StaffItem>;
+  servicePoints: PaginatedResult<StaffItem>;
   shifts: ShiftItem[];
   receptionPoints: ReceptionPointItem[];
   todayIso: string;
@@ -71,7 +71,7 @@ export function evaluateSetupReadiness(params: {
     params.activeServices.totalElements > 0 ||
     params.activeServices.items.some((service) => service.status === 'ACTIVE');
 
-  const hasAssignedActiveSpecialist = params.specialists.items.some(
+  const hasAssignedActiveServicePoint = params.servicePoints.items.some(
     (staff) =>
       staff.status === 'ACTIVE' &&
       (staff.assignedServices ?? []).some((service) => service.status === 'ACTIVE')
@@ -85,7 +85,7 @@ export function evaluateSetupReadiness(params: {
 
   return {
     hasActiveService,
-    hasAssignedActiveSpecialist,
+    hasAssignedActiveServicePoint,
     hasUpcomingShift,
     hasActiveReceptionPoint,
   };
@@ -95,16 +95,16 @@ async function fetchSetupReadiness(signal: AbortSignal): Promise<SetupReadinessS
   const todayIso = getTenantTodayIso();
   const shiftsUrl = `${SETUP_SHIFTS_ENDPOINT}?startDate=${encodeURIComponent(todayIso)}`;
 
-  const [activeServices, specialists, shifts, receptionPoints] = await Promise.all([
+  const [activeServices, servicePoints, shifts, receptionPoints] = await Promise.all([
     fetchJson<PaginatedResult<ServiceItem>>(SETUP_SERVICES_ENDPOINT, signal),
-    fetchJson<PaginatedResult<StaffItem>>(SETUP_SPECIALISTS_ENDPOINT, signal),
+    fetchJson<PaginatedResult<StaffItem>>(SETUP_SERVICE_POINTS_ENDPOINT, signal),
     fetchJson<ShiftItem[]>(shiftsUrl, signal),
     fetchJson<ReceptionPointItem[]>(SETUP_RECEPTION_POINTS_ENDPOINT, signal),
   ]);
 
   return evaluateSetupReadiness({
     activeServices,
-    specialists,
+    servicePoints,
     shifts,
     receptionPoints,
     todayIso,
@@ -129,7 +129,7 @@ function buildSteps(snapshot: SetupReadinessSnapshot): SetupChecklistStep[] {
       description: 'Thêm Điểm phục vụ đang hoạt động và phân công ít nhất một dịch vụ.',
       actionLabel: 'Quản lý nhân sự',
       path: 'staff',
-      completed: snapshot.hasAssignedActiveSpecialist,
+      completed: snapshot.hasAssignedActiveServicePoint,
     },
     {
       id: 'schedule',

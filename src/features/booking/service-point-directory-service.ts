@@ -3,26 +3,26 @@ import 'server-only';
 import { z } from 'zod';
 
 import {
-  calendarSettingsWithModeSchema,
-  publicSpecialistSchema,
+  publicServicePointSchema,
+  servicePointSelectionModeSchema,
   type CalendarSettingsWithMode,
-  type PublicSpecialist,
-  type SpecialistDirectoryData,
-  type SpecialistDirectoryItem,
+  type PublicServicePoint,
+  type ServicePointDirectoryData,
+  type ServicePointDirectoryItem,
 } from '@/features/booking/booking.schema';
 import { buildBookingWindowDates } from '@/features/booking/slot-filtering';
 import type { MapBackendErrorInput } from '@/lib/bff/envelope';
 
-export const SPECIALIST_DIRECTORY_CONCURRENCY = 4;
+export const SERVICE_POINT_DIRECTORY_CONCURRENCY = 4;
 const CACHE_TTL_MS = 60_000;
 const MAX_CACHE_ENTRIES = 2_000;
 
 interface CacheEntry {
   expiresAtMs: number;
-  specialists: PublicSpecialist[];
+  servicePoints: PublicServicePoint[];
 }
 
-const CACHE_SYMBOL = Symbol.for('nextturn.booking.specialistDirectoryCache');
+const CACHE_SYMBOL = Symbol.for('nextturn.booking.servicePointDirectoryCache');
 
 interface GlobalWithDirectoryCache {
   [CACHE_SYMBOL]?: Map<string, CacheEntry>;
@@ -39,7 +39,7 @@ function getCacheMap(): Map<string, CacheEntry> {
 /**
  * Clears the in-process Service Point directory cache (for deterministic tests).
  */
-export function resetSpecialistDirectoryCache(): void {
+export function resetServicePointDirectoryCache(): void {
   getCacheMap().clear();
 }
 
@@ -52,7 +52,7 @@ function readCachedDate(
   serviceId: string,
   date: string,
   nowMs: number
-): PublicSpecialist[] | null {
+): PublicServicePoint[] | null {
   const cache = getCacheMap();
   const key = makeCacheKey(tenantCode, serviceId, date);
   const entry = cache.get(key);
@@ -65,14 +65,14 @@ function readCachedDate(
     return null;
   }
 
-  return entry.specialists;
+  return entry.servicePoints;
 }
 
 function writeCachedDate(
   tenantCode: string,
   serviceId: string,
   date: string,
-  specialists: PublicSpecialist[],
+  servicePoints: PublicServicePoint[],
   nowMs: number
 ): void {
   const cache = getCacheMap();
@@ -88,22 +88,34 @@ function writeCachedDate(
 
   cache.set(key, {
     expiresAtMs: nowMs + CACHE_TTL_MS,
-    specialists,
+    servicePoints,
   });
 }
 
+const backendPublicCalendarSettingsSchema = z
+  .object({
+    minLeadTimeHours: z.number().int().nonnegative(),
+    maxAdvanceBookingDays: z.number().int().nonnegative(),
+    cancellationDeadlineHours: z.number().int().nonnegative(),
+    specialistSelectionMode: servicePointSelectionModeSchema.default('NONE'),
+  })
+  .transform(({ specialistSelectionMode, ...rest }): CalendarSettingsWithMode => ({
+    ...rest,
+    servicePointSelectionMode: specialistSelectionMode,
+  }));
+
 const settingsEnvelopeSchema = z.object({
   success: z.literal(true),
-  data: calendarSettingsWithModeSchema,
+  data: backendPublicCalendarSettingsSchema,
 });
 
-const specialistsEnvelopeSchema = z.object({
+const servicePointsEnvelopeSchema = z.object({
   success: z.literal(true),
-  data: z.array(publicSpecialistSchema),
+  data: z.array(publicServicePointSchema),
 });
 
-export type SpecialistDirectoryResult =
-  | { ok: true; data: SpecialistDirectoryData }
+export type ServicePointDirectoryResult =
+  | { ok: true; data: ServicePointDirectoryData }
   | {
       ok: false;
       kind: 'connectivity' | 'invalid_upstream' | 'mapped';
@@ -117,7 +129,7 @@ async function fetchCalendarSettingsWithMode(
   tenantCode: string
 ): Promise<
   | { ok: true; settings: CalendarSettingsWithMode }
-  | Extract<SpecialistDirectoryResult, { ok: false }>
+  | Extract<ServicePointDirectoryResult, { ok: false }>
 > {
   let upstream: Response;
   try {
@@ -177,18 +189,19 @@ async function fetchCalendarSettingsWithMode(
   return { ok: true, settings: parsed.data.data };
 }
 
-async function fetchSpecialistsForSingleDate(
+async function fetchServicePointsForSingleDate(
   backendUrl: string,
   tenantCode: string,
   serviceId: string,
   date: string,
   nowMs: number
 ): Promise<
-  { ok: true; specialists: PublicSpecialist[] } | Extract<SpecialistDirectoryResult, { ok: false }>
+  | { ok: true; servicePoints: PublicServicePoint[] }
+  | Extract<ServicePointDirectoryResult, { ok: false }>
 > {
   const cached = readCachedDate(tenantCode, serviceId, date, nowMs);
   if (cached !== null) {
-    return { ok: true, specialists: cached };
+    return { ok: true, servicePoints: cached };
   }
 
   let upstream: Response;
@@ -237,7 +250,7 @@ async function fetchSpecialistsForSingleDate(
     };
   }
 
-  const parsed = specialistsEnvelopeSchema.safeParse(payload);
+  const parsed = servicePointsEnvelopeSchema.safeParse(payload);
   if (!parsed.success) {
     return {
       ok: false,
@@ -248,7 +261,7 @@ async function fetchSpecialistsForSingleDate(
   }
 
   writeCachedDate(tenantCode, serviceId, date, parsed.data.data, nowMs);
-  return { ok: true, specialists: parsed.data.data };
+  return { ok: true, servicePoints: parsed.data.data };
 }
 
 async function runWithBoundedConcurrency<T, R>(
@@ -272,7 +285,7 @@ async function runWithBoundedConcurrency<T, R>(
   return results;
 }
 
-export interface LoadSpecialistDirectoryOptions {
+export interface LoadServicePointDirectoryOptions {
   backendUrl: string;
   tenantCode: string;
   serviceId: string;
@@ -286,9 +299,9 @@ export interface LoadSpecialistDirectoryOptions {
  * once per date in the `maxAdvanceBookingDays` window with bounded concurrency, caching
  * responses by `(tenantCode, serviceId, date)` and deduplicating Service Points by `id`.
  */
-export async function loadSpecialistDirectory(
-  options: LoadSpecialistDirectoryOptions
-): Promise<SpecialistDirectoryResult> {
+export async function loadServicePointDirectory(
+  options: LoadServicePointDirectoryOptions
+): Promise<ServicePointDirectoryResult> {
   const now = options.now ?? new Date();
   const settingsResult = await fetchCalendarSettingsWithMode(
     options.backendUrl,
@@ -304,26 +317,26 @@ export async function loadSpecialistDirectory(
     ? [options.singleDate]
     : buildBookingWindowDates(startDate, settings.maxAdvanceBookingDays);
 
-  if (settings.specialistSelectionMode === 'NONE') {
+  if (settings.servicePointSelectionMode === 'NONE') {
     return {
       ok: true,
       data: {
-        specialistSelectionMode: 'NONE',
+        servicePointSelectionMode: 'NONE',
         minLeadTimeHours: settings.minLeadTimeHours,
         maxAdvanceBookingDays: settings.maxAdvanceBookingDays,
         cancellationDeadlineHours: settings.cancellationDeadlineHours,
         windowDates,
-        specialists: [],
+        servicePoints: [],
       },
     };
   }
 
   const perDateResults = await runWithBoundedConcurrency(
     windowDates,
-    SPECIALIST_DIRECTORY_CONCURRENCY,
+    SERVICE_POINT_DIRECTORY_CONCURRENCY,
     async (date) => ({
       date,
-      result: await fetchSpecialistsForSingleDate(
+      result: await fetchServicePointsForSingleDate(
         options.backendUrl,
         options.tenantCode,
         options.serviceId,
@@ -348,22 +361,22 @@ export async function loadSpecialistDirectory(
     if (!item.result.ok) {
       continue;
     }
-    for (const specialist of item.result.specialists) {
-      const existing = directoryById.get(specialist.id);
+    for (const servicePoint of item.result.servicePoints) {
+      const existing = directoryById.get(servicePoint.id);
       if (existing) {
         existing.dates.add(item.date);
       } else {
-        directoryById.set(specialist.id, {
-          id: specialist.id,
-          staffCode: specialist.staffCode,
-          fullName: specialist.fullName,
+        directoryById.set(servicePoint.id, {
+          id: servicePoint.id,
+          staffCode: servicePoint.staffCode,
+          fullName: servicePoint.fullName,
           dates: new Set([item.date]),
         });
       }
     }
   }
 
-  const specialists: SpecialistDirectoryItem[] = Array.from(directoryById.values()).map(
+  const servicePoints: ServicePointDirectoryItem[] = Array.from(directoryById.values()).map(
     (entry) => ({
       id: entry.id,
       staffCode: entry.staffCode,
@@ -375,12 +388,12 @@ export async function loadSpecialistDirectory(
   return {
     ok: true,
     data: {
-      specialistSelectionMode: settings.specialistSelectionMode,
+      servicePointSelectionMode: settings.servicePointSelectionMode,
       minLeadTimeHours: settings.minLeadTimeHours,
       maxAdvanceBookingDays: settings.maxAdvanceBookingDays,
       cancellationDeadlineHours: settings.cancellationDeadlineHours,
       windowDates,
-      specialists,
+      servicePoints,
     },
   };
 }

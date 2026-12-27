@@ -116,7 +116,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 interface MockReadinessOptions {
   hasActiveService?: boolean;
-  hasAssignedSpecialist?: boolean;
+  hasAssignedServicePoint?: boolean;
   hasUpcomingShift?: boolean;
   hasActiveReceptionPoint?: boolean;
   failReadiness?: boolean;
@@ -135,7 +135,7 @@ function mockFetchSuccess(
   };
   const readiness = {
     hasActiveService: true,
-    hasAssignedSpecialist: true,
+    hasAssignedServicePoint: true,
     hasUpcomingShift: true,
     hasActiveReceptionPoint: true,
     failReadiness: false,
@@ -157,7 +157,7 @@ function mockFetchSuccess(
     }
     if (
       url === '/api/tenant/services?status=ACTIVE&size=1&page=1' ||
-      url === '/api/tenant/staff?role=SPECIALIST&size=100&page=1' ||
+      url === '/api/tenant/staff?role=SERVICE_POINT&size=100&page=1' ||
       url.startsWith('/api/tenant/calendar/shifts') ||
       url === '/api/tenant/reception-points'
     ) {
@@ -188,11 +188,11 @@ function mockFetchSuccess(
           },
         });
       }
-      if (url === '/api/tenant/staff?role=SPECIALIST&size=100&page=1') {
+      if (url === '/api/tenant/staff?role=SERVICE_POINT&size=100&page=1') {
         return jsonResponse({
           success: true,
           data: {
-            items: readiness.hasAssignedSpecialist
+            items: readiness.hasAssignedServicePoint
               ? [
                   {
                     id: 'stf-1',
@@ -200,7 +200,7 @@ function mockFetchSuccess(
                     fullName: 'Bác sĩ Lan',
                     email: 'lan@pk-alpha.vn',
                     phoneNumber: '0901234567',
-                    role: 'SPECIALIST',
+                    role: 'SERVICE_POINT',
                     status: 'ACTIVE',
                     assignedServices: [
                       {
@@ -217,8 +217,8 @@ function mockFetchSuccess(
               : [],
             page: 1,
             size: 100,
-            totalElements: readiness.hasAssignedSpecialist ? 1 : 0,
-            totalPages: readiness.hasAssignedSpecialist ? 1 : 0,
+            totalElements: readiness.hasAssignedServicePoint ? 1 : 0,
+            totalPages: readiness.hasAssignedServicePoint ? 1 : 0,
             clamped: false,
           },
         });
@@ -509,7 +509,7 @@ describe('TenantAdminOverviewScreen', () => {
     mockFetchSuccess({
       readiness: {
         hasActiveService: false,
-        hasAssignedSpecialist: false,
+        hasAssignedServicePoint: false,
         hasUpcomingShift: false,
         hasActiveReceptionPoint: false,
       },
@@ -573,7 +573,7 @@ describe('TenantAdminOverviewScreen', () => {
     mockFetchSuccess({
       readiness: {
         hasActiveService: true,
-        hasAssignedSpecialist: false,
+        hasAssignedServicePoint: false,
         hasUpcomingShift: false,
         hasActiveReceptionPoint: false,
       },
@@ -598,7 +598,7 @@ describe('TenantAdminOverviewScreen', () => {
     mockFetchSuccess({
       readiness: {
         hasActiveService: true,
-        hasAssignedSpecialist: true,
+        hasAssignedServicePoint: true,
         hasUpcomingShift: true,
         hasActiveReceptionPoint: true,
       },

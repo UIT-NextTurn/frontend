@@ -172,6 +172,51 @@ describe('/api/tenant/calendar BFF routes', () => {
       new Request('http://localhost:3000/api/tenant/calendar/settings')
     );
     expect(settingsResp.status).toBe(200);
+    const settingsJson = await settingsResp.json();
+    expect(settingsJson.data.servicePointSelectionMode).toBe('OPTIONAL');
+    expect(settingsJson.data.specialistSelectionMode).toBeUndefined();
+
+    const putFetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            minLeadTimeHours: 4,
+            maxAdvanceBookingDays: 14,
+            cancellationDeadlineHours: 6,
+            specialistSelectionMode: 'NONE',
+            updatedAt: '2026-12-19 02:00:00',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    const validPolicyResp = await PUT_SETTINGS(
+      new Request('http://localhost:3000/api/tenant/calendar/settings', {
+        method: 'PUT',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          minLeadTimeHours: 4,
+          maxAdvanceBookingDays: 14,
+          cancellationDeadlineHours: 6,
+          servicePointSelectionMode: 'NONE',
+        }),
+      })
+    );
+    expect(validPolicyResp.status).toBe(200);
+    expect(JSON.parse(String(putFetchSpy.mock.calls.at(-1)?.[1]?.body))).toEqual({
+      minLeadTimeHours: 4,
+      maxAdvanceBookingDays: 14,
+      cancellationDeadlineHours: 6,
+      specialistSelectionMode: 'NONE',
+    });
+    const updatedPolicyJson = await validPolicyResp.json();
+    expect(updatedPolicyJson.data.servicePointSelectionMode).toBe('NONE');
+    expect(updatedPolicyJson.data.specialistSelectionMode).toBeUndefined();
 
     const invalidPolicyResp = await PUT_SETTINGS(
       new Request('http://localhost:3000/api/tenant/calendar/settings', {
@@ -185,7 +230,7 @@ describe('/api/tenant/calendar BFF routes', () => {
           minLeadTimeHours: -1,
           maxAdvanceBookingDays: 0,
           cancellationDeadlineHours: -2,
-          specialistSelectionMode: 'NONE',
+          servicePointSelectionMode: 'NONE',
         }),
       })
     );

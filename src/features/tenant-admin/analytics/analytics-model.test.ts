@@ -178,12 +178,12 @@ describe('analytics URL state sanitization', () => {
 
   it('sanitizes staffId for the active analytics tab based on loaded staff roles', () => {
     const staffList = [
-      { id: 'staff-sp', role: 'SPECIALIST' as const },
+      { id: 'staff-sp', role: 'SERVICE_POINT' as const },
       { id: 'staff-counter', role: 'COUNTER' as const },
       { id: 'staff-admin', role: 'ADMIN' as const },
     ];
 
-    // Feedback tab keeps Service Point ('SPECIALIST') and clears COUNTER / ADMIN
+    // Feedback tab keeps Service Point ('SERVICE_POINT') and clears COUNTER / ADMIN
     expect(sanitizeStaffIdForAnalyticsTab('staff-sp', 'feedback', staffList)).toBe('staff-sp');
     expect(sanitizeStaffIdForAnalyticsTab('staff-counter', 'feedback', staffList)).toBeNull();
     expect(sanitizeStaffIdForAnalyticsTab('staff-admin', 'feedback', staffList)).toBeNull();
