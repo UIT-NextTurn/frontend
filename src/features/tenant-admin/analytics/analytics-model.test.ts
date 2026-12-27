@@ -16,6 +16,7 @@ import {
   resolveAnalyticsDateRange,
   resolveReportFilename,
   sanitizeReportFilename,
+  sanitizeStaffIdForAnalyticsTab,
   sortStaffLeaderboard,
   zeroFillHourlyBreakdown,
   zeroFillHourlyServeTrend,
@@ -173,6 +174,42 @@ describe('analytics URL state sanitization', () => {
         toDate: '2026-12-05',
       })
     ).toBeNull();
+  });
+
+  it('sanitizes staffId for the active analytics tab based on loaded staff roles', () => {
+    const staffList = [
+      { id: 'staff-sp', role: 'SPECIALIST' as const },
+      { id: 'staff-counter', role: 'COUNTER' as const },
+      { id: 'staff-admin', role: 'ADMIN' as const },
+    ];
+
+    // Feedback tab keeps Service Point ('SPECIALIST') and clears COUNTER / ADMIN
+    expect(sanitizeStaffIdForAnalyticsTab('staff-sp', 'feedback', staffList)).toBe('staff-sp');
+    expect(sanitizeStaffIdForAnalyticsTab('staff-counter', 'feedback', staffList)).toBeNull();
+    expect(sanitizeStaffIdForAnalyticsTab('staff-admin', 'feedback', staffList)).toBeNull();
+
+    // Empty and null IDs always normalize to null
+    expect(sanitizeStaffIdForAnalyticsTab(null, 'feedback', staffList)).toBeNull();
+    expect(sanitizeStaffIdForAnalyticsTab(undefined, 'feedback', staffList)).toBeNull();
+    expect(sanitizeStaffIdForAnalyticsTab('', 'feedback', staffList)).toBeNull();
+    expect(sanitizeStaffIdForAnalyticsTab('   ', 'cancellations', staffList)).toBeNull();
+
+    // Non-feedback tabs accept all staff roles
+    expect(sanitizeStaffIdForAnalyticsTab('staff-sp', 'cancellations', staffList)).toBe('staff-sp');
+    expect(sanitizeStaffIdForAnalyticsTab('staff-counter', 'cancellations', staffList)).toBe(
+      'staff-counter'
+    );
+    expect(sanitizeStaffIdForAnalyticsTab('staff-admin', 'performance', staffList)).toBe(
+      'staff-admin'
+    );
+
+    // Unloaded staff list or unmatched ID preserves staffId unchanged
+    expect(sanitizeStaffIdForAnalyticsTab('staff-counter', 'feedback', undefined)).toBe(
+      'staff-counter'
+    );
+    expect(sanitizeStaffIdForAnalyticsTab('staff-unknown', 'feedback', staffList)).toBe(
+      'staff-unknown'
+    );
   });
 });
 

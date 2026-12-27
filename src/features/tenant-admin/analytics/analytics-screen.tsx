@@ -18,7 +18,9 @@ import {
   readExportErrorCode,
   resolveAnalyticsDateRange,
   resolveReportFilename,
+  sanitizeStaffIdForAnalyticsTab,
   type AnalyticsExportError,
+  type AnalyticsFilterState,
 } from '@/features/tenant-admin/analytics/analytics-model';
 import {
   ANALYTICS_TABS,
@@ -143,7 +145,28 @@ export interface TenantAnalyticsScreenProps {
 export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps) {
   const [rawState, setRawState] = useQueryStates(analyticsQueryParsers, NUQS_OPTIONS);
   const filters = useMemo(() => parseAnalyticsFilterState(rawState), [rawState]);
-  const urlPatch = useMemo(() => buildAnalyticsUrlPatch(rawState, filters), [rawState, filters]);
+
+  const servicesQuery = useQuery({
+    queryKey: ['tenant-analytics-service-options', tenantSlug],
+    queryFn: () => fetchAllPaginatedOptions<ServiceItem>('/api/tenant/services'),
+    retry: false,
+  });
+
+  const staffQuery = useQuery({
+    queryKey: ['tenant-analytics-staff-options', tenantSlug],
+    queryFn: () => fetchAllPaginatedOptions<StaffItem>('/api/tenant/staff'),
+    retry: false,
+  });
+
+  const effectiveFilters = useMemo<AnalyticsFilterState>(() => {
+    const staffId = sanitizeStaffIdForAnalyticsTab(filters.staffId, filters.tab, staffQuery.data);
+    return staffId === filters.staffId ? filters : { ...filters, staffId };
+  }, [filters, staffQuery.data]);
+
+  const urlPatch = useMemo(
+    () => buildAnalyticsUrlPatch(rawState, effectiveFilters),
+    [rawState, effectiveFilters]
+  );
   const lastAppliedPatchKey = useRef('');
 
   useEffect(() => {
@@ -159,20 +182,8 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
     void setRawState(urlPatch);
   }, [urlPatch, setRawState]);
 
-  const customDateError = getCustomDateRangeError(filters);
+  const customDateError = getCustomDateRangeError(effectiveFilters);
   const canQuery = customDateError === null;
-
-  const servicesQuery = useQuery({
-    queryKey: ['tenant-analytics-service-options', tenantSlug],
-    queryFn: () => fetchAllPaginatedOptions<ServiceItem>('/api/tenant/services'),
-    retry: false,
-  });
-
-  const staffQuery = useQuery({
-    queryKey: ['tenant-analytics-staff-options', tenantSlug],
-    queryFn: () => fetchAllPaginatedOptions<StaffItem>('/api/tenant/staff'),
-    retry: false,
-  });
 
   const services = useMemo<TenantFilterOption[]>(
     () =>
@@ -186,19 +197,22 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
   const staffOptions = useMemo<TenantFilterOption[]>(
     () =>
       (staffQuery.data ?? [])
-        .filter((item) => filters.tab !== 'feedback' || item.role === 'SPECIALIST')
+        .filter((item) => effectiveFilters.tab !== 'feedback' || item.role === 'SPECIALIST')
         .map((item) => ({
           value: item.id,
           label: formatFilterOptionLabel(`${item.staffCode} — ${item.fullName}`, item.status),
         })),
-    [staffQuery.data, filters.tab]
+    [staffQuery.data, effectiveFilters.tab]
   );
 
-  const queryString = useMemo(() => buildAnalyticsQueryString(filters), [filters]);
+  const queryString = useMemo(
+    () => buildAnalyticsQueryString(effectiveFilters),
+    [effectiveFilters]
+  );
 
   const cancellationsQuery = useQuery({
     queryKey: ['tenant-analytics-cancellations', tenantSlug, queryString],
-    enabled: canQuery && filters.tab === 'cancellations',
+    enabled: canQuery && effectiveFilters.tab === 'cancellations',
     queryFn: async () => {
       const response = await fetch(`/api/tenant/analytics/cancellations-noshows?${queryString}`, {
         cache: 'no-store',
@@ -213,7 +227,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
 
   const performanceQuery = useQuery({
     queryKey: ['tenant-analytics-performance', tenantSlug, queryString],
-    enabled: canQuery && filters.tab === 'performance',
+    enabled: canQuery && effectiveFilters.tab === 'performance',
     queryFn: async () => {
       const response = await fetch(`/api/tenant/analytics/service-performance?${queryString}`, {
         cache: 'no-store',
@@ -228,7 +242,10 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
 
   const feedbackQuery = useQuery({
     queryKey: ['tenant-analytics-feedback', tenantSlug, queryString],
-    enabled: canQuery && filters.tab === 'feedback',
+    enabled:
+      canQuery &&
+      effectiveFilters.tab === 'feedback' &&
+      (!effectiveFilters.staffId || !staffQuery.isPending),
     queryFn: async () => {
       const response = await fetch(`/api/tenant/analytics/feedback-trends?${queryString}`, {
         cache: 'no-store',
@@ -248,6 +265,18 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
   const [lastExportFormat, setLastExportFormat] = useState<AnalyticsExportFormat>('CSV');
 
   const handleTabChange = (tab: AnalyticsTab) => {
+    const nextStaffId = sanitizeStaffIdForAnalyticsTab(
+      effectiveFilters.staffId,
+      tab,
+      staffQuery.data
+    );
+    if (nextStaffId !== filters.staffId) {
+      void setRawState({
+        tab: tab === 'cancellations' ? null : tab,
+        staffId: nextStaffId,
+      });
+      return;
+    }
     void setRawState({ tab: tab === 'cancellations' ? null : tab });
   };
 
@@ -289,7 +318,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
       setExportState({ isExporting: true, error: null });
 
       try {
-        const exportQuery = buildAnalyticsQueryString(filters, format);
+        const exportQuery = buildAnalyticsQueryString(effectiveFilters, format);
         const response = await fetch(`/api/tenant/analytics/export?${exportQuery}`, {
           cache: 'no-store',
         });
@@ -309,7 +338,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
         }
 
         const blob = await readResponseBlob(response);
-        const range = resolveAnalyticsDateRange(filters, getTenantTodayIso());
+        const range = resolveAnalyticsDateRange(effectiveFilters, getTenantTodayIso());
         const filename = resolveReportFilename({
           upstreamContentDisposition: response.headers.get('content-disposition'),
           tenantCode: tenantSlug,
@@ -323,7 +352,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
         setExportState({ isExporting: false, error: mapExportError(0) });
       }
     },
-    [customDateError, filters, tenantSlug]
+    [customDateError, effectiveFilters, tenantSlug]
   );
 
   const retryExport = useCallback(() => {
@@ -349,7 +378,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
 
   return (
     <Tabs
-      value={filters.tab}
+      value={effectiveFilters.tab}
       activationMode="manual"
       onValueChange={(nextValue) => {
         const matched = ANALYTICS_TABS.find((tab) => tab === nextValue);
@@ -360,7 +389,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
       className="space-y-5"
     >
       <AnalyticsToolbar
-        filters={filters}
+        filters={effectiveFilters}
         dateError={customDateError}
         isExporting={exportState.isExporting}
         services={services}
