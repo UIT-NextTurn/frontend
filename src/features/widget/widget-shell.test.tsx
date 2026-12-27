@@ -9,6 +9,7 @@ import { clearWidgetClosureToken, getWidgetClosureToken } from './widget-session
 import { WidgetShell, type WidgetShellProps } from './widget-shell';
 
 const mockRouterPush = jest.fn();
+let useRealBookingScreen = false;
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -16,64 +17,71 @@ jest.mock('next/navigation', () => ({
   }),
 }));
 
-jest.mock('@/features/booking/appointment-booking-screen', () => ({
-  AppointmentBookingScreen: ({
-    tenantSlug,
-    initialServiceId,
-    presentation,
-    initialSelfSession,
-    onBookingCompleted,
-  }: AppointmentBookingScreenProps) => (
-    <div
-      data-testid="widget-booking-screen"
-      data-presentation={presentation}
-      data-service-id={initialServiceId}
-      data-initial-email={initialSelfSession?.verifiedEmail ?? ''}
-    >
-      <button
-        type="button"
-        onClick={() =>
-          onBookingCompleted?.({
-            appointment: {
-              appointmentCode: 'APT-20261220-0001',
-              tenantCode: tenantSlug,
-              tenantName: 'Phòng khám Alpha',
-              serviceId: initialServiceId ?? 'svc-1',
-              serviceCode: 'SVC-001',
-              serviceName: 'Khám tổng quát',
-              slotId: 'slot-1',
-              workDate: '2026-12-20',
-              slotStart: '09:00',
-              slotEnd: '09:30',
-              customerName: 'Nguyễn Văn Khách',
-              customerPhoneMasked: '090****567',
-              requestedProviderId: 'sp-1',
-              requestedProviderCode: 'STF-01',
-              requestedProviderName: 'Bác sĩ Lan',
-              status: 'CONFIRMED',
-              canModify: true,
-              createdAt: '2026-12-13T10:00:00.000Z',
-              bookedFor: 'self',
-            },
-            ledgerEntry: {
-              appointmentCode: 'APT-20261220-0001',
-              tenantCode: tenantSlug,
-              serviceName: 'Khám tổng quát',
-              workDate: '2026-12-20',
-              slotStart: '09:00',
-              slotEnd: '09:30',
-              createdAt: '2026-12-13T10:00:00.000Z',
-              bookedFor: 'self',
-            },
-            ledgerScope: 'scope-w',
-          })
-        }
-      >
-        Complete mock booking
-      </button>
-    </div>
-  ),
-}));
+jest.mock('@/features/booking/appointment-booking-screen', () => {
+  const actual = jest.requireActual<typeof import('@/features/booking/appointment-booking-screen')>(
+    '@/features/booking/appointment-booking-screen'
+  );
+  return {
+    ...actual,
+    AppointmentBookingScreen: (props: AppointmentBookingScreenProps) => {
+      if (useRealBookingScreen) {
+        return <actual.AppointmentBookingScreen {...props} />;
+      }
+      const { tenantSlug, initialServiceId, presentation, initialSelfSession, onBookingCompleted } =
+        props;
+      return (
+        <div
+          data-testid="widget-booking-screen"
+          data-presentation={presentation}
+          data-service-id={initialServiceId}
+          data-initial-email={initialSelfSession?.verifiedEmail ?? ''}
+        >
+          <button
+            type="button"
+            onClick={() =>
+              onBookingCompleted?.({
+                appointment: {
+                  appointmentCode: 'APT-20261220-0001',
+                  tenantCode: tenantSlug,
+                  tenantName: 'Phòng khám Alpha',
+                  serviceId: initialServiceId ?? 'svc-1',
+                  serviceCode: 'SVC-001',
+                  serviceName: 'Khám tổng quát',
+                  slotId: 'slot-1',
+                  workDate: '2026-12-20',
+                  slotStart: '09:00',
+                  slotEnd: '09:30',
+                  customerName: 'Nguyễn Văn Khách',
+                  customerPhoneMasked: '090****567',
+                  requestedProviderId: 'sp-1',
+                  requestedProviderCode: 'STF-01',
+                  requestedProviderName: 'Bác sĩ Lan',
+                  status: 'CONFIRMED',
+                  canModify: true,
+                  createdAt: '2026-12-13T10:00:00.000Z',
+                  bookedFor: 'self',
+                },
+                ledgerEntry: {
+                  appointmentCode: 'APT-20261220-0001',
+                  tenantCode: tenantSlug,
+                  serviceName: 'Khám tổng quát',
+                  workDate: '2026-12-20',
+                  slotStart: '09:00',
+                  slotEnd: '09:30',
+                  createdAt: '2026-12-13T10:00:00.000Z',
+                  bookedFor: 'self',
+                },
+                ledgerScope: 'scope-w',
+              })
+            }
+          >
+            Complete mock booking
+          </button>
+        </div>
+      );
+    },
+  };
+});
 
 const HOST_ORIGIN = 'https://portal.business.vn';
 
@@ -115,6 +123,7 @@ describe('WidgetShell', () => {
   }
 
   beforeEach(() => {
+    useRealBookingScreen = false;
     clearWidgetClosureToken('pk-alpha');
     mockRouterPush.mockReset();
     setDocumentReferrer(`${HOST_ORIGIN}/member/book`);
@@ -1098,7 +1107,7 @@ describe('WidgetShell', () => {
     expect(sessionCallCount).toBeGreaterThanOrEqual(4);
   });
 
-  it('keeps Service selection and booking inside the iframe, emits NEXTTURN_WIDGET_BOOKING_COMPLETED to verifiedHostOrigin, and navigates in-iframe to confirmation', async () => {
+  it('keeps Service selection, booking, and confirmation inside WidgetShell, emits NEXTTURN_WIDGET_BOOKING_COMPLETED, and returns to discovery on footer actions', async () => {
     const postMessageSpy = jest
       .spyOn(window.parent, 'postMessage')
       .mockImplementation(() => undefined);
@@ -1153,6 +1162,40 @@ describe('WidgetShell', () => {
           })
         );
       }
+      if (url === '/api/public/pk-alpha/appointments/APT-20261220-0001') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: {
+              appointment: {
+                appointmentCode: 'APT-20261220-0001',
+                status: 'CONFIRMED',
+                tenantName: 'Phòng khám Alpha',
+                serviceId: 'svc-1',
+                serviceName: 'Khám tổng quát',
+                workDate: '2026-12-20',
+                slotStart: '09:00',
+                slotEnd: '09:30',
+                requestedProviderId: 'sp-1',
+                requestedProviderName: 'Bác sĩ Lan',
+                customerPhoneMasked: '090****567',
+                hasCustomerEmail: true,
+                canModify: true,
+                checkInWindow: { opensAt: '08:45', closesAt: '09:10' },
+              },
+              qrReveal: { immediate: true },
+            },
+          })
+        );
+      }
+      if (url.startsWith('/api/auth/customer/session')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { status: 'unauthenticated', tenantCode: 'pk-alpha', session: null },
+          })
+        );
+      }
       return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
 
@@ -1200,9 +1243,30 @@ describe('WidgetShell', () => {
       slotEnd: '09:30',
       status: 'CONFIRMED',
     });
-    expect(mockRouterPush).toHaveBeenCalledWith(
-      '/pk-alpha/appointments/APT-20261220-0001?presentation=widget&created=1'
-    );
+    expect(mockRouterPush).not.toHaveBeenCalled();
+
+    // Confirmation renders in-place inside WidgetShell with post-booking actions
+    expect(await screen.findByText('Đặt lịch thành công')).toBeInTheDocument();
+    expect(screen.getAllByText('APT-20261220-0001').length).toBeGreaterThan(0);
+    const bookAnotherBtn = screen.getByRole('button', { name: 'Đặt lịch hẹn khác' });
+    const viewServicesBtn = screen.getByRole('button', { name: 'Xem danh sách dịch vụ' });
+    expect(bookAnotherBtn).toBeInTheDocument();
+    expect(viewServicesBtn).toBeInTheDocument();
+
+    // Clicking Đặt lịch hẹn khác returns to ServiceDiscoveryScreen in-place
+    fireEvent.click(bookAnotherBtn);
+    expect(
+      await screen.findByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' })
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Đặt lịch thành công')).not.toBeInTheDocument();
+
+    // Complete another booking and test Xem danh sách dịch vụ
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Complete mock booking' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem danh sách dịch vụ' }));
+    expect(
+      await screen.findByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' })
+    ).toBeInTheDocument();
   });
 
   it('enters TRK-03 booking flow inside the iframe after Email OTP fallback on timeout and emits NEXTTURN_WIDGET_RESIZE when ResizeObserver fires', async () => {
@@ -1347,5 +1411,522 @@ describe('WidgetShell', () => {
       global.ResizeObserver = originalResizeObserver;
       jest.useRealTimers();
     }
+  });
+
+  it('emits NEXTTURN_WIDGET_RESIZE across connecting, timeout (before and after EmailOtpSheet), error, blocked, logged_out, and confirmation phases', async () => {
+    const originalResizeObserver = global.ResizeObserver;
+    let resizeCallback: ResizeObserverCallback | null = null;
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        resizeCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    global.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    const triggerResize = (height: number) => {
+      act(() => {
+        resizeCallback?.(
+          [{ contentRect: { height } as DOMRectReadOnly } as ResizeObserverEntry],
+          {} as ResizeObserver
+        );
+      });
+    };
+
+    jest.useFakeTimers();
+    try {
+      const postMessageSpy = jest
+        .spyOn(window.parent, 'postMessage')
+        .mockImplementation(() => undefined);
+
+      const getResizeHeights = () =>
+        postMessageSpy.mock.calls
+          .filter(([msg]) => (msg as { type?: string }).type === 'NEXTTURN_WIDGET_RESIZE')
+          .map(([msg]) => (msg as { height: number }).height);
+
+      let ssoMode: 'error' | 'blocked' | 'ok' = 'error';
+
+      jest.spyOn(global, 'fetch').mockImplementation((input) => {
+        const url = String(input);
+        if (url === '/api/widget/pk-alpha/sso') {
+          if (ssoMode === 'error') {
+            return Promise.resolve(
+              jsonResponse(
+                {
+                  success: false,
+                  errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+                  message: 'Temporary error',
+                },
+                503
+              )
+            );
+          }
+          if (ssoMode === 'blocked') {
+            return Promise.resolve(
+              jsonResponse(
+                { success: false, errorCode: 'WIDGET_ORIGIN_UNTRUSTED', message: 'Blocked' },
+                403
+              )
+            );
+          }
+          return Promise.resolve(
+            jsonResponse({ success: true, data: { ephemeralToken: 'v1.resize.token' } })
+          );
+        }
+        if (url.startsWith('/api/widget/pk-alpha/session')) {
+          return Promise.resolve(
+            jsonResponse({ success: false, errorCode: 'WIDGET_SESSION_EXPIRED' }, 401)
+          );
+        }
+        if (url === '/api/widget/pk-alpha/logout') {
+          return Promise.resolve(
+            jsonResponse({ success: true, data: { loggedOut: true, tenantCode: 'pk-alpha' } })
+          );
+        }
+        if (url === '/api/public/pk-alpha/services') {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: [
+                {
+                  id: 'svc-1',
+                  serviceCode: 'SVC-001',
+                  serviceName: 'Khám tổng quát',
+                  standardDuration: 30,
+                  price: 200000,
+                  status: 'ACTIVE',
+                },
+              ],
+            })
+          );
+        }
+        if (url === '/api/public/pk-alpha/calendar-settings') {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                minLeadTimeHours: 2,
+                maxAdvanceBookingDays: 30,
+                cancellationDeadlineHours: 12,
+              },
+            })
+          );
+        }
+        if (url === '/api/public/pk-alpha/appointments/APT-20261220-0001') {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                appointment: {
+                  appointmentCode: 'APT-20261220-0001',
+                  status: 'CONFIRMED',
+                  tenantName: 'Phòng khám Alpha',
+                  serviceId: 'svc-1',
+                  serviceName: 'Khám tổng quát',
+                  workDate: '2026-12-20',
+                  slotStart: '09:00',
+                  slotEnd: '09:30',
+                  requestedProviderId: 'sp-1',
+                  requestedProviderName: 'Bác sĩ Lan',
+                  customerPhoneMasked: '090****567',
+                  hasCustomerEmail: true,
+                  canModify: true,
+                  checkInWindow: { opensAt: '08:45', closesAt: '09:10' },
+                },
+                qrReveal: { immediate: true },
+              },
+            })
+          );
+        }
+        if (url.startsWith('/api/auth/customer/session')) {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: { status: 'unauthenticated', tenantCode: 'pk-alpha', session: null },
+            })
+          );
+        }
+        return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+      });
+
+      renderWidgetShell();
+
+      // 1. connecting phase
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
+      triggerResize(180);
+      expect(getResizeHeights()).toEqual([180]);
+
+      // 2. timeout phase (before and after opening inline EmailOtpSheet)
+      act(() => {
+        jest.advanceTimersByTime(8000);
+      });
+      jest.useRealTimers();
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
+      triggerResize(260);
+      expect(getResizeHeights()).toEqual([180, 260]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Xác thực bằng email' }));
+      expect(screen.getByLabelText('Email nhận mã')).toBeInTheDocument();
+      triggerResize(540);
+      expect(getResizeHeights()).toEqual([180, 260, 540]);
+
+      // 3. error phase
+      fireEvent.click(screen.getByRole('button', { name: 'Thử kết nối lại' }));
+      const errorHandshakeId = (
+        [...postMessageSpy.mock.calls]
+          .reverse()
+          .find(([msg]) => (msg as { type?: string }).type === 'NEXTTURN_WIDGET_READY')?.[0] as {
+          handshakeId: string;
+        }
+      ).handshakeId;
+
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: HOST_ORIGIN,
+            data: {
+              protocol: 'nextturn.widget.v1',
+              type: 'NEXTTURN_WIDGET_SSO_INIT',
+              handshakeId: errorHandshakeId,
+              payload: { widgetApiKey: 'nt_pub_alpha' },
+            },
+          })
+        );
+      });
+      await screen.findByText('Temporary error');
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
+      triggerResize(240);
+      expect(getResizeHeights()).toEqual([180, 260, 540, 240]);
+
+      // 4. confirmation + logged_out phases
+      ssoMode = 'ok';
+      fireEvent.click(screen.getByRole('button', { name: 'Thử kết nối lại' }));
+      const okHandshakeId = (
+        [...postMessageSpy.mock.calls]
+          .reverse()
+          .find(([msg]) => (msg as { type?: string }).type === 'NEXTTURN_WIDGET_READY')?.[0] as {
+          handshakeId: string;
+        }
+      ).handshakeId;
+
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: HOST_ORIGIN,
+            data: {
+              protocol: 'nextturn.widget.v1',
+              type: 'NEXTTURN_WIDGET_SSO_INIT',
+              handshakeId: okHandshakeId,
+              payload: { widgetApiKey: 'nt_pub_alpha' },
+            },
+          })
+        );
+      });
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' })
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Complete mock booking' }));
+      await screen.findByText('Đặt lịch thành công');
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
+      triggerResize(690);
+      expect(getResizeHeights()).toEqual([180, 260, 540, 240, 690]);
+
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: HOST_ORIGIN,
+            data: { protocol: 'nextturn.widget.v1', type: 'NEXTTURN_WIDGET_LOGOUT' },
+          })
+        );
+      });
+      await screen.findByText('Đã đăng xuất phiên đặt lịch');
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
+      triggerResize(220);
+      expect(getResizeHeights()).toEqual([180, 260, 540, 240, 690, 220]);
+
+      // 5. blocked phase (trusted referrer, server rejects with WIDGET_ORIGIN_UNTRUSTED)
+      ssoMode = 'blocked';
+      fireEvent.click(screen.getByRole('button', { name: 'Thử kết nối lại' }));
+      const blockedHandshakeId = (
+        [...postMessageSpy.mock.calls]
+          .reverse()
+          .find(([msg]) => (msg as { type?: string }).type === 'NEXTTURN_WIDGET_READY')?.[0] as {
+          handshakeId: string;
+        }
+      ).handshakeId;
+
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: HOST_ORIGIN,
+            data: {
+              protocol: 'nextturn.widget.v1',
+              type: 'NEXTTURN_WIDGET_SSO_INIT',
+              handshakeId: blockedHandshakeId,
+              payload: { widgetApiKey: 'nt_pub_alpha' },
+            },
+          })
+        );
+      });
+      await screen.findByText('Không thể nhúng tiện ích đặt lịch');
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
+      triggerResize(210);
+      expect(getResizeHeights()).toEqual([180, 260, 540, 240, 690, 220, 210]);
+    } finally {
+      global.ResizeObserver = originalResizeObserver;
+      jest.useRealTimers();
+    }
+  });
+
+  it('processes NEXTTURN_WIDGET_LOGOUT while viewing Appointment confirmation and resets confirmation state', async () => {
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        return Promise.resolve(
+          jsonResponse({ success: true, data: { ephemeralToken: 'v1.confirm.logout.token' } })
+        );
+      }
+      if (url.startsWith('/api/widget/pk-alpha/session')) {
+        return Promise.resolve(
+          jsonResponse({ success: false, errorCode: 'WIDGET_SESSION_EXPIRED' }, 401)
+        );
+      }
+      if (url === '/api/widget/pk-alpha/logout') {
+        return Promise.resolve(
+          jsonResponse({ success: true, data: { loggedOut: true, tenantCode: 'pk-alpha' } })
+        );
+      }
+      if (url === '/api/public/pk-alpha/services') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: [
+              {
+                id: 'svc-1',
+                serviceCode: 'SVC-001',
+                serviceName: 'Khám tổng quát',
+                standardDuration: 30,
+                price: 200000,
+                status: 'ACTIVE',
+              },
+            ],
+          })
+        );
+      }
+      if (url === '/api/public/pk-alpha/calendar-settings') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 2, maxAdvanceBookingDays: 30, cancellationDeadlineHours: 12 },
+          })
+        );
+      }
+      if (url === '/api/public/pk-alpha/appointments/APT-20261220-0001') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: {
+              appointment: {
+                appointmentCode: 'APT-20261220-0001',
+                status: 'CONFIRMED',
+                tenantName: 'Phòng khám Alpha',
+                serviceId: 'svc-1',
+                serviceName: 'Khám tổng quát',
+                workDate: '2026-12-20',
+                slotStart: '09:00',
+                slotEnd: '09:30',
+                requestedProviderId: 'sp-1',
+                requestedProviderName: 'Bác sĩ Lan',
+                customerPhoneMasked: '090****567',
+                hasCustomerEmail: true,
+                canModify: true,
+                checkInWindow: { opensAt: '08:45', closesAt: '09:10' },
+              },
+              qrReveal: { immediate: true },
+            },
+          })
+        );
+      }
+      if (url.startsWith('/api/auth/customer/session')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { status: 'unauthenticated', tenantCode: 'pk-alpha', session: null },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    renderWidgetShell();
+    const firstHandshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string })
+      .handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId: firstHandshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Complete mock booking' }));
+    expect(await screen.findByText('Đặt lịch thành công')).toBeInTheDocument();
+
+    // Host logs out while Customer is viewing confirmation
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: { protocol: 'nextturn.widget.v1', type: 'NEXTTURN_WIDGET_LOGOUT' },
+        })
+      );
+    });
+
+    expect(await screen.findByText('Đã đăng xuất phiên đặt lịch')).toBeInTheDocument();
+    expect(getWidgetClosureToken('pk-alpha')).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledWith('/api/widget/pk-alpha/logout', expect.any(Object));
+
+    // Reconnecting returns cleanly to Service discovery (previous confirmation cleared)
+    fireEvent.click(screen.getByRole('button', { name: 'Thử kết nối lại' }));
+    const retryHandshakeId = (
+      [...postMessageSpy.mock.calls]
+        .reverse()
+        .find(([msg]) => (msg as { type?: string }).type === 'NEXTTURN_WIDGET_READY')?.[0] as {
+        handshakeId: string;
+      }
+    ).handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId: retryHandshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    expect(
+      await screen.findByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' })
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Đặt lịch thành công')).not.toBeInTheDocument();
+  });
+
+  it('renders only a single Step 1 Service-switch control (Đổi dịch vụ) when a Tenant has multiple Services without mocking AppointmentBookingScreen', async () => {
+    useRealBookingScreen = true;
+
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        return Promise.resolve(
+          jsonResponse({ success: true, data: { ephemeralToken: 'v1.step1.token' } })
+        );
+      }
+      if (url.startsWith('/api/widget/pk-alpha/session')) {
+        return Promise.resolve(
+          jsonResponse({ success: false, errorCode: 'WIDGET_SESSION_EXPIRED' }, 401)
+        );
+      }
+      if (url === '/api/public/pk-alpha/services') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: [
+              {
+                id: 'svc-1',
+                serviceCode: 'SVC-001',
+                serviceName: 'Khám tổng quát',
+                standardDuration: 30,
+                price: 200000,
+                status: 'ACTIVE',
+              },
+              {
+                id: 'svc-2',
+                serviceCode: 'SVC-002',
+                serviceName: 'Tư vấn dinh dưỡng',
+                standardDuration: 45,
+                price: 300000,
+                status: 'ACTIVE',
+              },
+            ],
+          })
+        );
+      }
+      if (url === '/api/public/pk-alpha/calendar-settings') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 2, maxAdvanceBookingDays: 30, cancellationDeadlineHours: 12 },
+          })
+        );
+      }
+      if (url.startsWith('/api/auth/customer/session')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { status: 'unauthenticated', tenantCode: 'pk-alpha', session: null },
+          })
+        );
+      }
+      if (url.includes('/specialists')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: {
+              serviceId: 'svc-1',
+              windowDates: [],
+              specialists: [],
+            },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    renderWidgetShell();
+    const handshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string }).handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' }));
+
+    const switchButtons = await screen.findAllByRole('button', { name: 'Đổi dịch vụ' });
+    expect(switchButtons).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Chọn dịch vụ khác/i })).not.toBeInTheDocument();
   });
 });

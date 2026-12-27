@@ -309,12 +309,13 @@ test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion
     });
     await expect(widgetFrame.getByText('Đặt lịch thành công')).toBeVisible();
     await expect(widgetFrame.getByRole('link', { name: 'Tra cứu lịch hẹn khác' })).toHaveCount(0);
+    await expect(widgetFrame.getByRole('button', { name: 'Đặt lịch hẹn khác' })).toBeVisible();
+    await expect(widgetFrame.getByRole('button', { name: 'Xem danh sách dịch vụ' })).toBeVisible();
 
-    // Top-level host URL never changed; iframe navigated to /pk-alpha/appointments/APT-20261220-0001
+    // Top-level host URL never changed; iframe stayed mounted on /pk-alpha/widget
     expect(page.url()).toBe(`${E2E_WIDGET_HOST_ORIGIN}/booking`);
     const iframeChild = page.frames().find((f) => f.url().startsWith(WIDGET_ORIGIN));
-    expect(iframeChild?.url()).toContain('/pk-alpha/appointments/APT-20261220-0001');
-    expect(iframeChild?.url()).toContain('presentation=widget');
+    expect(iframeChild?.url()).toContain('/pk-alpha/widget');
 
     // Verify Host received NEXTTURN_WIDGET_BOOKING_COMPLETED with strictly public summary fields
     const hostMessages = await page.evaluate(
@@ -338,9 +339,11 @@ test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion
     expect(completed).not.toHaveProperty('email');
     expect(completed).not.toHaveProperty('customerPhoneMasked');
 
-    // Direct confirmation navigation inside iframe serves matching frame-ancestors CSP
+    // Direct confirmation route inside iframe still serves matching frame-ancestors CSP
     const directNavRes = await iframeChild!.evaluate(async () => {
-      const res = await fetch(window.location.href, { credentials: 'include' });
+      const res = await fetch('/pk-alpha/appointments/APT-20261220-0001?presentation=widget', {
+        credentials: 'include',
+      });
       return res.status;
     });
     expect(directNavRes).toBe(200);
@@ -361,6 +364,12 @@ test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion
     await widgetFrame.getByRole('button', { name: 'Hủy lịch hẹn' }).click();
     await widgetFrame.getByRole('button', { name: 'Xác nhận hủy lịch' }).click();
     await expect(widgetFrame.getByText('Đã hủy lịch hẹn thành công.')).toBeVisible();
+
+    // Post-cancellation recovery action returns to Service discovery in-place
+    await widgetFrame.getByRole('button', { name: 'Đặt lịch hẹn khác' }).click();
+    await expect(
+      widgetFrame.getByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' })
+    ).toBeVisible();
   });
 
   test('locks asserted phone and requires editable customerEmail for phone-only Widget SSO while surviving localStorage SecurityError', async ({

@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { TimerDisplay, type TimerMilestone } from '@/components/ui/timer-display';
+import { resolveServerAdjustedNowMs } from '@/lib/bff/server-clock';
 import { cn } from '@/lib/utils';
 import type { CounterBoardTicket } from './counter-snapshot.schema';
 import {
@@ -13,10 +14,13 @@ import {
   type ServingTimerTone,
 } from './counter-workstation-timing';
 
+const SERVING_TIMER_TICK_MS = 1_000;
+
 export interface ServingServiceTimerProps {
   ticket: Pick<CounterBoardTicket, 'id' | 'servedAt' | 'ticketCode'>;
   serviceStandardDuration: number | null;
-  serverNowMs: number;
+  serverNowMs?: number;
+  serverClockOffsetMs?: number | null;
   autoCompletionEnabled: boolean;
 }
 
@@ -38,12 +42,64 @@ export function ServingServiceTimer({
   ticket,
   serviceStandardDuration,
   serverNowMs,
+  serverClockOffsetMs = null,
   autoCompletionEnabled,
 }: ServingServiceTimerProps) {
+  const isControlled = serverNowMs !== undefined;
+  const [clientNowMs, setClientNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (isControlled) {
+      return;
+    }
+
+    let timerId: number | null = null;
+
+    const startInterval = () => {
+      if (timerId !== null) {
+        return;
+      }
+      timerId = window.setInterval(() => {
+        setClientNowMs(Date.now());
+      }, SERVING_TIMER_TICK_MS);
+    };
+
+    const stopInterval = () => {
+      if (timerId === null) {
+        return;
+      }
+      window.clearInterval(timerId);
+      timerId = null;
+    };
+
+    const syncVisibility = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        setClientNowMs(Date.now());
+        startInterval();
+      } else {
+        stopInterval();
+      }
+    };
+
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      startInterval();
+    }
+
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      stopInterval();
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, [isControlled]);
+
+  const effectiveServerNowMs = isControlled
+    ? serverNowMs
+    : resolveServerAdjustedNowMs(serverClockOffsetMs, clientNowMs);
+
   const evaluation = evaluateServingTimer({
     servedAt: ticket.servedAt,
     serviceStandardDuration,
-    serverNowMs,
+    serverNowMs: effectiveServerNowMs,
     autoCompletionEnabled,
   });
 

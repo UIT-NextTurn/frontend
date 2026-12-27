@@ -468,4 +468,30 @@ describe('ActiveDeskStrip', () => {
       document.documentElement.style.removeProperty('--nt-counter-desk-strip-height');
     }
   });
+
+  it('updates the refresh countdown via subscribeCountdown without requiring parent rerenders', () => {
+    let value = 10;
+    const listeners = new Set<() => void>();
+    const subscribeCountdown = (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    };
+    const getCountdownSeconds = () => value;
+
+    const props = buildProps({
+      countdownSeconds: undefined,
+      subscribeCountdown,
+      getCountdownSeconds,
+    });
+    render(<ActiveDeskStrip {...props} />);
+    expect(screen.getByTestId('refresh-countdown')).toHaveTextContent('Làm mới sau 10s');
+
+    act(() => {
+      value = 8;
+      listeners.forEach((listener) => listener());
+    });
+    expect(screen.getByTestId('refresh-countdown')).toHaveTextContent('Làm mới sau 8s');
+  });
 });

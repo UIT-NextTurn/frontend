@@ -419,4 +419,57 @@ describe('useCounterSnapshot', () => {
 
     unmount();
   });
+
+  it('emits per-second ticks through subscribeCountdown without re-rendering the hook consumer', async () => {
+    jest.useFakeTimers();
+    let renderCount = 0;
+
+    const { result, unmount } = renderHook(
+      () => {
+        renderCount += 1;
+        return useCounterSnapshot('svc-1');
+      },
+      { wrapper: createWrapper() }
+    );
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    expect(mockedFetchSnapshot).toHaveBeenCalledTimes(1);
+
+    const observedTicks: number[] = [];
+    const unsubscribe = result.current.subscribeCountdown(() => {
+      observedTicks.push(result.current.getCountdownSeconds());
+    });
+
+    const rendersAfterMount = renderCount;
+    for (let second = 0; second < 9; second += 1) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+    }
+
+    expect(observedTicks).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(result.current.getCountdownSeconds()).toBe(1);
+    expect(renderCount).toBe(rendersAfterMount);
+
+    setVisibility('hidden');
+    for (let second = 0; second < 5; second += 1) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+    }
+    expect(result.current.getCountdownSeconds()).toBe(1);
+    expect(observedTicks).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+
+    setVisibility('visible');
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.getCountdownSeconds()).toBe(10);
+    expect(observedTicks[observedTicks.length - 1]).toBe(10);
+
+    unsubscribe();
+    unmount();
+  });
 });

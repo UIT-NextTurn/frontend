@@ -1516,7 +1516,7 @@ describe('CounterConsole', () => {
 
   it('renders a live serving timer that turns amber at 100% and crimson at 150%', async () => {
     jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-12-20T10:00:00.000Z'));
+    jest.setSystemTime(new Date('2026-12-20T09:59:59.000Z'));
     mockedFetchServices.mockResolvedValue([
       { ...services[0]!, standardDuration: 1 },
       ...services.slice(1),
@@ -2912,5 +2912,145 @@ describe('CounterConsole', () => {
       expect(politeRegion).toHaveTextContent('Đã chọn phiếu C-001');
     });
     expect(politeRegion?.textContent).toBe('Đã chọn phiếu C-001');
+  });
+
+  it('isolates per-second serving and countdown ticks, pauses hidden-tab timers, and syncs on return to visible', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T10:00:00.000Z'));
+
+    let visibility: DocumentVisibilityState = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [],
+        servingTickets: [
+          makeTicket({
+            id: 't-serve-1',
+            ticketCode: 'C-001',
+            status: 'SERVING',
+            counterStaffId: 'cs-1',
+            counterStaffName: 'Lê Minh',
+            providerName: 'Bác sĩ Lan',
+            version: 7,
+            servedAt: '2026-12-20 09:59:30',
+          }),
+        ],
+        completedTickets: [],
+      },
+    });
+    mockedFetchSnapshot.mockImplementation(async (serviceId) => ({
+      ...currentSnapshot,
+      serverTimeUtc: new Date(Date.now()).toISOString(),
+      board: {
+        ...currentSnapshot.board,
+        serviceId: serviceId ?? currentSnapshot.board.serviceId,
+        waitingTickets: [...currentSnapshot.board.waitingTickets],
+        callingTickets: [...currentSnapshot.board.callingTickets],
+        servingTickets: [...currentSnapshot.board.servingTickets],
+        completedTickets: [...currentSnapshot.board.completedTickets],
+      },
+      appointments: [...currentSnapshot.appointments],
+      tickets: [...currentSnapshot.tickets],
+    }));
+
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+
+    expect(screen.getByTestId('refresh-countdown')).toHaveTextContent('Làm mới sau 10s');
+    expect(screen.getByTestId('serving-elapsed-t-serve-1')).toHaveTextContent('00:30');
+
+    // Advance 3 seconds while visible: both leaf timers tick every second
+    for (let second = 0; second < 3; second += 1) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+    }
+    expect(screen.getByTestId('refresh-countdown')).toHaveTextContent('Làm mới sau 7s');
+    expect(screen.getByTestId('serving-elapsed-t-serve-1')).toHaveTextContent('00:33');
+    expect(mockedFetchSnapshot).toHaveBeenCalledTimes(1);
+
+    // Hide tab for 10 seconds: timers pause and no background polling occurs
+    visibility = 'hidden';
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    for (let second = 0; second < 10; second += 1) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+    }
+    expect(screen.getByTestId('refresh-countdown')).toHaveTextContent('Làm mới sau 7s');
+    expect(screen.getByTestId('serving-elapsed-t-serve-1')).toHaveTextContent('00:33');
+    expect(mockedFetchSnapshot).toHaveBeenCalledTimes(1);
+
+    // Return to visible: timers sync immediately and snapshot refetches
+    visibility = 'visible';
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByTestId('refresh-countdown')).toHaveTextContent('Làm mới sau 10s');
+    expect(screen.getByTestId('serving-elapsed-t-serve-1')).toHaveTextContent('00:43');
+    expect(mockedFetchSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it('unlocks the Vắng mặt button promptly when a CALLING ticket reaches the 3-minute gate', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T10:02:55.000Z'));
+
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        waitingTickets: [],
+        callingTickets: [
+          makeTicket({
+            id: 't-call-1',
+            ticketCode: 'B-001',
+            status: 'CALLING',
+            counterStaffId: 'cs-1',
+            version: 4,
+            recallCount: 0,
+            calledAt: '2026-12-20 10:00:00',
+          }),
+        ],
+        servingTickets: [],
+        completedTickets: [],
+      },
+    });
+    mockedFetchSnapshot.mockImplementation(async (serviceId) => ({
+      ...currentSnapshot,
+      serverTimeUtc: new Date(Date.now()).toISOString(),
+      board: {
+        ...currentSnapshot.board,
+        serviceId: serviceId ?? currentSnapshot.board.serviceId,
+        waitingTickets: [...currentSnapshot.board.waitingTickets],
+        callingTickets: [...currentSnapshot.board.callingTickets],
+        servingTickets: [...currentSnapshot.board.servingTickets],
+        completedTickets: [...currentSnapshot.board.completedTickets],
+      },
+      appointments: [...currentSnapshot.appointments],
+      tickets: [...currentSnapshot.tickets],
+    }));
+
+    renderConsole();
+    const card = await screen.findByTestId('calling-card-t-call-1');
+    const noShowButton = within(card).getByRole('button', { name: 'Vắng mặt' });
+    expect(noShowButton).toHaveAttribute('aria-disabled', 'true');
+
+    // Advance 5.1s (well before the 15s coarse clock tick) -> targeted unlock fires
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(5_100);
+    });
+    expect(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', { name: 'Vắng mặt' })
+    ).not.toHaveAttribute('aria-disabled', 'true');
   });
 });

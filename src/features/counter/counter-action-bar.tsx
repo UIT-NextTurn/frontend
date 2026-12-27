@@ -1,7 +1,7 @@
 'use client';
 
 import { Loader2, Megaphone } from 'lucide-react';
-import { useRef } from 'react';
+import { memo, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useStickyHeightToken } from '@/lib/a11y/use-sticky-height-token';
@@ -23,7 +23,7 @@ export interface CounterActionBarProps {
  * primary `Gọi số tiếp theo` action accessible regardless of Kanban column
  * height while surfacing queue readiness and shortcut hints.
  */
-export function CounterActionBar({
+export const CounterActionBar = memo(function CounterActionBar({
   waitingCount,
   eligibleWaitingCount,
   canCallNext,
@@ -103,4 +103,4 @@ export function CounterActionBar({
       </div>
     </div>
   );
-}
+});

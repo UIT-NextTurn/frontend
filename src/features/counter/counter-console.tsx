@@ -81,15 +81,20 @@ import {
 } from './counter-snapshot.schema';
 import {
   MULTI_SERVING_COMPLETE_MESSAGE,
+  NO_SHOW_GATE_DURATION_MS,
+  NO_SHOW_GATE_RECALL_COUNT,
   evaluateNoShowGate,
   isNoShowUnlocked,
+  parseCounterTimestampMs,
 } from './counter-workstation-timing';
 import { useCounterSnapshot } from './use-counter-snapshot';
 
 const EMPTY_TICKETS: CounterBoardTicket[] = [];
 const EMPTY_APPOINTMENTS: CounterSnapshot['appointments'] = [];
 const EMPTY_FULL_TICKETS: CounterSnapshot['tickets'] = [];
+const EMPTY_SPECIALISTS: CounterSnapshot['board']['specialists'] = [];
 const EMPTY_CALL_LABELS: string[] = [];
+const COARSE_CLOCK_INTERVAL_MS = 15_000;
 const TOAST_DURATION_MS = 6_000;
 const CALLING_HIGHLIGHT_DURATION_MS = 2_500;
 
@@ -148,7 +153,8 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     isMutationInFlight,
     error: snapshotError,
     sessionExpired,
-    countdownSeconds,
+    subscribeCountdown,
+    getCountdownSeconds,
     serverClockOffsetMs,
     refresh,
     markSessionExpired,
@@ -207,13 +213,45 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   }, []);
 
   useEffect(() => {
+    let timerId: number | null = null;
+
     const updateClock = () => {
       setClientNowMs(Date.now());
     };
-    updateClock();
-    const timerId = window.setInterval(updateClock, 1_000);
-    return () => {
+
+    const startInterval = () => {
+      if (timerId !== null) {
+        return;
+      }
+      timerId = window.setInterval(updateClock, COARSE_CLOCK_INTERVAL_MS);
+    };
+
+    const stopInterval = () => {
+      if (timerId === null) {
+        return;
+      }
       window.clearInterval(timerId);
+      timerId = null;
+    };
+
+    const handleVisibilityChange = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        updateClock();
+        startInterval();
+      } else {
+        stopInterval();
+      }
+    };
+
+    updateClock();
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      startInterval();
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      stopInterval();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 
@@ -410,18 +448,72 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     [callingTickets, servingTickets, localClaim]
   );
 
-  const specialists = useMemo(() => snapshot?.board.specialists ?? [], [snapshot]);
+  const specialists = useMemo(() => snapshot?.board.specialists ?? EMPTY_SPECIALISTS, [snapshot]);
   const serverNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, clientNowMs);
-  const reservationEvaluation = evaluateCounterReservations({
-    appointments: snapshot?.appointments ?? EMPTY_APPOINTMENTS,
-    services,
-    tickets: snapshot?.tickets ?? EMPTY_FULL_TICKETS,
-    nowMs: serverNowMs,
-  });
+  const snapshotAppointments = snapshot?.appointments ?? EMPTY_APPOINTMENTS;
+  const snapshotTickets = snapshot?.tickets ?? EMPTY_FULL_TICKETS;
+  const reservationEvaluation = useMemo(
+    () =>
+      evaluateCounterReservations({
+        appointments: snapshotAppointments,
+        services,
+        tickets: snapshotTickets,
+        nowMs: serverNowMs,
+      }),
+    [snapshotAppointments, services, snapshotTickets, serverNowMs]
+  );
   const isDockOverrideLocked = useMemo(
     () => findAppointedCallingTicket(callingTickets, localClaim) !== null,
     [callingTickets, localClaim]
   );
+
+  // Schedule a targeted clock sync when any locked CALLING ticket reaches its
+  // 3-minute no-show unlock threshold while the tab is visible.
+  useEffect(() => {
+    let unlockTimerId: number | null = null;
+
+    const clearUnlockTimer = () => {
+      if (unlockTimerId !== null) {
+        window.clearTimeout(unlockTimerId);
+        unlockTimerId = null;
+      }
+    };
+
+    const scheduleNextUnlock = () => {
+      clearUnlockTimer();
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      const adjustedNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now());
+      let earliestRemainingMs = Number.POSITIVE_INFINITY;
+      for (const ticket of callingTickets) {
+        if ((ticket.recallCount ?? 0) >= NO_SHOW_GATE_RECALL_COUNT) {
+          continue;
+        }
+        const calledAtMs = parseCounterTimestampMs(ticket.calledAt);
+        if (calledAtMs === null) {
+          continue;
+        }
+        const remainingMs = calledAtMs + NO_SHOW_GATE_DURATION_MS - adjustedNowMs;
+        if (remainingMs > 0 && remainingMs < earliestRemainingMs) {
+          earliestRemainingMs = remainingMs;
+        }
+      }
+      if (Number.isFinite(earliestRemainingMs)) {
+        unlockTimerId = window.setTimeout(() => {
+          unlockTimerId = null;
+          setClientNowMs(Date.now());
+        }, earliestRemainingMs + 50);
+      }
+    };
+
+    scheduleNextUnlock();
+    document.addEventListener('visibilitychange', scheduleNextUnlock);
+    return () => {
+      clearUnlockTimer();
+      document.removeEventListener('visibilitychange', scheduleNextUnlock);
+    };
+  }, [callingTickets, serverClockOffsetMs]);
 
   const evaluateReservationsAtActionTime = useCallback(() => {
     return evaluateCounterReservations({
@@ -729,6 +821,10 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     announce,
   ]);
 
+  const handleCallNextClick = useCallback(() => {
+    void handleCallNext();
+  }, [handleCallNext]);
+
   const handleTicketTransition = useCallback(
     async (
       ticket: CounterBoardTicket,
@@ -1029,7 +1125,8 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         shortcutsEnabled={shortcutsEnabled}
         onToggleShortcuts={handleToggleShortcuts}
         spotlight={spotlight}
-        countdownSeconds={countdownSeconds}
+        subscribeCountdown={subscribeCountdown}
+        getCountdownSeconds={getCountdownSeconds}
         isRefreshing={isRefreshing}
         onRefresh={refresh}
       />
@@ -1079,6 +1176,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                     isBusy={isMutationInFlight}
                     pendingAction={pendingAction}
                     serverNowMs={serverNowMs}
+                    serverClockOffsetMs={serverClockOffsetMs}
                     onRecall={handleRecall}
                     onServe={handleServe}
                     onComplete={handleComplete}
@@ -1088,7 +1186,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                     selectedServingTicketId={activeSelectedServingTicketId}
                     onSelectServingTicket={handleSelectServingTicket}
                     services={services}
-                    fullTickets={snapshot?.tickets ?? EMPTY_FULL_TICKETS}
+                    fullTickets={snapshotTickets}
                     autoCompletionEnabled={autoCompletionEnabled}
                     shortcutsEnabled={shortcutsEnabled}
                   />
@@ -1117,9 +1215,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
           isBusy={isMutationInFlight}
           isCallNextPending={pendingAction?.type === 'call-next'}
           shortcutsEnabled={shortcutsEnabled}
-          onCallNext={() => {
-            void handleCallNext();
-          }}
+          onCallNext={handleCallNextClick}
         />
       )}
 

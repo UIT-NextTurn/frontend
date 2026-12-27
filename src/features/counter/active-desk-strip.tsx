@@ -1,7 +1,15 @@
 'use client';
 
 import { Keyboard, RefreshCw } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import {
+  memo,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,8 +19,38 @@ import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import { MAX_CALL_LABEL_LENGTH, type CounterLocalClaim } from './counter-queue-storage';
 import { resolveActiveCallingTicket } from './counter-service-point-dispatch';
 import type { CounterBoardTicket, CounterService } from './counter-snapshot.schema';
+import { COUNTER_REFRESH_INTERVAL_SECONDS } from './use-counter-snapshot';
 import { useStickyHeightToken } from '@/lib/a11y/use-sticky-height-token';
 import { cn } from '@/lib/utils';
+
+const NOOP_SUBSCRIBE = () => () => {};
+
+interface RefreshCountdownLabelProps {
+  countdownSeconds?: number;
+  subscribeCountdown?: (onStoreChange: () => void) => () => void;
+  getCountdownSeconds?: () => number;
+}
+
+function RefreshCountdownLabel({
+  countdownSeconds = COUNTER_REFRESH_INTERVAL_SECONDS,
+  subscribeCountdown,
+  getCountdownSeconds,
+}: RefreshCountdownLabelProps) {
+  const liveCountdownSeconds = useSyncExternalStore(
+    subscribeCountdown ?? NOOP_SUBSCRIBE,
+    getCountdownSeconds ?? (() => countdownSeconds),
+    () => countdownSeconds
+  );
+
+  return (
+    <span
+      data-testid="refresh-countdown"
+      className="font-tabular whitespace-nowrap font-mono text-xs text-nt-ink-muted"
+    >
+      Làm mới sau {liveCountdownSeconds}s
+    </span>
+  );
+}
 
 const SHORTCUT_LEGEND = [
   { keys: COUNTER_SHORTCUT_KEYS.callNext, label: 'Gọi số tiếp theo' },
@@ -73,7 +111,9 @@ export interface ActiveDeskStripProps {
   shortcutsEnabled?: boolean;
   onToggleShortcuts?: () => void;
   spotlight: ActiveDeskSpotlight | null;
-  countdownSeconds: number;
+  countdownSeconds?: number;
+  subscribeCountdown?: (onStoreChange: () => void) => () => void;
+  getCountdownSeconds?: () => number;
   isRefreshing: boolean;
   onRefresh: () => void;
 }
@@ -84,7 +124,7 @@ export interface ActiveDeskStripProps {
  * popover trigger, active ticket spotlight, and the shared 10-second refresh
  * countdown with a manual refresh control.
  */
-export function ActiveDeskStrip({
+export const ActiveDeskStrip = memo(function ActiveDeskStrip({
   services,
   selectedServiceId,
   onServiceChange,
@@ -99,6 +139,8 @@ export function ActiveDeskStrip({
   onToggleShortcuts,
   spotlight,
   countdownSeconds,
+  subscribeCountdown,
+  getCountdownSeconds,
   isRefreshing,
   onRefresh,
 }: ActiveDeskStripProps) {
@@ -383,12 +425,11 @@ export function ActiveDeskStrip({
       ) : null}
 
       <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
-        <span
-          data-testid="refresh-countdown"
-          className="font-tabular whitespace-nowrap font-mono text-xs text-nt-ink-muted"
-        >
-          Làm mới sau {countdownSeconds}s
-        </span>
+        <RefreshCountdownLabel
+          countdownSeconds={countdownSeconds}
+          subscribeCountdown={subscribeCountdown}
+          getCountdownSeconds={getCountdownSeconds}
+        />
         <Button
           variant="secondary"
           size="sm"
@@ -407,4 +448,4 @@ export function ActiveDeskStrip({
       </div>
     </div>
   );
-}
+});

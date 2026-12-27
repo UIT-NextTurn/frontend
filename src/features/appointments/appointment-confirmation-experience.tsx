@@ -76,6 +76,8 @@ export interface AppointmentConfirmationExperienceProps {
   onVerifyOtp?: EmailOtpSheetProps['onVerifyOtp'];
   onSendDelegatedOtp?: EmailOtpSheetProps['onSendOtp'];
   onVerifyDelegatedOtp?: EmailOtpSheetProps['onVerifyOtp'];
+  onBookAnother?: () => void;
+  onViewServices?: () => void;
 }
 
 /**
@@ -96,12 +98,15 @@ export function AppointmentConfirmationExperience({
   onVerifyOtp,
   onSendDelegatedOtp,
   onVerifyDelegatedOtp,
+  onBookAnother,
+  onViewServices,
 }: AppointmentConfirmationExperienceProps) {
   const queryClient = useQueryClient();
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [mutationNotice, setMutationNotice] = useState<'cancelled' | 'rescheduled' | null>(null);
   const isWidget = presentation === 'widget';
   const { isInsideShell } = useCustomerWebShell();
+  const widgetHomeHref = `/${encodeURIComponent(tenantSlug)}/widget`;
 
   const queryKey = appointmentConfirmationQueryKeys.detail(tenantSlug, appointmentCode);
   const confirmationQuery = useQuery<AppointmentConfirmationResult, Error>({
@@ -168,7 +173,23 @@ export function AppointmentConfirmationExperience({
           <p className="mt-2 text-sm text-nt-ink-muted">
             Không tìm thấy lịch hẹn phù hợp. Vui lòng kiểm tra lại mã lịch hẹn và số điện thoại.
           </p>
-          {isWidget ? null : (
+          {isWidget ? (
+            onViewServices || onBookAnother ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="default"
+                onClick={onViewServices ?? onBookAnother}
+                className="mt-4 min-h-[44px]"
+              >
+                Xem danh sách dịch vụ
+              </Button>
+            ) : (
+              <Button asChild variant="secondary" size="default" className="mt-4 min-h-[44px]">
+                <Link href={widgetHomeHref}>Xem danh sách dịch vụ</Link>
+              </Button>
+            )
+          ) : (
             <Link
               href={`/${encodeURIComponent(tenantSlug)}/appointments/lookup`}
               className="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-nt-tenant-brand-ink underline-offset-4 hover:underline"
@@ -296,7 +317,49 @@ export function AppointmentConfirmationExperience({
         actions={actions}
         renderActions={resolvedRenderActions}
       />
-      {isWidget || isInsideShell ? null : (
+      {isWidget ? (
+        <div className="mt-5 flex flex-col items-center gap-2">
+          {onBookAnother ? (
+            <Button
+              type="button"
+              variant="default"
+              size="lg"
+              onClick={onBookAnother}
+              className="min-h-[48px] w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
+            >
+              Đặt lịch hẹn khác
+            </Button>
+          ) : (
+            <Button
+              asChild
+              variant="default"
+              size="lg"
+              className="min-h-[48px] w-full bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
+            >
+              <Link href={widgetHomeHref}>Đặt lịch hẹn khác</Link>
+            </Button>
+          )}
+
+          {onViewServices ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="default"
+              onClick={onViewServices}
+              className="min-h-[44px] text-sm font-medium text-nt-ink-muted hover:text-nt-ink"
+            >
+              Xem danh sách dịch vụ
+            </Button>
+          ) : (
+            <Link
+              href={widgetHomeHref}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-nt-control px-4 text-sm font-medium text-nt-ink-muted underline-offset-4 hover:text-nt-ink hover:underline"
+            >
+              Xem danh sách dịch vụ
+            </Link>
+          )}
+        </div>
+      ) : isInsideShell ? null : (
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
           <Link
             href={`/${encodeURIComponent(tenantSlug)}/appointments/lookup`}

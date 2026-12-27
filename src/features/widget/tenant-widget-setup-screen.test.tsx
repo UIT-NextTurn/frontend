@@ -97,6 +97,13 @@ describe('TenantWidgetSetupScreen', () => {
     ).not.toBeInTheDocument();
     expect(screen.getAllByText('Chưa cấp phát').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Chưa có tên miền nào được cấp phép nhúng.')).toBeInTheDocument();
+    expect(screen.queryByTestId('widget-iframe-snippet')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sao chép mã nhúng' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Chưa có mã nhúng khả dụng. Vui lòng liên hệ bộ phận hỗ trợ nền tảng để kích hoạt tích hợp tiện ích.'
+      )
+    ).toBeInTheDocument();
   });
 
   it('copies widgetApiKey and iframe markup via navigator.clipboard and announces status', async () => {

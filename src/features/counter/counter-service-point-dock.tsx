@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -29,7 +29,7 @@ export interface CounterServicePointDockProps {
  * Workstation. Lists `specialists: SpecialistLoadResponse[]` with availability,
  * reservation badges, and ADR-0004 dispatch selection.
  */
-export function CounterServicePointDock({
+export const CounterServicePointDock = memo(function CounterServicePointDock({
   specialists,
   evaluation,
   selectedProviderId,
@@ -214,4 +214,4 @@ export function CounterServicePointDock({
       ) : null}
     </aside>
   );
-}
+});
