@@ -1,7 +1,6 @@
 import type { CounterBoardTicket } from './counter-snapshot.schema';
 import {
   getFocusedServingTicketId,
-  isEditableShortcutTarget,
   isInteractiveShortcutTarget,
   resolveCounterShortcut,
   resolveServingShortcutTarget,
@@ -43,28 +42,6 @@ function makeTicket(overrides: Partial<CounterBoardTicket> = {}): CounterBoardTi
 describe('counter keyboard shortcuts', () => {
   afterEach(() => {
     document.body.innerHTML = '';
-  });
-
-  it('treats input, textarea, select, and contenteditable descendants as editable targets', () => {
-    expect(isEditableShortcutTarget(null)).toBe(false);
-    expect(isEditableShortcutTarget(window)).toBe(false);
-
-    const div = document.createElement('div');
-    expect(isEditableShortcutTarget(div)).toBe(false);
-
-    for (const tag of ['input', 'textarea', 'select']) {
-      const element = document.createElement(tag);
-      document.body.appendChild(element);
-      expect(isEditableShortcutTarget(element)).toBe(true);
-    }
-
-    const editor = document.createElement('div');
-    editor.setAttribute('contenteditable', 'true');
-    const child = document.createElement('span');
-    editor.appendChild(child);
-    document.body.appendChild(editor);
-    expect(isEditableShortcutTarget(editor)).toBe(true);
-    expect(isEditableShortcutTarget(child)).toBe(true);
   });
 
   it('treats interactive controls as targets that own native keyboard activation', () => {

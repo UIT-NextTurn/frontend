@@ -34,18 +34,6 @@ export interface CounterRefreshState {
   serverClockOffsetMs: number | null;
 }
 
-export const INITIAL_COUNTER_REFRESH_STATE: CounterRefreshState = {
-  snapshot: null,
-  services: EMPTY_SERVICES,
-  servicesError: null,
-  isRefreshing: false,
-  isMutationInFlight: false,
-  error: null,
-  sessionExpired: false,
-  countdownSeconds: COUNTER_REFRESH_INTERVAL_SECONDS,
-  serverClockOffsetMs: null,
-};
-
 export interface CounterSnapshotCoordinatorResult extends CounterRefreshState {
   refresh: () => void;
   markSessionExpired: () => void;

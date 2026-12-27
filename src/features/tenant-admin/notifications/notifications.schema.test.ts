@@ -1,5 +1,4 @@
 import {
-  APPLIED_NOTIFICATION_TEMPLATE_CODES,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_DELIVERY_STATUSES,
   NOTIFICATION_DOMAIN_ERROR_MESSAGES,
@@ -12,16 +11,9 @@ import {
 } from './notifications.schema';
 
 describe('notification schemas', () => {
-  it('exposes the six built-in template codes and the five applied templates', () => {
+  it('exposes the six built-in template codes, subject templates, channels, and delivery statuses', () => {
     expect(NOTIFICATION_TEMPLATE_CODES).toEqual([
       'APT_CONFIRMATION',
-      'APT_REMINDER_24H',
-      'APT_REMINDER_1H',
-      'APPROACHING_TURN_ALERT',
-      'TICKET_CALLED_ALERT',
-      'FEEDBACK_SURVEY',
-    ]);
-    expect(APPLIED_NOTIFICATION_TEMPLATE_CODES).toEqual([
       'APT_REMINDER_24H',
       'APT_REMINDER_1H',
       'APPROACHING_TURN_ALERT',

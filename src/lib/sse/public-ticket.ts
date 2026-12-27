@@ -41,11 +41,6 @@ export const terminalTicketStatusSchema = z.enum(TERMINAL_TICKET_STATUSES);
 
 export type TerminalTicketStatus = z.infer<typeof terminalTicketStatusSchema>;
 
-/** Narrows an arbitrary value to a Public Queue Ticket status. */
-export function isPublicTicketStatus(value: unknown): value is PublicTicketStatus {
-  return publicTicketStatusSchema.safeParse(value).success;
-}
-
 /** Reports whether a Queue Ticket status ends the stream. */
 export function isTerminalTicketStatus(value: unknown): value is TerminalTicketStatus {
   return terminalTicketStatusSchema.safeParse(value).success;

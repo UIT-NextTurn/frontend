@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { bookingErrorMessageForCode, mapBookingBackendError } from './booking-bff-errors';
+import { mapBookingBackendError } from './booking-bff-errors';
 
 const INTERNAL_CODE_PATTERN =
   /\b(?:SYS|AUTH|TENANT|STF|SVC|CAL|APPT|TICKET|QUEUE|COUNTER|CHECKIN|FEEDBACK|NOTIF|DASH|ADMIN)_\d{3}\b/;
@@ -39,7 +39,6 @@ describe('booking-bff-errors', () => {
       expect(mapped.errorCode).toBe(errorCode);
       expect(mapped.message.toLowerCase()).toContain(expectedSnippet.toLowerCase());
       expect(mapped.message).not.toMatch(INTERNAL_CODE_PATTERN);
-      expect(bookingErrorMessageForCode(errorCode)).toBe(mapped.message);
     }
   );
 

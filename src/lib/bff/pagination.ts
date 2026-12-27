@@ -106,13 +106,6 @@ export function clampPage(page: unknown, totalPages: unknown): number {
 }
 
 /**
- * Converts the 1-based UI/URL page into the 0-based backend page.
- */
-export function toBackendPage(page: unknown): number {
-  return normalizePageNumber(page) - 1;
-}
-
-/**
  * Resolves client pagination input into UI and backend page values.
  */
 export function resolvePageRequest(input: { page?: unknown; size?: unknown }): PageRequest {

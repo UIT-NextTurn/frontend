@@ -7,7 +7,6 @@ import {
   normalizePageSize,
   normalizePaginatedResult,
   resolvePageRequest,
-  toBackendPage,
 } from './pagination';
 
 const itemSchema = z.object({ id: z.string() });
@@ -19,9 +18,6 @@ describe('page request translation', () => {
       size: 50,
       backendPage: 1,
     });
-    expect(toBackendPage(1)).toBe(0);
-    expect(toBackendPage('4')).toBe(3);
-    expect(toBackendPage(0)).toBe(0);
   });
 
   it('defaults missing or malformed page values to page 1', () => {

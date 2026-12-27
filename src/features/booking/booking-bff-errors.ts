@@ -77,14 +77,6 @@ const BOOKING_DOMAIN_ERROR_CATALOG: Record<string, { status: number; message: st
 };
 
 /**
- * Resolves plain Vietnamese copy for a booking or calendar error code without
- * exposing internal codes to end users.
- */
-export function bookingErrorMessageForCode(errorCode: string): string | undefined {
-  return BOOKING_DOMAIN_ERROR_CATALOG[errorCode]?.message;
-}
-
-/**
  * Maps backend appointment and slot errors onto safe Vietnamese recovery
  * envelopes while preserving `SYS_002` field errors and `Retry-After`.
  */

@@ -6,10 +6,8 @@ import {
   CUSTOMER_LEDGER_MAX_ENTRIES,
   CUSTOMER_LEDGER_STORAGE_KEY,
   clearAllCustomerLedger,
-  clearLedgerScope,
   readLedgerEntries,
   recordLedgerEntry,
-  removeLedgerEntry,
   syncVerifiedAppointmentToLedger,
   type CustomerLedgerEntry,
 } from './customer-ledger';
@@ -167,18 +165,11 @@ describe('customer-ledger (nt.ledger.v1)', () => {
     expect(entries[0]?.slotStart).toBe('10:00:00');
   });
 
-  it('supports removing a single entry, clearing one scope, clearing all scopes, and handling corrupt JSON', () => {
+  it('supports clearing all scopes and handling corrupt JSON', () => {
     const now = new Date('2026-12-11T12:00:00.000Z');
     recordLedgerEntry('scope-a', makeEntry({ appointmentCode: 'APT-A1' }), { now });
     recordLedgerEntry('scope-a', makeEntry({ appointmentCode: 'APT-A2' }), { now });
     recordLedgerEntry('scope-b', makeEntry({ appointmentCode: 'APT-B1' }), { now });
-
-    removeLedgerEntry('scope-a', 'APT-A1');
-    expect(readLedgerEntries('scope-a', { now }).map((e) => e.appointmentCode)).toEqual(['APT-A2']);
-
-    clearLedgerScope('scope-a');
-    expect(readLedgerEntries('scope-a', { now })).toEqual([]);
-    expect(readLedgerEntries('scope-b', { now })).toHaveLength(1);
 
     clearAllCustomerLedger();
     expect(window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY)).toBeNull();
@@ -208,7 +199,6 @@ describe('customer-ledger (nt.ledger.v1)', () => {
 
     expect(readLedgerEntries('scope-a', { storage: throwingStorage })).toEqual([]);
     expect(recordLedgerEntry('scope-a', makeEntry(), { storage: throwingStorage })).toEqual([]);
-    expect(() => clearLedgerScope('scope-a', { storage: throwingStorage })).not.toThrow();
     expect(() => clearAllCustomerLedger({ storage: throwingStorage })).not.toThrow();
   });
 

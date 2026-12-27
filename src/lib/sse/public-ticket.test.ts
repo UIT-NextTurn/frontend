@@ -7,7 +7,6 @@ import {
   buildPublicTicketStreamUrl,
   createPublicTicketRecoveryPolicy,
   fetchPublicTicketSnapshot,
-  isPublicTicketStatus,
   isTerminalTicketStatus,
   readPublicTicketSnapshot,
   readPublicTicketSnapshotFromRestPayload,
@@ -99,18 +98,6 @@ describe('PUBLIC_TICKET_STREAM_EVENT_NAMES', () => {
       'TICKET_NO_SHOW',
       'queue-progress',
     ]);
-  });
-});
-
-describe('isPublicTicketStatus', () => {
-  it('accepts only the five contract statuses', () => {
-    for (const status of ['WAITING', 'CALLING', 'SERVING', 'COMPLETED', 'NO_SHOW']) {
-      expect(isPublicTicketStatus(status)).toBe(true);
-    }
-
-    for (const status of ['CANCELLED', 'waiting', '', null, undefined, 42]) {
-      expect(isPublicTicketStatus(status)).toBe(false);
-    }
   });
 });
 

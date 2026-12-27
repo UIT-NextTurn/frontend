@@ -26,17 +26,6 @@ const EDITABLE_SHORTCUT_SELECTOR = 'input, textarea, select, [contenteditable]';
 const INTERACTIVE_SHORTCUT_SELECTOR = `${EDITABLE_SHORTCUT_SELECTOR}, button, a[href], summary, [role='button'], [role='tab'], [role='link'], [role='menuitem'], [role='checkbox'], [role='switch'], [role='option'], [role='radio']`;
 
 /**
- * Returns true when the target is one of the editable elements that must
- * suppress single-key workstation shortcuts.
- */
-export function isEditableShortcutTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) {
-    return false;
-  }
-  return target.closest(EDITABLE_SHORTCUT_SELECTOR) !== null;
-}
-
-/**
  * Returns true when the target is an interactive control that owns its own
  * keyboard activation semantics (for example Space/Enter on buttons or links),
  * so global workstation shortcuts must not hijack it.

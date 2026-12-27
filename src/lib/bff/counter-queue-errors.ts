@@ -1,11 +1,8 @@
 import type { NextResponse } from 'next/server';
 
-import type { MapBackendErrorInput, MappedBackendError } from '@/lib/bff/envelope';
+import type { MapBackendErrorInput } from '@/lib/bff/envelope';
 
-import {
-  buildCounterDomainErrorResponse,
-  mapCounterDomainErrorEnvelope,
-} from './counter-domain-errors';
+import { buildCounterDomainErrorResponse } from './counter-domain-errors';
 
 /**
  * Queue-specific Vietnamese recovery copy mapped from Counter Queue FSM error
@@ -26,15 +23,6 @@ export const COUNTER_QUEUE_ERROR_MESSAGES: Record<string, string> = {
   SYS_002: 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại các trường được đánh dấu.',
   SYS_006: 'Thông tin lọc hoặc tham số không hợp lệ. Vui lòng kiểm tra lại và thử lại.',
 };
-
-/**
- * Maps a failed Counter Queue BFF proxy call into a plain Vietnamese recovery
- * error. Raw error codes stay in the machine `errorCode` field only; UI-facing
- * messages and field errors are rewritten and stripped of raw codes.
- */
-export function mapCounterQueueErrorEnvelope(input: MapBackendErrorInput): MappedBackendError {
-  return mapCounterDomainErrorEnvelope(input, COUNTER_QUEUE_ERROR_MESSAGES);
-}
 
 /**
  * Builds the BFF JSON error response for Counter Queue reads and transitions.
