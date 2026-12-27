@@ -551,7 +551,7 @@ export function WidgetShell({
     state.phase === 'blocked'
   ) {
     content = (
-      <main className="bg-nt-customer-canvas px-3 py-4">
+      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
         <div className="mx-auto w-full max-w-[640px]">
           <Card className="border-nt-crimson-border bg-nt-customer-card p-5">
             <Alert variant="destructive">
@@ -599,7 +599,7 @@ export function WidgetShell({
     }
   } else if (state.phase === 'timeout') {
     content = (
-      <main className="bg-nt-customer-canvas px-3 py-4">
+      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
         <div className="mx-auto w-full max-w-[640px] space-y-4">
           <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
             <Alert variant="destructive">
@@ -660,7 +660,7 @@ export function WidgetShell({
     );
   } else if (state.phase === 'logged_out') {
     content = (
-      <main className="bg-nt-customer-canvas px-3 py-4">
+      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
         <div className="mx-auto w-full max-w-[640px]">
           <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
             <Alert>
@@ -684,7 +684,7 @@ export function WidgetShell({
     );
   } else if (state.phase === 'error') {
     content = (
-      <main className="bg-nt-customer-canvas px-3 py-4">
+      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
         <div className="mx-auto w-full max-w-[640px]">
           <Alert variant="destructive" className="space-y-3">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -710,7 +710,7 @@ export function WidgetShell({
     );
   } else {
     content = (
-      <main className="bg-nt-customer-canvas px-3 py-4">
+      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
         <div
           role="status"
           aria-live="polite"

@@ -1554,6 +1554,7 @@ describe('WidgetShell', () => {
       renderWidgetShell();
 
       // 1. connecting phase
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(180);
       expect(getResizeHeights()).toEqual([180]);
 
@@ -1562,6 +1563,7 @@ describe('WidgetShell', () => {
         jest.advanceTimersByTime(8000);
       });
       jest.useRealTimers();
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(260);
       expect(getResizeHeights()).toEqual([180, 260]);
 
@@ -1594,6 +1596,7 @@ describe('WidgetShell', () => {
         );
       });
       await screen.findByText('Temporary error');
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(240);
       expect(getResizeHeights()).toEqual([180, 260, 540, 240]);
 
@@ -1627,6 +1630,7 @@ describe('WidgetShell', () => {
       );
       fireEvent.click(await screen.findByRole('button', { name: 'Complete mock booking' }));
       await screen.findByText('Đặt lịch thành công');
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(690);
       expect(getResizeHeights()).toEqual([180, 260, 540, 240, 690]);
 
@@ -1639,6 +1643,7 @@ describe('WidgetShell', () => {
         );
       });
       await screen.findByText('Đã đăng xuất phiên đặt lịch');
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(220);
       expect(getResizeHeights()).toEqual([180, 260, 540, 240, 690, 220]);
 
@@ -1667,6 +1672,7 @@ describe('WidgetShell', () => {
         );
       });
       await screen.findByText('Không thể nhúng tiện ích đặt lịch');
+      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(210);
       expect(getResizeHeights()).toEqual([180, 260, 540, 240, 690, 220, 210]);
     } finally {
