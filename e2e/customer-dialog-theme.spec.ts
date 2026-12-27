@@ -540,8 +540,27 @@ test.describe('Customer dialog scoped theme portal & token inheritance', () => {
     const changeServiceBtn = widgetFrame.getByRole('button', { name: /Đổi dịch vụ/i });
     await expect(changeServiceBtn).toBeVisible({ timeout: 15_000 });
 
-    // Let initial ResizeObserver settle before opening the modal.
-    await page.waitForTimeout(300);
+    // Wait for async booking directory and calendar availability queries to finish rendering
+    // so their layout updates do not fire NEXTTURN_WIDGET_RESIZE after the modal opens.
+    await expect(widgetFrame.getByRole('region', { name: 'Chọn ngày hẹn' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(widgetFrame.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(
+      0,
+      { timeout: 15_000 }
+    );
+    await changeServiceBtn.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    );
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    );
     const resizeCountBeforeModal = await page.evaluate(
       () => (window as unknown as { __resizeEvents: number[] }).__resizeEvents.length
     );
