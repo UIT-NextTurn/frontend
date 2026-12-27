@@ -2,8 +2,8 @@
 
 import { useId } from 'react';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { CardListSkeleton, KpiGridSkeleton } from '@/components/ui/skeleton';
 import { zeroFillHourlyBreakdown } from '@/features/tenant-admin/analytics/analytics-model';
@@ -16,6 +16,8 @@ export interface CancellationsTabProps {
   analytics: CancellationNoShowAnalytics | undefined;
   isLoading: boolean;
   errorMessage: string | null;
+  onRetry?: () => void;
+  isRetrying?: boolean;
 }
 
 function CancellationKpis({ analytics }: { analytics: CancellationNoShowAnalytics }) {
@@ -197,14 +199,23 @@ function ServiceBreakdownTable({ analytics }: { analytics: CancellationNoShowAna
 /**
  * Tab 1 (`Hủy lịch và vắng mặt`) visualising cancellation/no-show analytics.
  */
-export function CancellationsTab({ analytics, isLoading, errorMessage }: CancellationsTabProps) {
+export function CancellationsTab({
+  analytics,
+  isLoading,
+  errorMessage,
+  onRetry,
+  isRetrying,
+}: CancellationsTabProps) {
   const legendId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   if (errorMessage) {
     return (
-      <Alert variant="destructive" data-testid="cancellations-error">
-        <AlertDescription>{errorMessage}</AlertDescription>
-      </Alert>
+      <QueryErrorBanner
+        message={errorMessage}
+        onRetry={onRetry}
+        isRetrying={isRetrying}
+        data-testid="cancellations-error"
+      />
     );
   }
 

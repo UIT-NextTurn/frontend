@@ -39,6 +39,74 @@ describe('ReceptionPointsScreen', () => {
     },
   ];
 
+  it('renders QueryErrorBanner with inline retry for pointsQuery and qrQuery failures', async () => {
+    const user = userEvent.setup();
+    let pointsAttempts = 0;
+    let qrAttempts = 0;
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/reception-points') {
+        pointsAttempts += 1;
+        if (pointsAttempts === 1) {
+          return new Response(
+            JSON.stringify({ success: false, message: 'Lỗi tải điểm tiếp đón.' }),
+            { status: 500, headers: { 'content-type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ success: true, data: samplePoints }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/reception-points/rp-active/qr') {
+        qrAttempts += 1;
+        if (qrAttempts === 1) {
+          return new Response(JSON.stringify({ success: false, message: 'Lỗi tải mã QR.' }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              receptionPointId: 'rp-active',
+              pointCode: 'LOBBY-01',
+              pointName: 'Sảnh chính',
+              qrMode: 'DYNAMIC',
+              qrToken: 'tok-ok',
+              checkInUrl: 'https://booking.nextturn.vn/pk-alpha/check-in?token=tok-ok',
+              rotationSeconds: 60,
+              remainingSeconds: 40,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: { items: [], page: 1, size: 100, totalElements: 0, totalPages: 0 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    });
+
+    renderWithQuery(<ReceptionPointsScreen tenantSlug="pk-alpha" />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Lỗi tải điểm tiếp đón.');
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Sảnh chính')).toBeInTheDocument();
+    expect(pointsAttempts).toBe(2);
+
+    await user.click(screen.getByRole('button', { name: 'Xem QR Sảnh chính' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Lỗi tải mã QR.');
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByRole('button', { name: 'Sao chép đường dẫn' })).toBeInTheDocument();
+    expect(qrAttempts).toBe(2);
+  });
+
   it('never fetches GET .../qr for INACTIVE points, exposes zero edit/delete controls, and hides rotationSeconds for STATIC on create', async () => {
     const user = userEvent.setup();
     const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {

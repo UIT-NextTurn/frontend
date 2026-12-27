@@ -630,6 +630,49 @@ export function createMockTenantAdminRoutes(tenantState: TenantAdminMockState): 
         return true;
       }
 
+      if (request.method === 'POST' && pathName === '/api/v1/calendar/shifts') {
+        const body = await readJsonBody(request);
+        const staffId = typeof body.staffId === 'string' ? body.staffId : '';
+        const serviceId = typeof body.serviceId === 'string' ? body.serviceId : '';
+        const workDate = typeof body.workDate === 'string' ? body.workDate : '';
+        const shiftStart = typeof body.shiftStart === 'string' ? body.shiftStart : '08:00:00';
+        const shiftEnd = typeof body.shiftEnd === 'string' ? body.shiftEnd : '12:00:00';
+        const hasConflict = tenantState.shifts.some(
+          (item) =>
+            item.staffId === staffId &&
+            item.workDate === workDate &&
+            item.status === 'SCHEDULED' &&
+            item.shiftStart < shiftEnd &&
+            item.shiftEnd > shiftStart
+        );
+        if (hasConflict) {
+          writeJson(response, 409, {
+            success: false,
+            errorCode: 'CAL_010',
+            message: 'Shift time window overlaps an existing shift.',
+          });
+          return true;
+        }
+        const staffRecord = tenantState.staff.find((item) => item.id === staffId);
+        const serviceRecord = tenantState.services.find((item) => item.id === serviceId);
+        const created = {
+          id: `shift-created-${tenantState.shifts.length + 1}`,
+          staffId,
+          staffCode: staffRecord?.staffCode ?? 'SP-01',
+          staffFullName: staffRecord?.fullName ?? 'Điểm phục vụ',
+          serviceId,
+          serviceName: serviceRecord?.serviceName ?? 'Dịch vụ',
+          workDate,
+          shiftStart,
+          shiftEnd,
+          status: 'SCHEDULED' as const,
+          createdAt: new Date().toISOString(),
+        };
+        tenantState.shifts.push(created);
+        writeJson(response, 201, { success: true, data: [created] });
+        return true;
+      }
+
       if (request.method === 'GET' && pathName === '/api/v1/calendar/slots') {
         const serviceId = requestUrl.searchParams.get('serviceId');
         const workDate = requestUrl.searchParams.get('workDate');

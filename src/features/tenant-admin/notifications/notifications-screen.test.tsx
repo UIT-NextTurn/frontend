@@ -774,4 +774,50 @@ describe('NotificationsScreen', () => {
     expect(await screen.findByTestId('template-list-error')).toBeInTheDocument();
     expect(await screen.findByTestId('notification-logs-error')).toBeInTheDocument();
   });
+
+  it('retries failed template and delivery log queries via inline QueryErrorBanner buttons', async () => {
+    const user = userEvent.setup();
+    let templatesAttempts = 0;
+    let logsAttempts = 0;
+
+    installFetchMock({
+      templates: () => {
+        templatesAttempts += 1;
+        if (templatesAttempts === 1) {
+          return jsonResponse({ success: false, message: 'Lỗi tải mẫu thông báo.' }, 500);
+        }
+        return jsonResponse({ success: true, data: templateFixtures });
+      },
+      logs: () => {
+        logsAttempts += 1;
+        if (logsAttempts === 1) {
+          return jsonResponse({ success: false, message: 'Lỗi tải nhật ký gửi.' }, 500);
+        }
+        return jsonResponse({
+          success: true,
+          data: {
+            items: logFixtures,
+            page: 1,
+            size: 20,
+            totalElements: logFixtures.length,
+            totalPages: 1,
+            clamped: false,
+          },
+        });
+      },
+    });
+
+    renderScreen();
+
+    const templateError = await screen.findByTestId('template-list-error');
+    const logsError = await screen.findByTestId('notification-logs-error');
+
+    await user.click(within(templateError).getByRole('button', { name: 'Thử lại' }));
+    await user.click(within(logsError).getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByTestId('template-list')).toBeInTheDocument();
+    expect(await screen.findAllByTestId('notification-log-row')).toHaveLength(2);
+    expect(templatesAttempts).toBe(2);
+    expect(logsAttempts).toBe(2);
+  });
 });

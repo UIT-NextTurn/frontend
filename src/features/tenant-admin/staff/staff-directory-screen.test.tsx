@@ -520,4 +520,32 @@ describe('StaffDirectoryScreen', () => {
       );
     });
   });
+
+  it('renders QueryErrorBanner with inline retry on staff fetch failure and recovers', async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+
+    jest.spyOn(global, 'fetch').mockImplementation(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response(
+          JSON.stringify({ success: false, message: 'Không thể tải danh sách nhân sự.' }),
+          { status: 500, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify(sampleStaffResponse), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    renderWithProviders(<StaffDirectoryScreen tenantSlug="pk-alpha" />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không thể tải danh sách nhân sự.');
+
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
 });

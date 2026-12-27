@@ -153,6 +153,10 @@ export function CancelShiftDialog({
       variant={cancelSys005Fallback ? 'warning' : 'destructive'}
       isPending={cancelShiftMutation.isPending}
       errorMessage={effectiveError}
+      onErrorRetry={
+        daySlotsQuery.isError && !cancelError ? () => void daySlotsQuery.refetch() : undefined
+      }
+      isErrorRetrying={daySlotsQuery.isFetching}
     />
   );
 }

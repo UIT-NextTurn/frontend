@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
@@ -689,5 +689,42 @@ describe('TenantFeedbackScreen', () => {
 
     expect(await screen.findByTestId('feedback-summary-error')).toBeInTheDocument();
     expect(await screen.findByTestId('feedback-list-error')).toBeInTheDocument();
+  });
+
+  it('retries failed summary and list queries via inline QueryErrorBanner buttons', async () => {
+    const user = userEvent.setup();
+    let summaryAttempts = 0;
+    let listAttempts = 0;
+
+    installFetchMock({
+      summary: () => {
+        summaryAttempts += 1;
+        if (summaryAttempts === 1) {
+          return jsonResponse({ success: false, message: 'Lỗi tải tổng hợp đánh giá.' }, 500);
+        }
+        return jsonResponse({ success: true, data: sampleSummary });
+      },
+      list: () => {
+        listAttempts += 1;
+        if (listAttempts === 1) {
+          return jsonResponse({ success: false, message: 'Lỗi tải danh sách đánh giá.' }, 500);
+        }
+        return jsonResponse({ success: true, data: sampleList });
+      },
+    });
+
+    renderScreen();
+
+    const summaryError = await screen.findByTestId('feedback-summary-error');
+    const listError = await screen.findByTestId('feedback-list-error');
+
+    await user.click(within(summaryError).getByRole('button', { name: 'Thử lại' }));
+    await user.click(within(listError).getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByTestId('feedback-summary-total')).toBeInTheDocument();
+    expect(screen.queryByTestId('feedback-summary-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('feedback-list-error')).not.toBeInTheDocument();
+    expect(summaryAttempts).toBe(2);
+    expect(listAttempts).toBe(2);
   });
 });

@@ -130,4 +130,36 @@ describe('IdpSettingsScreen', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByRole('region', { name: /Có \d+ lỗi cần kiểm tra/ })).toBeInTheDocument();
   });
+
+  it('renders QueryErrorBanner with inline retry when loading IdP config fails and recovers', async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+
+    jest.spyOn(global, 'fetch').mockImplementation(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response(JSON.stringify({ success: false, message: 'Lỗi tải cấu hình IdP.' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({ success: true, data: { configured: false, config: null } }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }
+      );
+    });
+
+    renderWithQuery(<IdpSettingsScreen tenantSlug="pk-alpha" />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Lỗi tải cấu hình IdP.');
+
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Chưa cấu hình nhà cung cấp danh tính')).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
 });

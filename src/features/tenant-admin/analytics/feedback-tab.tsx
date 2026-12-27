@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { CardListSkeleton, KpiGridSkeleton } from '@/components/ui/skeleton';
 import type { FeedbackTrendAnalytics } from '@/features/tenant-admin/analytics/analytics.schema';
 import { CsatTrendChart } from '@/features/tenant-admin/analytics/feedback-charts';
@@ -15,6 +15,8 @@ export interface FeedbackTabProps {
   analytics: FeedbackTrendAnalytics | undefined;
   isLoading: boolean;
   errorMessage: string | null;
+  onRetry?: () => void;
+  isRetrying?: boolean;
 }
 
 function FeedbackKpis({ analytics }: { analytics: FeedbackTrendAnalytics }) {
@@ -69,12 +71,21 @@ function FeedbackKpis({ analytics }: { analytics: FeedbackTrendAnalytics }) {
  * Tab 3 (`Xu hướng hài lòng`) visualising CSAT KPIs, normalized 1-to-5 star
  * distribution bars, and weekly/monthly CSAT trend charts.
  */
-export function FeedbackTab({ analytics, isLoading, errorMessage }: FeedbackTabProps) {
+export function FeedbackTab({
+  analytics,
+  isLoading,
+  errorMessage,
+  onRetry,
+  isRetrying,
+}: FeedbackTabProps) {
   if (errorMessage) {
     return (
-      <Alert variant="destructive" data-testid="feedback-error">
-        <AlertDescription>{errorMessage}</AlertDescription>
-      </Alert>
+      <QueryErrorBanner
+        message={errorMessage}
+        onRetry={onRetry}
+        isRetrying={isRetrying}
+        data-testid="feedback-error"
+      />
     );
   }
 

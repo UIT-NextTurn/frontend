@@ -20,6 +20,7 @@ import {
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { Select } from '@/components/ui/select';
 import { CardListSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
@@ -486,13 +487,15 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
         </section>
 
         {staffQuery.isError && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {staffQuery.error instanceof TenantAdminApiError
+          <QueryErrorBanner
+            message={
+              staffQuery.error instanceof TenantAdminApiError
                 ? staffQuery.error.message
-                : 'Không thể tải danh sách nhân sự. Vui lòng thử lại.'}
-            </AlertDescription>
-          </Alert>
+                : 'Không thể tải danh sách nhân sự. Vui lòng thử lại.'
+            }
+            onRetry={() => void staffQuery.refetch()}
+            isRetrying={staffQuery.isFetching}
+          />
         )}
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface">

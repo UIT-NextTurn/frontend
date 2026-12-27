@@ -13,6 +13,7 @@ import {
   type DataTableSortDirection,
 } from '@/components/ui/data-table';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -131,6 +132,9 @@ export function TenantLifecycleScreen() {
   const {
     data: listResult,
     isLoading,
+    isError: isListError,
+    error: listError,
+    isFetching: isListFetching,
     refetch: refetchList,
   } = useQuery<PaginatedResult<TenantMonitoringRow>>({
     queryKey: ['platform', 'tenants', { keyword, status, page, size, sort, dir }],
@@ -339,6 +343,18 @@ export function TenantLifecycleScreen() {
         </div>
       ) : null}
 
+      {/* Page-level Action Error Banner (e.g. direct row approval failures when no modal is open) */}
+      {mutations.actionError &&
+      drawer !== 'reject' &&
+      drawer !== 'delete' &&
+      mutations.statusConfirmMode === null ? (
+        <QueryErrorBanner
+          message={mutations.actionError}
+          onDismiss={mutations.resetMutationErrors}
+          data-testid="tenant-action-error"
+        />
+      ) : null}
+
       {/* Status Tabs */}
       <Tabs
         value={status || 'ALL'}
@@ -438,6 +454,19 @@ export function TenantLifecycleScreen() {
             </div>
           </div>
 
+          {isListError ? (
+            <QueryErrorBanner
+              message={
+                listError instanceof Error && listError.message.trim().length > 0
+                  ? listError.message
+                  : 'Không thể tải danh sách cơ sở.'
+              }
+              onRetry={() => void refetchList()}
+              isRetrying={isListFetching}
+              data-testid="tenant-list-error"
+            />
+          ) : null}
+
           {/* Table */}
           <div className="overflow-x-auto rounded-nt-pane border border-nt-rule bg-nt-platform-surface">
             <DataTable>
@@ -481,7 +510,7 @@ export function TenantLifecycleScreen() {
                       />
                     </td>
                   </tr>
-                ) : items.length === 0 ? (
+                ) : isListError && items.length === 0 ? null : items.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-nt-ink-muted">
                       Không có cơ sở nào phù hợp với bộ lọc hiện tại.

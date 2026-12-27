@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   DataTable,
@@ -14,6 +13,7 @@ import {
   DataTableHead,
   DataTableRowHead,
 } from '@/components/ui/data-table';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { ScrollableRegion } from '@/components/ui/scrollable-region';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
@@ -143,8 +143,11 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
     [allServices]
   );
   const tenantBasePath = `/${encodeURIComponent(tenantSlug)}/tenant`;
-  const missingActiveServices = !servicesQuery.isLoading && activeServices.length === 0;
-  const missingActiveSpecialists = !specialistsQuery.isLoading && activeSpecialists.length === 0;
+  const hasPrerequisiteError = servicesQuery.isError || specialistsQuery.isError;
+  const missingActiveServices =
+    !servicesQuery.isLoading && !servicesQuery.isError && activeServices.length === 0;
+  const missingActiveSpecialists =
+    !specialistsQuery.isLoading && !specialistsQuery.isError && activeSpecialists.length === 0;
   const isMatrixLoading =
     shiftsQuery.isLoading || specialistsQuery.isLoading || servicesQuery.isLoading;
 
@@ -201,12 +204,17 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
     return rows;
   }, [urlState.pivot, shifts, allSpecialists, allServices]);
 
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createDraft, setCreateDraft] = useState<{
+    workDate: string;
+    staffId?: string;
+    serviceId?: string;
+  } | null>(null);
   const [editingShift, setEditingShift] = useState<ShiftItem | null>(null);
   const [cancellingShift, setCancellingShift] = useState<ShiftItem | null>(null);
   const [slotsDrawerOpen, setSlotsDrawerOpen] = useState(false);
   const [policyDrawerOpen, setPolicyDrawerOpen] = useState(false);
   const calendarScrollRef = useRef<HTMLDivElement>(null);
+  const headerCreateWorkDate = mondayIso > todayIso ? mondayIso : todayIso;
 
   useHorizontalWheelScroll(calendarScrollRef);
 
@@ -233,7 +241,10 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
               <Settings2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               <span>Chính sách đặt hẹn</span>
             </Button>
-            <Button type="button" onClick={() => setCreateOpen(true)}>
+            <Button
+              type="button"
+              onClick={() => setCreateDraft({ workDate: headerCreateWorkDate })}
+            >
               <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Tạo ca làm việc</span>
             </Button>
@@ -316,13 +327,41 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
         </section>
 
         {shiftsQuery.isError && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {shiftsQuery.error instanceof TenantAdminApiError
+          <QueryErrorBanner
+            message={
+              shiftsQuery.error instanceof TenantAdminApiError
                 ? shiftsQuery.error.message
-                : 'Không thể tải lịch ca làm việc. Vui lòng thử lại.'}
-            </AlertDescription>
-          </Alert>
+                : 'Không thể tải lịch ca làm việc. Vui lòng thử lại.'
+            }
+            onRetry={() => void shiftsQuery.refetch()}
+            isRetrying={shiftsQuery.isFetching}
+          />
+        )}
+
+        {specialistsQuery.isError && (
+          <QueryErrorBanner
+            data-testid="schedule-specialists-error"
+            message={
+              specialistsQuery.error instanceof TenantAdminApiError
+                ? specialistsQuery.error.message
+                : 'Không thể tải danh sách Điểm phục vụ. Vui lòng thử lại.'
+            }
+            onRetry={() => void specialistsQuery.refetch()}
+            isRetrying={specialistsQuery.isFetching}
+          />
+        )}
+
+        {servicesQuery.isError && (
+          <QueryErrorBanner
+            data-testid="schedule-services-error"
+            message={
+              servicesQuery.error instanceof TenantAdminApiError
+                ? servicesQuery.error.message
+                : 'Không thể tải danh sách dịch vụ. Vui lòng thử lại.'
+            }
+            onRetry={() => void servicesQuery.refetch()}
+            isRetrying={servicesQuery.isFetching}
+          />
         )}
 
         <section className="overflow-hidden rounded-nt-pane border border-nt-rule bg-nt-surface focus-within:overflow-visible">
@@ -377,44 +416,51 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                     </td>
                   </tr>
                 ) : matrixRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center">
-                      <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
-                        <p className="text-sm font-medium text-nt-ink">
-                          {missingActiveServices && missingActiveSpecialists
-                            ? 'Chưa có dịch vụ và Điểm phục vụ đang hoạt động để hiển thị lịch.'
-                            : missingActiveServices
-                              ? 'Chưa có dịch vụ đang hoạt động để hiển thị lịch.'
-                              : missingActiveSpecialists
-                                ? 'Chưa có Điểm phục vụ đang hoạt động để hiển thị lịch.'
-                                : 'Chưa có Điểm phục vụ hoặc dịch vụ hoạt động để hiển thị lịch.'}
-                        </p>
-                        <p className="text-xs text-nt-ink-muted">
-                          Hãy thiết lập các tài nguyên tiền đề đang hoạt động trước khi xếp ca làm
-                          việc.
-                        </p>
-                        {(missingActiveServices || missingActiveSpecialists) && (
-                          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                            {missingActiveServices && (
-                              <Button asChild size="sm" variant="default" className="min-h-[38px]">
-                                <Link href={`${tenantBasePath}/services`}>Tạo dịch vụ</Link>
-                              </Button>
-                            )}
-                            {missingActiveSpecialists && (
-                              <Button
-                                asChild
-                                size="sm"
-                                variant={missingActiveServices ? 'secondary' : 'default'}
-                                className="min-h-[38px]"
-                              >
-                                <Link href={`${tenantBasePath}/staff`}>Tạo Điểm phục vụ</Link>
-                              </Button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+                  hasPrerequisiteError ? null : (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-10 text-center">
+                        <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
+                          <p className="text-sm font-medium text-nt-ink">
+                            {missingActiveServices && missingActiveSpecialists
+                              ? 'Chưa có dịch vụ và Điểm phục vụ đang hoạt động để hiển thị lịch.'
+                              : missingActiveServices
+                                ? 'Chưa có dịch vụ đang hoạt động để hiển thị lịch.'
+                                : missingActiveSpecialists
+                                  ? 'Chưa có Điểm phục vụ đang hoạt động để hiển thị lịch.'
+                                  : 'Chưa có Điểm phục vụ hoặc dịch vụ hoạt động để hiển thị lịch.'}
+                          </p>
+                          <p className="text-xs text-nt-ink-muted">
+                            Hãy thiết lập các tài nguyên tiền đề đang hoạt động trước khi xếp ca làm
+                            việc.
+                          </p>
+                          {(missingActiveServices || missingActiveSpecialists) && (
+                            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                              {missingActiveServices && (
+                                <Button
+                                  asChild
+                                  size="sm"
+                                  variant="default"
+                                  className="min-h-[38px]"
+                                >
+                                  <Link href={`${tenantBasePath}/services`}>Tạo dịch vụ</Link>
+                                </Button>
+                              )}
+                              {missingActiveSpecialists && (
+                                <Button
+                                  asChild
+                                  size="sm"
+                                  variant={missingActiveServices ? 'secondary' : 'default'}
+                                  className="min-h-[38px]"
+                                >
+                                  <Link href={`${tenantBasePath}/staff`}>Tạo Điểm phục vụ</Link>
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
                 ) : (
                   matrixRows.map((row) => (
                     <tr key={row.id} className="align-top">
@@ -434,6 +480,13 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
 
                       {weekDates.map((dateIso) => {
                         const isPast = dateIso < todayIso;
+                        const canQuickAdd = !row.inactive && !isPast;
+                        const isActiveCreateCell =
+                          createDraft !== null &&
+                          createDraft.workDate === dateIso &&
+                          (urlState.pivot === 'staff'
+                            ? createDraft.staffId === row.id
+                            : createDraft.serviceId === row.id);
                         const cellShifts = shifts.filter((shift) =>
                           urlState.pivot === 'staff'
                             ? shift.staffId === row.id && shift.workDate === dateIso
@@ -445,7 +498,9 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                             key={dateIso}
                             className={cn(
                               'border-b border-r border-nt-rule p-2 last:border-r-0',
-                              isPast && 'bg-nt-well/70'
+                              isPast && 'bg-nt-well/70',
+                              isActiveCreateCell &&
+                                'bg-nt-brand-wash/40 ring-2 ring-inset ring-nt-brand'
                             )}
                           >
                             <div className="space-y-1.5">
@@ -531,6 +586,25 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                   </div>
                                 );
                               })}
+
+                              {canQuickAdd && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Thêm ca cho ${row.title} ngày ${formatDayHeader(dateIso)}`}
+                                  onClick={() =>
+                                    setCreateDraft(
+                                      urlState.pivot === 'staff'
+                                        ? { workDate: dateIso, staffId: row.id }
+                                        : { workDate: dateIso, serviceId: row.id }
+                                    )
+                                  }
+                                  className="w-full border-dashed border-nt-rule-strong bg-transparent px-2 text-xs font-medium text-nt-ink-muted hover:border-nt-brand hover:bg-nt-brand-wash/35 hover:text-nt-brand"
+                                >
+                                  + Thêm ca
+                                </Button>
+                              )}
                             </div>
                           </td>
                         );
@@ -544,13 +618,19 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
         </section>
       </div>
 
-      {createOpen && (
+      {createDraft && (
         <CreateShiftDrawer
           tenantSlug={tenantSlug}
           open
           todayIso={todayIso}
           activeSpecialists={activeSpecialists}
-          onClose={() => setCreateOpen(false)}
+          initialWorkDate={createDraft.workDate}
+          initialStaffId={createDraft.staffId}
+          initialServiceId={createDraft.serviceId}
+          onActiveDateChange={(nextWorkDate) =>
+            setCreateDraft((prev) => (prev ? { ...prev, workDate: nextWorkDate } : prev))
+          }
+          onClose={() => setCreateDraft(null)}
         />
       )}
 

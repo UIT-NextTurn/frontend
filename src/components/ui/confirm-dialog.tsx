@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -25,6 +26,8 @@ export interface ConfirmDialogProps {
   confirmDisabled?: boolean;
   confirmTitle?: string;
   errorMessage?: string | null;
+  onErrorRetry?: () => void;
+  isErrorRetrying?: boolean;
   onCloseAutoFocus?: (event: Event) => void;
 }
 
@@ -47,6 +50,8 @@ export function ConfirmDialog({
   confirmDisabled = false,
   confirmTitle,
   errorMessage = null,
+  onErrorRetry,
+  isErrorRetrying = false,
   onCloseAutoFocus,
 }: ConfirmDialogProps) {
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
@@ -99,14 +104,22 @@ export function ConfirmDialog({
           </div>
         </div>
 
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mt-4 rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash px-3 py-2 text-xs text-nt-crimson-ink"
-          >
-            {errorMessage}
-          </div>
-        )}
+        {errorMessage &&
+          (onErrorRetry ? (
+            <QueryErrorBanner
+              message={errorMessage}
+              onRetry={onErrorRetry}
+              isRetrying={isErrorRetrying}
+              className="mt-4 px-3 py-2 text-xs"
+            />
+          ) : (
+            <div
+              role="alert"
+              className="mt-4 rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash px-3 py-2 text-xs text-nt-crimson-ink"
+            >
+              {errorMessage}
+            </div>
+          ))}
 
         <AlertDialogFooter className="mt-5 pt-0">
           <Button

@@ -264,6 +264,8 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
         templates={templatesQuery.data}
         isLoading={templatesQuery.isLoading}
         errorMessage={templateErrorMessage}
+        onRetry={() => void templatesQuery.refetch()}
+        isRetrying={templatesQuery.isFetching}
         selectedCode={selectedTemplateCode}
         onSelectTemplate={handleSelectTemplate}
         onTemplateSaved={handleTemplateSaved}
@@ -318,6 +320,8 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
           templates={templates}
           isLoading={logsQuery.isLoading}
           errorMessage={logsErrorMessage}
+          onRetry={() => void logsQuery.refetch()}
+          isRetrying={logsQuery.isFetching}
           page={filters.page}
           size={filters.size}
           onPageChange={handlePageChange}
