@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Eye, Plus, Power, QrCode, RefreshCw } from 'lucide-react';
+import { Copy, ExternalLink, Eye, Plus, Power, QrCode, RefreshCw } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -306,10 +306,22 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
               Quản lý điểm quét mã QR check-in tại sảnh và quầy phục vụ.
             </p>
           </div>
-          <Button type="button" onClick={openCreateDrawer}>
-            <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            <span>Tạo điểm tiếp đón</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="secondary">
+              <a
+                href={`/${encodeURIComponent(tenantSlug)}/display`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>Mở màn hình sảnh</span>
+              </a>
+            </Button>
+            <Button type="button" onClick={openCreateDrawer}>
+              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>Tạo điểm tiếp đón</span>
+            </Button>
+          </div>
         </header>
 
         {pointsQuery.isError && (

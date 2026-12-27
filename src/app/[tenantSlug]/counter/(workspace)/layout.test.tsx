@@ -77,6 +77,7 @@ describe('/[tenantSlug]/counter/(workspace)/layout.tsx', () => {
     render(ui);
 
     expect(screen.getByLabelText('Điều hướng nhân viên quầy')).toBeInTheDocument();
+    expect(screen.getByText('Nhân viên quầy')).toBeInTheDocument();
     expect(screen.getByTestId('nested-counter-route')).toHaveTextContent('Nested');
     expect(screen.getByRole('link', { name: 'Bảng điều phối' })).toHaveAttribute(
       'href',
@@ -109,6 +110,7 @@ describe('/[tenantSlug]/counter/(workspace)/layout.tsx', () => {
     render(ui);
 
     expect(screen.getByLabelText('Điều hướng nhân viên quầy')).toBeInTheDocument();
+    expect(screen.getByText('Quản trị viên cơ sở')).toBeInTheDocument();
     expect(screen.getByTestId('nested-counter-route')).toHaveTextContent('Nested');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

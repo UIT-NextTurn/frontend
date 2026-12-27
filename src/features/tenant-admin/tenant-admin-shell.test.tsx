@@ -253,4 +253,45 @@ describe('TenantAdminShell', () => {
       expect(mockReplace).toHaveBeenCalledWith('/login');
     });
   });
+
+  it('opens the surface switcher popover from the rail sub-header in expanded and collapsed states', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <TenantAdminShell
+        tenantSlug="pk-alpha"
+        tenantCode="pk-alpha"
+        fullName="Nguyễn Văn An"
+        email="admin@pk-alpha.vn"
+      >
+        <div>Overview</div>
+      </TenantAdminShell>
+    );
+
+    const expandedTrigger = screen.getByRole('button', {
+      name: 'Chuyển đổi cổng và bề mặt — Mã cơ sở pk-alpha',
+    });
+    await user.click(expandedTrigger);
+    expect(screen.getByRole('link', { name: 'Quầy phục vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/counter'
+    );
+    expect(screen.getByRole('link', { name: 'Mở Màn hình sảnh trong tab mới' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/display'
+    );
+
+    await user.keyboard('{Escape}');
+    expect(expandedTrigger).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' }));
+    const collapsedTrigger = screen.getByRole('button', {
+      name: 'Chuyển đổi cổng và bề mặt (pk-alpha)',
+    });
+    await user.click(collapsedTrigger);
+    expect(screen.getByRole('link', { name: 'Quầy phục vụ' })).toHaveAttribute(
+      'href',
+      '/pk-alpha/counter'
+    );
+  });
 });
