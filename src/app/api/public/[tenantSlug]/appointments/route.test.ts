@@ -66,10 +66,10 @@ function extractCookieValue(setCookieHeader: string): string {
   return decodeURIComponent(rawValue);
 }
 
-function mockAuthenticatedSession(verifiedEmail = 'guest@example.vn'): void {
+async function mockAuthenticatedSession(verifiedEmail = 'guest@example.vn'): Promise<void> {
   const config = parseCustomerSessionSecret(SECRET_V1);
   const res = NextResponse.json({ ok: true });
-  upsertCustomerTenantSession(res, {
+  await upsertCustomerTenantSession(res, {
     tenantCode: 'pk-alpha',
     userId: 'user-1',
     verifiedEmail,
@@ -128,7 +128,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
     const unauth = await POST(makeCreateRequest(validPayload), routeContext());
     expect(unauth.status).toBe(401);
 
-    mockAuthenticatedSession('verified@example.vn');
+    await mockAuthenticatedSession('verified@example.vn');
     const mismatchedEmail = await POST(
       makeCreateRequest({ ...validPayload, customerEmail: 'other@example.vn' }),
       routeContext()
@@ -145,7 +145,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
   });
 
   it('creates appointment, omits requestedProviderId when pooled, strips appointmentId/qrToken, and binds claimedPhone', async () => {
-    mockAuthenticatedSession('guest@example.vn');
+    await mockAuthenticatedSession('guest@example.vn');
 
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(
@@ -200,7 +200,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
       item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`)
     );
     expect(metaCookie).toBeTruthy();
-    const decoded = verifyCustomerSessionStore(
+    const decoded = await verifyCustomerSessionStore(
       extractCookieValue(metaCookie ?? ''),
       parseCustomerSessionSecret(SECRET_V1)
     );
@@ -208,7 +208,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
   });
 
   it('forwards requestedProviderId when explicit and surfaces APPT_017 without exposing internal code', async () => {
-    mockAuthenticatedSession('guest@example.vn');
+    await mockAuthenticatedSession('guest@example.vn');
 
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(
@@ -264,7 +264,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
       },
     });
 
-    mockAuthenticatedSession('guest@example.vn');
+    await mockAuthenticatedSession('guest@example.vn');
     jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('offline'));
     const netErr = await POST(makeCreateRequest(validPayload), routeContext());
     expect(netErr.status).toBe(503);
@@ -279,7 +279,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
   it('creates delegated appointment, consumes nt_booking_contact, rejects replay, leaves initiating session untouched, and issues lookup attestation', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
     const selfRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(selfRes, {
+    await upsertCustomerTenantSession(selfRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-self-1',
       verifiedEmail: 'self@example.vn',
@@ -293,7 +293,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
         .find((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`)) ?? ''
     );
 
-    const signedContact = signBookingContactAssertion(
+    const signedContact = await signBookingContactAssertion(
       {
         tenantCode: 'pk-alpha',
         userId: 'user-recipient-2',
@@ -405,7 +405,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
   it('rejects changing customerPhone on repeat self-bookings with 400 SYS_002 when claimedPhone is already bound', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
     const seedRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(seedRes, {
+    await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-1',
       verifiedEmail: 'guest@example.vn',
@@ -446,7 +446,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
 
     // 1. Phone-only Widget SSO (email: "", phoneNumber: "0901234567"): locks phone, allows customerEmail
-    const { token: phoneOnlyToken, session: phoneOnlySession } = signWidgetSessionToken(
+    const { token: phoneOnlyToken, session: phoneOnlySession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-phone',
@@ -533,7 +533,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
       ledgerScope: phoneOnlySession.ledgerScope,
     });
     expect(okBody.data.lookupAttestationToken).toBeTruthy();
-    const decodedAttestation = readLookupAttestation(okBody.data.lookupAttestationToken, {
+    const decodedAttestation = await readLookupAttestation(okBody.data.lookupAttestationToken, {
       tenantCode: 'pk-alpha',
       appointmentCode: 'APT-20261220-0001',
       secretConfig: config,
@@ -541,7 +541,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
     expect(decodedAttestation?.customerPhone).toBe('0901234567');
 
     // 2. Email-only Widget SSO: enforces email match and rejects revoked tokens
-    const { token: emailOnlyToken, session: emailOnlySession } = signWidgetSessionToken(
+    const { token: emailOnlyToken, session: emailOnlySession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-email',
@@ -583,7 +583,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
 
     const seedRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(seedRes, {
+    await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-beta',
       userId: 'user-beta-1',
       verifiedEmail: 'guest@example.vn',
@@ -595,7 +595,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
       .find((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`));
     const betaMetaValue = extractCookieValue(betaMetaHeader ?? '');
 
-    const { token: alphaWidgetToken } = signWidgetSessionToken(
+    const { token: alphaWidgetToken } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-a',
@@ -659,7 +659,7 @@ describe('POST /api/public/[tenantSlug]/appointments', () => {
     expect(crossTenantWebRes.status).toBe(201);
 
     // Expired/revoked same-Tenant widget cookie with valid web OTP -> 201
-    const { token: expiredBetaToken, session: expiredBetaSession } = signWidgetSessionToken(
+    const { token: expiredBetaToken, session: expiredBetaSession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-beta',
         userId: 'usr-widget-b',

@@ -46,8 +46,8 @@ describe('widget-session', () => {
     mockCookieGet.mockReset();
   });
 
-  it('signs and verifies a 1800s domain-separated Widget session token and matching ledgerScope', () => {
-    const { token, session } = signWidgetSessionToken(
+  it('signs and verifies a 1800s domain-separated Widget session token and matching ledgerScope', async () => {
+    const { token, session } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',
@@ -66,7 +66,7 @@ describe('widget-session', () => {
       computeLedgerScope('usr-123', 'pk-alpha', secretConfig.activeSecret)
     );
 
-    const verified = verifyWidgetSessionToken(token, {
+    const verified = await verifyWidgetSessionToken(token, {
       tenantCode: 'pk-alpha',
       nowSec: nowSec + 60,
       secretConfig,
@@ -87,9 +87,9 @@ describe('widget-session', () => {
     expect('sessionId' in pub).toBe(false);
   });
 
-  it('rejects nt_customer_session_meta tokens, tenant mismatch, expiry, and revoked sessions', () => {
+  it('rejects nt_customer_session_meta tokens, tenant mismatch, expiry, and revoked sessions', async () => {
     const customerRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(customerRes, {
+    await upsertCustomerTenantSession(customerRes, {
       tenantCode: 'pk-alpha',
       userId: 'usr-123',
       verifiedEmail: 'khach@example.com',
@@ -104,14 +104,14 @@ describe('widget-session', () => {
         ?.split('=')[1] ?? '';
 
     expect(
-      verifyWidgetSessionToken(decodeURIComponent(rawCustomerCookie), {
+      await verifyWidgetSessionToken(decodeURIComponent(rawCustomerCookie), {
         tenantCode: 'pk-alpha',
         nowSec,
         secretConfig,
       })
     ).toEqual({ ok: false, reason: 'invalid' });
 
-    const { token, session } = signWidgetSessionToken(
+    const { token, session } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',
@@ -126,7 +126,7 @@ describe('widget-session', () => {
     );
 
     expect(
-      verifyWidgetSessionToken(token, {
+      await verifyWidgetSessionToken(token, {
         tenantCode: 'pk-beta',
         nowSec,
         secretConfig,
@@ -134,7 +134,7 @@ describe('widget-session', () => {
     ).toEqual({ ok: false, reason: 'tenant_mismatch' });
 
     expect(
-      verifyWidgetSessionToken(token, {
+      await verifyWidgetSessionToken(token, {
         tenantCode: 'pk-alpha',
         nowSec: nowSec + WIDGET_SESSION_TTL_SECONDS,
         secretConfig,
@@ -143,7 +143,7 @@ describe('widget-session', () => {
 
     revokeWidgetSession(session.sessionId, session.expiresAt, nowSec * 1000);
     expect(
-      verifyWidgetSessionToken(token, {
+      await verifyWidgetSessionToken(token, {
         tenantCode: 'pk-alpha',
         nowSec: nowSec + 10,
         secretConfig,
@@ -151,9 +151,9 @@ describe('widget-session', () => {
     ).toEqual({ ok: false, reason: 'revoked' });
   });
 
-  it('serializes nt_widget_session cookie with HttpOnly, Path=/, SameSite=None, Secure, Partitioned, Max-Age=1800', () => {
+  it('serializes nt_widget_session cookie with HttpOnly, Path=/, SameSite=None, Secure, Partitioned, Max-Age=1800', async () => {
     const response = NextResponse.json({ ok: true });
-    const { token } = signWidgetSessionToken(
+    const { token } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',
@@ -181,8 +181,8 @@ describe('widget-session', () => {
     expect(cookieHeader).toContain('Max-Age=1800');
   });
 
-  it('projects WidgetSessionPayload into CustomerSessionPublic for email-only and phone-only Widget assertions', () => {
-    const { session: emailOnlySession } = signWidgetSessionToken(
+  it('projects WidgetSessionPayload into CustomerSessionPublic for email-only and phone-only Widget assertions', async () => {
+    const { session: emailOnlySession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-1',
@@ -206,7 +206,7 @@ describe('widget-session', () => {
       expiresAt: new Date((nowSec + WIDGET_SESSION_TTL_SECONDS) * 1000).toISOString(),
     });
 
-    const { session: phoneOnlySession } = signWidgetSessionToken(
+    const { session: phoneOnlySession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-2',
@@ -234,7 +234,7 @@ describe('widget-session', () => {
 
   it('resolves Widget session cookie-first, header-when-absent, and rejects revoked tokens', async () => {
     const currentNowSec = Math.floor(Date.now() / 1000);
-    const { token, session } = signWidgetSessionToken(
+    const { token, session } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',
@@ -298,7 +298,7 @@ describe('widget-session', () => {
 
   it('treats cross-Tenant nt_widget_session cookies as absent for other Tenants while keeping explicit header tenant_mismatch invalid', async () => {
     const currentNowSec = Math.floor(Date.now() / 1000);
-    const { token: alphaToken } = signWidgetSessionToken(
+    const { token: alphaToken } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-alpha',
@@ -311,7 +311,7 @@ describe('widget-session', () => {
       },
       secretConfig
     );
-    const { token: betaToken, session: betaSession } = signWidgetSessionToken(
+    const { token: betaToken, session: betaSession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-beta',
         userId: 'usr-beta',

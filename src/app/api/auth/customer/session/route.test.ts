@@ -92,7 +92,7 @@ describe('GET /api/auth/customer/session', () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
     const t0 = new Date('2026-01-15T08:00:00.000Z');
     const seedRes = NextResponse.json({ ok: true });
-    const seedA = upsertCustomerTenantSession(seedRes, {
+    const seedA = await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-1',
       verifiedEmail: 'alpha@example.vn',
@@ -102,7 +102,7 @@ describe('GET /api/auth/customer/session', () => {
       now: t0,
       secretConfig: config,
     });
-    const seedB = upsertCustomerTenantSession(seedRes, {
+    const seedB = await upsertCustomerTenantSession(seedRes, {
       existingStore: seedA.store,
       tenantCode: 'pk-beta',
       userId: 'user-1',
@@ -140,7 +140,7 @@ describe('GET /api/auth/customer/session', () => {
           verifiedEmail: 'alpha@example.vn',
           claimedPhone: '0912345678',
           source: 'otp',
-          issuedAt: seedA.session.issuedAt,
+          issuedAt: new Date(seedA.session.issuedAt * 1000).toISOString(),
           expiresAt: expect.any(String),
         },
       },
@@ -155,7 +155,10 @@ describe('GET /api/auth/customer/session', () => {
     const setCookies = response.headers.getSetCookie();
     const updatedCookie = findSetCookie(setCookies, CUSTOMER_COOKIE_NAMES.sessionMeta);
     expect(updatedCookie).toContain(`Max-Age=${CUSTOMER_SESSION_TTL_SECONDS}`);
-    const decoded = verifyCustomerSessionStore(extractCookieValue(updatedCookie ?? ''), config);
+    const decoded = await verifyCustomerSessionStore(
+      extractCookieValue(updatedCookie ?? ''),
+      config
+    );
     expect(decoded?.sessionsByTenant['pk-beta']).toEqual(seedB.session);
 
     // Staff cookies untouched
@@ -167,7 +170,7 @@ describe('GET /api/auth/customer/session', () => {
   it('returns expired state when the target Tenant session has expired', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
     const seedRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(seedRes, {
+    await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-1',
       verifiedEmail: 'alpha@example.vn',
@@ -211,7 +214,7 @@ describe('GET /api/auth/customer/session', () => {
 
     const config = parseCustomerSessionSecret(SECRET_V1);
     const seedRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(seedRes, {
+    await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-1',
       verifiedEmail: 'alpha@example.vn',
@@ -241,7 +244,7 @@ describe('GET /api/auth/customer/session', () => {
   it('accepts nt_widget_session cookie and X-NextTurn-Widget-Session without writing customer cookies, and rejects revoked tokens with 401 WIDGET_SESSION_EXPIRED', async () => {
     resetWidgetRevokedSessionStore();
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const { token: cookieToken, session: cookieSession } = signWidgetSessionToken(
+    const { token: cookieToken, session: cookieSession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-1',
@@ -280,7 +283,7 @@ describe('GET /api/auth/customer/session', () => {
     });
 
     mockCookieGet.mockReturnValue(undefined);
-    const { token: headerToken, session: headerSession } = signWidgetSessionToken(
+    const { token: headerToken, session: headerSession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-2',
@@ -329,7 +332,7 @@ describe('GET /api/auth/customer/session', () => {
 
     // Seed web OTP session for pk-beta
     const seedRes = NextResponse.json({ ok: true });
-    const seedBeta = upsertCustomerTenantSession(seedRes, {
+    const seedBeta = await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-beta',
       userId: 'user-beta-1',
       verifiedEmail: 'beta@example.vn',
@@ -342,7 +345,7 @@ describe('GET /api/auth/customer/session', () => {
     );
 
     // 1. Active Tenant A nt_widget_session cookie must not break Tenant B web OTP or unauthenticated inspect
-    const { token: alphaToken } = signWidgetSessionToken(
+    const { token: alphaToken } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-a',
@@ -387,7 +390,7 @@ describe('GET /api/auth/customer/session', () => {
 
     // 2. Expired/revoked same-Tenant nt_widget_session cookie must not block valid web OTP session
     const { token: expiredBetaWidgetToken, session: expiredBetaWidgetSession } =
-      signWidgetSessionToken(
+      await signWidgetSessionToken(
         {
           tenantCode: 'pk-beta',
           userId: 'usr-widget-b',

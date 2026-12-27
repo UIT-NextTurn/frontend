@@ -65,10 +65,10 @@ function extractCookieValue(setCookieHeader: string): string {
   return decodeURIComponent(rawValue);
 }
 
-function mockAuthenticatedSession(tenantCode = 'pk-alpha'): void {
+async function mockAuthenticatedSession(tenantCode = 'pk-alpha'): Promise<void> {
   const config = parseCustomerSessionSecret(SECRET_V1);
   const res = NextResponse.json({ ok: true });
-  upsertCustomerTenantSession(res, {
+  await upsertCustomerTenantSession(res, {
     tenantCode,
     userId: 'user-1',
     verifiedEmail: 'guest@example.vn',
@@ -121,7 +121,7 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
   });
 
   it('holds the slot for an authenticated Tenant session and returns holdingExpiresAt', async () => {
-    mockAuthenticatedSession('pk-alpha');
+    await mockAuthenticatedSession('pk-alpha');
 
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(
@@ -160,7 +160,7 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
   });
 
   it('maps 409 APPT_002 and CAL_014 to Vietnamese conflict recovery copy', async () => {
-    mockAuthenticatedSession('pk-alpha');
+    await mockAuthenticatedSession('pk-alpha');
 
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(
@@ -182,7 +182,7 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
   });
 
   it('accepts valid nt_booking_contact for delegated hold without consuming it and rejects delegated hold without assertion', async () => {
-    mockAuthenticatedSession('pk-alpha');
+    await mockAuthenticatedSession('pk-alpha');
     const fetchSpy = jest.spyOn(global, 'fetch');
 
     const missingDelegatedRes = await POST(
@@ -193,7 +193,7 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
 
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const signedAssertion = signBookingContactAssertion(
+    const signedAssertion = await signBookingContactAssertion(
       {
         tenantCode: 'pk-alpha',
         userId: 'recipient-user-1',
@@ -230,17 +230,19 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
     expect(delegatedRes.status).toBe(200);
     expect(delegatedRes.headers.getSetCookie()).toHaveLength(0);
     expect(
-      verifyBookingContactAssertion(signedAssertion, {
-        tenantCode: 'pk-alpha',
-        secretConfig: config,
-      }).ok
+      (
+        await verifyBookingContactAssertion(signedAssertion, {
+          tenantCode: 'pk-alpha',
+          secretConfig: config,
+        })
+      ).ok
     ).toBe(true);
   });
 
   it('accepts nt_widget_session cookie and X-NextTurn-Widget-Session for Slot Holding and rejects revoked Widget tokens', async () => {
     resetWidgetRevokedSessionStore();
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const { token, session } = signWidgetSessionToken(
+    const { token, session } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-1',
@@ -302,7 +304,7 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
 
     const seedRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(seedRes, {
+    await upsertCustomerTenantSession(seedRes, {
       tenantCode: 'pk-beta',
       userId: 'user-beta-1',
       verifiedEmail: 'beta@example.vn',
@@ -314,7 +316,7 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
       .find((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.sessionMeta}=`));
     const betaMetaValue = extractCookieValue(betaMetaHeader ?? '');
 
-    const { token: alphaWidgetToken } = signWidgetSessionToken(
+    const { token: alphaWidgetToken } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-a',
@@ -361,7 +363,7 @@ describe('POST /api/public/[tenantSlug]/slots/[slotId]/hold', () => {
     expect(crossTenantWebRes.status).toBe(200);
 
     // Expired/revoked same-Tenant widget cookie with valid web OTP -> 200
-    const { token: expiredBetaToken, session: expiredBetaSession } = signWidgetSessionToken(
+    const { token: expiredBetaToken, session: expiredBetaSession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-beta',
         userId: 'usr-widget-b',

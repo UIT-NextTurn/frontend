@@ -48,10 +48,10 @@ function extractCookieValue(setCookieHeader: string): string {
   return decodeURIComponent(rawValue);
 }
 
-function mockActiveSession(tenantCode: string, verifiedEmail: string): void {
+async function mockActiveSession(tenantCode: string, verifiedEmail: string): Promise<void> {
   const config = parseCustomerSessionSecret(SECRET_V1);
   const res = NextResponse.json({ ok: true });
-  upsertCustomerTenantSession(res, {
+  await upsertCustomerTenantSession(res, {
     tenantCode,
     userId: 'user-self-1',
     verifiedEmail,
@@ -113,7 +113,7 @@ describe('POST /api/auth/customer/booking-contact/otp/verify', () => {
     );
     expect(csrfRes.status).toBe(403);
 
-    mockActiveSession('pk-alpha', 'an@example.vn');
+    await mockActiveSession('pk-alpha', 'an@example.vn');
     const sameEmailRes = await POST(
       makeVerifyRequest({ tenantCode: 'pk-alpha', email: 'an@example.vn', otp: '123456' })
     );
@@ -210,7 +210,7 @@ describe('POST /api/auth/customer/booking-contact/otp/verify', () => {
   });
 
   it('mints 15-minute nt_booking_contact cookie and leaves nt_customer_* cookies untouched', async () => {
-    mockActiveSession('pk-alpha', 'an@example.vn');
+    await mockActiveSession('pk-alpha', 'an@example.vn');
 
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(
@@ -252,7 +252,7 @@ describe('POST /api/auth/customer/booking-contact/otp/verify', () => {
       setCookies.some((item) => item.startsWith(`${CUSTOMER_COOKIE_NAMES.refreshToken}=`))
     ).toBe(false);
 
-    const verified = verifyBookingContactAssertion(extractCookieValue(contactCookie ?? ''), {
+    const verified = await verifyBookingContactAssertion(extractCookieValue(contactCookie ?? ''), {
       tenantCode: 'pk-alpha',
       expectedEmail: 'ban@example.vn',
       secretConfig: parseCustomerSessionSecret(SECRET_V1),

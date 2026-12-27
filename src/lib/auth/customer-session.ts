@@ -12,7 +12,7 @@ import {
 } from '@/features/customer-auth/customer-otp.schema';
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
 
-import { signHmacToken, verifyHmacToken } from './signed-token';
+import { signSignedToken, verifySignedToken } from './signed-token';
 
 export const CUSTOMER_COOKIE_NAMES = {
   accessToken: 'nt_customer_access_token',
@@ -20,11 +20,27 @@ export const CUSTOMER_COOKIE_NAMES = {
   sessionMeta: 'nt_customer_session_meta',
 } as const;
 
+export const CUSTOMER_SESSION_DOMAIN = 'nt.customer.v1' as const;
 export const CUSTOMER_SESSION_VERSION = 1 as const;
 export const CUSTOMER_SESSION_TTL_DAYS = 400;
 export const CUSTOMER_SESSION_TTL_SECONDS = CUSTOMER_SESSION_TTL_DAYS * 24 * 60 * 60;
 export const MAX_TENANT_SESSIONS = 8;
 export const MAX_SESSION_COOKIE_BYTES = 3_800;
+
+const epochSecondsSchema = z.union([
+  z.number().int().positive(),
+  z
+    .string()
+    .min(1)
+    .transform((value, ctx) => {
+      const parsedMs = Date.parse(value);
+      if (!Number.isFinite(parsedMs) || parsedMs <= 0) {
+        ctx.addIssue({ code: 'custom', message: 'Invalid timestamp' });
+        return z.NEVER;
+      }
+      return Math.floor(parsedMs / 1000);
+    }),
+]);
 
 const customerTenantSessionSchema = z.object({
   v: z.literal(CUSTOMER_SESSION_VERSION),
@@ -37,8 +53,8 @@ const customerTenantSessionSchema = z.object({
     .regex(/^\d{10}$/)
     .optional(),
   source: z.literal('otp'),
-  issuedAt: z.string().min(1),
-  expiresAt: z.string().min(1),
+  issuedAt: epochSecondsSchema,
+  expiresAt: epochSecondsSchema,
 });
 
 const customerSessionStoreSchema = z.object({
@@ -154,30 +170,38 @@ export function computeLedgerScope(userId: string, tenantCode: string, secret?: 
 }
 
 /**
- * Serializes and HMAC-signs the partitioned Customer session store using the active key version.
+ * Serializes and signs the partitioned Customer session store as an HS256 JWS
+ * using the active key version, setting `exp` to the latest Tenant session expiry.
  */
-export function signCustomerSessionStore(
+export async function signCustomerSessionStore(
   store: CustomerSessionStore,
-  secretConfig?: CustomerSessionSecretConfig
-): string {
+  secretConfig?: CustomerSessionSecretConfig,
+  now?: Date
+): Promise<string> {
   const config = resolveSecretConfig(secretConfig);
-  return signHmacToken(store, { secretConfig: config });
+  const issuedAtSec = Math.floor((now ?? new Date()).getTime() / 1000);
+  const sessionEntries = Object.values(store.sessionsByTenant);
+  const expiresAtSec =
+    sessionEntries.length > 0
+      ? Math.max(...sessionEntries.map((entry) => entry.expiresAt))
+      : issuedAtSec + CUSTOMER_SESSION_TTL_SECONDS;
+
+  return signSignedToken(
+    {
+      v: store.v,
+      sessionsByTenant: store.sessionsByTenant,
+    },
+    {
+      secretConfig: config,
+      domain: CUSTOMER_SESSION_DOMAIN,
+      issuedAtSec,
+      expiresAtSec,
+    }
+  );
 }
 
-/**
- * Verifies a signed `nt_customer_session_meta` cookie value against configured key versions.
- * Returns null if missing, malformed, tampered, or failing schema validation.
- */
-export function verifyCustomerSessionStore(
-  rawCookie: string | undefined,
-  secretConfig?: CustomerSessionSecretConfig
-): CustomerSessionStore | null {
-  const verified = verifyHmacToken(rawCookie, { secretConfig });
-  if (!verified.ok) {
-    return null;
-  }
-
-  const parsedStore = customerSessionStoreSchema.safeParse(verified.payload);
+function parseVerifiedCustomerSessionStore(payload: unknown): CustomerSessionStore | null {
+  const parsedStore = customerSessionStoreSchema.safeParse(payload);
   if (!parsedStore.success) {
     return null;
   }
@@ -186,6 +210,29 @@ export function verifyCustomerSessionStore(
     v: CUSTOMER_SESSION_VERSION,
     sessionsByTenant: cloneSessionsMap(parsedStore.data.sessionsByTenant),
   };
+}
+
+/**
+ * Verifies a signed `nt_customer_session_meta` cookie value against configured key versions.
+ * Accepts both HS256 JWS tokens and legacy `kid.payload.sig` cookies during migration.
+ * Returns null if missing, malformed, tampered, expired, or failing schema validation.
+ */
+export async function verifyCustomerSessionStore(
+  rawCookie: string | undefined,
+  secretConfig?: CustomerSessionSecretConfig,
+  now?: Date
+): Promise<CustomerSessionStore | null> {
+  const verified = await verifySignedToken(rawCookie, {
+    secretConfig,
+    domain: CUSTOMER_SESSION_DOMAIN,
+    now,
+    allowLegacy: true,
+  });
+  if (!verified.ok) {
+    return null;
+  }
+
+  return parseVerifiedCustomerSessionStore(verified.payload);
 }
 
 /**
@@ -294,7 +341,8 @@ export function validateCustomerAuthTokenPayload(
 }
 
 /**
- * Strips internal fields (`v`, `userId`) before sending Customer session state to the browser.
+ * Strips internal fields (`v`, `userId`) and projects epoch-second timestamps
+ * to ISO-8601 strings before sending Customer session state to the browser.
  */
 export function toPublicCustomerSession(session: CustomerTenantSession): CustomerSessionPublic {
   return {
@@ -303,8 +351,8 @@ export function toPublicCustomerSession(session: CustomerTenantSession): Custome
     verifiedEmail: session.verifiedEmail,
     ...(session.claimedPhone ? { claimedPhone: session.claimedPhone } : {}),
     source: session.source,
-    issuedAt: session.issuedAt,
-    expiresAt: session.expiresAt,
+    issuedAt: new Date(session.issuedAt * 1000).toISOString(),
+    expiresAt: new Date(session.expiresAt * 1000).toISOString(),
   };
 }
 
@@ -312,11 +360,12 @@ export function toPublicCustomerSession(session: CustomerTenantSession): Custome
  * Reads and verifies a Customer session store from a raw cookie string, returning
  * an empty store if missing or invalid.
  */
-export function readCustomerSessionStoreFromCookieValue(
+export async function readCustomerSessionStoreFromCookieValue(
   rawCookie: string | undefined,
-  secretConfig?: CustomerSessionSecretConfig
-): CustomerSessionStore {
-  return verifyCustomerSessionStore(rawCookie, secretConfig) ?? createEmptyStore();
+  secretConfig?: CustomerSessionSecretConfig,
+  now?: Date
+): Promise<CustomerSessionStore> {
+  return (await verifyCustomerSessionStore(rawCookie, secretConfig, now)) ?? createEmptyStore();
 }
 
 /**
@@ -324,11 +373,12 @@ export function readCustomerSessionStoreFromCookieValue(
  * reading or touching Tenant Staff OIDC cookies.
  */
 export async function getServerCustomerSessionStore(
-  secretConfig?: CustomerSessionSecretConfig
+  secretConfig?: CustomerSessionSecretConfig,
+  now?: Date
 ): Promise<CustomerSessionStore> {
   const cookieStore = await cookies();
   const rawMeta = cookieStore.get(CUSTOMER_COOKIE_NAMES.sessionMeta)?.value;
-  return readCustomerSessionStoreFromCookieValue(rawMeta, secretConfig);
+  return readCustomerSessionStoreFromCookieValue(rawMeta, secretConfig, now);
 }
 
 export interface GetServerCustomerSessionOptions {
@@ -344,15 +394,36 @@ export async function getServerCustomerSessionForTenant(
   tenantCode: string,
   options: GetServerCustomerSessionOptions = {}
 ): Promise<CustomerSessionLookupResult> {
-  const store = await getServerCustomerSessionStore(options.secretConfig);
-  if (!Object.prototype.hasOwnProperty.call(store.sessionsByTenant, tenantCode)) {
-    return { status: 'unauthenticated', store, session: null };
+  const cookieStore = await cookies();
+  const rawMeta = cookieStore.get(CUSTOMER_COOKIE_NAMES.sessionMeta)?.value;
+  const verified = await verifySignedToken(rawMeta, {
+    secretConfig: options.secretConfig,
+    domain: CUSTOMER_SESSION_DOMAIN,
+    now: options.now,
+    allowLegacy: true,
+  });
+
+  if (!verified.ok) {
+    if (verified.reason === 'expired') {
+      const expiredStore = parseVerifiedCustomerSessionStore(verified.expiredPayload);
+      if (
+        expiredStore &&
+        Object.prototype.hasOwnProperty.call(expiredStore.sessionsByTenant, tenantCode)
+      ) {
+        return { status: 'expired', store: expiredStore, session: null };
+      }
+    }
+    return { status: 'unauthenticated', store: createEmptyStore(), session: null };
+  }
+
+  const store = parseVerifiedCustomerSessionStore(verified.payload);
+  if (!store || !Object.prototype.hasOwnProperty.call(store.sessionsByTenant, tenantCode)) {
+    return { status: 'unauthenticated', store: store ?? createEmptyStore(), session: null };
   }
 
   const session = store.sessionsByTenant[tenantCode];
-  const nowMs = (options.now ?? new Date()).getTime();
-  const expiresMs = Date.parse(session.expiresAt);
-  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) {
+  const nowSec = Math.floor((options.now ?? new Date()).getTime() / 1000);
+  if (session.expiresAt <= nowSec) {
     return { status: 'expired', store, session: null };
   }
 
@@ -504,22 +575,23 @@ function expireCustomerTenantTokenCookies(response: NextResponse, tenantCode: st
   response.cookies.set(cookieNames.refreshToken, '', expiredOptions);
 }
 
-function pruneStoreToBounds(
+async function pruneStoreToBounds(
   sessionsByTenant: Record<string, CustomerTenantSession>,
   protectedTenantCode: string,
-  config: CustomerSessionSecretConfig
-): { store: CustomerSessionStore; signedValue: string; evictedTenantCodes: string[] } {
+  config: CustomerSessionSecretConfig,
+  now?: Date
+): Promise<{ store: CustomerSessionStore; signedValue: string; evictedTenantCodes: string[] }> {
   const nextSessions = cloneSessionsMap(sessionsByTenant);
   const candidates = Object.values(nextSessions)
     .filter((entry) => entry.tenantCode !== protectedTenantCode)
-    .sort((left, right) => Date.parse(left.issuedAt) - Date.parse(right.issuedAt));
+    .sort((left, right) => left.issuedAt - right.issuedAt);
   const evictedTenantCodes: string[] = [];
 
   let store: CustomerSessionStore = {
     v: CUSTOMER_SESSION_VERSION,
     sessionsByTenant: nextSessions,
   };
-  let signedValue = signCustomerSessionStore(store, config);
+  let signedValue = await signCustomerSessionStore(store, config, now);
 
   while (
     candidates.length > 0 &&
@@ -536,7 +608,7 @@ function pruneStoreToBounds(
       v: CUSTOMER_SESSION_VERSION,
       sessionsByTenant: nextSessions,
     };
-    signedValue = signCustomerSessionStore(store, config);
+    signedValue = await signCustomerSessionStore(store, config, now);
   }
 
   return { store, signedValue, evictedTenantCodes };
@@ -565,13 +637,14 @@ export interface UpsertCustomerSessionOptions {
  * Inserts or updates the Customer session for one `tenantCode` while preserving
  * sessions for all other Tenants and writing `nt_customer_*` cookies only.
  */
-export function upsertCustomerTenantSession(
+export async function upsertCustomerTenantSession(
   response: NextResponse,
   options: UpsertCustomerSessionOptions
-): { store: CustomerSessionStore; session: CustomerTenantSession } {
+): Promise<{ store: CustomerSessionStore; session: CustomerTenantSession }> {
   const config = resolveSecretConfig(options.secretConfig);
   const now = options.now ?? new Date();
-  const expiresAt = new Date(now.getTime() + CUSTOMER_SESSION_TTL_SECONDS * 1000);
+  const issuedAt = Math.floor(now.getTime() / 1000);
+  const expiresAt = issuedAt + CUSTOMER_SESSION_TTL_SECONDS;
   const normalizedEmail = options.verifiedEmail.trim().toLowerCase();
 
   const safeTenantCode = assertValidTenantCode(options.tenantCode);
@@ -585,17 +658,18 @@ export function upsertCustomerTenantSession(
     verifiedEmail: normalizedEmail,
     ...(options.claimedPhone ? { claimedPhone: options.claimedPhone } : {}),
     source: 'otp',
-    issuedAt: now.toISOString(),
-    expiresAt: expiresAt.toISOString(),
+    issuedAt,
+    expiresAt,
   };
 
   const nextSessions = cloneSessionsMap(options.existingStore?.sessionsByTenant ?? {});
   nextSessions[safeTenantCode] = session;
 
-  const { store, signedValue, evictedTenantCodes } = pruneStoreToBounds(
+  const { store, signedValue, evictedTenantCodes } = await pruneStoreToBounds(
     nextSessions,
     safeTenantCode,
-    config
+    config,
+    now
   );
   const baseOptions = getBaseCustomerCookieOptions();
 
@@ -634,28 +708,33 @@ export interface UpdateCustomerTenantSessionOptions {
  * Extends `expiresAt` by 400 days on active authenticated use for one Tenant without
  * altering `issuedAt`, `ledgerScope`, or sessions belonging to other Tenants.
  */
-export function slideCustomerTenantSession(
+export async function slideCustomerTenantSession(
   response: NextResponse,
   store: CustomerSessionStore,
   tenantCode: string,
   options: UpdateCustomerTenantSessionOptions = {}
-): CustomerTenantSession | null {
+): Promise<CustomerTenantSession | null> {
   if (!Object.prototype.hasOwnProperty.call(store.sessionsByTenant, tenantCode)) {
     return null;
   }
 
   const config = resolveSecretConfig(options.secretConfig);
   const now = options.now ?? new Date();
-  const expiresAt = new Date(now.getTime() + CUSTOMER_SESSION_TTL_SECONDS * 1000);
+  const expiresAt = Math.floor(now.getTime() / 1000) + CUSTOMER_SESSION_TTL_SECONDS;
   const existing = store.sessionsByTenant[tenantCode];
   const updated: CustomerTenantSession = {
     ...existing,
-    expiresAt: expiresAt.toISOString(),
+    expiresAt,
   };
 
   const nextSessions = cloneSessionsMap(store.sessionsByTenant);
   nextSessions[tenantCode] = updated;
-  const { signedValue, evictedTenantCodes } = pruneStoreToBounds(nextSessions, tenantCode, config);
+  const { signedValue, evictedTenantCodes } = await pruneStoreToBounds(
+    nextSessions,
+    tenantCode,
+    config,
+    now
+  );
   writeSessionMetaCookie(response, signedValue);
   for (const evictedTenantCode of evictedTenantCodes) {
     expireCustomerTenantTokenCookies(response, evictedTenantCode);
@@ -668,30 +747,35 @@ export function slideCustomerTenantSession(
  * Binds the claimed 10-digit phone number onto an active Tenant Customer session
  * and slides its 400-day TTL forward.
  */
-export function setCustomerClaimedPhone(
+export async function setCustomerClaimedPhone(
   response: NextResponse,
   store: CustomerSessionStore,
   tenantCode: string,
   claimedPhone: string,
   options: UpdateCustomerTenantSessionOptions = {}
-): CustomerTenantSession | null {
+): Promise<CustomerTenantSession | null> {
   if (!Object.prototype.hasOwnProperty.call(store.sessionsByTenant, tenantCode)) {
     return null;
   }
 
   const config = resolveSecretConfig(options.secretConfig);
   const now = options.now ?? new Date();
-  const expiresAt = new Date(now.getTime() + CUSTOMER_SESSION_TTL_SECONDS * 1000);
+  const expiresAt = Math.floor(now.getTime() / 1000) + CUSTOMER_SESSION_TTL_SECONDS;
   const existing = store.sessionsByTenant[tenantCode];
   const updated: CustomerTenantSession = {
     ...existing,
     claimedPhone,
-    expiresAt: expiresAt.toISOString(),
+    expiresAt,
   };
 
   const nextSessions = cloneSessionsMap(store.sessionsByTenant);
   nextSessions[tenantCode] = updated;
-  const { signedValue, evictedTenantCodes } = pruneStoreToBounds(nextSessions, tenantCode, config);
+  const { signedValue, evictedTenantCodes } = await pruneStoreToBounds(
+    nextSessions,
+    tenantCode,
+    config,
+    now
+  );
   writeSessionMetaCookie(response, signedValue);
   for (const evictedTenantCode of evictedTenantCodes) {
     expireCustomerTenantTokenCookies(response, evictedTenantCode);
@@ -705,12 +789,12 @@ export function setCustomerClaimedPhone(
  * Tenant's token cookies. When no Tenants remain, expires all `nt_customer_*`
  * cookies (including legacy global token cookies) cleanly.
  */
-export function clearCustomerTenantSession(
+export async function clearCustomerTenantSession(
   response: NextResponse,
   store: CustomerSessionStore,
   tenantCode: string,
   options: { secretConfig?: CustomerSessionSecretConfig } = {}
-): { remainingTenantCount: number } {
+): Promise<{ remainingTenantCount: number }> {
   const nextSessions = cloneSessionsMap(store.sessionsByTenant);
   delete nextSessions[tenantCode];
 
@@ -723,7 +807,7 @@ export function clearCustomerTenantSession(
   expireCustomerTenantTokenCookies(response, tenantCode);
 
   const config = resolveSecretConfig(options.secretConfig);
-  const signedValue = signCustomerSessionStore(
+  const signedValue = await signCustomerSessionStore(
     { v: CUSTOMER_SESSION_VERSION, sessionsByTenant: nextSessions },
     config
   );

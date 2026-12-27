@@ -7,6 +7,7 @@ import {
   clearSessionCookies,
   getServerAuthCookies,
   getServerSession,
+  isJwtExpired,
   normalizeMaxAge,
   setSessionCookies,
 } from './session-cookies';
@@ -247,5 +248,35 @@ describe('server session cookie readers', () => {
 
     stubCookies({ nt_access_token: `${header}.${validPayload}.sig`, nt_session_meta: meta });
     expect(await getServerSession()).toEqual(JSON.parse(meta));
+  });
+});
+
+describe('isJwtExpired', () => {
+  const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+  const nowSec = 1_800_000_000;
+
+  it('returns false for non-JWT strings, malformed tokens, and tokens without numeric exp', () => {
+    const noExpPayload = Buffer.from(JSON.stringify({ sub: 'user-1' })).toString('base64url');
+    const stringExpPayload = Buffer.from(JSON.stringify({ exp: '1800000000' })).toString(
+      'base64url'
+    );
+
+    expect(isJwtExpired('', nowSec)).toBe(false);
+    expect(isJwtExpired('access-jwt', nowSec)).toBe(false);
+    expect(isJwtExpired('a.b', nowSec)).toBe(false);
+    expect(isJwtExpired('a.b.c.d.e', nowSec)).toBe(false);
+    expect(isJwtExpired(`${header}.not-valid-json.sig`, nowSec)).toBe(false);
+    expect(isJwtExpired(`${header}.${noExpPayload}.sig`, nowSec)).toBe(false);
+    expect(isJwtExpired(`${header}.${stringExpPayload}.sig`, nowSec)).toBe(false);
+  });
+
+  it('returns true when exp is in the past or equal to nowSeconds, and false when in the future', () => {
+    const pastPayload = Buffer.from(JSON.stringify({ exp: nowSec - 1 })).toString('base64url');
+    const exactPayload = Buffer.from(JSON.stringify({ exp: nowSec })).toString('base64url');
+    const futurePayload = Buffer.from(JSON.stringify({ exp: nowSec + 1 })).toString('base64url');
+
+    expect(isJwtExpired(`${header}.${pastPayload}.sig`, nowSec)).toBe(true);
+    expect(isJwtExpired(`${header}.${exactPayload}.sig`, nowSec)).toBe(true);
+    expect(isJwtExpired(`${header}.${futurePayload}.sig`, nowSec)).toBe(false);
   });
 });

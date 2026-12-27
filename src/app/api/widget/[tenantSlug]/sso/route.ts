@@ -195,7 +195,7 @@ export async function POST(request: Request, context: WidgetRouteContext) {
     return buildBffErrorResponse(503, 'WIDGET_BACKEND_UNAVAILABLE', WIDGET_UNAVAILABLE_MESSAGE);
   }
 
-  const { token, session } = signWidgetSessionToken(
+  const { token, session } = await signWidgetSessionToken(
     {
       tenantCode,
       userId: tokenValidation.userId,

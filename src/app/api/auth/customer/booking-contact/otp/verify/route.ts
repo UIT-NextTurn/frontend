@@ -188,7 +188,7 @@ export async function POST(request: Request) {
   }
 
   const cookieStaging = new NextResponse(null);
-  const assertion = issueBookingContactAssertion(cookieStaging, {
+  const assertion = await issueBookingContactAssertion(cookieStaging, {
     tenantCode,
     userId: validation.userId,
     verifiedEmail: email,

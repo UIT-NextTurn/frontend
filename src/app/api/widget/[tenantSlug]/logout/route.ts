@@ -62,7 +62,7 @@ export async function POST(request: Request, context: WidgetLogoutRouteContext) 
   if (rawToken) {
     try {
       const secretConfig = getCustomerSessionSecretConfig();
-      const verification = verifyWidgetSessionToken(rawToken, {
+      const verification = await verifyWidgetSessionToken(rawToken, {
         tenantCode,
         secretConfig,
       });

@@ -42,10 +42,10 @@ function extractCookieValue(setCookieHeader: string): string {
   return decodeURIComponent(rawValue);
 }
 
-function mockActiveSession(tenantCode: string, verifiedEmail: string): void {
+async function mockActiveSession(tenantCode: string, verifiedEmail: string): Promise<void> {
   const config = parseCustomerSessionSecret(SECRET_V1);
   const res = NextResponse.json({ ok: true });
-  upsertCustomerTenantSession(res, {
+  await upsertCustomerTenantSession(res, {
     tenantCode,
     userId: 'user-self-1',
     verifiedEmail,
@@ -104,7 +104,7 @@ describe('POST /api/auth/customer/booking-contact/otp/send', () => {
   });
 
   it('rejects recipient email identical to the active Tenant session email', async () => {
-    mockActiveSession('pk-alpha', 'an@example.vn');
+    await mockActiveSession('pk-alpha', 'an@example.vn');
     const fetchSpy = jest.spyOn(global, 'fetch');
 
     const res = await POST(makeSendRequest({ tenantCode: 'pk-alpha', email: 'AN@example.vn' }));
@@ -121,7 +121,7 @@ describe('POST /api/auth/customer/booking-contact/otp/send', () => {
   });
 
   it('sends recipient OTP, strips existingUser, and writes zero cookies', async () => {
-    mockActiveSession('pk-alpha', 'an@example.vn');
+    await mockActiveSession('pk-alpha', 'an@example.vn');
 
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(

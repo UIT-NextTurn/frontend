@@ -4,11 +4,12 @@ import type { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
-import { signHmacToken, verifyHmacToken } from '@/lib/auth/signed-token';
+import { signSignedToken, verifySignedToken } from '@/lib/auth/signed-token';
 import type { CustomerSessionSecretConfig } from '@/lib/env';
 
 export const LOOKUP_ATTESTATION_COOKIE_NAME = 'nt_appointment_lookup_attestation';
 export const LOOKUP_ATTESTATION_HEADER_NAME = 'x-nextturn-lookup-attestation';
+export const LOOKUP_ATTESTATION_DOMAIN = 'nt.lookup-attestation.v1' as const;
 export const LOOKUP_ATTESTATION_TTL_SECONDS = 15 * 60;
 
 const LOOKUP_ATTESTATION_VERSION = 1 as const;
@@ -30,8 +31,8 @@ const lookupAttestationPayloadSchema = z.object({
   tenantCode: z.string().trim().min(1),
   appointmentCode: z.string().trim().min(1),
   customerPhone: z.string().regex(/^\d{10}$/),
-  issuedAt: z.string().min(1),
-  expiresAt: z.string().min(1),
+  issuedAt: z.number().int().positive(),
+  expiresAt: z.number().int().positive(),
 });
 
 export type LookupAttestation = z.infer<typeof lookupAttestationPayloadSchema>;
@@ -64,38 +65,48 @@ export function buildLookupAttestationPayload(
   input: IssueLookupAttestationInput
 ): LookupAttestation {
   const now = input.now ?? new Date();
+  const issuedAt = Math.floor(now.getTime() / 1000);
   return {
     v: LOOKUP_ATTESTATION_VERSION,
     tenantCode: input.tenantCode,
     appointmentCode: input.appointmentCode,
     customerPhone: input.customerPhone,
-    issuedAt: now.toISOString(),
-    expiresAt: new Date(now.getTime() + LOOKUP_ATTESTATION_TTL_SECONDS * 1000).toISOString(),
+    issuedAt,
+    expiresAt: issuedAt + LOOKUP_ATTESTATION_TTL_SECONDS,
   };
 }
 
 /**
- * Serializes and HMAC-signs a short-lived Appointment lookup attestation. The
- * phone is kept only inside this `httpOnly` cookie so the QR reveal can resolve
- * the Appointment server-side without putting the phone in a URL.
+ * Serializes and signs a short-lived Appointment lookup attestation as an HS256
+ * JWS token. The phone is kept only inside this `httpOnly` cookie so the QR
+ * reveal can resolve the Appointment server-side without putting the phone in a URL.
  */
-export function signLookupAttestation(
+export async function signLookupAttestation(
   input: IssueLookupAttestationInput,
   secretConfig?: CustomerSessionSecretConfig
-): string {
+): Promise<string> {
   const payload = buildLookupAttestationPayload(input);
-  return signHmacToken(payload, { secretConfig });
+  return signSignedToken(payload, {
+    secretConfig,
+    domain: LOOKUP_ATTESTATION_DOMAIN,
+    issuedAtSec: payload.issuedAt,
+    expiresAtSec: payload.expiresAt,
+  });
 }
 
 /**
  * Verifies a signed lookup attestation against the configured key versions and
- * rejects tampered, expired, or cross-Tenant/cross-Appointment payloads.
+ * rejects tampered, expired, cross-domain, or cross-Tenant/cross-Appointment payloads.
  */
-export function readLookupAttestation(
+export async function readLookupAttestation(
   rawCookie: string | undefined,
   options: VerifyLookupAttestationOptions
-): LookupAttestation | null {
-  const verified = verifyHmacToken(rawCookie, { secretConfig: options.secretConfig });
+): Promise<LookupAttestation | null> {
+  const verified = await verifySignedToken(rawCookie, {
+    secretConfig: options.secretConfig,
+    domain: LOOKUP_ATTESTATION_DOMAIN,
+    now: options.now,
+  });
   if (!verified.ok) {
     return null;
   }
@@ -113,12 +124,6 @@ export function readLookupAttestation(
     return null;
   }
 
-  const nowMs = (options.now ?? new Date()).getTime();
-  const expiresMs = Date.parse(payload.expiresAt);
-  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) {
-    return null;
-  }
-
   return payload;
 }
 
@@ -126,18 +131,24 @@ export function readLookupAttestation(
  * Writes the tenant-scoped lookup attestation cookie onto a BFF response so
  * arrival at the confirmation route can reveal the QR immediately.
  */
-export function issueLookupAttestation(
+export async function issueLookupAttestation(
   response: NextResponse,
   input: IssueLookupAttestationInput
-): LookupAttestation {
+): Promise<LookupAttestation> {
   const cookieName = getLookupAttestationCookieName(input.tenantCode);
-  const signedValue = signLookupAttestation(input, input.secretConfig);
+  const payload = buildLookupAttestationPayload(input);
+  const signedValue = await signSignedToken(payload, {
+    secretConfig: input.secretConfig,
+    domain: LOOKUP_ATTESTATION_DOMAIN,
+    issuedAtSec: payload.issuedAt,
+    expiresAtSec: payload.expiresAt,
+  });
   response.cookies.set(cookieName, signedValue, {
     ...getCookieOptions(),
     maxAge: LOOKUP_ATTESTATION_TTL_SECONDS,
   });
 
-  return buildLookupAttestationPayload(input);
+  return payload;
 }
 
 /**
@@ -157,19 +168,34 @@ export function clearLookupAttestation(response: NextResponse, tenantCode?: stri
   });
 }
 
+const lookupAttestationTenantCheckSchema = z.object({
+  v: z.literal(LOOKUP_ATTESTATION_VERSION),
+  tenantCode: z.string().trim().min(1),
+  appointmentCode: z.string().trim().min(1),
+});
+
 /**
  * Checks whether a raw legacy global `nt_appointment_lookup_attestation` cookie
  * payload is bound to `tenantCode` (used to clean up legacy cookies during single-tenant logout).
  */
-export function isLookupAttestationForTenant(
+export async function isLookupAttestationForTenant(
   rawCookie: string | undefined,
   tenantCode: string,
   secretConfig?: CustomerSessionSecretConfig
-): boolean {
-  const verified = verifyHmacToken(rawCookie, { secretConfig });
-  if (!verified.ok) {
+): Promise<boolean> {
+  const verified = await verifySignedToken(rawCookie, {
+    secretConfig,
+    domain: LOOKUP_ATTESTATION_DOMAIN,
+    allowLegacy: true,
+  });
+  const payload = verified.ok
+    ? verified.payload
+    : verified.reason === 'expired'
+      ? verified.expiredPayload
+      : undefined;
+  if (!payload) {
     return false;
   }
-  const parsedPayload = lookupAttestationPayloadSchema.safeParse(verified.payload);
+  const parsedPayload = lookupAttestationTenantCheckSchema.safeParse(payload);
   return parsedPayload.success && parsedPayload.data.tenantCode === tenantCode;
 }

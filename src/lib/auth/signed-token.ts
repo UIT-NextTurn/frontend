@@ -2,72 +2,66 @@ import 'server-only';
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
+import { errors as joseErrors, jwtVerify, SignJWT, type JWTPayload } from 'jose';
+
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
 
-export interface SignHmacTokenOptions {
+const textEncoder = new TextEncoder();
+
+export interface SignSignedTokenOptions {
   secretConfig?: CustomerSessionSecretConfig;
-  domainPrefix?: string;
+  /** Domain separation identifier written into the JWS `typ` protected header. */
+  domain: string;
+  /** Issued-at Unix epoch seconds (defaults to current epoch seconds). */
+  issuedAtSec?: number;
+  /** Expiration Unix epoch seconds. */
+  expiresAtSec: number;
 }
 
-export interface VerifyHmacTokenOptions {
+export interface VerifySignedTokenOptions {
   secretConfig?: CustomerSessionSecretConfig;
-  domainPrefix?: string;
+  /** Expected JWS `typ` protected header for domain separation. */
+  domain: string;
+  /** Optional reference time for `exp` validation (defaults to `new Date()`). */
+  now?: Date;
+  /**
+   * When `true`, accepts legacy three-part `kid.payloadB64.signatureB64`
+   * HMAC-SHA256 tokens during the migration window while always issuing JWS on write.
+   */
+  allowLegacy?: boolean;
+  /** Optional legacy HMAC domain prefix (for example `'nt.widget.v1'`). */
+  legacyDomainPrefix?: string;
 }
 
-export type VerifyHmacTokenFailureReason = 'missing' | 'invalid';
+export type VerifySignedTokenFailureReason = 'missing' | 'invalid' | 'expired';
 
-export type VerifyHmacTokenResult =
-  | { ok: true; payload: unknown; keyId: string }
-  | { ok: false; reason: VerifyHmacTokenFailureReason };
+export type VerifySignedTokenResult =
+  | { ok: true; payload: unknown; keyId: string; format: 'jws' | 'legacy' }
+  | { ok: false; reason: 'missing' | 'invalid' }
+  | { ok: false; reason: 'expired'; expiredPayload: JWTPayload };
 
-function buildSigningInput(keyId: string, payloadB64: string, domainPrefix?: string): string {
-  return domainPrefix ? `${domainPrefix}.${keyId}.${payloadB64}` : `${keyId}.${payloadB64}`;
+function encodeSecret(secret: string): Uint8Array {
+  return textEncoder.encode(secret);
 }
 
 /**
- * Serializes a JSON payload to `base64url` and signs it with HMAC-SHA256 using
- * the active key version, returning `${activeKeyId}.${payloadB64}.${signatureB64}`.
+ * Isolated read-only fallback for legacy `kid.payloadB64.signatureB64` HMAC-SHA256
+ * tokens issued before the `jose` JWS migration. Keep until the 400-day Customer
+ * session migration window elapses.
  */
-export function signHmacToken(payload: unknown, options: SignHmacTokenOptions = {}): string {
-  const config = options.secretConfig ?? getCustomerSessionSecretConfig();
-  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const signingInput = buildSigningInput(config.activeKeyId, payloadB64, options.domainPrefix);
-  const signatureB64 = createHmac('sha256', config.activeSecret)
-    .update(signingInput, 'utf8')
-    .digest('base64url');
-
-  return `${config.activeKeyId}.${payloadB64}.${signatureB64}`;
-}
-
-/**
- * Verifies a `kid.payloadB64.signatureB64` HMAC-SHA256 token against configured
- * key versions using constant-time comparison and decodes its JSON payload.
- */
-export function verifyHmacToken(
-  rawToken: string | undefined,
-  options: VerifyHmacTokenOptions = {}
-): VerifyHmacTokenResult {
-  const trimmed = rawToken?.trim();
-  if (!trimmed) {
-    return { ok: false, reason: 'missing' };
-  }
-
-  const parts = trimmed.split('.');
-  if (parts.length !== 3) {
-    return { ok: false, reason: 'invalid' };
-  }
-
+function verifyLegacyHmacToken(
+  parts: readonly [string, string, string],
+  config: CustomerSessionSecretConfig,
+  domainPrefix?: string
+): VerifySignedTokenResult {
   const [keyId, payloadB64, signatureB64] = parts;
-  if (!keyId || !payloadB64 || !signatureB64) {
-    return { ok: false, reason: 'invalid' };
-  }
-
-  const config = options.secretConfig ?? getCustomerSessionSecretConfig();
   if (!Object.prototype.hasOwnProperty.call(config.keys, keyId)) {
     return { ok: false, reason: 'invalid' };
   }
 
-  const signingInput = buildSigningInput(keyId, payloadB64, options.domainPrefix);
+  const signingInput = domainPrefix
+    ? `${domainPrefix}.${keyId}.${payloadB64}`
+    : `${keyId}.${payloadB64}`;
   const expectedSignature = createHmac('sha256', config.keys[keyId])
     .update(signingInput, 'utf8')
     .digest('base64url');
@@ -83,8 +77,97 @@ export function verifyHmacToken(
 
   try {
     const payload: unknown = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    return { ok: true, payload, keyId };
+    return { ok: true, payload, keyId, format: 'legacy' };
   } catch {
+    return { ok: false, reason: 'invalid' };
+  }
+}
+
+/**
+ * Signs a JSON claims payload as an HS256 JWS token using `jose`, embedding
+ * the active `kid` and domain-separating `typ` protected headers along with
+ * standard numeric `iat` and `exp` claims.
+ */
+export async function signSignedToken(
+  payload: Record<string, unknown>,
+  options: SignSignedTokenOptions
+): Promise<string> {
+  const config = options.secretConfig ?? getCustomerSessionSecretConfig();
+  const issuedAtSec = options.issuedAtSec ?? Math.floor(Date.now() / 1000);
+
+  return new SignJWT(payload)
+    .setProtectedHeader({
+      alg: 'HS256',
+      kid: config.activeKeyId,
+      typ: options.domain,
+    })
+    .setIssuedAt(issuedAtSec)
+    .setExpirationTime(options.expiresAtSec)
+    .sign(encodeSecret(config.activeSecret));
+}
+
+/**
+ * Verifies an HS256 JWS token against the versioned `CUSTOMER_SESSION_SECRET`
+ * key map by `kid`, enforcing `typ` domain separation and numeric `exp`
+ * validation. Optionally falls back to verifying legacy `kid.payload.sig`
+ * tokens when `allowLegacy` is enabled.
+ */
+export async function verifySignedToken(
+  rawToken: string | undefined,
+  options: VerifySignedTokenOptions
+): Promise<VerifySignedTokenResult> {
+  const trimmed = rawToken?.trim();
+  if (!trimmed) {
+    return { ok: false, reason: 'missing' };
+  }
+
+  const parts = trimmed.split('.');
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
+    return { ok: false, reason: 'invalid' };
+  }
+
+  const config = options.secretConfig ?? getCustomerSessionSecretConfig();
+
+  if (options.allowLegacy && Object.prototype.hasOwnProperty.call(config.keys, parts[0])) {
+    return verifyLegacyHmacToken(
+      [parts[0], parts[1], parts[2]],
+      config,
+      options.legacyDomainPrefix
+    );
+  }
+
+  try {
+    const { payload, protectedHeader } = await jwtVerify(
+      trimmed,
+      (header) => {
+        const kid = header.kid;
+        if (typeof kid !== 'string' || !Object.prototype.hasOwnProperty.call(config.keys, kid)) {
+          throw new Error('Unknown signing key id');
+        }
+        return encodeSecret(config.keys[kid]);
+      },
+      {
+        algorithms: ['HS256'],
+        typ: options.domain,
+        requiredClaims: ['iat', 'exp'],
+        ...(options.now ? { currentDate: options.now } : {}),
+      }
+    );
+
+    const keyId = protectedHeader.kid;
+    if (typeof keyId !== 'string' || !keyId) {
+      return { ok: false, reason: 'invalid' };
+    }
+
+    return { ok: true, payload, keyId, format: 'jws' };
+  } catch (error) {
+    if (error instanceof joseErrors.JWTExpired) {
+      return {
+        ok: false,
+        reason: 'expired',
+        expiredPayload: error.payload,
+      };
+    }
     return { ok: false, reason: 'invalid' };
   }
 }

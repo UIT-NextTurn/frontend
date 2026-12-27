@@ -277,7 +277,7 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
       (widgetCookie ?? '').split(';')[0]?.slice(`${WIDGET_SESSION_COOKIE_NAME}=`.length) ?? ''
     );
     expect(rawToken).toBe(json.data.ephemeralToken);
-    const verified = verifyWidgetSessionToken(rawToken, {
+    const verified = await verifyWidgetSessionToken(rawToken, {
       tenantCode: 'pk-alpha',
       secretConfig: parseCustomerSessionSecret(SECRET_V1),
     });

@@ -39,8 +39,8 @@ function buildSession(overrides: Partial<CustomerTenantSession> = {}): CustomerT
     verifiedEmail: 'guest@example.vn',
     claimedPhone: '0912345678',
     source: 'otp',
-    issuedAt: '2026-12-01T10:00:00.000Z',
-    expiresAt: '2027-01-15T10:00:00.000Z',
+    issuedAt: Math.floor(Date.parse('2026-12-01T10:00:00.000Z') / 1000),
+    expiresAt: Math.floor(Date.parse('2027-01-15T10:00:00.000Z') / 1000),
     ...overrides,
   };
 }

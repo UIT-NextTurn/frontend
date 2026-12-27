@@ -58,7 +58,7 @@ describe('GET /api/widget/[tenantSlug]/session', () => {
 
   it('returns 200 cookie mode when nt_widget_session cookie is valid and ignores customer/staff cookies', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const { token } = signWidgetSessionToken(
+    const { token } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',
@@ -105,7 +105,7 @@ describe('GET /api/widget/[tenantSlug]/session', () => {
 
   it('falls back to X-NextTurn-Widget-Session memory mode only when nt_widget_session cookie is absent', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const { token } = signWidgetSessionToken(
+    const { token } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',
@@ -142,7 +142,7 @@ describe('GET /api/widget/[tenantSlug]/session', () => {
 
   it('does NOT fall back to X-NextTurn-Widget-Session when nt_widget_session cookie exists but is invalid', async () => {
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const { token } = signWidgetSessionToken(
+    const { token } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',
@@ -180,7 +180,7 @@ describe('GET /api/widget/[tenantSlug]/session', () => {
     expect(await missingRes.json()).toMatchObject({ errorCode: 'WIDGET_SESSION_EXPIRED' });
 
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const { token, session } = signWidgetSessionToken(
+    const { token, session } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',
@@ -229,7 +229,7 @@ describe('GET /api/widget/[tenantSlug]/session', () => {
     expect(badSlug.status).toBe(400);
 
     const config = parseCustomerSessionSecret(SECRET_V1);
-    const { token } = signWidgetSessionToken(
+    const { token } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-123',

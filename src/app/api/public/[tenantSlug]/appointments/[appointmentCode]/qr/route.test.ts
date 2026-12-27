@@ -92,7 +92,7 @@ function setCookieState(state: Record<string, string | undefined>): void {
   });
 }
 
-function sessionCookieValue(verifiedEmail = 'guest@example.vn'): string {
+async function sessionCookieValue(verifiedEmail = 'guest@example.vn'): Promise<string> {
   const store: CustomerSessionStore = {
     v: 1,
     sessionsByTenant: {
@@ -104,15 +104,15 @@ function sessionCookieValue(verifiedEmail = 'guest@example.vn'): string {
         verifiedEmail,
         claimedPhone: '0912345678',
         source: 'otp',
-        issuedAt: '2026-12-01T10:00:00.000Z',
-        expiresAt: '2099-01-15T10:00:00.000Z',
+        issuedAt: Math.floor(Date.parse('2026-12-01T10:00:00.000Z') / 1000),
+        expiresAt: Math.floor(Date.parse('2099-01-15T10:00:00.000Z') / 1000),
       },
     },
   };
   return signCustomerSessionStore(store, parseCustomerSessionSecret(SECRET));
 }
 
-function attestationCookieValue(): string {
+async function attestationCookieValue(): Promise<string> {
   return signLookupAttestation({
     tenantCode: 'pk-alpha',
     appointmentCode: APPOINTMENT_CODE,
@@ -176,7 +176,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
 
   it('reveals in memory for a matching session without re-OTP and returns only the QR token', async () => {
     mockBackendSuccess();
-    setCookieState({ [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue() });
+    setCookieState({ [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue() });
 
     const response = await POST(revealRequest(), routeContext());
     const body = (await response.json()) as Record<string, unknown>;
@@ -193,7 +193,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
   it('reveals through a valid lookup attestation without a session', async () => {
     mockBackendSuccess();
     setCookieState({
-      [getLookupAttestationCookieName('pk-alpha')]: attestationCookieValue(),
+      [getLookupAttestationCookieName('pk-alpha')]: await attestationCookieValue(),
     });
 
     const response = await POST(revealRequest(), routeContext());
@@ -204,8 +204,8 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
   it('reveals through a valid lookup attestation or inline phone even when an unrelated session cookie is present', async () => {
     mockBackendSuccess();
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('other@example.vn'),
-      [getLookupAttestationCookieName('pk-alpha')]: attestationCookieValue(),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue('other@example.vn'),
+      [getLookupAttestationCookieName('pk-alpha')]: await attestationCookieValue(),
     });
 
     const withAttestation = await POST(revealRequest(), routeContext());
@@ -214,7 +214,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
     jest.restoreAllMocks();
     mockBackendSuccess({ customerEmail: null });
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('email-only@example.vn'),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue('email-only@example.vn'),
     });
 
     const withInlinePhone = await POST(
@@ -238,7 +238,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
   it('returns a generic 404 for mismatched session contacts and missing Appointments', async () => {
     mockBackendSuccess();
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue('other@example.vn'),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue('other@example.vn'),
     });
 
     const mismatch = await POST(revealRequest(), routeContext());
@@ -300,7 +300,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
   it('reveals qrToken via X-NextTurn-Widget-Session and rejects revoked Widget tokens', async () => {
     resetWidgetRevokedSessionStore();
     const config = parseCustomerSessionSecret(SECRET);
-    const { token, session } = signWidgetSessionToken(
+    const { token, session } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-1',
@@ -319,7 +319,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
         {},
         {
           [WIDGET_SESSION_HEADER_NAME]: token,
-          [LOOKUP_ATTESTATION_HEADER_NAME]: attestationCookieValue(),
+          [LOOKUP_ATTESTATION_HEADER_NAME]: await attestationCookieValue(),
         }
       ),
       routeContext()
@@ -336,7 +336,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
         {},
         {
           [WIDGET_SESSION_HEADER_NAME]: token,
-          [LOOKUP_ATTESTATION_HEADER_NAME]: attestationCookieValue(),
+          [LOOKUP_ATTESTATION_HEADER_NAME]: await attestationCookieValue(),
         }
       ),
       routeContext()
@@ -353,7 +353,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
     resetWidgetRevokedSessionStore();
     const config = parseCustomerSessionSecret(SECRET);
 
-    const { token: betaWidgetToken } = signWidgetSessionToken(
+    const { token: betaWidgetToken } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-beta',
         userId: 'usr-b',
@@ -365,7 +365,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
       },
       config
     );
-    const { token: expiredAlphaToken, session: expiredAlphaSession } = signWidgetSessionToken(
+    const { token: expiredAlphaToken, session: expiredAlphaSession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-a',
@@ -401,7 +401,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/qr', () =
     // 3. Expired same-Tenant widget cookie + valid web OTP -> 200
     setCookieState({
       [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken,
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue(),
     });
     mockBackendSuccess();
     const staleCookieOtpRes = await POST(revealRequest({}), routeContext());

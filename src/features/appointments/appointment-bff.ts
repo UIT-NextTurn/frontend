@@ -70,7 +70,7 @@ export async function readServerLookupCredentials(
 
   let attestation: LookupAttestation | null = null;
   try {
-    attestation = readLookupAttestation(rawAttestation, { tenantCode, appointmentCode });
+    attestation = await readLookupAttestation(rawAttestation, { tenantCode, appointmentCode });
   } catch {
     attestation = null;
   }
@@ -233,7 +233,7 @@ export async function authorizeAppointmentMutation(
       return { ok: false, response: buildAppointmentNotFoundResponse() };
     }
 
-    const assertionResult = verifyBookingContactAssertion(rawBookingContactCookie, {
+    const assertionResult = await verifyBookingContactAssertion(rawBookingContactCookie, {
       tenantCode: input.tenantCode,
       secretConfig: input.secretConfig,
     });
@@ -259,7 +259,7 @@ export async function authorizeAppointmentMutation(
   }
 
   if (rawBookingContactCookie?.trim()) {
-    const assertionResult = verifyBookingContactAssertion(rawBookingContactCookie, {
+    const assertionResult = await verifyBookingContactAssertion(rawBookingContactCookie, {
       tenantCode: input.tenantCode,
       secretConfig: input.secretConfig,
     });

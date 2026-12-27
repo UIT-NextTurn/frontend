@@ -102,10 +102,10 @@ function setCookieState(state: Record<string, string | undefined>): void {
   });
 }
 
-function sessionCookieValue(
+async function sessionCookieValue(
   verifiedEmail = 'guest@example.vn',
   claimedPhone: string | undefined = '0912345678'
-): string {
+): Promise<string> {
   const store: CustomerSessionStore = {
     v: 1,
     sessionsByTenant: {
@@ -117,15 +117,15 @@ function sessionCookieValue(
         verifiedEmail,
         ...(claimedPhone ? { claimedPhone } : {}),
         source: 'otp',
-        issuedAt: '2026-12-01T10:00:00.000Z',
-        expiresAt: '2099-01-15T10:00:00.000Z',
+        issuedAt: Math.floor(Date.parse('2026-12-01T10:00:00.000Z') / 1000),
+        expiresAt: Math.floor(Date.parse('2099-01-15T10:00:00.000Z') / 1000),
       },
     },
   };
   return signCustomerSessionStore(store, parseCustomerSessionSecret(SECRET));
 }
 
-function attestationCookieValue(customerPhone = '0912345678'): string {
+async function attestationCookieValue(customerPhone = '0912345678'): Promise<string> {
   return signLookupAttestation({
     tenantCode: 'pk-alpha',
     appointmentCode: APPOINTMENT_CODE,
@@ -189,7 +189,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
 
   it('injects the fallback reason when blank or omitted, resolves appointmentId server-side, and omits sensitive fields', async () => {
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue(),
     });
 
     const fetchSpy = jest
@@ -230,7 +230,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
 
   it('forwards non-blank trimmed cancellation reasons as provided', async () => {
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue(),
     });
 
     const fetchSpy = jest
@@ -252,7 +252,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
   it('blocks an initiating session from cancelling a delegated Appointment without booking-contact OTP, then consumes nt_booking_contact once verified', async () => {
     const config = parseCustomerSessionSecret(SECRET);
     const initiatingRes = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(initiatingRes, {
+    await upsertCustomerTenantSession(initiatingRes, {
       tenantCode: 'pk-alpha',
       userId: 'user-self',
       verifiedEmail: 'initiator@example.vn',
@@ -266,7 +266,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     const rawMeta = decodeURIComponent(
       (metaCookie ?? '').slice((metaCookie ?? '').indexOf('=') + 1).split(';')[0] ?? ''
     );
-    const attestation = attestationCookieValue('0912345678');
+    const attestation = await attestationCookieValue('0912345678');
 
     // First attempt without nt_booking_contact: initiating session is blocked with delegated_manage 401
     setCookieState({
@@ -299,7 +299,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
 
     // When using attestation without contradictory claimedPhone, delegated appointment requires OTP
     const resNoPhone = NextResponse.json({ ok: true });
-    upsertCustomerTenantSession(resNoPhone, {
+    await upsertCustomerTenantSession(resNoPhone, {
       tenantCode: 'pk-alpha',
       userId: 'user-self',
       verifiedEmail: 'initiator@example.vn',
@@ -329,7 +329,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
 
     // Mismatched nt_booking_contact email returns generic 404
-    const wrongAssertion = signBookingContactAssertion(
+    const wrongAssertion = await signBookingContactAssertion(
       {
         tenantCode: 'pk-alpha',
         userId: 'user-wrong',
@@ -354,7 +354,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     expect(fetchSpy).toHaveBeenCalledTimes(3);
 
     // Matching nt_booking_contact succeeds and consumes the assertion
-    const rightAssertion = signBookingContactAssertion(
+    const rightAssertion = await signBookingContactAssertion(
       {
         tenantCode: 'pk-alpha',
         userId: 'user-recipient',
@@ -400,7 +400,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
 
   it('formats APPT_007 dynamically with Tenant cancellationDeadlineHours and enforces mutation rate limits', async () => {
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue(),
     });
 
     jest
@@ -451,7 +451,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     expect(missingCreds.status).toBe(401);
 
     setCookieState({
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue(),
     });
     jest
       .spyOn(global, 'fetch')
@@ -480,7 +480,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
   it('allows cancel via X-NextTurn-Widget-Session and rejects revoked Widget tokens', async () => {
     resetWidgetRevokedSessionStore();
     const config = parseCustomerSessionSecret(SECRET);
-    const { token, session } = signWidgetSessionToken(
+    const { token, session } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-widget-1',
@@ -514,7 +514,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
         {},
         {
           [WIDGET_SESSION_HEADER_NAME]: token,
-          [LOOKUP_ATTESTATION_HEADER_NAME]: attestationCookieValue(),
+          [LOOKUP_ATTESTATION_HEADER_NAME]: await attestationCookieValue(),
         }
       ),
       routeContext()
@@ -531,7 +531,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     resetWidgetRevokedSessionStore();
     const config = parseCustomerSessionSecret(SECRET);
 
-    const { token: betaWidgetToken } = signWidgetSessionToken(
+    const { token: betaWidgetToken } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-beta',
         userId: 'usr-b',
@@ -543,7 +543,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
       },
       config
     );
-    const { token: expiredAlphaToken, session: expiredAlphaSession } = signWidgetSessionToken(
+    const { token: expiredAlphaToken, session: expiredAlphaSession } = await signWidgetSessionToken(
       {
         tenantCode: 'pk-alpha',
         userId: 'usr-a',
@@ -585,7 +585,7 @@ describe('POST /api/public/[tenantSlug]/appointments/[appointmentCode]/cancel', 
     // 3. Expired same-Tenant cookie + valid web OTP -> 200
     setCookieState({
       [WIDGET_SESSION_COOKIE_NAME]: expiredAlphaToken,
-      [CUSTOMER_COOKIE_NAMES.sessionMeta]: sessionCookieValue(),
+      [CUSTOMER_COOKIE_NAMES.sessionMeta]: await sessionCookieValue(),
     });
     jest
       .spyOn(global, 'fetch')

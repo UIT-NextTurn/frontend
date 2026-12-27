@@ -94,7 +94,7 @@ export async function POST(request: Request, { params }: AppointmentLookupRouteC
   );
 
   try {
-    issueLookupAttestation(response, {
+    await issueLookupAttestation(response, {
       tenantCode,
       appointmentCode: result.appointment.appointmentCode,
       customerPhone: result.appointment.customerPhone,
