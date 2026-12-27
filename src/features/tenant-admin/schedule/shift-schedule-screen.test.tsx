@@ -978,11 +978,14 @@ describe('ShiftScheduleScreen', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
 
     // Fill repeatUntil and toggle a repeat day -> marks form dirty.
+    const weekdayGroup = within(dialog).getByRole('group', { name: /Các ngày trong tuần/i });
+    expect(within(weekdayGroup).getAllByRole('button')).toHaveLength(7);
+
     const repeatUntilInput = within(dialog).getByLabelText(
       'Lặp lại đến ngày (không bắt buộc, tối đa 90 ngày)'
     );
     await user.type(repeatUntilInput, addIsoDays(today, 3));
-    const mondayBtn = within(dialog).getByRole('button', { name: 'T2' });
+    const mondayBtn = within(weekdayGroup).getByRole('button', { name: 'T2' });
     await user.click(mondayBtn);
     expect(mondayBtn).toHaveAttribute('aria-pressed', 'true');
 

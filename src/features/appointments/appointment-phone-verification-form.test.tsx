@@ -13,6 +13,8 @@ describe('AppointmentPhoneVerificationForm', () => {
     );
 
     const phoneInput = screen.getByLabelText('Số điện thoại');
+    expect(phoneInput).toBeRequired();
+    expect(phoneInput).toHaveAttribute('aria-required', 'true');
     await user.type(phoneInput, '123');
     await user.click(screen.getByRole('button', { name: 'Xác minh' }));
 
