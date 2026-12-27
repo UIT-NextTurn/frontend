@@ -1,3 +1,5 @@
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
+
 const DEFAULT_ERROR_MESSAGE = 'Không thể hoàn tất thao tác. Vui lòng thử lại.';
 
 /**
@@ -24,7 +26,8 @@ export class TenantAdminApiError extends Error {
 
 /**
  * Parses a JSON envelope returned by a `/api/tenant/*` BFF Route Handler,
- * throwing `TenantAdminApiError` on non-OK HTTP responses.
+ * throwing `TenantAdminApiError` on non-OK HTTP responses. Notifies
+ * `PortalSessionGuard` on unrecoverable HTTP 401 responses.
  */
 export async function parseTenantAdminResponse<T>(
   response: Response,
@@ -38,6 +41,9 @@ export async function parseTenantAdminResponse<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 401) {
+      notifyPortalSessionExpired();
+    }
     const err = (payload ?? {}) as {
       errorCode?: string;
       message?: string;

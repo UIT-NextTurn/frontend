@@ -10,6 +10,7 @@ import { AccessibleChartFrame } from '@/components/ui/accessible-chart-frame';
 import { Button } from '@/components/ui/button';
 import { ChartTooltip, useChartTooltip } from '@/components/ui/chart-tooltip';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import {
   OVERVIEW_RANGE_OPTIONS,
   OVERVIEW_REFRESH_INTERVAL_SECONDS,
@@ -119,6 +120,10 @@ async function fetchPlatformOverview(
       throw error;
     }
     throw new Error('Không thể tải dữ liệu tổng quan nền tảng. Vui lòng thử lại.');
+  }
+
+  if (response.status === 401) {
+    notifyPortalSessionExpired();
   }
 
   if (!response.ok || !payload.data) {

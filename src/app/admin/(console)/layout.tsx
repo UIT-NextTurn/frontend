@@ -5,7 +5,12 @@ import type { ReactNode } from 'react';
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
 import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
 import { PlatformGovernanceShell } from '@/features/platform/platform-governance-shell';
-import { getServerSession, resolveResumeRedirectIfRefreshable } from '@/lib/auth/session-cookies';
+import { buildLoginRedirectUrl } from '@/lib/auth/login-redirect';
+import {
+  getServerSession,
+  resolveCurrentRequestPath,
+  resolveResumeRedirectIfRefreshable,
+} from '@/lib/auth/session-cookies';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,8 +33,16 @@ export default async function AdminConsoleLayout({ children }: AdminConsoleLayou
   const session = await getServerSession();
 
   if (!session) {
-    const resumeUrl = await resolveResumeRedirectIfRefreshable('/admin');
-    redirect(resumeUrl ?? '/admin/login');
+    const currentPath = await resolveCurrentRequestPath('/admin');
+    const resumeUrl = await resolveResumeRedirectIfRefreshable(currentPath);
+    redirect(
+      resumeUrl ??
+        buildLoginRedirectUrl({
+          portal: 'admin',
+          reason: 'expired',
+          nextPath: currentPath,
+        })
+    );
   }
 
   if (session.primaryRole !== 'SUPERADMIN') {

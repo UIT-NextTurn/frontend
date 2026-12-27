@@ -12,6 +12,7 @@ import {
   computePortalDestination,
 } from '@/features/auth/auth-session.schema';
 import {
+  clearPostLoginNextCookie,
   clearServerSessionCookies,
   clearSessionCookies,
   getServerAuthCookies,
@@ -19,6 +20,7 @@ import {
   setServerSessionCookies,
   setSessionCookies,
 } from '@/lib/auth/session-cookies';
+import { resolvePostLoginDestination } from '@/lib/auth/login-redirect';
 import { buildBffErrorResponse, buildMappedAuthErrorResponse } from '@/lib/bff/envelope';
 import { getServerEnv } from '@/lib/env';
 
@@ -51,6 +53,8 @@ export interface ProxyAuthTokenOptions {
   endpointPath: '/api/v1/auth/token' | '/api/v1/auth/refresh';
   requestBody: Record<string, string>;
   clearCookiesPolicy: 'always' | 'auth-rejected';
+  savedNextPath?: string | null;
+  clearPostLoginNext?: boolean;
 }
 
 export interface RefreshServerSessionSuccess {
@@ -358,7 +362,16 @@ export async function proxyAuthTokenExchange({
   endpointPath,
   requestBody,
   clearCookiesPolicy,
+  savedNextPath,
+  clearPostLoginNext = false,
 }: ProxyAuthTokenOptions): Promise<NextResponse> {
+  const finalizeResponse = (response: NextResponse): NextResponse => {
+    if (clearPostLoginNext) {
+      clearPostLoginNextCookie(response);
+    }
+    return response;
+  };
+
   const result =
     endpointPath === '/api/v1/auth/refresh' && typeof requestBody.refreshToken === 'string'
       ? await refreshServerSession(requestBody.refreshToken)
@@ -367,30 +380,36 @@ export async function proxyAuthTokenExchange({
   if (!result.ok) {
     switch (result.reason) {
       case 'config':
-        return buildBffErrorResponse(
-          503,
-          'SYS_001',
-          'Nền tảng xác thực chưa sẵn sàng. Vui lòng thử lại sau.'
-        );
-      case 'network':
-        return maybeClearCookies(
+        return finalizeResponse(
           buildBffErrorResponse(
             503,
             'SYS_001',
-            'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại.'
-          ),
-          clearCookiesPolicy,
-          503
+            'Nền tảng xác thực chưa sẵn sàng. Vui lòng thử lại sau.'
+          )
+        );
+      case 'network':
+        return finalizeResponse(
+          maybeClearCookies(
+            buildBffErrorResponse(
+              503,
+              'SYS_001',
+              'Không thể kết nối đến nền tảng xác thực. Vui lòng thử lại.'
+            ),
+            clearCookiesPolicy,
+            503
+          )
         );
       case 'invalid-json':
-        return maybeClearCookies(
-          buildBffErrorResponse(
-            result.status,
-            result.status === 503 ? 'AUTH_011' : 'SYS_001',
-            'Phản hồi xác thực không hợp lệ. Vui lòng thử lại.'
-          ),
-          clearCookiesPolicy,
-          result.status
+        return finalizeResponse(
+          maybeClearCookies(
+            buildBffErrorResponse(
+              result.status,
+              result.status === 503 ? 'AUTH_011' : 'SYS_001',
+              'Phản hồi xác thực không hợp lệ. Vui lòng thử lại.'
+            ),
+            clearCookiesPolicy,
+            result.status
+          )
         );
       case 'upstream-error': {
         const errorResponse = buildMappedAuthErrorResponse(
@@ -398,7 +417,9 @@ export async function proxyAuthTokenExchange({
           result.payload,
           result.retryAfterHeader
         );
-        return maybeClearCookies(errorResponse, clearCookiesPolicy, errorResponse.status);
+        return finalizeResponse(
+          maybeClearCookies(errorResponse, clearCookiesPolicy, errorResponse.status)
+        );
       }
       case 'invalid-payload': {
         const errorResponse = buildBffErrorResponse(
@@ -407,22 +428,29 @@ export async function proxyAuthTokenExchange({
           result.invalidPayloadMessage ?? 'Dữ liệu phiên đăng nhập không hợp lệ.'
         );
         clearSessionCookies(errorResponse);
-        return errorResponse;
+        return finalizeResponse(errorResponse);
       }
     }
   }
+
+  const redirectPath =
+    resolvePostLoginDestination(
+      result.session.primaryRole,
+      result.session.tenantCode,
+      savedNextPath
+    ) ?? result.redirectPath;
 
   const response = NextResponse.json(
     {
       success: true,
       data: {
         user: result.session,
-        redirectPath: result.redirectPath,
+        redirectPath,
       },
     },
     { status: 200 }
   );
 
   setSessionCookies(response, result.tokenData, result.session);
-  return response;
+  return finalizeResponse(response);
 }

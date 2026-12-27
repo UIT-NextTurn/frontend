@@ -11,6 +11,7 @@ import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import type { TenantStatus } from '@/features/platform/tenant.types';
 import {
@@ -138,6 +139,9 @@ export function QuotaWatchboardScreen() {
       const response = await fetch(`/api/admin/quotas?filter=${encodeURIComponent(filter)}`, {
         cache: 'no-store',
       });
+      if (response.status === 401) {
+        notifyPortalSessionExpired();
+      }
       if (!response.ok) {
         throw new Error('Không thể tải bảng theo dõi hạn ngạch.');
       }

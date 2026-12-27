@@ -47,17 +47,18 @@ describe('/[tenantSlug]/counter/layout.tsx', () => {
     mockRedirect.mockClear();
   });
 
-  it('redirects unauthenticated visitors to /login', async () => {
+  it('redirects unauthenticated visitors to /login with context', async () => {
     mockCookieGet.mockReturnValue(undefined);
 
+    const expectedUrl = '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Fcounter';
     await expect(
       CounterLayout({
         params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
         children: <div>Child</div>,
       })
-    ).rejects.toThrow('NEXT_REDIRECT:/login');
+    ).rejects.toThrow(`NEXT_REDIRECT:${expectedUrl}`);
 
-    expect(mockRedirect).toHaveBeenCalledWith('/login');
+    expect(mockRedirect).toHaveBeenCalledWith(expectedUrl);
   });
 
   it('renders children without CounterShell for authenticated COUNTER_STAFF', async () => {

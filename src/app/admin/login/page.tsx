@@ -1,4 +1,4 @@
-import { AlertCircle, ShieldCheck } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CornerDownRight, ShieldCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -8,6 +8,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { AdminLoginButton } from '@/features/auth/admin-login-button';
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
 import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
+import {
+  describeReturnDestination,
+  isAdminRoutePath,
+  sanitizeNextPath,
+} from '@/lib/auth/login-redirect';
 import { getServerAuthCookies, getServerSession } from '@/lib/auth/session-cookies';
 
 export const dynamic = 'force-dynamic';
@@ -20,17 +25,33 @@ export interface AdminLoginPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
+function readFirstParam(value: string | string[] | undefined): string | undefined {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value[0];
+  }
+  return undefined;
+}
+
 export default async function AdminLoginPage({ searchParams }: AdminLoginPageProps) {
+  const params = await searchParams;
+  const rawNext = readFirstParam(params.next);
+  const safeNext = sanitizeNextPath(rawNext);
+  const adminNextPath = safeNext && isAdminRoutePath(safeNext) ? safeNext : null;
+  const returnDestinationLabel = describeReturnDestination(adminNextPath);
+
   const session = await getServerSession();
 
   if (session?.primaryRole === 'SUPERADMIN') {
-    redirect('/admin');
+    redirect(adminNextPath ?? '/admin');
   }
 
   if (!session) {
     const { refreshToken, session: staleSession } = await getServerAuthCookies();
     if (refreshToken && staleSession?.primaryRole === 'SUPERADMIN') {
-      redirect('/api/auth/resume?next=%2Fadmin');
+      redirect(`/api/auth/resume?next=${encodeURIComponent(adminNextPath ?? '/admin')}`);
     }
   }
 
@@ -45,8 +66,8 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
     );
   }
 
-  const params = await searchParams;
-  const hasOutage = params.error === 'outage';
+  const hasOutage = readFirstParam(params.error) === 'outage';
+  const isSessionExpired = readFirstParam(params.reason) === 'expired';
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-nt-platform-rail px-4 py-10">
@@ -71,6 +92,37 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
         </CardHeader>
 
         <CardContent className="space-y-5">
+          {isSessionExpired && !hasOutage ? (
+            <Alert variant="platformError" data-testid="admin-session-expired-banner">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <AlertTitle as="h2">Phiên làm việc đã hết hạn</AlertTitle>
+              <AlertDescription>
+                Phiên đăng nhập trước đó đã hết hạn. Vui lòng đăng nhập lại để tiếp tục công việc.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
+          {adminNextPath ? (
+            <div
+              data-testid="admin-return-route-notice"
+              className="flex items-start gap-2.5 rounded-nt-pane border border-nt-rule bg-nt-well px-3.5 py-2.5 text-xs leading-relaxed text-nt-ink-muted"
+            >
+              <CornerDownRight
+                className="mt-0.5 h-4 w-4 shrink-0 text-nt-ink-muted"
+                aria-hidden="true"
+              />
+              <p className="min-w-0 break-words">
+                Sau khi đăng nhập, bạn sẽ quay lại:{' '}
+                {returnDestinationLabel ? (
+                  <span className="font-semibold text-nt-ink">{returnDestinationLabel}</span>
+                ) : null}{' '}
+                <span className="inline-block rounded-nt-instrument border border-nt-rule bg-nt-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-nt-platform-accent-strong">
+                  {adminNextPath}
+                </span>
+              </p>
+            </div>
+          ) : null}
+
           <Alert
             role="note"
             className="border-nt-platform-accent bg-nt-platform-accent-wash text-nt-platform-accent-strong [&>svg]:text-nt-platform-accent"
@@ -93,7 +145,10 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
             </Alert>
           ) : null}
 
-          <AdminLoginButton mode={hasOutage ? 'retry' : 'initial'} />
+          <AdminLoginButton
+            mode={hasOutage ? 'retry' : 'initial'}
+            nextPath={adminNextPath ?? undefined}
+          />
 
           <p className="text-center text-xs leading-relaxed text-nt-ink-muted">
             Bạn là Quản trị viên cơ sở hoặc Nhân viên quầy?{' '}

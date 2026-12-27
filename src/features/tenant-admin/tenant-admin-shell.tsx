@@ -20,10 +20,16 @@ import { TenantSurfaceSwitcher } from '@/components/tenant-surface-switcher';
 import { PortalShell, type PortalNavGroup } from '@/components/ui/portal-shell';
 import { LogoutButton } from '@/features/auth/logout-button';
 import {
+  PortalSessionGuardContent,
+  PortalSessionGuardProvider,
+  usePortalSessionGuard,
+} from '@/features/auth/portal-session-guard';
+import {
   buildTenantAdminNavGroups,
   isTenantAdminNavActive,
   type TenantAdminNavIcon,
 } from '@/features/tenant-admin/tenant-admin-nav';
+import { refreshClientSession } from '@/lib/auth/client-session-refresh';
 import { cn } from '@/lib/utils';
 
 const RAIL_STORAGE_KEY = 'nt_tenant_admin_rail_collapsed';
@@ -92,7 +98,7 @@ function getServerCollapseSnapshot(): boolean {
  * Persistent Operational layout shell for Tenant Administrator routes under `/<tenantSlug>/tenant/*`.
  * Renders the 220px/56px Deep Pine navigation rail alongside the Alabaster Mist main workspace.
  */
-export function TenantAdminShell({
+function TenantAdminShellInner({
   tenantSlug,
   tenantCode,
   fullName,
@@ -100,6 +106,7 @@ export function TenantAdminShell({
   children,
 }: TenantAdminShellProps) {
   const pathname = usePathname() ?? '';
+  const { isSessionExpired, markSessionExpired } = usePortalSessionGuard();
   const collapsed = useSyncExternalStore(
     subscribeCollapse,
     readPersistedCollapse,
@@ -107,15 +114,19 @@ export function TenantAdminShell({
   );
 
   useEffect(() => {
+    if (isSessionExpired) {
+      return;
+    }
+
+    let cancelled = false;
     let lastRefreshAt = Date.now();
     const refreshSession = () => {
       lastRefreshAt = Date.now();
-      void fetch('/api/auth/refresh', {
-        method: 'POST',
-        cache: 'no-store',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json' },
-      }).catch(() => undefined);
+      void refreshClientSession().then((result) => {
+        if (!cancelled && result.unauthorized) {
+          markSessionExpired();
+        }
+      });
     };
 
     const intervalId = window.setInterval(() => {
@@ -135,10 +146,11 @@ export function TenantAdminShell({
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      cancelled = true;
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [isSessionExpired, markSessionExpired]);
 
   const handleToggleCollapse = () => {
     const next = !collapsed;
@@ -214,7 +226,21 @@ export function TenantAdminShell({
         </div>
       )}
     >
-      {children}
+      <PortalSessionGuardContent portal="tenant" tenantCode={tenantCode} allowRetry>
+        {children}
+      </PortalSessionGuardContent>
     </PortalShell>
+  );
+}
+
+/**
+ * Persistent Operational layout shell for Tenant Administrator routes under `/<tenantSlug>/tenant/*`.
+ * Renders the 220px/56px Deep Pine navigation rail alongside the Alabaster Mist main workspace.
+ */
+export function TenantAdminShell(props: TenantAdminShellProps) {
+  return (
+    <PortalSessionGuardProvider>
+      <TenantAdminShellInner {...props} />
+    </PortalSessionGuardProvider>
   );
 }

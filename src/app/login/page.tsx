@@ -5,6 +5,12 @@ import { redirect } from 'next/navigation';
 
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
 import { TenantSelectionForm } from '@/features/auth/tenant-selection-form';
+import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
+import {
+  extractTenantCodeFromPath,
+  resolvePostLoginDestination,
+  sanitizeNextPath,
+} from '@/lib/auth/login-redirect';
 import { getServerAuthCookies, getServerSession } from '@/lib/auth/session-cookies';
 
 export const dynamic = 'force-dynamic';
@@ -16,10 +22,36 @@ export const metadata: Metadata = {
 const railLinkClassName =
   'inline-flex min-h-[44px] w-full items-center rounded-nt-control border border-nt-paper/50 px-4 text-sm font-semibold text-nt-paper transition-colors duration-150 hover:bg-nt-paper/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nt-paper motion-reduce:transition-none';
 
-export default async function LoginPage() {
+export interface LoginPageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}
+
+function readFirstSearchParam(value: string | string[] | undefined): string | undefined {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value[0];
+  }
+  return undefined;
+}
+
+export default async function LoginPage({ searchParams }: LoginPageProps) {
+  const params = searchParams ? await searchParams : {};
+  const rawReason = readFirstSearchParam(params.reason);
+  const reason = rawReason === 'expired' ? ('expired' as const) : undefined;
+  const safeNext = sanitizeNextPath(readFirstSearchParam(params.next));
+  const rawTenantCode = readFirstSearchParam(params.tenantCode);
+  const parsedTenantCode = rawTenantCode ? tenantCodeSchema.safeParse(rawTenantCode) : null;
+  const initialTenantCode = parsedTenantCode?.success
+    ? parsedTenantCode.data
+    : (extractTenantCodeFromPath(safeNext) ?? undefined);
+
   const session = await getServerSession();
   if (session) {
-    const destination = computePortalDestination(session.primaryRole, session.tenantCode);
+    const destination =
+      resolvePostLoginDestination(session.primaryRole, session.tenantCode, safeNext) ??
+      computePortalDestination(session.primaryRole, session.tenantCode);
     if (destination) {
       redirect(destination);
     }
@@ -27,7 +59,9 @@ export default async function LoginPage() {
 
   const { refreshToken, session: staleSession } = await getServerAuthCookies();
   if (refreshToken && staleSession) {
-    const destination = computePortalDestination(staleSession.primaryRole, staleSession.tenantCode);
+    const destination =
+      resolvePostLoginDestination(staleSession.primaryRole, staleSession.tenantCode, safeNext) ??
+      computePortalDestination(staleSession.primaryRole, staleSession.tenantCode);
     if (destination) {
       redirect(`/api/auth/resume?next=${encodeURIComponent(destination)}`);
     }
@@ -93,7 +127,11 @@ export default async function LoginPage() {
         aria-label="Khu vực xác minh"
         className="flex items-center justify-center bg-nt-paper px-4 py-10 sm:px-6 lg:min-h-screen lg:px-10"
       >
-        <TenantSelectionForm />
+        <TenantSelectionForm
+          initialTenantCode={initialTenantCode}
+          reason={reason}
+          nextPath={safeNext ?? undefined}
+        />
       </section>
     </main>
   );

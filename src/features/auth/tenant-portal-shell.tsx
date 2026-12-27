@@ -8,7 +8,12 @@ import {
   computePortalDestination,
 } from '@/features/auth/auth-session.schema';
 import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
-import { getServerSession, resolveResumeRedirectIfRefreshable } from '@/lib/auth/session-cookies';
+import { buildLoginRedirectUrl } from '@/lib/auth/login-redirect';
+import {
+  getServerSession,
+  resolveCurrentRequestPath,
+  resolveResumeRedirectIfRefreshable,
+} from '@/lib/auth/session-cookies';
 
 export interface TenantPortalOptions {
   tenantSlug: string;
@@ -20,7 +25,8 @@ export type TenantPortalAuthorizationResult =
 
 /**
  * Enforces authenticated Tenant-scoped role access, redirecting unauthenticated
- * requests to `/login` and returning a Vietnamese denial view on role or tenant mismatch.
+ * requests to `/login` with return context and returning a Vietnamese denial
+ * view on role or tenant mismatch.
  */
 export async function authorizeTenantPortal({
   tenantSlug,
@@ -28,8 +34,17 @@ export async function authorizeTenantPortal({
 }: TenantPortalOptions): Promise<TenantPortalAuthorizationResult> {
   const session = await getServerSession();
   if (!session) {
-    const resumeUrl = await resolveResumeRedirectIfRefreshable(`/${tenantSlug}/tenant`);
-    redirect(resumeUrl ?? '/login');
+    const currentPath = await resolveCurrentRequestPath(`/${tenantSlug}/tenant`);
+    const resumeUrl = await resolveResumeRedirectIfRefreshable(currentPath);
+    redirect(
+      resumeUrl ??
+        buildLoginRedirectUrl({
+          portal: 'tenant',
+          reason: 'expired',
+          tenantCode: tenantSlug,
+          nextPath: currentPath,
+        })
+    );
   }
 
   if (session.primaryRole !== requiredRole || session.tenantCode !== tenantSlug) {

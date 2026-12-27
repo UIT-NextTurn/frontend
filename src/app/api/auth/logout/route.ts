@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 
 import { fetchPlatformAdminLoginUrl } from '@/features/auth/admin-entry-service';
-import { clearSessionCookies, getServerAuthCookies } from '@/lib/auth/session-cookies';
+import {
+  clearPostLoginNextCookie,
+  clearSessionCookies,
+  getServerAuthCookies,
+} from '@/lib/auth/session-cookies';
 import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 import { getServerEnv } from '@/lib/env';
@@ -76,5 +80,6 @@ export async function POST(request: Request) {
   );
 
   clearSessionCookies(response);
+  clearPostLoginNextCookie(response);
   return response;
 }
