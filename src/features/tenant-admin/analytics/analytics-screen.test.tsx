@@ -1132,4 +1132,195 @@ describe('TenantAnalyticsScreen', () => {
     expect(performanceTab).toHaveAttribute('aria-controls', performancePanel.id);
     expect(cancellationsTab).not.toHaveAttribute('aria-controls');
   });
+
+  it('clears a non-Service Point staffId when switching to feedback while keeping other filters and omits it from feedback and export queries', async () => {
+    const user = userEvent.setup();
+    const onUrlUpdate = jest.fn();
+    const mixedStaffPayload = {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'staff-1',
+            staffCode: 'STAFF-0001',
+            fullName: 'Bác sĩ Lan',
+            role: 'SPECIALIST',
+            status: 'ACTIVE',
+          },
+          {
+            id: 'staff-counter',
+            staffCode: 'STAFF-0002',
+            fullName: 'Lễ tân An',
+            role: 'COUNTER',
+            status: 'ACTIVE',
+          },
+          {
+            id: 'staff-admin',
+            staffCode: 'STAFF-0003',
+            fullName: 'Quản trị Bình',
+            role: 'ADMIN',
+            status: 'ACTIVE',
+          },
+        ],
+        page: 1,
+        size: 100,
+        totalElements: 3,
+        totalPages: 1,
+      },
+    };
+    const fetchSpy = installFetchMock({
+      staff: () => jsonResponse(mixedStaffPayload),
+    });
+
+    renderScreen({
+      searchParams: 'tab=performance&preset=LAST_7_DAYS&serviceId=svc-1&staffId=staff-counter',
+      onUrlUpdate,
+    });
+
+    expect(await screen.findByTestId('hourly-serve-chart')).toBeInTheDocument();
+    await screen.findByRole('option', { name: 'STAFF-0002 — Lễ tân An' });
+    expect(screen.getByLabelText('Nhân sự')).toHaveValue('staff-counter');
+
+    await user.click(screen.getByRole('tab', { name: 'Xu hướng hài lòng' }));
+
+    expect(await screen.findByTestId('weekly-csat-chart')).toBeInTheDocument();
+    const staffSelect = screen.getByLabelText('Điểm phục vụ');
+    expect(staffSelect).toHaveValue('');
+    expect(
+      within(staffSelect).queryByRole('option', { name: 'staff-counter' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Dịch vụ')).toHaveValue('svc-1');
+    expect(screen.getByLabelText('Khoảng thời gian')).toHaveValue('LAST_7_DAYS');
+
+    await waitFor(() => {
+      const params = onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+      expect(params.get('tab')).toBe('feedback');
+      expect(params.get('preset')).toBe('LAST_7_DAYS');
+      expect(params.get('serviceId')).toBe('svc-1');
+      expect(params.get('staffId')).toBeNull();
+    });
+
+    const feedbackUrls = fetchSpy.mock.calls
+      .map(([input]) => new URL(String(input), 'http://localhost:3000'))
+      .filter((url) => url.pathname === '/api/tenant/analytics/feedback-trends');
+    expect(feedbackUrls).toHaveLength(1);
+    expect(feedbackUrls[0]?.searchParams.get('preset')).toBe('LAST_7_DAYS');
+    expect(feedbackUrls[0]?.searchParams.get('serviceId')).toBe('svc-1');
+    expect(feedbackUrls[0]?.searchParams.get('staffId')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Xuất CSV' }));
+
+    await waitFor(() => {
+      const exportUrl = fetchSpy.mock.calls
+        .map(([input]) => new URL(String(input), 'http://localhost:3000'))
+        .find((url) => url.pathname === '/api/tenant/analytics/export');
+      expect(exportUrl?.searchParams.get('format')).toBe('CSV');
+      expect(exportUrl?.searchParams.get('serviceId')).toBe('svc-1');
+      expect(exportUrl?.searchParams.get('staffId')).toBeNull();
+    });
+  });
+
+  it('gates feedback-trends and clears a non-Service Point staffId on direct URL navigation after staff loads', async () => {
+    const user = userEvent.setup();
+    const onUrlUpdate = jest.fn();
+    const staffDeferredControls: { resolve?: (response: Response) => void } = {};
+    const staffDeferred = new Promise<Response>((resolve) => {
+      staffDeferredControls.resolve = resolve;
+    });
+    const fetchSpy = installFetchMock({
+      staff: () => staffDeferred,
+    });
+
+    renderScreen({
+      searchParams: 'tab=feedback&preset=LAST_7_DAYS&serviceId=svc-1&staffId=staff-admin',
+      onUrlUpdate,
+    });
+
+    // While staffQuery is pending, feedback-trends must not be called with the unvalidated staffId
+    await waitFor(() => {
+      expect(
+        fetchSpy.mock.calls.some(([input]) => String(input).startsWith('/api/tenant/staff?'))
+      ).toBe(true);
+    });
+    expect(
+      fetchSpy.mock.calls.some(([input]) =>
+        String(input).includes('/api/tenant/analytics/feedback-trends')
+      )
+    ).toBe(false);
+
+    staffDeferredControls.resolve?.(
+      jsonResponse({
+        success: true,
+        data: {
+          items: [
+            {
+              id: 'staff-1',
+              staffCode: 'STAFF-0001',
+              fullName: 'Bác sĩ Lan',
+              role: 'SPECIALIST',
+              status: 'ACTIVE',
+            },
+            {
+              id: 'staff-admin',
+              staffCode: 'STAFF-0003',
+              fullName: 'Quản trị Bình',
+              role: 'ADMIN',
+              status: 'ACTIVE',
+            },
+          ],
+          page: 1,
+          size: 100,
+          totalElements: 2,
+          totalPages: 1,
+        },
+      })
+    );
+
+    expect(await screen.findByTestId('weekly-csat-chart')).toBeInTheDocument();
+    const staffSelect = screen.getByLabelText('Điểm phục vụ');
+    expect(staffSelect).toHaveValue('');
+    expect(
+      within(staffSelect).queryByRole('option', { name: 'staff-admin' })
+    ).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      const params = onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+      expect(params.get('tab')).toBe('feedback');
+      expect(params.get('preset')).toBe('LAST_7_DAYS');
+      expect(params.get('serviceId')).toBe('svc-1');
+      expect(params.get('staffId')).toBeNull();
+    });
+
+    const feedbackUrls = fetchSpy.mock.calls
+      .map(([input]) => new URL(String(input), 'http://localhost:3000'))
+      .filter((url) => url.pathname === '/api/tenant/analytics/feedback-trends');
+    expect(feedbackUrls).toHaveLength(1);
+    expect(feedbackUrls[0]?.searchParams.get('staffId')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Xuất CSV' }));
+
+    await waitFor(() => {
+      const exportUrl = fetchSpy.mock.calls
+        .map(([input]) => new URL(String(input), 'http://localhost:3000'))
+        .find((url) => url.pathname === '/api/tenant/analytics/export');
+      expect(exportUrl?.searchParams.get('staffId')).toBeNull();
+    });
+  });
+
+  it('does not hang feedback-trends on direct URL navigation when staff options fail to load', async () => {
+    const fetchSpy = installFetchMock({
+      staff: () => jsonResponse({ success: false, message: 'Server error' }, 500),
+    });
+
+    renderScreen({
+      searchParams: 'tab=feedback&staffId=staff-1',
+    });
+
+    expect(await screen.findByTestId('weekly-csat-chart')).toBeInTheDocument();
+    const feedbackUrls = fetchSpy.mock.calls
+      .map(([input]) => new URL(String(input), 'http://localhost:3000'))
+      .filter((url) => url.pathname === '/api/tenant/analytics/feedback-trends');
+    expect(feedbackUrls).toHaveLength(1);
+    expect(feedbackUrls[0]?.searchParams.get('staffId')).toBe('staff-1');
+  });
 });

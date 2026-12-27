@@ -13,6 +13,7 @@ import type {
   HourlyServeTrendPoint,
   StaffLeaderboardRow,
 } from '@/features/tenant-admin/overview/overview.schema';
+import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
 
 import {
   ANALYTICS_TABS,
@@ -137,6 +138,27 @@ export function buildAnalyticsUrlPatch(
   };
 
   return buildUrlStatePatch(URL_KEYS, raw, desired);
+}
+
+/**
+ * Returns the staff filter ID when compatible with the active analytics tab,
+ * or `null` when the `feedback` tab is active and the matched staff member is
+ * not a Service Point (`role === 'SPECIALIST'`).
+ */
+export function sanitizeStaffIdForAnalyticsTab(
+  staffId: string | null | undefined,
+  tab: AnalyticsTab,
+  staffList: ReadonlyArray<Pick<StaffItem, 'id' | 'role'>> | undefined
+): string | null {
+  const normalizedStaffId = normalizeOptionalText(staffId);
+  if (!normalizedStaffId || tab !== 'feedback' || !staffList) {
+    return normalizedStaffId;
+  }
+  const matchedStaff = staffList.find((item) => item.id === normalizedStaffId);
+  if (matchedStaff && matchedStaff.role !== 'SPECIALIST') {
+    return null;
+  }
+  return normalizedStaffId;
 }
 
 /**
