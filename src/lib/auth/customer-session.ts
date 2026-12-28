@@ -84,7 +84,7 @@ export interface ServerCustomerTokens {
 }
 
 export interface TenantServerCustomerTokens extends ServerCustomerTokens {
-  tenantCode: string | null;
+  tenantCode: string;
 }
 
 export interface CustomerTokenCookieNames {
@@ -213,9 +213,9 @@ function parseVerifiedCustomerSessionStore(payload: unknown): CustomerSessionSto
 }
 
 /**
- * Verifies a signed `nt_customer_session_meta` cookie value against configured key versions.
- * Accepts both HS256 JWS tokens and legacy `kid.payload.sig` cookies during migration.
- * Returns null if missing, malformed, tampered, expired, or failing schema validation.
+ * Verifies a signed `nt_customer_session_meta` HS256 JWS cookie value against
+ * configured key versions. Returns null if missing, malformed, tampered,
+ * expired, or failing schema validation.
  */
 export async function verifyCustomerSessionStore(
   rawCookie: string | undefined,
@@ -226,7 +226,6 @@ export async function verifyCustomerSessionStore(
     secretConfig,
     domain: CUSTOMER_SESSION_DOMAIN,
     now,
-    allowLegacy: true,
   });
   if (!verified.ok) {
     return null;
@@ -400,7 +399,6 @@ export async function getServerCustomerSessionForTenant(
     secretConfig: options.secretConfig,
     domain: CUSTOMER_SESSION_DOMAIN,
     now: options.now,
-    allowLegacy: true,
   });
 
   if (!verified.ok) {
@@ -432,24 +430,17 @@ export async function getServerCustomerSessionForTenant(
 
 /**
  * Reads logout-only Customer backend tokens from tenant-scoped
- * `nt_customer_*_<tenantCode>` httpOnly cookies (or legacy global
- * `nt_customer_*` cookies when `tenantCode` is omitted).
+ * `nt_customer_*_<tenantCode>` httpOnly cookies.
  */
-export async function getServerCustomerTokens(tenantCode?: string): Promise<ServerCustomerTokens> {
-  const cookieStore = await cookies();
-  if (tenantCode !== undefined) {
-    const parsed = tenantCodeSchema.safeParse(tenantCode);
-    if (!parsed.success) {
-      return { accessToken: null, refreshToken: null };
-    }
-    const cookieNames = getCustomerTokenCookieNames(parsed.data);
-    const accessToken = cookieStore.get(cookieNames.accessToken)?.value?.trim() || null;
-    const refreshToken = cookieStore.get(cookieNames.refreshToken)?.value?.trim() || null;
-    return { accessToken, refreshToken };
+export async function getServerCustomerTokens(tenantCode: string): Promise<ServerCustomerTokens> {
+  const parsed = tenantCodeSchema.safeParse(tenantCode);
+  if (!parsed.success) {
+    return { accessToken: null, refreshToken: null };
   }
-
-  const accessToken = cookieStore.get(CUSTOMER_COOKIE_NAMES.accessToken)?.value?.trim() || null;
-  const refreshToken = cookieStore.get(CUSTOMER_COOKIE_NAMES.refreshToken)?.value?.trim() || null;
+  const cookieStore = await cookies();
+  const cookieNames = getCustomerTokenCookieNames(parsed.data);
+  const accessToken = cookieStore.get(cookieNames.accessToken)?.value?.trim() || null;
+  const refreshToken = cookieStore.get(cookieNames.refreshToken)?.value?.trim() || null;
   return { accessToken, refreshToken };
 }
 
@@ -482,17 +473,17 @@ export async function getServerCustomerCookieTenantCodes(
 }
 
 /**
- * Collects all tenant-scoped and legacy global Customer backend token pairs
- * present on the request for full logout revocation without touching Staff OIDC cookies.
+ * Collects all tenant-scoped Customer backend token pairs present on the
+ * request for full logout revocation without touching Staff OIDC cookies.
  */
 export async function getAllServerCustomerTokens(
   knownTenantCodes: ReadonlyArray<string> = []
 ): Promise<TenantServerCustomerTokens[]> {
   const cookieStore = await cookies();
-  const tokensByTenant = new Map<string | null, ServerCustomerTokens>();
+  const tokensByTenant = new Map<string, ServerCustomerTokens>();
 
   const recordToken = (
-    tenantCode: string | null,
+    tenantCode: string,
     kind: 'accessToken' | 'refreshToken',
     rawValue: string | undefined
   ) => {
@@ -540,9 +531,6 @@ export async function getAllServerCustomerTokens(
     recordToken(tenantCode, 'accessToken', cookieStore.get(cookieNames.accessToken)?.value);
     recordToken(tenantCode, 'refreshToken', cookieStore.get(cookieNames.refreshToken)?.value);
   }
-
-  recordToken(null, 'accessToken', cookieStore.get(CUSTOMER_COOKIE_NAMES.accessToken)?.value);
-  recordToken(null, 'refreshToken', cookieStore.get(CUSTOMER_COOKIE_NAMES.refreshToken)?.value);
 
   const results: TenantServerCustomerTokens[] = [];
   for (const [tenantCode, tokens] of tokensByTenant.entries()) {
@@ -871,8 +859,8 @@ export async function setCustomerClaimedPhone(
 
 /**
  * Removes a single Tenant entry from `nt_customer_session_meta` and expires that
- * Tenant's token cookies. When no Tenants remain, expires all `nt_customer_*`
- * cookies (including legacy global token cookies) cleanly.
+ * Tenant's token cookies. When no Tenants remain, expires `nt_customer_session_meta`
+ * and the Tenant's token cookies cleanly.
  */
 export async function clearCustomerTenantSession(
   response: NextResponse,
@@ -905,8 +893,9 @@ export interface ClearAllCustomerSessionCookiesOptions {
 }
 
 /**
- * Expires all specified tenant-scoped and legacy global `nt_customer_*` httpOnly
- * cookies without reading or modifying Tenant Staff OIDC cookies.
+ * Expires `nt_customer_session_meta` and all specified tenant-scoped
+ * `nt_customer_*_<tenantCode>` httpOnly cookies without reading or modifying
+ * Tenant Staff OIDC cookies.
  */
 export function clearAllCustomerSessionCookies(
   response: NextResponse,
@@ -918,8 +907,6 @@ export function clearAllCustomerSessionCookies(
     expires: new Date(0),
   };
 
-  response.cookies.set(CUSTOMER_COOKIE_NAMES.accessToken, '', expiredOptions);
-  response.cookies.set(CUSTOMER_COOKIE_NAMES.refreshToken, '', expiredOptions);
   response.cookies.set(CUSTOMER_COOKIE_NAMES.sessionMeta, '', expiredOptions);
 
   const uniqueTenants = new Set<string>();

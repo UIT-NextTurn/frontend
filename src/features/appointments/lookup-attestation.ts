@@ -153,49 +153,12 @@ export async function issueLookupAttestation(
 
 /**
  * Expires the tenant-scoped `nt_appointment_lookup_attestation_<tenantCode>`
- * cookie (or the legacy global `nt_appointment_lookup_attestation` cookie when
- * `tenantCode` is omitted).
+ * cookie.
  */
-export function clearLookupAttestation(response: NextResponse, tenantCode?: string): void {
-  const cookieName =
-    tenantCode !== undefined
-      ? getLookupAttestationCookieName(tenantCode)
-      : LOOKUP_ATTESTATION_COOKIE_NAME;
-  response.cookies.set(cookieName, '', {
+export function clearLookupAttestation(response: NextResponse, tenantCode: string): void {
+  response.cookies.set(getLookupAttestationCookieName(tenantCode), '', {
     ...getCookieOptions(),
     maxAge: 0,
     expires: new Date(0),
   });
-}
-
-const lookupAttestationTenantCheckSchema = z.object({
-  v: z.literal(LOOKUP_ATTESTATION_VERSION),
-  tenantCode: z.string().trim().min(1),
-  appointmentCode: z.string().trim().min(1),
-});
-
-/**
- * Checks whether a raw legacy global `nt_appointment_lookup_attestation` cookie
- * payload is bound to `tenantCode` (used to clean up legacy cookies during single-tenant logout).
- */
-export async function isLookupAttestationForTenant(
-  rawCookie: string | undefined,
-  tenantCode: string,
-  secretConfig?: CustomerSessionSecretConfig
-): Promise<boolean> {
-  const verified = await verifySignedToken(rawCookie, {
-    secretConfig,
-    domain: LOOKUP_ATTESTATION_DOMAIN,
-    allowLegacy: true,
-  });
-  const payload = verified.ok
-    ? verified.payload
-    : verified.reason === 'expired'
-      ? verified.expiredPayload
-      : undefined;
-  if (!payload) {
-    return false;
-  }
-  const parsedPayload = lookupAttestationTenantCheckSchema.safeParse(payload);
-  return parsedPayload.success && parsedPayload.data.tenantCode === tenantCode;
 }

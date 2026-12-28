@@ -3,11 +3,9 @@
 import { NextResponse } from 'next/server';
 
 import {
-  LOOKUP_ATTESTATION_COOKIE_NAME,
   LOOKUP_ATTESTATION_TTL_SECONDS,
   clearLookupAttestation,
   getLookupAttestationCookieName,
-  isLookupAttestationForTenant,
   issueLookupAttestation,
   readLookupAttestation,
   signLookupAttestation,
@@ -91,7 +89,7 @@ describe('lookup attestation', () => {
     ).toBeNull();
   });
 
-  it('writes a tenant-scoped httpOnly, short-lived cookie and can clear tenant and legacy cookies', async () => {
+  it('writes a tenant-scoped httpOnly, short-lived cookie and clears it by tenant', async () => {
     const response = NextResponse.json({ success: true });
     const alphaCookieName = getLookupAttestationCookieName('pk-alpha');
 
@@ -106,21 +104,11 @@ describe('lookup attestation', () => {
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('SameSite=lax');
 
-    const raw = await signLookupAttestation(baseInput);
-    expect(await isLookupAttestationForTenant(raw, 'pk-alpha')).toBe(true);
-    expect(await isLookupAttestationForTenant(raw, 'pk-beta')).toBe(false);
-
     clearLookupAttestation(response, 'pk-alpha');
     const cleared = response.headers.getSetCookie().find((header) => {
       return header.startsWith(`${alphaCookieName}=`);
     });
     expect(cleared).toContain('Max-Age=0');
-
-    clearLookupAttestation(response);
-    const clearedLegacy = response.headers.getSetCookie().find((header) => {
-      return header.startsWith(`${LOOKUP_ATTESTATION_COOKIE_NAME}=`);
-    });
-    expect(clearedLegacy).toContain('Max-Age=0');
   });
 
   it('returns null when cookies are empty or the secret is unavailable', async () => {
