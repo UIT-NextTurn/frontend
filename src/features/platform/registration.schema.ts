@@ -14,7 +14,7 @@ const optionalLogoUrlSchema = z
   .optional()
   .transform((value) => (value && value.length > 0 ? value : undefined))
   .refine((value) => value === undefined || isSafeHttpUrl(value), {
-    message: 'Đường dẫn logo phải bắt đầu bằng http:// hoặc https://.',
+    error: 'Đường dẫn logo phải bắt đầu bằng http:// hoặc https://.',
   });
 
 export const tenantIdentityFieldsSchema = z.object({
@@ -35,7 +35,7 @@ export const tenantIdentityFieldsSchema = z.object({
     .trim()
     .max(255, 'Email quản trị không vượt quá 255 ký tự.')
     .refine((value) => !value.includes('+'), {
-      message: 'Email quản trị không được chứa ký tự "+".',
+      error: 'Email quản trị không được chứa ký tự "+".',
     })
     .regex(STRICT_ADMIN_EMAIL_REGEX, 'Email quản trị không đúng định dạng.'),
   adminFullName: z
@@ -57,7 +57,7 @@ export const tenantRegistrationSchema = tenantIdentityFieldsSchema.extend({
     .optional()
     .transform((value) => (value && value.trim().length > 0 ? value : undefined))
     .refine((value) => value === undefined || value.length >= 8, {
-      message: 'Mật khẩu khởi tạo cần ít nhất 8 ký tự hoặc để trống để đặt qua email.',
+      error: 'Mật khẩu khởi tạo cần ít nhất 8 ký tự hoặc để trống để đặt qua email.',
     }),
 });
 

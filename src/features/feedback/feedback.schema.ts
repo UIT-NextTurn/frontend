@@ -83,7 +83,7 @@ export const feedbackDraftFormSchema = z.object({
     .max(FEEDBACK_RATING_MAX)
     .nullable()
     .refine((value): value is number => value !== null, {
-      message: 'Vui lòng chọn số sao hài lòng trước khi gửi đánh giá.',
+      error: 'Vui lòng chọn số sao hài lòng trước khi gửi đánh giá.',
     }),
   criteriaTags: z.array(z.string()),
   comment: z.string().max(FEEDBACK_COMMENT_MAX_LENGTH),

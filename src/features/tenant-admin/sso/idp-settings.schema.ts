@@ -42,10 +42,10 @@ export const configureIdpSchema = z
       .trim()
       .min(1, 'Vui lòng nhập tên miền email doanh nghiệp.')
       .refine((value) => !value.includes('@'), {
-        message: 'Không nhập ký tự @; chỉ nhập tên miền (ví dụ: benhvien.vn).',
+        error: 'Không nhập ký tự @; chỉ nhập tên miền (ví dụ: benhvien.vn).',
       })
       .refine((value) => EMAIL_DOMAIN_PATTERN.test(value), {
-        message: 'Tên miền email không đúng định dạng (ví dụ: benhvien.vn).',
+        error: 'Tên miền email không đúng định dạng (ví dụ: benhvien.vn).',
       }),
   })
   .superRefine((values, ctx) => {

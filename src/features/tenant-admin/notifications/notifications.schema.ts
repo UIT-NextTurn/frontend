@@ -107,7 +107,7 @@ export type ReminderDispatchSummary = z.infer<typeof reminderDispatchSummaryResp
 
 export const upsertNotificationTemplateSchema = z.object({
   templateName: z
-    .string({ message: 'Vui lòng nhập tên mẫu thông báo.' })
+    .string({ error: 'Vui lòng nhập tên mẫu thông báo.' })
     .trim()
     .min(1, 'Tên mẫu thông báo không được để trống.')
     .max(150, 'Tên mẫu thông báo không được vượt quá 150 ký tự.'),
@@ -118,7 +118,7 @@ export const upsertNotificationTemplateSchema = z.object({
     .nullable()
     .optional(),
   bodyTemplate: z
-    .string({ message: 'Vui lòng nhập nội dung thông báo.' })
+    .string({ error: 'Vui lòng nhập nội dung thông báo.' })
     .trim()
     .min(1, 'Nội dung không được để trống.'),
 });

@@ -52,10 +52,10 @@ export const createReceptionPointSchema = z
       .trim()
       .transform((value) => value.toUpperCase())
       .refine((value) => value.length >= 1 && value.length <= 30, {
-        message: 'Mã điểm tiếp đón phải từ 1 đến 30 ký tự.',
+        error: 'Mã điểm tiếp đón phải từ 1 đến 30 ký tự.',
       })
       .refine((value) => POINT_CODE_PATTERN.test(value), {
-        message: 'Mã điểm tiếp đón chỉ được chứa chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới.',
+        error: 'Mã điểm tiếp đón chỉ được chứa chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới.',
       }),
     pointName: z
       .string()

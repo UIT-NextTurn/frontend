@@ -117,7 +117,7 @@ export const assignStaffServicesSchema = z.object({
     .array(z.string().trim().min(1))
     .transform((ids) => Array.from(new Set(ids)))
     .refine((ids) => ids.length >= 1, {
-      message: 'Vui lòng chọn ít nhất một dịch vụ đang hoạt động để phân công.',
+      error: 'Vui lòng chọn ít nhất một dịch vụ đang hoạt động để phân công.',
     }),
 });
 
