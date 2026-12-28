@@ -107,8 +107,6 @@ export const counterIntakeAppointmentRequestSchema = z
     }
   });
 
-export type CounterIntakeAppointmentRequest = z.infer<typeof counterIntakeAppointmentRequestSchema>;
-
 export const counterWalkInFormSchema = z.object({
   serviceId: z.string().trim().min(1, 'Vui lòng chọn dịch vụ.'),
   customerPhone: z
@@ -156,8 +154,6 @@ export const counterIntakeWalkInRequestSchema = z.object({
     .transform((value) => (value && value.length > 0 ? value : undefined)),
 });
 
-export type CounterIntakeWalkInRequest = z.infer<typeof counterIntakeWalkInRequestSchema>;
-
 export const counterAppointmentCancelRequestSchema = z.object({
   cancellationReason: z
     .string()
@@ -172,8 +168,6 @@ export const counterAppointmentCancelRequestSchema = z.object({
     .optional()
     .transform((value) => (value && value.length > 0 ? value : undefined)),
 });
-
-export type CounterAppointmentCancelRequest = z.infer<typeof counterAppointmentCancelRequestSchema>;
 
 export const counterAppointmentRescheduleRequestSchema = z.object({
   newSlotId: z.string().trim().min(1, 'Vui lòng chọn khung giờ mới.').max(120),
@@ -190,7 +184,3 @@ export const counterAppointmentRescheduleRequestSchema = z.object({
     .optional()
     .transform((value) => (value && value.length > 0 ? value : undefined)),
 });
-
-export type CounterAppointmentRescheduleRequest = z.infer<
-  typeof counterAppointmentRescheduleRequestSchema
->;

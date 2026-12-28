@@ -29,8 +29,6 @@ export const serviceOutcomeBreakdownSchema = z.object({
   cancellationRate: z.number(),
 });
 
-export type ServiceOutcomeBreakdown = z.infer<typeof serviceOutcomeBreakdownSchema>;
-
 export const cancellationNoShowAnalyticsSchema = z.object({
   fromDate: z.string().nullable().optional(),
   toDate: z.string().nullable().optional(),

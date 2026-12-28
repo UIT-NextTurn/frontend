@@ -21,7 +21,6 @@ export const DASHBOARD_SSE_EVENT_TYPES = [
   'APPOINTMENT_CANCELLED',
   'FEEDBACK_SUBMITTED',
 ] as const;
-export type DashboardSseEventType = (typeof DASHBOARD_SSE_EVENT_TYPES)[number];
 
 export const ANALYTICS_DATE_RANGE_ERROR_CODE = 'DASH_001' as const;
 export const ANALYTICS_INVALID_DATE_RANGE_MESSAGE =
@@ -95,8 +94,6 @@ const serviceVarianceRowSchema = z.object({
   overtimeRate: z.number(),
 });
 
-export type ServiceVarianceRow = z.infer<typeof serviceVarianceRowSchema>;
-
 const staffLeaderboardRowSchema = z.object({
   staffId: z.string().nullable().optional(),
   staffCode: z.string().nullable().optional(),
@@ -151,5 +148,3 @@ export const dashboardSseEventSchema = z.object({
   tenantOverview: tenantDashboardOverviewSchema.nullable().optional(),
   platformOverview: z.unknown().optional(),
 });
-
-export type DashboardSseEvent = z.infer<typeof dashboardSseEventSchema>;

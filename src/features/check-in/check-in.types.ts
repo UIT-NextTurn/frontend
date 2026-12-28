@@ -1,5 +1,3 @@
-import type { CheckInTab } from '@/features/check-in/check-in-draft';
-
 export interface CheckInServiceOption {
   id: string;
   serviceCode: string | null;
@@ -24,11 +22,3 @@ export interface ResolvedReceptionContext {
 
 export type CheckInTerminalRecoveryKind =
   'missing_token' | 'expired_qr' | 'inactive_point' | 'invalid_qr' | 'network_error';
-
-export interface CheckInFormState {
-  activeTab: CheckInTab;
-  serviceId: string;
-  customerPhone: string;
-  customerName: string;
-  appointmentInput: string;
-}

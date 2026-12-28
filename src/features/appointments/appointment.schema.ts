@@ -30,21 +30,15 @@ export const appointmentLookupRequestSchema = z.strictObject({
   customerPhone: customerPhoneSchema,
 });
 
-export type AppointmentLookupRequest = z.infer<typeof appointmentLookupRequestSchema>;
-
 export const appointmentQrRevealRequestSchema = z.strictObject({
   customerPhone: customerPhoneSchema.optional(),
 });
-
-export type AppointmentQrRevealRequest = z.infer<typeof appointmentQrRevealRequestSchema>;
 
 export const appointmentCancelRequestSchema = z.strictObject({
   cancellationReason: z.string().max(500, 'Lý do hủy tối đa 500 ký tự.').optional(),
   reason: z.string().max(500, 'Lý do hủy tối đa 500 ký tự.').optional(),
   customerPhone: customerPhoneSchema.optional(),
 });
-
-export type AppointmentCancelRequest = z.infer<typeof appointmentCancelRequestSchema>;
 
 export const appointmentRescheduleRequestSchema = z
   .strictObject({
@@ -119,8 +113,6 @@ export type AppointmentPublic = z.infer<typeof appointmentPublicSchema>;
 const appointmentQrRevealStateSchema = z.object({
   immediate: z.boolean(),
 });
-
-export type AppointmentQrRevealState = z.infer<typeof appointmentQrRevealStateSchema>;
 
 const appointmentConfirmationDataSchema = z.object({
   appointment: appointmentPublicSchema,

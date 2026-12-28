@@ -2,12 +2,10 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { readLobbyDisplay, type LobbyDisplay, type LobbyTicket } from '@/lib/sse/lobby';
+import { readLobbyDisplay, type LobbyDisplay } from '@/lib/sse/lobby';
 import { publicTicketStatusSchema } from '@/lib/sse/public-ticket';
 
 const publicCustomerTypeSchema = z.enum(['APPOINTMENT', 'WALK_IN']);
-
-export type PublicCustomerType = z.infer<typeof publicCustomerTypeSchema>;
 
 const nullableStringSchema = z.string().nullable().catch(null);
 const nullableNumberSchema = z.number().nullable().catch(null);
@@ -66,7 +64,6 @@ const projectedPublicTicketSchema = rawProjectedPublicTicketSchema.transform(
 export type ProjectedPublicTicket = z.infer<typeof projectedPublicTicketSchema>;
 
 export type ProjectedLobbyDisplay = LobbyDisplay;
-export type ProjectedLobbyTicket = LobbyTicket;
 
 const projectedPublicTicketListSchema = z
   .array(z.unknown())

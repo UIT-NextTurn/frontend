@@ -91,8 +91,6 @@ export const createStaffSchema = z.object({
   initialPassword: z.string().trim().optional(),
 });
 
-export type CreateStaffPayload = z.infer<typeof createStaffSchema>;
-
 export const updateStaffSchema = z.object({
   fullName: z
     .string()
@@ -110,8 +108,6 @@ export const updateStaffSchema = z.object({
   status: z.enum(STAFF_STATUSES),
 });
 
-export type UpdateStaffPayload = z.infer<typeof updateStaffSchema>;
-
 export const assignStaffServicesSchema = z.object({
   serviceIds: z
     .array(z.string().trim().min(1))
@@ -120,8 +116,6 @@ export const assignStaffServicesSchema = z.object({
       error: 'Vui lòng chọn ít nhất một dịch vụ đang hoạt động để phân công.',
     }),
 });
-
-export type AssignStaffServicesPayload = z.infer<typeof assignStaffServicesSchema>;
 
 export const STAFF_DOMAIN_ERROR_MESSAGES: Record<string, (rawMessage?: string) => string> = {
   STF_001: () => 'Email hoặc thông tin nhân sự đã tồn tại trong cơ sở này.',

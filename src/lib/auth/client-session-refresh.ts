@@ -47,10 +47,3 @@ export function refreshClientSession(): Promise<ClientSessionRefreshResult> {
   activeSessionRefresh = refreshPromise;
   return refreshPromise;
 }
-
-/**
- * Resets the module-level in-flight refresh promise (for unit tests).
- */
-export function resetClientSessionRefreshForTests(): void {
-  activeSessionRefresh = null;
-}

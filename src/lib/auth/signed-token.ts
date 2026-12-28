@@ -24,8 +24,6 @@ export interface VerifySignedTokenOptions {
   now?: Date;
 }
 
-export type VerifySignedTokenFailureReason = 'missing' | 'invalid' | 'expired';
-
 export type VerifySignedTokenResult =
   | { ok: true; payload: unknown; keyId: string; format: 'jws' }
   | { ok: false; reason: 'missing' | 'invalid' }
