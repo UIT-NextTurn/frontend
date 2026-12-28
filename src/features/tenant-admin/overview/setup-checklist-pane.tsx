@@ -3,7 +3,7 @@
 import {
   ArrowRight,
   Check,
-  CheckCircle2,
+  CircleCheck,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -419,7 +419,7 @@ export function SetupChecklistPane({ tenantSlug, readiness }: SetupChecklistPane
                 >
                   <div className="flex items-start gap-3">
                     {step.completed ? (
-                      <CheckCircle2
+                      <CircleCheck
                         className="mt-0.5 h-5 w-5 shrink-0 text-nt-moss-ink"
                         strokeWidth={1.75}
                         aria-hidden="true"

@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { TriangleExclamationPoint, RefreshCw } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -65,7 +65,7 @@ export function ServiceDiscoveryScreen({
 
         {bookingPolicyQuery.isError ? (
           <Alert variant="destructive" className="space-y-3">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
             <AlertTitle>Không thể tải chính sách đặt hẹn</AlertTitle>
             <AlertDescription className="space-y-3">
               <p>{resolveDiscoveryErrorMessage(bookingPolicyQuery.error)}</p>

@@ -37,7 +37,7 @@ export const TENANT_SORT_CONFIG: SortConfig = {
   defaultDirection: 'desc',
 };
 
-export const SORT_CONFIGS: Record<SortScreen, SortConfig | null> = {
+const SORT_CONFIGS: Record<SortScreen, SortConfig | null> = {
   staff: STAFF_SORT_CONFIG,
   services: SERVICE_SORT_CONFIG,
   feedback: null,
@@ -45,7 +45,7 @@ export const SORT_CONFIGS: Record<SortScreen, SortConfig | null> = {
   tenants: TENANT_SORT_CONFIG,
 };
 
-export const SORT_PARAM_STYLES: Record<SortScreen, SortParamStyle> = {
+const SORT_PARAM_STYLES: Record<SortScreen, SortParamStyle> = {
   staff: 'spring',
   services: 'spring',
   feedback: 'spring',

@@ -56,7 +56,7 @@ const dailyTicketQuotaSchema = createUnlimitedOrPositiveQuotaSchema(DAILY_TICKET
 const maxServicesSchema = createUnlimitedOrPositiveQuotaSchema(MAX_SERVICES_ERROR);
 const maxAppointmentsSchema = createUnlimitedOrPositiveQuotaSchema(MAX_APPOINTMENTS_ERROR);
 
-export const tenantQuotaSchema = z.object({
+const tenantQuotaSchema = z.object({
   maxStaffs: maxStaffsSchema,
   dailyTicketQuota: dailyTicketQuotaSchema,
   maxServices: maxServicesSchema,

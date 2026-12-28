@@ -2,10 +2,10 @@ import { z } from 'zod';
 
 export const CHECK_IN_DRAFT_KEY_PREFIX = 'nt.checkin.draft.v1:';
 
-export const checkInTabSchema = z.enum(['appointment', 'walkin']);
+const checkInTabSchema = z.enum(['appointment', 'walkin']);
 export type CheckInTab = z.infer<typeof checkInTabSchema>;
 
-export const checkInDraftSchema = z.object({
+const checkInDraftSchema = z.object({
   activeTab: checkInTabSchema,
   serviceId: z.string(),
   customerPhone: z.string(),

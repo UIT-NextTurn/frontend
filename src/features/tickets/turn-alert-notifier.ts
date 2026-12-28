@@ -4,7 +4,7 @@ export type TurnAlertPermissionState = 'unsupported' | 'default' | 'granted' | '
 
 export type TurnAlertPreference = 'enabled' | 'disabled' | 'unset';
 
-export const TURN_ALERT_PREFERENCE_STORAGE_KEY = 'nt.turn-alerts.v1';
+const TURN_ALERT_PREFERENCE_STORAGE_KEY = 'nt.turn-alerts.v1';
 
 export interface TurnAlertPayload {
   ticketCode: string;

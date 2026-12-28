@@ -3,7 +3,7 @@ import { LogIn, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { isAdminRoutePath, sanitizeNextPath } from '@/lib/auth/login-redirect';
 
-export const PLATFORM_ADMIN_LOGIN_PATH = '/api/auth/superadmin/login';
+const PLATFORM_ADMIN_LOGIN_PATH = '/api/auth/superadmin/login';
 
 export interface AdminLoginButtonProps {
   mode?: 'initial' | 'retry';

@@ -6,8 +6,8 @@ import { toTenantWorkDate } from '@/lib/bff/server-clock';
 import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
 
 export const DEFAULT_SERVICE_STANDARD_DURATION_MINUTES = 15;
-export const MIN_RESERVATION_LEAD_MINUTES = 15;
-export const RESERVATION_GRACE_MINUTES = 10;
+const MIN_RESERVATION_LEAD_MINUTES = 15;
+const RESERVATION_GRACE_MINUTES = 10;
 
 const UTC = tz('UTC');
 const MILLISECONDS_PER_MINUTE = 60_000;

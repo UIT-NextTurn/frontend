@@ -9,7 +9,7 @@ import type { CustomerSessionSecretConfig } from '@/lib/env';
 
 export const LOOKUP_ATTESTATION_COOKIE_NAME = 'nt_appointment_lookup_attestation';
 export const LOOKUP_ATTESTATION_HEADER_NAME = 'x-nextturn-lookup-attestation';
-export const LOOKUP_ATTESTATION_DOMAIN = 'nt.lookup-attestation.v1' as const;
+const LOOKUP_ATTESTATION_DOMAIN = 'nt.lookup-attestation.v1' as const;
 export const LOOKUP_ATTESTATION_TTL_SECONDS = 15 * 60;
 
 const LOOKUP_ATTESTATION_VERSION = 1 as const;
@@ -61,9 +61,7 @@ function getCookieOptions() {
   };
 }
 
-export function buildLookupAttestationPayload(
-  input: IssueLookupAttestationInput
-): LookupAttestation {
+function buildLookupAttestationPayload(input: IssueLookupAttestationInput): LookupAttestation {
   const now = input.now ?? new Date();
   const issuedAt = Math.floor(now.getTime() / 1000);
   return {

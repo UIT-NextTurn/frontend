@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, RefreshCw, UserPlus } from 'lucide-react';
+import { TriangleExclamationPoint, ArrowLeft, RefreshCw, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -68,7 +68,7 @@ import { SlotConflictRecovery } from './slot-conflict-recovery';
 import { findNearestAlternativeSlots, formatSlotTimeRange } from './slot-filtering';
 import { TimeSlotGrid } from './time-slot-grid';
 
-export const BOOKING_BANNER_STORAGE_PREFIX = 'nt.booking.banner.';
+const BOOKING_BANNER_STORAGE_PREFIX = 'nt.booking.banner.';
 
 export type BookingPresentation = 'web' | 'widget';
 
@@ -860,7 +860,7 @@ export function AppointmentBookingScreen({
                 />
               ) : servicesQuery.isError ? (
                 <Alert variant="destructive" className="space-y-2">
-                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                  <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
                   <AlertDescription className="space-y-2">
                     <p>{resolveDiscoveryErrorMessage(servicesQuery.error)}</p>
                     <Button
@@ -935,7 +935,7 @@ export function AppointmentBookingScreen({
                 />
               ) : directoryQuery.isError ? (
                 <Alert variant="destructive" className="space-y-2">
-                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                  <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
                   <AlertTitle>Không thể tải lịch phục vụ</AlertTitle>
                   <AlertDescription className="space-y-2">
                     <p>
@@ -1015,7 +1015,7 @@ export function AppointmentBookingScreen({
 
             {step2AlertMessage ? (
               <Alert variant="warning">
-                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
                 <AlertDescription>{step2AlertMessage}</AlertDescription>
               </Alert>
             ) : null}

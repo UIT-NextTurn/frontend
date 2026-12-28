@@ -7,7 +7,7 @@ export interface ApiRewrite {
 }
 
 /** The only backend prefix proxied by `next dev`; browser-native SSE depends on it. */
-export const DEV_API_REWRITE_SOURCE = '/api/v1/:path*';
+const DEV_API_REWRITE_SOURCE = '/api/v1/:path*';
 
 /**
  * Builds the development-only same-origin API rewrite from `/api/v1/*` to the

@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck, Trash2 } from 'lucide-react';
+import { ShieldCheck, Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -15,6 +15,7 @@ import {
   ArchitecturalPaneTitle,
 } from '@/components/ui/architectural-pane';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
@@ -22,7 +23,6 @@ import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
-import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
 import {
   type ConfigureIdpPayload,
@@ -313,7 +313,7 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
                     setDeleteDialogOpen(true);
                   }}
                 >
-                  <Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                  <Trash className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                   <span>Gỡ nhà cung cấp danh tính</span>
                 </Button>
               </div>

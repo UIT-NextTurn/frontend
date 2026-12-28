@@ -1,6 +1,6 @@
 'use client';
 
-import { Hourglass, RefreshCw, XCircle } from 'lucide-react';
+import { Hourglass, RefreshCw, CircleX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import { useStickyHeightToken } from '@/lib/a11y/use-sticky-height-token';
 import { parseBackendTimestamp } from '@/lib/bff/timestamp';
 import { cn } from '@/lib/utils';
 
-export const DEFAULT_HOLD_WARNING_SECONDS = 60;
+const DEFAULT_HOLD_WARNING_SECONDS = 60;
 
 export interface HoldCountdownBannerProps {
   holdingExpiresAt: string;
@@ -171,7 +171,7 @@ function HoldCountdownBannerContent({
           }}
           className="min-h-[44px] border-nt-amber-ink bg-nt-customer-card text-nt-ink hover:bg-nt-well"
         >
-          <XCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          <CircleX className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           <span>{isReleasing ? 'Đang hủy...' : 'Hủy giữ chỗ'}</span>
         </Button>
       </div>

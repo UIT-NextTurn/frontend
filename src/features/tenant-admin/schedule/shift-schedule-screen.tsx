@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Settings2, XCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Settings2, CircleX } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -579,7 +579,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
                                           onClick={() => setCancellingShift(shift)}
                                           className="gap-1 rounded-nt-instrument border-nt-crimson-ink bg-nt-surface px-2 text-xs font-medium text-nt-crimson-ink hover:bg-nt-crimson-wash"
                                         >
-                                          <XCircle
+                                          <CircleX
                                             className="h-3 w-3"
                                             strokeWidth={1.5}
                                             aria-hidden="true"

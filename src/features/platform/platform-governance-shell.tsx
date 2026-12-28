@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Building2, Gauge, LayoutDashboard, Shield } from 'lucide-react';
+import { Activity, BuildingComplex, Gauge, LayoutDashboard, Shield } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useRef } from 'react';
 
@@ -136,7 +136,7 @@ function PlatformGovernanceShellInner({
           id: 'tenants',
           href: '/admin/tenants',
           label: 'Cơ sở',
-          icon: Building2,
+          icon: BuildingComplex,
           active: pathname?.startsWith('/admin/tenants') ?? false,
           badge: pendingCount > 0 ? pendingCount : null,
           badgeDataAttr: true,

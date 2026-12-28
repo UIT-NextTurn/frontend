@@ -48,7 +48,7 @@ const EMPTY_POINTS: CounterReceptionPoint[] = [];
 
 const RECEPTION_QR_QUERY_KEY_PREFIX = ['counter', 'qr-stand', 'qr'] as const;
 
-export const counterQrStandQueryKeys = {
+const counterQrStandQueryKeys = {
   receptionPoints: (tenantCode: string) =>
     ['counter', 'qr-stand', tenantCode, 'reception-points'] as const,
   receptionQrPrefix: RECEPTION_QR_QUERY_KEY_PREFIX,
@@ -299,7 +299,7 @@ export interface CounterQrDisplayCardProps {
   onSessionExpired: () => void;
 }
 
-export function CounterQrDisplayCard({
+function CounterQrDisplayCard({
   point,
   tenantName,
   onReceptionPointPaused,

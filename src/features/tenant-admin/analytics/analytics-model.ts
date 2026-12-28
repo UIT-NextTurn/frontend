@@ -30,7 +30,7 @@ export interface AnalyticsExportError {
 }
 
 export const EXPORT_RETRY_MESSAGE = 'Không thể xuất báo cáo. Vui lòng thử lại.';
-export const EXPORT_XLSX_FALLBACK_MESSAGE =
+const EXPORT_XLSX_FALLBACK_MESSAGE =
   'Không thể tạo báo cáo định dạng Excel. Vui lòng thử xuất CSV.';
 export const PERFORMANCE_ERROR_FALLBACK =
   'Không thể tải dữ liệu hiệu suất dịch vụ và nhân sự. Vui lòng thử lại.';

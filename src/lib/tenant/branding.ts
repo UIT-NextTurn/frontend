@@ -39,7 +39,7 @@ function linearizeSrgbChannel(channelByte: number): number {
   return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
 }
 
-export function getRelativeLuminance(hex: string): number {
+function getRelativeLuminance(hex: string): number {
   const red = linearizeSrgbChannel(Number.parseInt(hex.slice(1, 3), 16));
   const green = linearizeSrgbChannel(Number.parseInt(hex.slice(3, 5), 16));
   const blue = linearizeSrgbChannel(Number.parseInt(hex.slice(5, 7), 16));

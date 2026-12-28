@@ -8,7 +8,7 @@ import { inspectCustomerSession } from '@/features/customer-auth/customer-otp-cl
 import { parseBackendTimestamp } from '@/lib/bff/timestamp';
 
 export const CUSTOMER_LEDGER_STORAGE_KEY = 'nt.ledger.v1';
-export const CUSTOMER_LEDGER_VERSION = 1 as const;
+const CUSTOMER_LEDGER_VERSION = 1 as const;
 export const CUSTOMER_LEDGER_MAX_ENTRIES = 20;
 export const CUSTOMER_LEDGER_MAX_AGE_DAYS = 90;
 
@@ -22,7 +22,7 @@ export type BookedForMode = z.infer<typeof bookedForModeSchema>;
  * `nt.ledger.v1`. Strictly limited to 8 fields; never stores QR tokens,
  * `customerPhone`, `customerEmail`, or `appointmentId`.
  */
-export const customerLedgerEntrySchema = z.object({
+const customerLedgerEntrySchema = z.object({
   appointmentCode: z.string().trim().min(1),
   tenantCode: z.string().trim().min(1),
   serviceName: z.string().trim().min(1),

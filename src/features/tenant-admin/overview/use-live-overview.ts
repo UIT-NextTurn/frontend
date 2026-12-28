@@ -36,9 +36,8 @@ import {
   type TenantDashboardOverview,
 } from './overview.schema';
 
-export const OVERVIEW_ENDPOINT = '/api/tenant/dashboard/overview';
-export const TODAY_SERVICE_PERFORMANCE_ENDPOINT =
-  '/api/tenant/analytics/service-performance?preset=TODAY';
+const OVERVIEW_ENDPOINT = '/api/tenant/dashboard/overview';
+const TODAY_SERVICE_PERFORMANCE_ENDPOINT = '/api/tenant/analytics/service-performance?preset=TODAY';
 
 export const overviewQueryKeys = {
   overview: (tenantSlug: string) => ['tenant-admin-overview', tenantSlug, 'overview'] as const,

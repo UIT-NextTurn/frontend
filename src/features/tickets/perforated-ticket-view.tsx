@@ -7,11 +7,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Button } from '@/components/ui/button';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
+import { SseConnectionStatus } from '@/components/ui/sse-connection-status';
 import {
   CustomerMainSurface,
   useCustomerWebShell,
 } from '@/features/customer/customer-web-shell-context';
-import { PublicTicketConnectionStatus } from '@/features/tickets/public-ticket-connection-status';
 import {
   createTurnAlertNotifier,
   type TurnAlertPermissionState,
@@ -474,7 +474,7 @@ export function PerforatedTicketView({
                   Phiếu đã kết thúc lượt phục vụ
                 </span>
               ) : (
-                <PublicTicketConnectionStatus
+                <SseConnectionStatus
                   state={connectionState}
                   label={connectionLabel}
                   onRefresh={refresh}

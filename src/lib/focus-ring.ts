@@ -12,7 +12,7 @@ const FOCUS_RING_TONE_CLASS: Record<FocusRingTone, string> = {
  * Preserves CSS `outline` for Windows High Contrast Mode instead of stripping outlines
  * for translucent `box-shadow` rings (avoiding WCAG 2.2 Failure F78).
  */
-export const FOCUS_RING_BASE = 'focus-visible:outline-2 focus-visible:outline-offset-2';
+const FOCUS_RING_BASE = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
 /**
  * Returns opaque `:focus-visible` outline utility classes mapped to the

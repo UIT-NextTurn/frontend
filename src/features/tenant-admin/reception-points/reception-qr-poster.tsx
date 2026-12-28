@@ -88,7 +88,7 @@ function readCssHexToken(tokenName: string, fallback: string): string {
   return raw.startsWith('#') ? raw : fallback;
 }
 
-export function resolvePosterPalette(): PosterPalette {
+function resolvePosterPalette(): PosterPalette {
   return {
     surface: readCssHexToken('--nt-surface', toHexColor(255, 255, 255)),
     ink: readCssHexToken('--nt-ink', toHexColor(19, 34, 29)),
@@ -116,11 +116,7 @@ function sanitizeFileSegment(value: string): string {
   return cleaned || 'qr-poster';
 }
 
-export function getPosterFileName(
-  pointCode: string,
-  size: PosterSize,
-  format: 'svg' | 'png'
-): string {
+function getPosterFileName(pointCode: string, size: PosterSize, format: 'svg' | 'png'): string {
   return `nextturn-qr-${sanitizeFileSegment(pointCode)}-${size.toLowerCase()}.${format}`;
 }
 
@@ -133,7 +129,7 @@ export interface BuildPosterSvgOptions {
   palette: PosterPalette;
 }
 
-export function buildPosterSvgMarkup({
+function buildPosterSvgMarkup({
   size,
   facilityName,
   subtitle,

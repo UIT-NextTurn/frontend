@@ -23,8 +23,8 @@ export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 export const NOTIFICATION_DELIVERY_STATUSES = ['SUCCESS', 'FAILED'] as const;
 export type NotificationDeliveryStatus = (typeof NOTIFICATION_DELIVERY_STATUSES)[number];
 
-export const notificationChannelSchema = z.enum(NOTIFICATION_CHANNELS);
-export const notificationDeliveryStatusSchema = z.enum(NOTIFICATION_DELIVERY_STATUSES);
+const notificationChannelSchema = z.enum(NOTIFICATION_CHANNELS);
+const notificationDeliveryStatusSchema = z.enum(NOTIFICATION_DELIVERY_STATUSES);
 
 export const notificationTemplateResponseSchema = z.object({
   id: z

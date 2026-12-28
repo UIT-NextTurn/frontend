@@ -6,8 +6,8 @@ import {
   getWidgetLookupAttestation,
 } from './widget-session-closure';
 
-export const WIDGET_SESSION_HEADER_NAME = 'X-NextTurn-Widget-Session';
-export const WIDGET_LOOKUP_ATTESTATION_HEADER_NAME = 'X-NextTurn-Lookup-Attestation';
+const WIDGET_SESSION_HEADER_NAME = 'X-NextTurn-Widget-Session';
+const WIDGET_LOOKUP_ATTESTATION_HEADER_NAME = 'X-NextTurn-Lookup-Attestation';
 
 export type WidgetSessionExpiredReason = 'session_expired' | 'cookie_missing';
 

@@ -821,11 +821,25 @@ async function loginWithCode(
 
 async function assertFontsLoaded(page: Page, label: string): Promise<void> {
   const fontAudit = await collectFontAudit(page);
+  const diagnostics = `mono=${fontAudit.monoProbeFontFamily}; loaded=[${fontAudit.loadedFamilies.join(', ')}]`;
   expect(fontAudit.lang, `${label}: html lang`).toBe('vi');
-  expect(fontAudit.beVietnamProLoaded, `${label}: Be Vietnam Pro loaded`).toBe(true);
-  expect(fontAudit.jetBrainsMonoLoaded, `${label}: JetBrains Mono loaded`).toBe(true);
-  expect(fontAudit.beVietnamProFaceCount, `${label}: Be Vietnam Pro faces`).toBeGreaterThan(0);
-  expect(fontAudit.jetBrainsMonoFaceCount, `${label}: JetBrains Mono faces`).toBeGreaterThan(0);
+  expect(fontAudit.monoProbeFontFamily, `${label}: mono font family (${diagnostics})`).toMatch(
+    /jetbrains[\s_-]*mono/i
+  );
+  expect(fontAudit.beVietnamProLoaded, `${label}: Be Vietnam Pro loaded (${diagnostics})`).toBe(
+    true
+  );
+  expect(fontAudit.jetBrainsMonoLoaded, `${label}: JetBrains Mono loaded (${diagnostics})`).toBe(
+    true
+  );
+  expect(
+    fontAudit.beVietnamProFaceCount,
+    `${label}: Be Vietnam Pro faces (${diagnostics})`
+  ).toBeGreaterThan(0);
+  expect(
+    fontAudit.jetBrainsMonoFaceCount,
+    `${label}: JetBrains Mono faces (${diagnostics})`
+  ).toBeGreaterThan(0);
   expect(fontAudit.bodyFontFamily, `${label}: body font family`).toMatch(
     /be[\s_-]*vietnam[\s_-]*pro/i
   );
@@ -835,9 +849,6 @@ async function assertFontsLoaded(page: Page, label: string): Promise<void> {
   );
   expect(fontAudit.diacriticProbeWidth, `${label}: diacritic glyph width`).toBeGreaterThan(0);
   expect(fontAudit.diacriticFontCheck, `${label}: diacritic font check`).toBe(true);
-  expect(fontAudit.monoProbeFontFamily, `${label}: mono font family`).toMatch(
-    /jetbrains[\s_-]*mono/i
-  );
   console.log(`[audit:fonts] ${label} ${JSON.stringify(fontAudit)}`);
 }
 

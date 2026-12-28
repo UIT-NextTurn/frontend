@@ -10,7 +10,7 @@ import {
 } from 'date-fns';
 import { z } from 'zod';
 
-export const SHIFT_STATUSES = ['SCHEDULED', 'COMPLETED', 'CANCELLED'] as const;
+const SHIFT_STATUSES = ['SCHEDULED', 'COMPLETED', 'CANCELLED'] as const;
 export type ShiftStatus = (typeof SHIFT_STATUSES)[number];
 
 export const DAYS_OF_WEEK = [
@@ -34,7 +34,7 @@ export const DAY_OF_WEEK_LABELS: Record<DayOfWeek, string> = {
   SUNDAY: 'CN',
 };
 
-export const SERVICE_POINT_SELECTION_MODES = ['NONE', 'OPTIONAL'] as const;
+const SERVICE_POINT_SELECTION_MODES = ['NONE', 'OPTIONAL'] as const;
 export type ServicePointSelectionMode = (typeof SERVICE_POINT_SELECTION_MODES)[number];
 
 export const shiftResponseSchema = z.object({
@@ -68,16 +68,14 @@ export const timeSlotResponseSchema = z.object({
 
 export type TimeSlotItem = z.infer<typeof timeSlotResponseSchema>;
 
-export const calendarSettingsResponseSchema = z.object({
-  id: z.string().optional(),
-  minLeadTimeHours: z.number().int().min(0),
-  maxAdvanceBookingDays: z.number().int().min(1),
-  cancellationDeadlineHours: z.number().int().min(0),
-  servicePointSelectionMode: z.enum(SERVICE_POINT_SELECTION_MODES),
-  updatedAt: z.string().nullable().optional(),
-});
-
-export type CalendarSettings = z.infer<typeof calendarSettingsResponseSchema>;
+export interface CalendarSettings {
+  id?: string;
+  minLeadTimeHours: number;
+  maxAdvanceBookingDays: number;
+  cancellationDeadlineHours: number;
+  servicePointSelectionMode: ServicePointSelectionMode;
+  updatedAt?: string | null;
+}
 
 export const backendCalendarSettingsResponseSchema = z
   .object({
@@ -221,11 +219,11 @@ function parseIsoUtcDate(iso: string): Date {
   return parseISO(iso, { in: UTC });
 }
 
-export function formatUtcDateIso(date: Date): string {
+function formatUtcDateIso(date: Date): string {
   return format(date, 'yyyy-MM-dd', { in: UTC });
 }
 
-export const DEFAULT_TENANT_TIMEZONE = 'Asia/Ho_Chi_Minh';
+const DEFAULT_TENANT_TIMEZONE = 'Asia/Ho_Chi_Minh';
 
 /**
  * Returns today's ISO date (`YYYY-MM-DD`) in the Tenant's operational timezone

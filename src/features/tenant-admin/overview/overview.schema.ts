@@ -9,7 +9,7 @@ export const DASHBOARD_PRESETS = [
 ] as const;
 export type DashboardPreset = (typeof DASHBOARD_PRESETS)[number];
 
-export const NO_SHOW_SEVERITIES = ['GREEN', 'YELLOW', 'RED'] as const;
+const NO_SHOW_SEVERITIES = ['GREEN', 'YELLOW', 'RED'] as const;
 export type NoShowSeverity = (typeof NO_SHOW_SEVERITIES)[number];
 
 export const DASHBOARD_SSE_EVENT_TYPES = [
@@ -58,7 +58,7 @@ export const tenantDashboardOverviewSchema = z.object({
 
 export type TenantDashboardOverview = z.infer<typeof tenantDashboardOverviewSchema>;
 
-export const counterOvertimeAlertSchema = z.object({
+const counterOvertimeAlertSchema = z.object({
   counterKey: z.string().nullable().optional(),
   counterLabel: z.string().nullable().optional(),
   providerId: z.string().nullable().optional(),
@@ -74,7 +74,7 @@ export const counterOvertimeAlertSchema = z.object({
 
 export type CounterOvertimeAlert = z.infer<typeof counterOvertimeAlertSchema>;
 
-export const hourlyServeTrendPointSchema = z.object({
+const hourlyServeTrendPointSchema = z.object({
   hourSlot: z.number(),
   completedCount: z.number(),
   avgServeMinutes: z.number(),
@@ -83,7 +83,7 @@ export const hourlyServeTrendPointSchema = z.object({
 
 export type HourlyServeTrendPoint = z.infer<typeof hourlyServeTrendPointSchema>;
 
-export const serviceVarianceRowSchema = z.object({
+const serviceVarianceRowSchema = z.object({
   serviceId: z.string().nullable().optional(),
   serviceCode: z.string().nullable().optional(),
   serviceName: z.string().nullable().optional(),
@@ -97,7 +97,7 @@ export const serviceVarianceRowSchema = z.object({
 
 export type ServiceVarianceRow = z.infer<typeof serviceVarianceRowSchema>;
 
-export const staffLeaderboardRowSchema = z.object({
+const staffLeaderboardRowSchema = z.object({
   staffId: z.string().nullable().optional(),
   staffCode: z.string().nullable().optional(),
   staffName: z.string().nullable().optional(),

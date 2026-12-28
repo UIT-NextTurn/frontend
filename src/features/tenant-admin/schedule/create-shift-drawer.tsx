@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2 } from 'lucide-react';
+import { CircleCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -352,7 +352,7 @@ export function CreateShiftDrawer({
       >
         {lastSavedNotice && (
           <Alert variant="success" role="status">
-            <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <CircleCheck className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <AlertDescription>
               Đã tạo {lastSavedNotice.count} ca ngày {formatShortDate(lastSavedNotice.workDate)}.
               Sẵn sàng tạo ca tiếp theo.

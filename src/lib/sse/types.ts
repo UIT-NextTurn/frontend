@@ -1,7 +1,5 @@
 /** Internal connection states shared by every SSE surface. */
-export const SSE_CONNECTION_STATES = ['live', 'reconnecting', 'lost', 'terminal'] as const;
-
-export type SseConnectionState = (typeof SSE_CONNECTION_STATES)[number];
+export type SseConnectionState = 'live' | 'reconnecting' | 'lost' | 'terminal';
 
 /** The only two labels the connection badge may render. */
 export type SseStatusLabel = 'syncing' | 'disconnected';
