@@ -34,7 +34,6 @@ const ticketLedgerStoreSchema = z.object({
 type TicketLedgerStore = z.infer<typeof ticketLedgerStoreSchema>;
 
 export interface TicketLedgerOptions {
-  storage?: Storage;
   todayWorkDate?: string;
 }
 
@@ -48,20 +47,6 @@ export function formatLocalWorkDate(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-function resolveStorage(explicitStorage?: Storage): Storage | null {
-  if (explicitStorage) {
-    return explicitStorage;
-  }
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function partitionKey(tenantCode: string, workDate: string): string {
   return `${tenantCode.trim()}::${workDate.trim()}`;
 }
@@ -73,9 +58,12 @@ function createEmptyStore(): TicketLedgerStore {
   };
 }
 
-function readStore(storage: Storage): TicketLedgerStore {
+function readStore(): TicketLedgerStore {
+  if (typeof window === 'undefined') {
+    return createEmptyStore();
+  }
   try {
-    const raw = storage.getItem(TICKET_LEDGER_STORAGE_KEY);
+    const raw = window.localStorage.getItem(TICKET_LEDGER_STORAGE_KEY);
     if (!raw) {
       return createEmptyStore();
     }
@@ -87,9 +75,12 @@ function readStore(storage: Storage): TicketLedgerStore {
   }
 }
 
-function writeStore(storage: Storage, store: TicketLedgerStore): boolean {
+function writeStore(store: TicketLedgerStore): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
   try {
-    storage.setItem(TICKET_LEDGER_STORAGE_KEY, JSON.stringify(store));
+    window.localStorage.setItem(TICKET_LEDGER_STORAGE_KEY, JSON.stringify(store));
     return true;
   } catch {
     return false;
@@ -143,14 +134,9 @@ export function readTicketLedger(
     return [];
   }
 
-  const storage = resolveStorage(options.storage);
-  if (!storage) {
-    return [];
-  }
-
   const workDate = options.todayWorkDate ?? formatLocalWorkDate();
   const key = partitionKey(trimmedTenant, workDate);
-  const store = readStore(storage);
+  const store = readStore();
   const rawEntries = Object.prototype.hasOwnProperty.call(store.partitions, key)
     ? store.partitions[key]
     : [];
@@ -164,8 +150,7 @@ export function readTicketLedger(
  * cap.
  */
 export function recordTicketLedgerEntry(
-  entry: Omit<TicketLedgerEntry, 'recordedAt'> & { recordedAt?: string },
-  options: TicketLedgerOptions = {}
+  entry: Omit<TicketLedgerEntry, 'recordedAt'> & { recordedAt?: string }
 ): TicketLedgerEntry[] {
   const clean = pickCleanEntry({
     ...entry,
@@ -175,12 +160,7 @@ export function recordTicketLedgerEntry(
     return [];
   }
 
-  const storage = resolveStorage(options.storage);
-  if (!storage) {
-    return [];
-  }
-
-  const store = readStore(storage);
+  const store = readStore();
   const key = partitionKey(clean.tenantCode, clean.workDate);
   const existing = Object.prototype.hasOwnProperty.call(store.partitions, key)
     ? store.partitions[key]
@@ -202,7 +182,7 @@ export function recordTicketLedgerEntry(
   }
   nextPartitions[key] = nextEntries;
 
-  writeStore(storage, {
+  writeStore({
     v: TICKET_LEDGER_VERSION,
     partitions: nextPartitions,
   });
