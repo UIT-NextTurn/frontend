@@ -9,7 +9,7 @@ import {
   createMockEventSourceHarness,
   type MockEventSource,
   type MockEventSourceHarness,
-} from '@/lib/testing/mock-event-source';
+} from '@test-support/mock-event-source';
 
 import { TenantAdminOverviewScreen } from './overview-screen';
 import { TENANT_DASHBOARD_BOOTSTRAP_PATH } from './overview-stream';

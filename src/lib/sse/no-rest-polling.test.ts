@@ -1,4 +1,4 @@
-import { readProjectSource } from '@/lib/testing/read-project-source';
+import { readProjectSource } from '@test-support/read-project-source';
 
 const SSE_CLIENT_SOURCES = [
   'src/lib/sse/cursor.ts',

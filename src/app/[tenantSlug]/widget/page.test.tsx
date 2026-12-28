@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { notFound } from 'next/navigation';
 
 import { fetchTenantProfile } from '@/features/discovery/tenant-profile';
-import { readProjectSource } from '@/lib/testing/read-project-source';
+import { readProjectSource } from '@test-support/read-project-source';
 import { getWidgetTenantPublicConfig } from '@/lib/widget/widget-config';
 
 import TenantWidgetPage from './page';

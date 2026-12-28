@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 
-import { readProjectSource } from '@/lib/testing/read-project-source';
+import { readProjectSource } from '@test-support/read-project-source';
 
 import TenantWidgetSetupPage from './page';
 

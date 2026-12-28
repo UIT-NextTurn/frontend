@@ -1,4 +1,4 @@
-import { readProjectSource } from '@/lib/testing/read-project-source';
+import { readProjectSource } from '@test-support/read-project-source';
 
 const OVERVIEW_CLIENT_SOURCES = [
   'src/features/tenant-admin/overview/overview-screen.tsx',

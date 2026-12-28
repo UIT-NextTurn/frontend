@@ -9,7 +9,7 @@ import {
   parseLiveTimeSlots,
   shiftDateIso,
   type LiveTimeSlot,
-} from './live-booking';
+} from '../../live-e2e/support/live-booking';
 
 function slot(overrides: Partial<LiveTimeSlot> = {}): LiveTimeSlot {
   return {

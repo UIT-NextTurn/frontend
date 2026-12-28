@@ -11,7 +11,7 @@ import {
   resolveProbeScriptPath,
   runLivePreflight,
   type LivePreflightResult,
-} from './live-preflight';
+} from '../../live-e2e/support/live-preflight';
 
 const SUCCESS_OUTPUT = [
   'Installed 5 packages in 131ms',

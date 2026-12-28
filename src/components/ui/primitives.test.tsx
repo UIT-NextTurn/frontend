@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import Link from 'next/link';
 import { createRef } from 'react';
 
-import { readProjectSource } from '@/lib/testing/read-project-source';
+import { readProjectSource } from '@test-support/read-project-source';
 
 import { Alert, AlertDescription, AlertTitle } from './alert';
 import { Button } from './button';

@@ -1,7 +1,7 @@
 import {
   createMockEventSourceHarness,
   type MockEventSource,
-} from '@/lib/testing/mock-event-source';
+} from '@test-support/mock-event-source';
 
 import {
   SSE_GRACE_PERIOD_MS,

@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 
 import { ConnectionStatusBadge } from '@/components/ui/connection-status-badge';
-import { createMockEventSourceHarness } from '@/lib/testing/mock-event-source';
+import { createMockEventSourceHarness } from '@test-support/mock-event-source';
 
 import { useLobbyStream } from './use-lobby-stream';
 

@@ -5,7 +5,7 @@ import {
   LIVE_TERMINAL_TICKET_CODE_MISSING_REASON,
   evaluatePublicTicketGateReasons,
   isLiveE2eEnabled,
-} from '../src/lib/acceptance/live-gates';
+} from './support/live-gates';
 import {
   PUBLIC_TICKET_STREAM_EVENT_NAMES,
   buildPublicTicketStreamUrl,

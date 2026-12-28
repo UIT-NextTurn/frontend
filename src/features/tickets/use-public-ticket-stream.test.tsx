@@ -4,7 +4,7 @@ import type { PublicTicketSnapshot, PublicTicketStatus } from '@/lib/sse/public-
 import {
   createMockEventSourceHarness,
   type MockEventSourceHarness,
-} from '@/lib/testing/mock-event-source';
+} from '@test-support/mock-event-source';
 
 import { PublicTicketConnectionStatus } from './public-ticket-connection-status';
 import { usePublicTicketStream } from './use-public-ticket-stream';

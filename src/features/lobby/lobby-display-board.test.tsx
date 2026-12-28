@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import type { LobbyDisplay } from '@/lib/sse/lobby';
-import { createMockEventSourceHarness } from '@/lib/testing/mock-event-source';
+import { createMockEventSourceHarness } from '@test-support/mock-event-source';
 
 import { LOBBY_CALL_HIGHLIGHT_MS, LOBBY_PAGE_ROTATION_MS } from './lobby-board-logic';
 import { type WebAudioContextLike } from './lobby-chime';

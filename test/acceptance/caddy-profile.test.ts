@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BACKEND_SSE_ROUTES, checkLocalCaddyProfile } from './caddy-profile';
+import { BACKEND_SSE_ROUTES, checkLocalCaddyProfile } from '../../acceptance/support/caddy-profile';
 
 const PROFILE = readFileSync(join(process.cwd(), 'caddy', 'local.Caddyfile'), 'utf8');
 
