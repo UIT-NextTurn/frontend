@@ -30,19 +30,6 @@ const DEFAULT_RECEPTION_POINT: MockCounterReceptionPoint = {
   updatedAt: '2026-12-20T08:00:00Z',
 };
 
-function getVietnamTodayIso(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-  const year = parts.find((part) => part.type === 'year')?.value ?? '2026';
-  const month = parts.find((part) => part.type === 'month')?.value ?? '12';
-  const day = parts.find((part) => part.type === 'day')?.value ?? '21';
-  return `${year}-${month}-${day}`;
-}
-
 function makeBoardTicket(
   overrides: Partial<MockCounterBoardTicket> & { id: string; ticketCode: string }
 ): MockCounterBoardTicket {
