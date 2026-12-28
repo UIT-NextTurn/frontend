@@ -44,8 +44,6 @@ export type CounterAppointmentStatus = z.infer<typeof counterAppointmentStatusSc
 
 const counterServiceStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
 
-export type CounterServiceStatus = z.infer<typeof counterServiceStatusSchema>;
-
 const counterBoardTicketSchema = z.object({
   id: z.string().min(1),
   ticketCode: z.string().min(1),

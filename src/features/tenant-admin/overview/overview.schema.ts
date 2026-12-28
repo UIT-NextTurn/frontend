@@ -94,8 +94,6 @@ const serviceVarianceRowSchema = z.object({
   overtimeRate: z.number(),
 });
 
-export type ServiceVarianceRow = z.infer<typeof serviceVarianceRowSchema>;
-
 const staffLeaderboardRowSchema = z.object({
   staffId: z.string().nullable().optional(),
   staffCode: z.string().nullable().optional(),

@@ -114,8 +114,6 @@ const appointmentQrRevealStateSchema = z.object({
   immediate: z.boolean(),
 });
 
-export type AppointmentQrRevealState = z.infer<typeof appointmentQrRevealStateSchema>;
-
 const appointmentConfirmationDataSchema = z.object({
   appointment: appointmentPublicSchema,
   qrReveal: appointmentQrRevealStateSchema,

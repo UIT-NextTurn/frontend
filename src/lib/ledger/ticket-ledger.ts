@@ -5,7 +5,6 @@ const TICKET_LEDGER_VERSION = 1 as const;
 export const TICKET_LEDGER_MAX_ENTRIES = 10;
 
 const ticketLedgerCustomerTypeSchema = z.enum(['APPOINTMENT', 'WALK_IN']);
-export type TicketLedgerCustomerType = z.infer<typeof ticketLedgerCustomerTypeSchema>;
 
 /**
  * Same-day device-local Queue Ticket recovery record (`nt.tickets.v1`).
