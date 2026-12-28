@@ -1,19 +1,12 @@
 'use client';
 
 import { Keyboard, RefreshCw } from 'lucide-react';
-import {
-  memo,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type RefObject,
-} from 'react';
+import { memo, useRef, useSyncExternalStore, type RefObject } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select } from '@/components/ui/select';
 import { COUNTER_SHORTCUT_KEYS } from './counter-keyboard-shortcuts';
 import { MAX_CALL_LABEL_LENGTH, type CounterLocalClaim } from './counter-queue-storage';
@@ -144,87 +137,11 @@ export const ActiveDeskStrip = memo(function ActiveDeskStrip({
   isRefreshing,
   onRefresh,
 }: ActiveDeskStripProps) {
-  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  const [shortcutHorizontalShift, setShortcutHorizontalShift] = useState(0);
-  const shortcutPopoverId = useId();
   const stripRef = useRef<HTMLDivElement>(null);
-  const shortcutContainerRef = useRef<HTMLDivElement>(null);
-  const shortcutTriggerRef = useRef<HTMLButtonElement>(null);
-  const shortcutPanelRef = useRef<HTMLElement>(null);
 
   useStickyHeightToken(stripRef, '--nt-counter-desk-strip-height');
   const trimmedCallLabel = callLabel.trim();
   const quickPickLabels = recentCallLabels.filter((label) => label !== trimmedCallLabel);
-
-  useEffect(() => {
-    if (!isShortcutsOpen) {
-      return;
-    }
-
-    const container = shortcutContainerRef.current;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setIsShortcutsOpen(false);
-        shortcutTriggerRef.current?.focus();
-      }
-    };
-
-    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
-      const target = event.target;
-      if (
-        target instanceof Node &&
-        shortcutContainerRef.current &&
-        !shortcutContainerRef.current.contains(target)
-      ) {
-        setIsShortcutsOpen(false);
-      }
-    };
-
-    const handleFocusOut = (event: FocusEvent) => {
-      const nextTarget = event.relatedTarget;
-      if (!(nextTarget instanceof Node) || !shortcutContainerRef.current?.contains(nextTarget)) {
-        setIsShortcutsOpen(false);
-      }
-    };
-
-    const clampPanelToViewport = () => {
-      const panel = shortcutPanelRef.current;
-      if (!panel) {
-        return;
-      }
-      const rect = panel.getBoundingClientRect();
-      if (rect.width === 0) {
-        return;
-      }
-      const margin = 16;
-      const viewportWidth = window.innerWidth;
-      let delta = 0;
-      if (rect.left < margin) {
-        delta = margin - rect.left;
-      } else if (rect.right > viewportWidth - margin) {
-        delta = viewportWidth - margin - rect.right;
-      }
-      if (delta !== 0) {
-        setShortcutHorizontalShift((prev) => prev + delta);
-      }
-    };
-
-    clampPanelToViewport();
-    document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('touchstart', handlePointerDown);
-    container?.addEventListener('focusout', handleFocusOut);
-    window.addEventListener('resize', clampPanelToViewport);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('touchstart', handlePointerDown);
-      container?.removeEventListener('focusout', handleFocusOut);
-      window.removeEventListener('resize', clampPanelToViewport);
-    };
-  }, [isShortcutsOpen]);
 
   return (
     <div
@@ -334,59 +251,49 @@ export const ActiveDeskStrip = memo(function ActiveDeskStrip({
           </span>
         </Button>
 
-        <div ref={shortcutContainerRef} className="shrink-0 sm:relative">
-          <Button
-            ref={shortcutTriggerRef}
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-expanded={isShortcutsOpen}
-            aria-controls={shortcutPopoverId}
-            onClick={() => {
-              setShortcutHorizontalShift(0);
-              setIsShortcutsOpen((previous) => !previous);
-            }}
-            className="h-10 min-h-[40px] gap-1.5 px-2.5"
-          >
-            <Keyboard className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            <span>Phím tắt</span>
-          </Button>
-
-          {isShortcutsOpen && (
-            <section
-              ref={shortcutPanelRef}
-              id={shortcutPopoverId}
-              data-testid="shortcut-legend"
-              aria-label="Phím tắt nhanh"
-              style={
-                shortcutHorizontalShift !== 0
-                  ? { transform: `translateX(${shortcutHorizontalShift}px)` }
-                  : undefined
-              }
-              className="absolute inset-x-4 top-full z-40 mt-1.5 w-auto max-w-[calc(100vw-2rem)] rounded-nt-pane border border-nt-rule-strong bg-nt-surface p-3 shadow-nt-popover sm:inset-x-auto sm:right-0 sm:w-64"
+        <Popover modal={false}>
+          <PopoverTrigger asChild aria-haspopup={undefined}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-10 min-h-[40px] shrink-0 gap-1.5 px-2.5"
             >
-              <p className="mb-2 text-xs font-semibold text-nt-ink">Phím tắt nhanh</p>
-              {!shortcutsEnabled && (
-                <p className="mb-2 text-xs text-nt-ink-muted">
-                  Phím tắt đang tắt trên máy trạm này.
-                </p>
-              )}
-              <ul className="space-y-1.5">
-                {SHORTCUT_LEGEND.map((shortcut) => (
-                  <li
-                    key={shortcut.keys}
-                    className="flex items-center justify-between gap-3 text-xs text-nt-ink-muted"
-                  >
-                    <span>{shortcut.label}</span>
-                    <kbd className="rounded-nt-instrument border border-nt-rule bg-nt-well px-1.5 py-0.5 font-mono text-[11px] font-semibold text-nt-ink">
-                      {shortcut.keys}
-                    </kbd>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
+              <Keyboard className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <span>Phím tắt</span>
+            </Button>
+          </PopoverTrigger>
+
+          <PopoverContent
+            side="bottom"
+            align="end"
+            sideOffset={6}
+            collisionPadding={16}
+            role="region"
+            data-testid="shortcut-legend"
+            aria-label="Phím tắt nhanh"
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            className="w-auto max-w-[calc(100vw-2rem)] border-nt-rule-strong p-3 sm:w-64"
+          >
+            <p className="mb-2 text-xs font-semibold text-nt-ink">Phím tắt nhanh</p>
+            {!shortcutsEnabled && (
+              <p className="mb-2 text-xs text-nt-ink-muted">Phím tắt đang tắt trên máy trạm này.</p>
+            )}
+            <ul className="space-y-1.5">
+              {SHORTCUT_LEGEND.map((shortcut) => (
+                <li
+                  key={shortcut.keys}
+                  className="flex items-center justify-between gap-3 text-xs text-nt-ink-muted"
+                >
+                  <span>{shortcut.label}</span>
+                  <kbd className="rounded-nt-instrument border border-nt-rule bg-nt-well px-1.5 py-0.5 font-mono text-[11px] font-semibold text-nt-ink">
+                    {shortcut.keys}
+                  </kbd>
+                </li>
+              ))}
+            </ul>
+          </PopoverContent>
+        </Popover>
       </div>
 
       {spotlight ? (

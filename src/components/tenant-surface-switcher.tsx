@@ -12,18 +12,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import Link from 'next/link';
-import {
-  type FocusEvent,
-  type KeyboardEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { StaffRole } from '@/features/auth/auth-session.schema';
 import { copyTextWithFallback } from '@/lib/clipboard';
 import { focusRing } from '@/lib/focus-ring';
@@ -70,11 +63,8 @@ export function TenantSurfaceSwitcher({
   const [open, setOpen] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedbackState | null>(null);
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
-  const popoverId = useId();
   const { announce } = useLiveAnnouncer();
 
   const encodedSlug = encodeURIComponent(tenantSlug);
@@ -85,13 +75,6 @@ export function TenantSurfaceSwitcher({
 
   const canAccessAdmin = primaryRole === 'TENANT_ADMIN';
 
-  const closePopover = useCallback((restoreFocus = false) => {
-    setOpen(false);
-    if (restoreFocus) {
-      triggerRef.current?.focus();
-    }
-  }, []);
-
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) {
@@ -100,57 +83,6 @@ export function TenantSurfaceSwitcher({
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (
-        containerRef.current &&
-        event.target instanceof Node &&
-        !containerRef.current.contains(event.target)
-      ) {
-        closePopover(false);
-      }
-    };
-
-    const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-        closePopover(true);
-      }
-    };
-
-    document.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('keydown', handleWindowKeyDown, true);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('keydown', handleWindowKeyDown, true);
-    };
-  }, [open, closePopover]);
-
-  const handleContainerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (open && event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      closePopover(true);
-    }
-  };
-
-  const handleContainerBlur = (event: FocusEvent<HTMLDivElement>) => {
-    if (!open) {
-      return;
-    }
-    const nextTarget = event.relatedTarget;
-    if (nextTarget instanceof Node && containerRef.current?.contains(nextTarget)) {
-      return;
-    }
-    setOpen(false);
-  };
 
   const handleCopySurfaceLink = async (key: PublicSurfaceKey, path: string, label: string) => {
     const copied = await copyTextWithFallback(buildPublicSurfaceUrl(path));
@@ -197,75 +129,66 @@ export function TenantSurfaceSwitcher({
 
   return (
     <div
-      ref={containerRef}
-      onKeyDown={handleContainerKeyDown}
-      onBlur={handleContainerBlur}
       className={cn(
-        'relative border-b border-nt-on-brand/15',
+        'border-b border-nt-on-brand/15',
         collapsed ? 'flex justify-center p-1.5' : 'px-3 py-2.5'
       )}
     >
-      {collapsed ? (
-        <Button
-          ref={triggerRef}
-          type="button"
-          variant="ghost"
-          focusTone="inverse"
-          size="icon"
-          aria-expanded={open}
-          aria-controls={open ? popoverId : undefined}
-          aria-label={`Chuyển đổi cổng và bề mặt (${tenantCode})`}
-          title={`Mã cơ sở: ${tenantCode} — Chuyển đổi cổng và bề mặt`}
-          onClick={() => setOpen((prev) => !prev)}
-          className={cn(
-            'mx-auto h-9 w-9 rounded-nt-instrument border border-nt-on-brand/50 bg-nt-on-brand/10 px-0 text-nt-on-brand hover:bg-nt-brand hover:text-nt-on-brand',
-            open && 'bg-nt-brand border-nt-on-brand/70'
-          )}
-        >
-          <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-        </Button>
-      ) : (
-        <Button
-          ref={triggerRef}
-          type="button"
-          variant="ghost"
-          focusTone="inverse"
-          aria-expanded={open}
-          aria-controls={open ? popoverId : undefined}
-          aria-label={`Chuyển đổi cổng và bề mặt — Mã cơ sở ${tenantCode}`}
-          onClick={() => setOpen((prev) => !prev)}
-          className={cn(
-            'flex min-h-[44px] w-full items-center justify-between gap-2 rounded-nt-instrument border border-nt-on-brand/50 bg-nt-on-brand/10 px-2.5 py-1.5 text-left font-normal text-nt-on-brand hover:bg-nt-brand hover:text-nt-on-brand md:min-h-[36px]',
-            open && 'bg-nt-brand border-nt-on-brand/70'
-          )}
-        >
-          <span className="text-[11px] font-medium text-nt-on-brand/80">Mã cơ sở</span>
-          <span className="flex min-w-0 items-center gap-1">
-            <span className="truncate font-mono text-xs font-semibold text-nt-on-brand">
-              {tenantCode}
-            </span>
-            <ChevronRight
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          {collapsed ? (
+            <Button
+              type="button"
+              variant="ghost"
+              focusTone="inverse"
+              size="icon"
+              aria-label={`Chuyển đổi cổng và bề mặt (${tenantCode})`}
+              title={`Mã cơ sở: ${tenantCode} — Chuyển đổi cổng và bề mặt`}
               className={cn(
-                'h-3.5 w-3.5 shrink-0 text-nt-on-brand/80 transition-transform duration-150 motion-reduce:transition-none',
-                open && 'rotate-90 md:rotate-0'
+                'mx-auto h-9 w-9 rounded-nt-instrument border border-nt-on-brand/50 bg-nt-on-brand/10 px-0 text-nt-on-brand hover:bg-nt-brand hover:text-nt-on-brand',
+                open && 'bg-nt-brand border-nt-on-brand/70'
               )}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-          </span>
-        </Button>
-      )}
+            >
+              <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              focusTone="inverse"
+              aria-label={`Chuyển đổi cổng và bề mặt — Mã cơ sở ${tenantCode}`}
+              className={cn(
+                'flex min-h-[44px] w-full items-center justify-between gap-2 rounded-nt-instrument border border-nt-on-brand/50 bg-nt-on-brand/10 px-2.5 py-1.5 text-left font-normal text-nt-on-brand hover:bg-nt-brand hover:text-nt-on-brand md:min-h-[36px]',
+                open && 'bg-nt-brand border-nt-on-brand/70'
+              )}
+            >
+              <span className="text-[11px] font-medium text-nt-on-brand/80">Mã cơ sở</span>
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="truncate font-mono text-xs font-semibold text-nt-on-brand">
+                  {tenantCode}
+                </span>
+                <ChevronRight
+                  className={cn(
+                    'h-3.5 w-3.5 shrink-0 text-nt-on-brand/80 transition-transform duration-150 motion-reduce:transition-none',
+                    open && 'rotate-90 md:rotate-0'
+                  )}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </span>
+            </Button>
+          )}
+        </PopoverTrigger>
 
-      {open ? (
-        <div
-          id={popoverId}
+        <PopoverContent
+          side="right"
+          align="start"
+          sideOffset={8}
+          collisionPadding={12}
           role="region"
           aria-label="Chuyển đổi cổng và bề mặt"
           data-surface-switcher-popover="open"
-          className={cn(
-            'absolute inset-x-2 top-[calc(100%+4px)] z-50 rounded-nt-pane border border-nt-rule bg-nt-surface p-2 text-nt-ink shadow-nt-popover',
-            'md:inset-x-auto md:top-1 md:left-[calc(100%+8px)] md:w-[288px]'
-          )}
+          className="w-[288px] max-w-[calc(100vw-2rem)] p-2"
         >
           <div className="space-y-1">
             <p className="px-2 py-1 text-[11px] font-semibold tracking-wide text-nt-ink-muted">
@@ -276,7 +199,7 @@ export function TenantSurfaceSwitcher({
               <Link
                 href={adminPath}
                 aria-current={currentSurface === 'tenant-admin' ? 'page' : undefined}
-                onClick={() => closePopover(false)}
+                onClick={() => setOpen(false)}
                 className={cn(
                   'flex items-center justify-between gap-2 rounded-nt-control px-2 py-2 text-xs font-medium transition-colors',
                   focusRing('default'),
@@ -315,7 +238,7 @@ export function TenantSurfaceSwitcher({
             <Link
               href={counterPath}
               aria-current={currentSurface === 'counter' ? 'page' : undefined}
-              onClick={() => closePopover(false)}
+              onClick={() => setOpen(false)}
               className={cn(
                 'flex items-center justify-between gap-2 rounded-nt-control px-2 py-2 text-xs font-medium transition-colors',
                 focusRing('default'),
@@ -430,8 +353,8 @@ export function TenantSurfaceSwitcher({
               {copyFeedback.message}
             </p>
           ) : null}
-        </div>
-      ) : null}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

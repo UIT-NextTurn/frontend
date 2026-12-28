@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer';
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import { copyTextWithFallback } from '@/lib/clipboard';
 
@@ -210,5 +211,45 @@ describe('TenantSurfaceSwitcher', () => {
     });
 
     expect(within(popover).queryByRole('status')).toBeNull();
+  });
+
+  it('closes only the popover when pressing Escape inside a mobile Drawer and closes on staff portal link click', async () => {
+    const user = userEvent.setup();
+    const onDrawerOpenChange = jest.fn();
+
+    render(
+      <Drawer open onOpenChange={onDrawerOpenChange}>
+        <DrawerContent>
+          <DrawerTitle>Điều hướng di động</DrawerTitle>
+          <TenantSurfaceSwitcher
+            tenantSlug="pk-alpha"
+            tenantCode="CLINIC-01"
+            currentSurface="tenant-admin"
+            primaryRole="TENANT_ADMIN"
+          />
+        </DrawerContent>
+      </Drawer>
+    );
+
+    const trigger = screen.getByRole('button', {
+      name: 'Chuyển đổi cổng và bề mặt — Mã cơ sở CLINIC-01',
+    });
+    await user.click(trigger);
+
+    const popover = screen.getByRole('region', { name: 'Chuyển đổi cổng và bề mặt' });
+    expect(popover).toHaveAttribute('data-surface-switcher-popover', 'open');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Chuyển đổi cổng và bề mặt' })).toBeNull();
+    expect(onDrawerOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    await user.click(trigger);
+    const reopenedPopover = screen.getByRole('region', { name: 'Chuyển đổi cổng và bề mặt' });
+    const counterLink = within(reopenedPopover).getByRole('link', { name: 'Quầy phục vụ' });
+    counterLink.addEventListener('click', (event) => event.preventDefault());
+    await user.click(counterLink);
+    expect(screen.queryByRole('region', { name: 'Chuyển đổi cổng và bề mặt' })).toBeNull();
   });
 });
