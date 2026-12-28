@@ -3,6 +3,12 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 import {
+  PortalSessionGuard,
+  PortalSessionGuardProvider,
+  notifyPortalSessionExpired,
+  portalSessionNavigator,
+} from '@/features/auth/portal-session-guard';
+import {
   createMockEventSourceHarness,
   type MockEventSource,
   type MockEventSourceHarness,
@@ -140,13 +146,13 @@ describe('useLiveOverview', () => {
     });
     const harness = createMockEventSourceHarness();
     const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
-    const navigate = jest.fn();
+    const onUnauthorized = jest.fn();
 
     const { result } = renderHook(
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate,
+          onUnauthorized,
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -165,7 +171,7 @@ describe('useLiveOverview', () => {
     expect(bootstrap).toHaveBeenCalledTimes(1);
     expect(harness.sources[0]?.url).toBe(TENANT_DASHBOARD_STREAM_PATH);
     expect(harness.sources[0]?.withCredentials).toBe(true);
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
 
     expect(result.current.overview).toEqual(sampleOverview);
     expect(result.current.overtimeAlerts).toEqual(sampleAlerts);
@@ -191,7 +197,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -228,7 +234,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -271,7 +277,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -284,6 +290,88 @@ describe('useLiveOverview', () => {
     );
     expect(result.current.overviewError).not.toContain('SYS_005');
     expect(result.current.overtimeAlerts).toEqual(sampleAlerts);
+    expect(bootstrap).not.toHaveBeenCalled();
+    expect(harness.sources).toHaveLength(0);
+  });
+
+  it('skips SSE bootstrap when the initial overtime alerts query fails', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/dashboard/overview') {
+        return jsonResponse({ success: true, data: sampleOverview });
+      }
+      return jsonResponse(
+        {
+          success: false,
+          errorCode: 'SYS_005',
+          message: 'Không thể tải hiệu suất dịch vụ. Vui lòng thử lại.',
+        },
+        500
+      );
+    });
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
+
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          onUnauthorized: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(result.current.alertsError).not.toBeNull());
+
+    expect(result.current.overview).toEqual(sampleOverview);
+    expect(bootstrap).not.toHaveBeenCalled();
+    expect(harness.sources).toHaveLength(0);
+  });
+
+  it('skips SSE bootstrap when PortalSessionGuard already marks the session expired', async () => {
+    mockFetchSuccess();
+    const harness = createMockEventSourceHarness();
+    const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    function GuardedWrapper({ children }: { children: ReactNode }) {
+      return (
+        <QueryClientProvider client={queryClient}>
+          <PortalSessionGuardProvider>{children}</PortalSessionGuardProvider>
+        </QueryClientProvider>
+      );
+    }
+
+    const overviewDeferred = createDeferred<Response>();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/tenant/dashboard/overview') {
+        return overviewDeferred.promise;
+      }
+      return jsonResponse({ success: true, data: samplePerformance });
+    });
+
+    const { result } = renderHook(
+      () =>
+        useLiveOverview('pk-alpha', {
+          bootstrap,
+          onUnauthorized: jest.fn(),
+          eventSourceFactory: harness.factory,
+        }),
+      { wrapper: GuardedWrapper }
+    );
+
+    act(() => {
+      notifyPortalSessionExpired();
+    });
+
+    overviewDeferred.resolve(jsonResponse({ success: true, data: sampleOverview }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(bootstrap).not.toHaveBeenCalled();
+    expect(harness.sources).toHaveLength(0);
   });
 
   it('falls back to plain Vietnamese network messages when both fetches reject', async () => {
@@ -295,7 +383,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -325,7 +413,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -349,7 +437,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -412,7 +500,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -489,7 +577,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -535,7 +623,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -570,7 +658,7 @@ describe('useLiveOverview', () => {
       () =>
         useLiveOverview('pk-alpha', {
           bootstrap,
-          navigate: jest.fn(),
+          onUnauthorized: jest.fn(),
           eventSourceFactory: harness.factory,
         }),
       { wrapper: createWrapper() }
@@ -612,17 +700,16 @@ describe('useLiveOverview', () => {
       mockFetchSuccess();
     });
 
-    it('routes an initial 401 to the configured loginPath and never opens a stream', async () => {
+    it('invokes onUnauthorized override on an initial 401 and never opens a stream', async () => {
       const harness = createMockEventSourceHarness();
       const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unauthorized' });
-      const navigate = jest.fn();
+      const onUnauthorized = jest.fn();
 
       const { result } = renderHook(
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate,
-            loginPath: '/pk-alpha/login',
+            onUnauthorized,
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -630,8 +717,7 @@ describe('useLiveOverview', () => {
 
       await flushStreamWork();
 
-      expect(navigate).toHaveBeenCalledTimes(1);
-      expect(navigate).toHaveBeenCalledWith('/pk-alpha/login');
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
       expect(result.current).toMatchObject({
         connectionState: 'lost',
         connectionLabel: 'disconnected',
@@ -639,36 +725,52 @@ describe('useLiveOverview', () => {
       expect(harness.sources).toHaveLength(0);
     });
 
-    it('routes an initial 401 to /login by default', async () => {
+    it('notifies PortalSessionGuard by default on an initial 401 for a single expiry redirect', async () => {
+      const assignSpy = jest.spyOn(portalSessionNavigator, 'assign').mockImplementation(() => {});
       const harness = createMockEventSourceHarness();
       const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unauthorized' });
-      const navigate = jest.fn();
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+
+      function GuardedWrapper({ children }: { children: ReactNode }) {
+        return (
+          <QueryClientProvider client={queryClient}>
+            <PortalSessionGuard portal="tenant" tenantCode="pk-alpha">
+              {children}
+            </PortalSessionGuard>
+          </QueryClientProvider>
+        );
+      }
 
       renderHook(
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate,
             eventSourceFactory: harness.factory,
           }),
-        { wrapper: createWrapper() }
+        { wrapper: GuardedWrapper }
       );
 
       await flushStreamWork();
 
-      expect(navigate).toHaveBeenCalledWith('/login');
+      expect(assignSpy).toHaveBeenCalledTimes(1);
+      expect(assignSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/login?reason=expired&tenantCode=pk-alpha')
+      );
+      expect(harness.sources).toHaveLength(0);
     });
 
     it('settles an initial 403 to lost without automatic recovery', async () => {
       const harness = createMockEventSourceHarness();
       const bootstrap = jest.fn().mockResolvedValue({ outcome: 'rejected' });
-      const navigate = jest.fn();
+      const onUnauthorized = jest.fn();
 
       const { result } = renderHook(
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate,
+            onUnauthorized,
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -680,7 +782,7 @@ describe('useLiveOverview', () => {
         connectionState: 'lost',
         connectionLabel: 'disconnected',
       });
-      expect(navigate).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
       expect(harness.sources).toHaveLength(0);
 
       await act(async () => {
@@ -700,7 +802,7 @@ describe('useLiveOverview', () => {
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate: jest.fn(),
+            onUnauthorized: jest.fn(),
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -730,7 +832,7 @@ describe('useLiveOverview', () => {
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate: jest.fn(),
+            onUnauthorized: jest.fn(),
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -787,7 +889,7 @@ describe('useLiveOverview', () => {
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate: jest.fn(),
+            onUnauthorized: jest.fn(),
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -817,13 +919,13 @@ describe('useLiveOverview', () => {
         .fn()
         .mockResolvedValueOnce({ outcome: 'ready' })
         .mockResolvedValueOnce({ outcome: 'unauthorized' });
-      const navigate = jest.fn();
+      const onUnauthorized = jest.fn();
 
       const { result } = renderHook(
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate,
+            onUnauthorized,
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -845,8 +947,7 @@ describe('useLiveOverview', () => {
         connectionLabel: 'disconnected',
       });
       expect(harness.sources).toHaveLength(1);
-      expect(navigate).toHaveBeenCalledTimes(1);
-      expect(navigate).toHaveBeenCalledWith('/login');
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
     });
 
     it('settles a recovery 403 to lost without another stream', async () => {
@@ -855,13 +956,13 @@ describe('useLiveOverview', () => {
         .fn()
         .mockResolvedValueOnce({ outcome: 'ready' })
         .mockResolvedValueOnce({ outcome: 'rejected' });
-      const navigate = jest.fn();
+      const onUnauthorized = jest.fn();
 
       const { result } = renderHook(
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate,
+            onUnauthorized,
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -883,7 +984,7 @@ describe('useLiveOverview', () => {
         connectionLabel: 'disconnected',
       });
       expect(harness.sources).toHaveLength(1);
-      expect(navigate).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
     });
 
     it('retries a recovery 429 once after the clamped Retry-After', async () => {
@@ -898,7 +999,7 @@ describe('useLiveOverview', () => {
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate: jest.fn(),
+            onUnauthorized: jest.fn(),
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -934,7 +1035,7 @@ describe('useLiveOverview', () => {
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate: jest.fn(),
+            onUnauthorized: jest.fn(),
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -970,13 +1071,13 @@ describe('useLiveOverview', () => {
         .fn()
         .mockResolvedValueOnce({ outcome: 'ready' })
         .mockResolvedValueOnce({ outcome: 'unauthorized' });
-      const navigate = jest.fn();
+      const onUnauthorized = jest.fn();
 
       const { result } = renderHook(
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate,
+            onUnauthorized,
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -1000,7 +1101,7 @@ describe('useLiveOverview', () => {
 
       expect(first.closed).toBe(true);
       expect(harness.sources).toHaveLength(1);
-      expect(navigate).toHaveBeenCalledWith('/login');
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
       expect(result.current).toMatchObject({
         connectionState: 'lost',
         connectionLabel: 'disconnected',
@@ -1015,7 +1116,7 @@ describe('useLiveOverview', () => {
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate: jest.fn(),
+            onUnauthorized: jest.fn(),
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -1068,7 +1169,7 @@ describe('useLiveOverview', () => {
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate: jest.fn(),
+            onUnauthorized: jest.fn(),
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -1106,13 +1207,13 @@ describe('useLiveOverview', () => {
         .fn()
         .mockReturnValueOnce(stale.promise)
         .mockReturnValueOnce(fresh.promise);
-      const navigate = jest.fn();
+      const onUnauthorized = jest.fn();
 
       const { result } = renderHook(
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate,
+            onUnauthorized,
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -1131,7 +1232,7 @@ describe('useLiveOverview', () => {
         await jest.advanceTimersByTimeAsync(0);
       });
 
-      expect(navigate).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
       expect(result.current.connectionState).not.toBe('lost');
       expect(harness.sources).toHaveLength(0);
 
@@ -1140,7 +1241,7 @@ describe('useLiveOverview', () => {
         await jest.advanceTimersByTimeAsync(0);
       });
 
-      expect(navigate).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
       expect(harness.sources).toHaveLength(1);
     });
 
@@ -1153,13 +1254,13 @@ describe('useLiveOverview', () => {
         .mockResolvedValueOnce({ outcome: 'ready' })
         .mockReturnValueOnce(recovery.promise)
         .mockReturnValueOnce(manual.promise);
-      const navigate = jest.fn();
+      const onUnauthorized = jest.fn();
 
       const { result } = renderHook(
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate,
+            onUnauthorized,
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }
@@ -1197,7 +1298,7 @@ describe('useLiveOverview', () => {
         await jest.advanceTimersByTimeAsync(0);
       });
 
-      expect(navigate).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
       expect(harness.sources).toHaveLength(2);
       expect(result.current.connectionState).toBe('live');
     });
@@ -1214,7 +1315,7 @@ describe('useLiveOverview', () => {
         () =>
           useLiveOverview('pk-alpha', {
             bootstrap,
-            navigate: jest.fn(),
+            onUnauthorized: jest.fn(),
             eventSourceFactory: harness.factory,
           }),
         { wrapper: createWrapper() }

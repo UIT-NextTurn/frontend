@@ -4,6 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  notifyPortalSessionExpired,
+  usePortalSessionGuard,
+} from '@/features/auth/portal-session-guard';
+import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
@@ -18,16 +22,14 @@ import type { SseConnectionState, SseStatusLabel } from '@/lib/sse/types';
 
 import { projectDashboardSseEvent, type DashboardSseProjection } from './overview-model';
 import {
-  DEFAULT_TENANT_DASHBOARD_LOGIN_PATH,
   TENANT_DASHBOARD_STREAM_EVENT_NAMES,
   TENANT_DASHBOARD_STREAM_PATH,
   bootstrapTenantDashboardStream,
   createTenantDashboardRecoveryPolicy,
-  defaultTenantDashboardNavigate,
   type TenantDashboardBootstrap,
   type TenantDashboardBootstrapResult,
-  type TenantDashboardNavigate,
   type TenantDashboardRecoveryPolicy,
+  type TenantDashboardUnauthorizedHandler,
 } from './overview-stream';
 import {
   servicePerformanceAnalyticsSchema,
@@ -134,9 +136,8 @@ async function fetchOvertimeAlerts(signal: AbortSignal): Promise<CounterOvertime
 }
 
 export interface UseLiveOverviewOptions {
-  loginPath?: string;
   bootstrap?: TenantDashboardBootstrap;
-  navigate?: TenantDashboardNavigate;
+  onUnauthorized?: TenantDashboardUnauthorizedHandler;
   eventSourceFactory?: SseEventSourceFactory;
 }
 
@@ -167,12 +168,13 @@ export interface LiveOverviewResult {
 export function useLiveOverview(
   tenantSlug: string,
   {
-    loginPath = DEFAULT_TENANT_DASHBOARD_LOGIN_PATH,
     bootstrap = bootstrapTenantDashboardStream,
-    navigate = defaultTenantDashboardNavigate,
+    onUnauthorized = notifyPortalSessionExpired,
     eventSourceFactory,
   }: UseLiveOverviewOptions = {}
 ): LiveOverviewResult {
+  const { isSessionExpired } = usePortalSessionGuard();
+
   const overviewQuery = useQuery<TenantDashboardOverview, Error>({
     queryKey: overviewQueryKeys.overview(tenantSlug),
     queryFn: ({ signal }) => fetchOverview(signal),
@@ -191,21 +193,26 @@ export function useLiveOverview(
     refetchOnReconnect: false,
   });
 
-  const initialFetchCompleted = overviewQuery.isFetched && alertsQuery.isFetched;
+  const initialFetchCompleted =
+    overviewQuery.isFetched &&
+    alertsQuery.isFetched &&
+    !overviewQuery.isError &&
+    !alertsQuery.isError &&
+    !isSessionExpired;
   const [connection, setConnection] = useState<SseConnectionSnapshot>(
     INITIAL_SSE_CONNECTION_SNAPSHOT
   );
   const [projection, setProjection] = useState<DashboardSseProjection | null>(null);
 
   const bootstrapRef = useRef(bootstrap);
-  const navigateRef = useRef(navigate);
+  const onUnauthorizedRef = useRef(onUnauthorized);
   const policyRef = useRef<TenantDashboardRecoveryPolicy | null>(null);
   const openStreamRef = useRef<((priorLabel?: SseStatusLabel) => void) | null>(null);
   const connectionLabelRef = useRef<SseStatusLabel>(INITIAL_SSE_CONNECTION_SNAPSHOT.label);
 
   useEffect(() => {
     bootstrapRef.current = bootstrap;
-    navigateRef.current = navigate;
+    onUnauthorizedRef.current = onUnauthorized;
   });
 
   useEffect(() => {
@@ -231,9 +238,8 @@ export function useLiveOverview(
     }
 
     const policy = createTenantDashboardRecoveryPolicy({
-      loginPath,
       bootstrap: runBootstrap,
-      navigate: (path) => navigateRef.current(path),
+      onUnauthorized: () => onUnauthorizedRef.current(),
       onReconnectReady: () => {
         if (!cancelled) {
           openStream();
@@ -292,7 +298,7 @@ export function useLiveOverview(
       policy.destroy();
       lifecycle.destroy();
     };
-  }, [initialFetchCompleted, loginPath, eventSourceFactory]);
+  }, [initialFetchCompleted, eventSourceFactory]);
 
   const overviewError = overviewQuery.error
     ? resolveErrorMessage(overviewQuery.error, OVERVIEW_LOAD_ERROR)

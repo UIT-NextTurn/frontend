@@ -156,7 +156,7 @@ async function fetchPlatformOverview(
     success?: boolean;
     data?: PlatformOverviewData;
     message?: string;
-  };
+  } | null = null;
   try {
     payload = (await response.json()) as {
       success?: boolean;
@@ -167,16 +167,16 @@ async function fetchPlatformOverview(
     if (error instanceof Error && error.name === 'AbortError') {
       throw error;
     }
-    throw new Error('Không thể tải dữ liệu tổng quan nền tảng. Vui lòng thử lại.');
+    payload = null;
   }
 
   if (response.status === 401) {
     notifyPortalSessionExpired();
   }
 
-  if (!response.ok || !payload.data) {
+  if (!response.ok || !payload?.data) {
     throw new Error(
-      payload.message ?? 'Không thể tải dữ liệu tổng quan nền tảng. Vui lòng thử lại.'
+      payload?.message ?? 'Không thể tải dữ liệu tổng quan nền tảng. Vui lòng thử lại.'
     );
   }
 

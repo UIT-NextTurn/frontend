@@ -1,19 +1,16 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import type { AuthUserSummary } from '@/features/auth/auth-session.schema';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
-import {
-  clearSessionCookies,
-  getServerAuthCookies,
-  isJwtExpired,
-  setSessionCookies,
-} from '@/lib/auth/session-cookies';
-import { refreshServerSession, type RefreshServerSessionSuccess } from '@/lib/bff/auth-token-proxy';
+import { clearServerSessionCookies, clearSessionCookies } from '@/lib/auth/session-cookies';
+import { resolveBffSessionCookies } from '@/lib/bff/auth-token-proxy';
 import {
   buildBffErrorResponse,
   mapBackendErrorEnvelope,
   type MapBackendErrorInput,
 } from '@/lib/bff/envelope';
+import { executeWithUnauthorizedRetry } from '@/lib/bff/portal-auth-proxy';
 import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import { getServerEnv } from '@/lib/env';
 
@@ -83,6 +80,75 @@ function buildBackendFailureResponse(input: MapBackendErrorInput): NextResponse 
   return response;
 }
 
+function isAuthorizedDashboardSession(session: AuthUserSummary): boolean {
+  return (
+    session.primaryRole !== 'SUPERADMIN' && tenantCodeSchema.safeParse(session.tenantCode).success
+  );
+}
+
+type StreamTokenFetchResult =
+  | {
+      ok: true;
+      status: number;
+      payload: unknown;
+      accessToken: string;
+      tenantCode: string;
+    }
+  | {
+      ok: false;
+      status: number;
+      payload: unknown;
+      retryAfterHeader: string | null;
+      networkError?: boolean;
+    };
+
+async function fetchStreamToken(
+  backendUrl: string,
+  origin: string,
+  accessToken: string,
+  tenantCode: string
+): Promise<StreamTokenFetchResult> {
+  let tokenResponse: Response;
+  try {
+    tokenResponse = await fetch(`${backendUrl}/api/v1/dashboard/overview/stream-token`, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        'X-Tenant-Code': tenantCode,
+        Origin: origin,
+      },
+    });
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      payload: null,
+      retryAfterHeader: null,
+      networkError: true,
+    };
+  }
+
+  const payload = await readJsonSafely(tokenResponse);
+  if (!tokenResponse.ok) {
+    return {
+      ok: false,
+      status: tokenResponse.status,
+      payload,
+      retryAfterHeader: tokenResponse.headers.get('retry-after'),
+    };
+  }
+
+  return {
+    ok: true,
+    status: tokenResponse.status,
+    payload,
+    accessToken,
+    tenantCode,
+  };
+}
+
 /**
  * Tenant Dashboard SSE bootstrap. The browser sends its same-origin `POST` with
  * the staff session cookies; this handler mints a 30-second single-use
@@ -96,51 +162,15 @@ export async function POST(request: Request) {
     return buildBffErrorResponse(403, 'SYS_009', 'Bạn không có quyền thực hiện thao tác này.');
   }
 
-  const authCookies = await getServerAuthCookies();
-  let accessToken = authCookies.accessToken;
-  let session = authCookies.session;
-  const { refreshToken } = authCookies;
-  let refreshedSession: RefreshServerSessionSuccess | null = null;
-
-  if ((!accessToken || isJwtExpired(accessToken) || !session) && refreshToken) {
-    const refreshed = await refreshServerSession(refreshToken);
-    if (!refreshed.ok) {
-      if (refreshed.shouldClearCookies) {
-        const response = buildBffErrorResponse(
-          401,
-          'SYS_008',
-          'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-        );
-        clearSessionCookies(response);
-        return response;
-      }
-      return buildUnavailableResponse();
-    }
-
-    refreshedSession = refreshed;
-    accessToken = refreshed.tokenData.accessToken;
-    session = refreshed.session;
+  const resolved = await resolveBffSessionCookies();
+  if (!resolved.ok) {
+    return resolved.response;
   }
 
-  if (!accessToken || !session) {
-    return buildBffErrorResponse(
-      401,
-      'SYS_008',
-      'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-    );
-  }
-
+  const { accessToken, session } = resolved;
   const parsedTenantCode = tenantCodeSchema.safeParse(session.tenantCode);
   if (session.primaryRole === 'SUPERADMIN' || !parsedTenantCode.success) {
-    const response = buildBffErrorResponse(
-      403,
-      'SYS_009',
-      'Bạn không có quyền thực hiện thao tác này.'
-    );
-    if (refreshedSession) {
-      setSessionCookies(response, refreshedSession.tokenData, refreshedSession.session);
-    }
-    return response;
+    return buildBffErrorResponse(403, 'SYS_009', 'Bạn không có quyền thực hiện thao tác này.');
   }
 
   let backendUrl: string;
@@ -150,92 +180,39 @@ export async function POST(request: Request) {
     return buildUnavailableResponse();
   }
 
-  let tenantCode = parsedTenantCode.data;
-  let commonHeaders = {
-    Accept: 'application/json',
-    Authorization: `Bearer ${accessToken}`,
-    'X-Tenant-Code': tenantCode,
-    Origin: origin,
-  };
+  const tokenResult = await executeWithUnauthorizedRetry({
+    initialAccessToken: accessToken,
+    executeInitial: () => fetchStreamToken(backendUrl, origin, accessToken, parsedTenantCode.data),
+    isAuthorizedSession: isAuthorizedDashboardSession,
+    executeRetry: (refreshed) =>
+      fetchStreamToken(
+        backendUrl,
+        origin,
+        refreshed.tokenData.accessToken,
+        tenantCodeSchema.parse(refreshed.session.tenantCode)
+      ),
+  });
 
-  let tokenResponse: Response;
-  try {
-    tokenResponse = await fetch(`${backendUrl}/api/v1/dashboard/overview/stream-token`, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: commonHeaders,
-    });
-  } catch {
-    return buildUnavailableResponse();
-  }
-
-  if (tokenResponse.status === 401 && !refreshedSession && refreshToken) {
-    const refreshed = await refreshServerSession(refreshToken);
-    if (!refreshed.ok) {
-      const failureResponse = buildBackendFailureResponse({
-        upstreamStatus: tokenResponse.status,
-        payload: await readJsonSafely(tokenResponse),
-        retryAfterHeader: tokenResponse.headers.get('retry-after'),
-      });
-      if (refreshed.shouldClearCookies) {
-        clearSessionCookies(failureResponse);
-      }
-      return failureResponse;
+  if (!tokenResult.ok) {
+    if (tokenResult.networkError) {
+      return buildUnavailableResponse();
     }
 
-    refreshedSession = refreshed;
-    const retriedTenantCode = tenantCodeSchema.safeParse(refreshed.session.tenantCode);
-    if (refreshed.session.primaryRole === 'SUPERADMIN' || !retriedTenantCode.success) {
-      const forbiddenResponse = buildBffErrorResponse(
-        403,
-        'SYS_009',
-        'Bạn không có quyền thực hiện thao tác này.'
-      );
-      setSessionCookies(forbiddenResponse, refreshed.tokenData, refreshed.session);
-      return forbiddenResponse;
-    }
-
-    accessToken = refreshed.tokenData.accessToken;
-    tenantCode = retriedTenantCode.data;
-    commonHeaders = {
-      Accept: 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-      'X-Tenant-Code': tenantCode,
-      Origin: origin,
-    };
-
-    try {
-      tokenResponse = await fetch(`${backendUrl}/api/v1/dashboard/overview/stream-token`, {
-        method: 'POST',
-        cache: 'no-store',
-        headers: commonHeaders,
-      });
-    } catch {
-      const unavailableResponse = buildUnavailableResponse();
-      setSessionCookies(unavailableResponse, refreshedSession.tokenData, refreshedSession.session);
-      return unavailableResponse;
-    }
-  }
-
-  if (!tokenResponse.ok) {
     const failureResponse = buildBackendFailureResponse({
-      upstreamStatus: tokenResponse.status,
-      payload: await readJsonSafely(tokenResponse),
-      retryAfterHeader: tokenResponse.headers.get('retry-after'),
+      upstreamStatus: tokenResult.status,
+      payload: tokenResult.payload,
+      retryAfterHeader: tokenResult.retryAfterHeader,
     });
-    if (refreshedSession) {
-      setSessionCookies(failureResponse, refreshedSession.tokenData, refreshedSession.session);
+    if (failureResponse.status === 401) {
+      await clearServerSessionCookies();
+      clearSessionCookies(failureResponse);
     }
     return failureResponse;
   }
 
-  const tokenPayload = streamTokenSuccessSchema.safeParse(await readJsonSafely(tokenResponse));
+  const tokenPayload = streamTokenSuccessSchema.safeParse(tokenResult.payload);
   if (!tokenPayload.success) {
-    const invalidResponse = buildInvalidSessionResponse();
-    if (refreshedSession) {
-      setSessionCookies(invalidResponse, refreshedSession.tokenData, refreshedSession.session);
-    }
-    return invalidResponse;
+    return buildInvalidSessionResponse();
   }
 
   let sessionResponse: Response;
@@ -244,17 +221,16 @@ export async function POST(request: Request) {
       method: 'POST',
       cache: 'no-store',
       headers: {
-        ...commonHeaders,
+        Accept: 'application/json',
+        Authorization: `Bearer ${tokenResult.accessToken}`,
+        'X-Tenant-Code': tokenResult.tenantCode,
+        Origin: origin,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ streamToken: tokenPayload.data.data.streamToken }),
     });
   } catch {
-    const unavailableResponse = buildUnavailableResponse();
-    if (refreshedSession) {
-      setSessionCookies(unavailableResponse, refreshedSession.tokenData, refreshedSession.session);
-    }
-    return unavailableResponse;
+    return buildUnavailableResponse();
   }
 
   if (!sessionResponse.ok) {
@@ -263,26 +239,20 @@ export async function POST(request: Request) {
       payload: await readJsonSafely(sessionResponse),
       retryAfterHeader: sessionResponse.headers.get('retry-after'),
     });
-    if (refreshedSession) {
-      setSessionCookies(failureResponse, refreshedSession.tokenData, refreshedSession.session);
+    if (failureResponse.status === 401) {
+      await clearServerSessionCookies();
+      clearSessionCookies(failureResponse);
     }
     return failureResponse;
   }
 
   const sessionCookies = filterStreamSessionCookies(sessionResponse.headers.getSetCookie());
   if (sessionCookies.length === 0) {
-    const invalidResponse = buildInvalidSessionResponse();
-    if (refreshedSession) {
-      setSessionCookies(invalidResponse, refreshedSession.tokenData, refreshedSession.session);
-    }
-    return invalidResponse;
+    return buildInvalidSessionResponse();
   }
 
   const response = new NextResponse(null, { status: 204 });
   response.headers.set('Cache-Control', 'no-store');
-  if (refreshedSession) {
-    setSessionCookies(response, refreshedSession.tokenData, refreshedSession.session);
-  }
   for (const cookie of sessionCookies) {
     response.headers.append('Set-Cookie', cookie);
   }

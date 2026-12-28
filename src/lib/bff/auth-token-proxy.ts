@@ -275,14 +275,14 @@ export async function resolveBffSessionCookies(): Promise<ResolvedBffSessionResu
   }
 
   if (!refreshToken) {
-    return {
-      ok: false,
-      response: buildBffErrorResponse(
-        401,
-        'SYS_008',
-        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-      ),
-    };
+    await clearServerSessionCookies();
+    const response = buildBffErrorResponse(
+      401,
+      'SYS_008',
+      'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+    );
+    clearSessionCookies(response);
+    return { ok: false, response };
   }
 
   const refreshed = await refreshServerSession(refreshToken);
