@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import {
   FEEDBACK_TRENDS_ERROR_FALLBACK,
   PERFORMANCE_ERROR_FALLBACK,
@@ -322,6 +323,12 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
         const response = await fetch(`/api/tenant/analytics/export?${exportQuery}`, {
           cache: 'no-store',
         });
+
+        if (response.status === 401) {
+          notifyPortalSessionExpired();
+          setExportState({ isExporting: false, error: null });
+          return;
+        }
 
         if (!response.ok) {
           let payload: unknown = null;

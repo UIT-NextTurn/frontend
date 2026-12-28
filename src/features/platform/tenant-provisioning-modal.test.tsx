@@ -2,12 +2,22 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 
 import { TenantProvisioningModal } from './tenant-provisioning-modal';
+
+jest.mock('@/features/auth/portal-session-guard', () => {
+  const actual = jest.requireActual('@/features/auth/portal-session-guard');
+  return {
+    ...actual,
+    notifyPortalSessionExpired: jest.fn(),
+  };
+});
 
 describe('TenantProvisioningModal', () => {
   afterEach(() => {
     jest.restoreAllMocks();
+    jest.mocked(notifyPortalSessionExpired).mockClear();
   });
 
   it('stays quiet while typing and announces one assertive summary via LiveAnnouncerProvider on failed submit without per-field role="alert"', async () => {
@@ -175,5 +185,35 @@ describe('TenantProvisioningModal', () => {
       expect(dailyInput).toHaveAttribute('aria-invalid', 'true');
       expect(dailyInput).toHaveFocus();
     });
+  });
+
+  it('notifies PortalSessionGuard on HTTP 401 with empty body without rendering a form alert', async () => {
+    const notifySpy = jest.mocked(notifyPortalSessionExpired);
+    const onSuccess = jest.fn();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response(null, { status: 401 }));
+
+    render(<TenantProvisioningModal onClose={jest.fn()} onSuccess={onSuccess} />);
+
+    fireEvent.change(screen.getByLabelText('Tên cơ sở *'), {
+      target: { value: 'Phòng khám Delta' },
+    });
+    fireEvent.change(screen.getByLabelText('Mã cơ sở *'), { target: { value: 'pk-delta' } });
+    fireEvent.change(screen.getByLabelText('Số điện thoại *'), {
+      target: { value: '0912345678' },
+    });
+    fireEvent.change(screen.getByLabelText('Email quản trị *'), {
+      target: { value: 'admin@delta.vn' },
+    });
+
+    const submitButton = screen.getByRole('button', { name: 'Tạo cơ sở' });
+    fireEvent.click(submitButton);
+
+    await waitFor(() => {
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+    });
+
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(submitButton).toBeEnabled();
   });
 });
