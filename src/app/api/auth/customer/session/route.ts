@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import {
+  applyCustomerSessionUpdate,
   getServerCustomerSessionForTenant,
-  slideCustomerTenantSession,
+  prepareCustomerTenantSessionSlide,
   toPublicCustomerSession,
 } from '@/lib/auth/customer-session';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
@@ -85,11 +86,10 @@ export async function GET(request: Request) {
     );
   }
 
-  const cookieStaging = new NextResponse(null);
-  const slidSession =
-    (await slideCustomerTenantSession(cookieStaging, lookup.store, tenantCode, {
-      secretConfig,
-    })) ?? lookup.session;
+  const preparedSlide = await prepareCustomerTenantSessionSlide(lookup.store, tenantCode, {
+    secretConfig,
+  });
+  const slidSession = preparedSlide?.session ?? lookup.session;
 
   const response = NextResponse.json(
     {
@@ -106,8 +106,8 @@ export async function GET(request: Request) {
     }
   );
 
-  for (const setCookieHeader of cookieStaging.headers.getSetCookie()) {
-    response.headers.append('Set-Cookie', setCookieHeader);
+  if (preparedSlide) {
+    applyCustomerSessionUpdate(response, preparedSlide);
   }
 
   return response;

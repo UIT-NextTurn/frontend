@@ -12,7 +12,7 @@ import {
   setSessionCookies,
 } from '@/lib/auth/session-cookies';
 import { refreshServerSession } from '@/lib/bff/auth-token-proxy';
-import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
+import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 
 function resolveLoginFallback(safeNext: string | null): string {
   return buildLoginRedirectUrl({
@@ -37,7 +37,7 @@ function redirectToLoginAndClear(origin: string, loginPath: string): NextRespons
  * so a redirect loop cannot occur.
  */
 export async function GET(request: Request) {
-  const origin = resolveExpectedOrigin(request);
+  const origin = resolveRequestOrigin(request);
   const requestUrl = new URL(request.url);
   const safeNext = sanitizeNextPath(requestUrl.searchParams.get('next'));
   const loginPath = resolveLoginFallback(safeNext);

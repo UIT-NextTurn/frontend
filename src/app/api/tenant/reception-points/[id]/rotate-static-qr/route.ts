@@ -6,7 +6,7 @@ import {
   rewriteReceptionCheckInUrl,
 } from '@/features/tenant-admin/reception-points/reception-points.schema';
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
-import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
+import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import {
   buildTenantProxyErrorResponse,
   proxyTenantBackend,
@@ -41,7 +41,7 @@ export async function POST(request: Request, context: RotateQrRouteContext) {
     return buildBffErrorResponse(502, 'SYS_005', 'Không thể đọc mã QR mới sau khi làm mới.');
   }
 
-  const origin = resolveExpectedOrigin(request);
+  const origin = resolveRequestOrigin(request);
   const rewrittenUrl = rewriteReceptionCheckInUrl(
     parsed.data.checkInUrl,
     origin,

@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 
 import {
+  applyCustomerTenantSessionUpsert,
   getServerCustomerSessionStore,
+  prepareCustomerTenantSessionUpsert,
   toPublicCustomerSession,
-  upsertCustomerTenantSession,
 } from '@/lib/auth/customer-session';
 import { handleCustomerOtpVerify } from '@/lib/bff/customer-otp-routes';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
@@ -70,8 +71,7 @@ export async function POST(request: Request) {
           ? previousTenantSession.claimedPhone
           : undefined;
 
-      const cookieStaging = new NextResponse(null);
-      const { session } = await upsertCustomerTenantSession(cookieStaging, {
+      const preparedUpsert = await prepareCustomerTenantSessionUpsert({
         existingStore,
         tenantCode,
         userId,
@@ -104,7 +104,7 @@ export async function POST(request: Request) {
           success: true,
           data: {
             status: 'authenticated',
-            session: toPublicCustomerSession(session),
+            session: toPublicCustomerSession(preparedUpsert.session),
             ...(widgetToken ? { ephemeralToken: widgetToken } : {}),
           },
         },
@@ -114,9 +114,7 @@ export async function POST(request: Request) {
         }
       );
 
-      for (const setCookieHeader of cookieStaging.headers.getSetCookie()) {
-        response.headers.append('Set-Cookie', setCookieHeader);
-      }
+      applyCustomerTenantSessionUpsert(response, preparedUpsert);
       if (widgetToken) {
         setWidgetSessionCookie(response, widgetToken);
       }

@@ -37,7 +37,7 @@ import {
   buildBffErrorResponse,
   parseBackendSuccessEnvelope,
 } from '@/lib/bff/envelope';
-import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
+import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import {
   assertIssuedTicketReceptionPoint,
   enforceReceptionPointSelection,
@@ -418,7 +418,7 @@ export async function handleCounterReceptionPointQrRequest(
   }
 
   const rewritten = rewriteReceptionQrResponseUrl(parsed.data, {
-    origin: resolveExpectedOrigin(request),
+    origin: resolveRequestOrigin(request),
     tenantSlug: auth.tenantCode,
     fallbackToken: parsed.data.qrToken,
   });

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 
 import {
-  issueBookingContactAssertion,
+  prepareBookingContactAssertion,
+  setBookingContactAssertionCookie,
   toPublicBookingContactSession,
 } from '@/lib/auth/booking-contact-assertion';
 import {
@@ -32,8 +33,7 @@ export async function POST(request: Request) {
       ),
     failClosedLogPrefix: '[booking-contact-otp-verify]',
     buildSuccessResponse: async ({ tenantCode, email, userId, secretConfig }) => {
-      const cookieStaging = new NextResponse(null);
-      const assertion = await issueBookingContactAssertion(cookieStaging, {
+      const preparedAssertion = await prepareBookingContactAssertion({
         tenantCode,
         userId,
         verifiedEmail: email,
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
           success: true,
           data: {
             status: 'authenticated',
-            session: toPublicBookingContactSession(assertion),
+            session: toPublicBookingContactSession(preparedAssertion.assertion),
           },
         },
         {
@@ -54,9 +54,7 @@ export async function POST(request: Request) {
         }
       );
 
-      for (const setCookieHeader of cookieStaging.headers.getSetCookie()) {
-        response.headers.append('Set-Cookie', setCookieHeader);
-      }
+      setBookingContactAssertionCookie(response, preparedAssertion);
 
       return response;
     },
