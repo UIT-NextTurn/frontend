@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const SERVICE_NAME_PATTERN = /^[^<>"'%;&]+$/;
+const SERVICE_NAME_PATTERN = /^[^<>"'%;&]+$/;
 
 export const serviceStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
 export type ServiceStatus = z.infer<typeof serviceStatusSchema>;
@@ -42,7 +42,7 @@ export type UpdateServicePayload = z.infer<typeof updateServiceSchema>;
  * Translates a backend 409 SVC_004 message into plain Vietnamese copy naming
  * the active Appointment or Queue Ticket count when present, without exposing raw codes.
  */
-export function formatServiceDeleteConflictMessage(rawMessage: string | undefined): string {
+function formatServiceDeleteConflictMessage(rawMessage: string | undefined): string {
   if (rawMessage) {
     const countMatch = /\b(\d+)\b/.exec(rawMessage);
     if (countMatch) {

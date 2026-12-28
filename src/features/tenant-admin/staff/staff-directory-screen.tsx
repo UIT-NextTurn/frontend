@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Briefcase, Pencil, Plus, Search, Trash } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsStringLiteral } from 'nuqs';
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -10,6 +10,7 @@ import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   DataTable,
   DataTableCaption,
@@ -23,7 +24,6 @@ import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { Select } from '@/components/ui/select';
 import { CardListSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
-import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TenantQueryErrorAlert } from '@/features/tenant-admin/components/tenant-query-error-alert';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
@@ -535,11 +535,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                                 setDeletingStaff(staff);
                               }}
                             >
-                              <Trash2
-                                className="h-3.5 w-3.5"
-                                strokeWidth={1.5}
-                                aria-hidden="true"
-                              />
+                              <Trash className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                               <span>Xóa</span>
                             </Button>
                           )}

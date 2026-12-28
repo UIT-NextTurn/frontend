@@ -6,14 +6,12 @@ import { bookedForModeSchema, type BookedForMode } from '@/lib/ledger/customer-l
 export const servicePointSelectionModeSchema = z.enum(['NONE', 'OPTIONAL']);
 export type ServicePointSelectionMode = z.infer<typeof servicePointSelectionModeSchema>;
 
-export const calendarSettingsWithModeSchema = z.object({
-  minLeadTimeHours: z.number().int().nonnegative(),
-  maxAdvanceBookingDays: z.number().int().nonnegative(),
-  cancellationDeadlineHours: z.number().int().nonnegative(),
-  servicePointSelectionMode: servicePointSelectionModeSchema.default('NONE'),
-});
-
-export type CalendarSettingsWithMode = z.infer<typeof calendarSettingsWithModeSchema>;
+export interface CalendarSettingsWithMode {
+  minLeadTimeHours: number;
+  maxAdvanceBookingDays: number;
+  cancellationDeadlineHours: number;
+  servicePointSelectionMode: ServicePointSelectionMode;
+}
 
 export const publicServicePointSchema = z.object({
   id: z.string().trim().min(1),
@@ -23,7 +21,7 @@ export const publicServicePointSchema = z.object({
 
 export type PublicServicePoint = z.infer<typeof publicServicePointSchema>;
 
-export const servicePointDirectoryItemSchema = publicServicePointSchema.extend({
+const servicePointDirectoryItemSchema = publicServicePointSchema.extend({
   availableDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
 });
 
@@ -180,7 +178,7 @@ export interface BookingConfirmationBannerState {
 /**
  * Masks a 10-digit phone number for non-sensitive confirmation display.
  */
-export function maskCustomerPhone(phone: string): string {
+function maskCustomerPhone(phone: string): string {
   const digits = phone.trim();
   if (digits.length < 6) {
     return '***';

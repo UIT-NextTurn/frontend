@@ -2,11 +2,11 @@ import { z } from 'zod';
 
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
-export const TENANT_NAME_REGEX = /^[^<>"'%;()&+\\]+$/;
-export const TENANT_CODE_REGEX = /^[a-z0-9-]+$/;
-export const STRICT_ADMIN_EMAIL_REGEX =
+const TENANT_NAME_REGEX = /^[^<>"'%;()&+\\]+$/;
+const TENANT_CODE_REGEX = /^[a-z0-9-]+$/;
+const STRICT_ADMIN_EMAIL_REGEX =
   /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*@[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*(?:\.[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*)*\.[a-zA-Z]{2,}$/;
-export const TENANT_PHONE_REGEX = /^[0-9]{10}$/;
+const TENANT_PHONE_REGEX = /^[0-9]{10}$/;
 
 const optionalLogoUrlSchema = z
   .string()

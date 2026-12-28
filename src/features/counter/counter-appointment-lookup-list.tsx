@@ -35,7 +35,7 @@ import {
 import { resolveCounterErrorMessage } from './counter-queue-view';
 import type { CounterAppointment } from './counter-snapshot.schema';
 
-export const counterAppointmentLookupQueryKeys = {
+const counterAppointmentLookupQueryKeys = {
   allRescheduleSlots: (tenantSlug: string) =>
     ['counter', 'appointments', 'reschedule-slots', tenantSlug] as const,
   rescheduleSlots: (tenantSlug: string, serviceId: string, workDate: string) =>

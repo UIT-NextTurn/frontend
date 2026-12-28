@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { readLobbyDisplay, type LobbyDisplay } from '@/lib/sse/lobby';
 import { publicTicketStatusSchema } from '@/lib/sse/public-ticket';
 
-export const publicCustomerTypeSchema = z.enum(['APPOINTMENT', 'WALK_IN']);
+const publicCustomerTypeSchema = z.enum(['APPOINTMENT', 'WALK_IN']);
 
 const nullableStringSchema = z.string().nullable().catch(null);
 const nullableNumberSchema = z.number().nullable().catch(null);
@@ -52,7 +52,7 @@ type RawProjectedPublicTicket = z.infer<typeof rawProjectedPublicTicketSchema>;
  * endpoints). Never includes `customerName`, `customerPhone`, `providerId`,
  * `providerName`, `counterStaffId`, or `counterStaffName` (ISS-010 §C8).
  */
-export const projectedPublicTicketSchema = rawProjectedPublicTicketSchema.transform(
+const projectedPublicTicketSchema = rawProjectedPublicTicketSchema.transform(
   ({
     ticketAccessToken,
     ...rest

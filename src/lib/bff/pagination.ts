@@ -10,7 +10,7 @@ export type PageSize = (typeof PAGE_SIZE_OPTIONS)[number];
 
 export const DEFAULT_PAGE_SIZE: PageSize = 20;
 
-export const MAX_PAGE_SIZE: PageSize = 100;
+const MAX_PAGE_SIZE: PageSize = 100;
 
 export interface PaginatedResult<T> {
   items: T[];

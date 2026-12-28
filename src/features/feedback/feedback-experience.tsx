@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
@@ -41,7 +41,7 @@ type FeedbackView =
 type FeedbackTerminalView =
   { kind: 'error'; state: FeedbackErrorState } | { kind: 'confirmed'; ratingScore: number };
 
-export const feedbackQueryKeys = {
+const feedbackQueryKeys = {
   form: (tenantSlug: string, token: string) => ['feedback', 'form', tenantSlug, token] as const,
 };
 
@@ -296,7 +296,7 @@ export function FeedbackExperience({ tenantSlug, token }: FeedbackExperienceProp
                 <Button type="submit" size="lg" className="w-full" disabled={isSending}>
                   {isSending ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
                       Đang gửi đánh giá...
                     </>
                   ) : (

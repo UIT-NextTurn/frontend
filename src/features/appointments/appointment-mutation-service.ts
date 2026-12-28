@@ -82,7 +82,7 @@ export function buildUpstreamRescheduleBody(
  * Formats plain Vietnamese deadline error copy for `APPT_007`, interpolating
  * the Tenant's `cancellationDeadlineHours` when available.
  */
-export function formatAppt007DeadlineMessage(cancellationDeadlineHours?: number): string {
+function formatAppt007DeadlineMessage(cancellationDeadlineHours?: number): string {
   if (
     typeof cancellationDeadlineHours === 'number' &&
     Number.isFinite(cancellationDeadlineHours) &&

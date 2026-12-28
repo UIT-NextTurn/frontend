@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
+import { CircleExclamationPoint, CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
@@ -260,7 +260,7 @@ export function CounterAppointmentIntakePanel({
           className="space-y-2 rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
         >
           <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <CircleExclamationPoint className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-semibold">Không thể check-in lịch hẹn</p>
               <p>{panel.message}</p>

@@ -21,23 +21,17 @@ const nullableBoolean = z
   .nullish()
   .transform((value) => value ?? null);
 
-export const counterTicketStatusSchema = z.enum([
-  'WAITING',
-  'CALLING',
-  'SERVING',
-  'COMPLETED',
-  'NO_SHOW',
-]);
+const counterTicketStatusSchema = z.enum(['WAITING', 'CALLING', 'SERVING', 'COMPLETED', 'NO_SHOW']);
 
 export type CounterTicketStatus = z.infer<typeof counterTicketStatusSchema>;
 
-export const counterCustomerTypeSchema = z.enum(['APPOINTMENT', 'WALK_IN']);
+const counterCustomerTypeSchema = z.enum(['APPOINTMENT', 'WALK_IN']);
 
 const nullableCustomerType = counterCustomerTypeSchema
   .nullish()
   .transform((value) => value ?? null);
 
-export const counterAppointmentStatusSchema = z.enum([
+const counterAppointmentStatusSchema = z.enum([
   'PENDING',
   'CONFIRMED',
   'CHECKED_IN',
@@ -48,9 +42,11 @@ export const counterAppointmentStatusSchema = z.enum([
 
 export type CounterAppointmentStatus = z.infer<typeof counterAppointmentStatusSchema>;
 
-export const counterServiceStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
+const counterServiceStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
 
-export const counterBoardTicketSchema = z.object({
+export type CounterServiceStatus = z.infer<typeof counterServiceStatusSchema>;
+
+const counterBoardTicketSchema = z.object({
   id: z.string().min(1),
   ticketCode: z.string().min(1),
   sequenceNumber: nullableInt,
@@ -82,7 +78,7 @@ export const counterBoardTicketSchema = z.object({
 
 export type CounterBoardTicket = z.infer<typeof counterBoardTicketSchema>;
 
-export const counterServicePointLoadSchema = z.object({
+const counterServicePointLoadSchema = z.object({
   staffId: nullableString,
   staffCode: nullableString,
   fullName: nullableString,

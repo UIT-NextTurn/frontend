@@ -1,17 +1,18 @@
 import { z } from 'zod';
 
 export const TICKET_LEDGER_STORAGE_KEY = 'nt.tickets.v1';
-export const TICKET_LEDGER_VERSION = 1 as const;
+const TICKET_LEDGER_VERSION = 1 as const;
 export const TICKET_LEDGER_MAX_ENTRIES = 10;
 
-export const ticketLedgerCustomerTypeSchema = z.enum(['APPOINTMENT', 'WALK_IN']);
+const ticketLedgerCustomerTypeSchema = z.enum(['APPOINTMENT', 'WALK_IN']);
+export type TicketLedgerCustomerType = z.infer<typeof ticketLedgerCustomerTypeSchema>;
 
 /**
  * Same-day device-local Queue Ticket recovery record (`nt.tickets.v1`).
  * Strictly partitioned by `(tenantCode, workDate)` and capped at 10 entries.
  * Never persists `feedbackToken`, `customerPhone`, `customerName`, or `providerName`.
  */
-export const ticketLedgerEntrySchema = z.object({
+const ticketLedgerEntrySchema = z.object({
   ticketCode: z.string().trim().min(1),
   tenantCode: z.string().trim().min(1),
   workDate: z

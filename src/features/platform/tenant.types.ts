@@ -4,7 +4,7 @@ export const tenantStatusSchema = z.enum(['ACTIVE', 'PENDING_APPROVAL', 'SUSPEND
 
 export type TenantStatus = z.infer<typeof tenantStatusSchema>;
 
-export const tenantQuotaResponseSchema = z.object({
+const tenantQuotaResponseSchema = z.object({
   tenantId: z.string().optional(),
   maxStaffs: z.number(),
   currentActiveStaff: z.number().optional(),

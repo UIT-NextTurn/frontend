@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, Star } from 'lucide-react';
+import { CircleCheck, Star } from 'lucide-react';
 import Link from 'next/link';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,7 +27,7 @@ export function FeedbackConfirmationCard({
     <Card className="rounded-nt-ticket">
       <CardHeader className="space-y-3">
         <div className="flex h-12 w-12 items-center justify-center rounded-full border border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink">
-          <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+          <CircleCheck className="h-6 w-6" aria-hidden="true" />
         </div>
         <CardTitle as="h1" className="text-lg">
           Cảm ơn bạn đã đánh giá

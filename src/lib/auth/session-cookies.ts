@@ -19,7 +19,7 @@ export const AUTH_COOKIE_NAMES = {
   postLoginNext: 'nt_post_login_next',
 } as const;
 
-export const POST_LOGIN_NEXT_MAX_AGE_SECONDS = 600;
+const POST_LOGIN_NEXT_MAX_AGE_SECONDS = 600;
 
 export interface ServerAuthCookies {
   accessToken: string | null;

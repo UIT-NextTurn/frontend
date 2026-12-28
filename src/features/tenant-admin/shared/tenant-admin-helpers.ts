@@ -17,8 +17,8 @@ export interface TenantFilterOption {
   label: string;
 }
 
-export const FILTER_OPTIONS_PAGE_SIZE = 100;
-export const INACTIVE_OPTION_LABEL_SUFFIX = ' (Ngừng hoạt động)';
+const FILTER_OPTIONS_PAGE_SIZE = 100;
+const INACTIVE_OPTION_LABEL_SUFFIX = ' (Ngừng hoạt động)';
 
 export const SELECT_CLASSNAME = 'h-11 min-h-0 w-auto px-3 py-0';
 

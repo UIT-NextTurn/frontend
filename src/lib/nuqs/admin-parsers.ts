@@ -19,7 +19,7 @@ export { NUQS_OPTIONS };
 export const SEARCH_DEBOUNCE_MS = 300;
 export const SEARCH_DEBOUNCE_LIMIT = debounce(SEARCH_DEBOUNCE_MS);
 
-export const SORT_DIRECTIONS = ['asc', 'desc'] as const satisfies readonly SortDirection[];
+const SORT_DIRECTIONS = ['asc', 'desc'] as const satisfies readonly SortDirection[];
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 

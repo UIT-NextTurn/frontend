@@ -85,7 +85,7 @@ export function resolveRescheduleProviderChange(
   return { kind: 'preserve' };
 }
 
-export const appointmentCheckInWindowSchema = z.object({
+const appointmentCheckInWindowSchema = z.object({
   opensAt: z.string().min(1),
   closesAt: z.string().min(1),
 });
@@ -110,11 +110,13 @@ export const appointmentPublicSchema = z.object({
 
 export type AppointmentPublic = z.infer<typeof appointmentPublicSchema>;
 
-export const appointmentQrRevealStateSchema = z.object({
+const appointmentQrRevealStateSchema = z.object({
   immediate: z.boolean(),
 });
 
-export const appointmentConfirmationDataSchema = z.object({
+export type AppointmentQrRevealState = z.infer<typeof appointmentQrRevealStateSchema>;
+
+const appointmentConfirmationDataSchema = z.object({
   appointment: appointmentPublicSchema,
   qrReveal: appointmentQrRevealStateSchema,
 });

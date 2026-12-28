@@ -5,14 +5,14 @@ import { serviceResponseSchema } from '@/features/tenant-admin/services/service-
 export const STAFF_ROLES = ['ADMIN', 'COUNTER', 'SERVICE_POINT'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
-export const BACKEND_STAFF_ROLES = ['ADMIN', 'COUNTER', 'SPECIALIST'] as const;
+const BACKEND_STAFF_ROLES = ['ADMIN', 'COUNTER', 'SPECIALIST'] as const;
 export type BackendStaffRole = (typeof BACKEND_STAFF_ROLES)[number];
 
 export function toBackendStaffRole(role: StaffRole): BackendStaffRole {
   return role === 'SERVICE_POINT' ? 'SPECIALIST' : role;
 }
 
-export function fromBackendStaffRole(role: BackendStaffRole): StaffRole {
+function fromBackendStaffRole(role: BackendStaffRole): StaffRole {
   return role === 'SPECIALIST' ? 'SERVICE_POINT' : role;
 }
 
@@ -43,9 +43,9 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
 
 export const SERVICE_POINT_NO_LOGIN_CAPTION = 'Danh sách phân ca — không đăng nhập nền tảng';
 
-export const VN_PHONE_PATTERN = /^(0[35789])[0-9]{8}$/;
+const VN_PHONE_PATTERN = /^(0[35789])[0-9]{8}$/;
 
-export const staffResponseSchema = z.object({
+const staffResponseSchema = z.object({
   id: z.string().min(1),
   staffCode: z.string().min(1),
   keycloakUserId: z.string().nullable().optional(),

@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertTriangle, CalendarX2 } from 'lucide-react';
+import { TriangleExclamationPoint, CalendarX2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -202,7 +202,7 @@ export function CancelAppointmentSheet({
 
           {errorText ? (
             <Alert variant="destructive" className="mb-4">
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
               <AlertDescription>{errorText}</AlertDescription>
             </Alert>
           ) : null}

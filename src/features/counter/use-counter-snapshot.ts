@@ -17,7 +17,7 @@ const DEFAULT_SNAPSHOT_ERROR = 'Không thể tải bảng điều phối. Vui l�
 const DEFAULT_SERVICES_ERROR = 'Không thể tải danh mục dịch vụ. Vui lòng thử lại.';
 const EMPTY_SERVICES: CounterService[] = [];
 
-export const counterSnapshotQueryKeys = {
+const counterSnapshotQueryKeys = {
   snapshot: (serviceId: string | null) => ['counter', 'snapshot', serviceId ?? 'all'] as const,
   services: () => ['counter', 'services'] as const,
 };

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const publicServiceSchema = z.object({
+const publicServiceSchema = z.object({
   id: z.string().min(1),
   serviceCode: z.string().min(1),
   serviceName: z.string().min(1),
@@ -11,7 +11,7 @@ export const publicServiceSchema = z.object({
 
 export type PublicService = z.infer<typeof publicServiceSchema>;
 
-export const bookingPolicySettingsSchema = z.object({
+const bookingPolicySettingsSchema = z.object({
   minLeadTimeHours: z.number().int().nonnegative(),
   maxAdvanceBookingDays: z.number().int().nonnegative(),
   cancellationDeadlineHours: z.number().int().nonnegative(),

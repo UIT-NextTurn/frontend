@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Building2, LayoutDashboard, Shield } from 'lucide-react';
+import { BuildingComplex, LayoutDashboard, Shield } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,7 @@ const TEST_GROUPS: PortalNavGroup[] = [
         id: 'tenants',
         href: '/portal/tenants',
         label: 'Cơ sở',
-        icon: Building2,
+        icon: BuildingComplex,
         badge: 3,
         badgeDataAttr: true,
       },

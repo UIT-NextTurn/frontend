@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CalendarClock, Info, RefreshCw } from 'lucide-react';
+import { TriangleExclamationPoint, CalendarClock, Info, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -61,10 +61,9 @@ export interface RescheduleSlotPickerProps {
   onVerifyDelegatedOtp?: EmailOtpSheetProps['onVerifyOtp'];
 }
 
-export const RESCHEDULE_NO_HOLD_NOTICE =
-  'Khung giờ mới chỉ được giữ sau khi bạn nhấn xác nhận đổi lịch.';
+const RESCHEDULE_NO_HOLD_NOTICE = 'Khung giờ mới chỉ được giữ sau khi bạn nhấn xác nhận đổi lịch.';
 
-export const rescheduleSlotPickerQueryKeys = {
+const rescheduleSlotPickerQueryKeys = {
   directory: (tenantSlug: string, serviceId: string) =>
     ['appointments', 'reschedule', tenantSlug, 'service-points', serviceId] as const,
   monthAvailability: (tenantSlug: string, serviceId: string, month: string) =>
@@ -465,14 +464,14 @@ function RescheduleSlotPickerContent({
 
       {errorText ? (
         <Alert variant="destructive" className="mb-4">
-          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
           <AlertDescription>{errorText}</AlertDescription>
         </Alert>
       ) : null}
 
       {conflictMessage ? (
         <Alert variant="warning" className="mb-4">
-          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
           <AlertDescription>{conflictMessage}</AlertDescription>
         </Alert>
       ) : null}
@@ -508,7 +507,7 @@ function RescheduleSlotPickerContent({
         />
       ) : directoryError ? (
         <Alert variant="destructive" className="space-y-2">
-          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
           <AlertTitle>Không thể tải lịch phục vụ</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>{directoryError}</p>
@@ -535,7 +534,7 @@ function RescheduleSlotPickerContent({
 
           {isExplicitProviderUnavailableForWindow ? (
             <Alert variant="warning" className="space-y-3">
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
               <AlertTitle>Điểm phục vụ hiện tại không khả dụng</AlertTitle>
               <AlertDescription className="space-y-3">
                 <p>
@@ -594,7 +593,7 @@ function RescheduleSlotPickerContent({
 
               {isExplicitProviderUnavailableOnSelectedDate ? (
                 <Alert variant="warning" className="space-y-2">
-                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                  <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
                   <AlertDescription className="space-y-2">
                     <p>
                       {activeServicePointLabel} chưa còn khung giờ trống vào ngày này. Bạn có thể
@@ -630,7 +629,7 @@ function RescheduleSlotPickerContent({
 
           {appt017Message ? (
             <Alert variant="warning" className="space-y-3">
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
               <AlertTitle>Cần chọn lại điểm phục vụ</AlertTitle>
               <AlertDescription className="space-y-3">
                 <p>{appt017Message}</p>

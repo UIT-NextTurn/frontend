@@ -170,7 +170,7 @@ export function buildVerificationRequiredResponse(
   });
 }
 
-export const DELEGATED_MANAGE_OTP_REQUIRED_MESSAGE =
+const DELEGATED_MANAGE_OTP_REQUIRED_MESSAGE =
   'Lịch hẹn này thuộc người nhận. Vui lòng nhập mã xác minh gửi tới email người nhận để thay đổi.';
 
 export type AppointmentMutationAuthorizationResult =

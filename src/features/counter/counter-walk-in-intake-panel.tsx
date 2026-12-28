@@ -1,7 +1,14 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Footprints, HelpCircle, RefreshCw, Search, Users } from 'lucide-react';
+import {
+  CircleExclamationPoint,
+  Footprints,
+  CircleQuestionMark,
+  RefreshCw,
+  Search,
+  Users,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -288,7 +295,7 @@ export function CounterWalkInIntakePanel({
               onClick={() => setShowPhoneLessHelp((open) => !open)}
               className="gap-1 px-2 text-xs text-nt-brand hover:bg-nt-brand-wash hover:underline"
             >
-              <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <CircleQuestionMark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Không có số điện thoại?</span>
             </Button>
           }
@@ -365,7 +372,7 @@ export function CounterWalkInIntakePanel({
           className="space-y-2 rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
         >
           <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <CircleExclamationPoint className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-semibold">Hiện chưa thể lấy số trực tiếp</p>
               <p>{panel.message}</p>
