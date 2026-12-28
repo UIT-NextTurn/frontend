@@ -1,7 +1,10 @@
 import { act, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 
-import { notifyPortalSessionExpired, PortalSessionGuard } from './portal-session-guard';
+import {
+  notifyPortalSessionExpired,
+  PortalSessionGuard,
+  portalSessionNavigator,
+} from './portal-session-guard';
 
 const mockUsePathname = jest.fn<string, []>();
 
@@ -12,12 +15,14 @@ jest.mock('next/navigation', () => ({
 describe('PortalSessionGuard', () => {
   afterEach(() => {
     mockUsePathname.mockReset();
+    jest.restoreAllMocks();
     window.history.replaceState({}, '', '/');
   });
 
-  it('switches from portal children to context-preserving Tenant recovery card on notifyPortalSessionExpired', () => {
+  it('unmounts portal children and navigates directly to /login with context on notifyPortalSessionExpired', () => {
     mockUsePathname.mockReturnValue('/pk-alpha/tenant/schedule');
     window.history.replaceState({}, '', '/pk-alpha/tenant/schedule?week=next');
+    const assignSpy = jest.spyOn(portalSessionNavigator, 'assign').mockImplementation(() => {});
 
     render(
       <PortalSessionGuard portal="tenant" tenantCode="pk-alpha">
@@ -32,18 +37,17 @@ describe('PortalSessionGuard', () => {
     });
 
     expect(screen.queryByTestId('protected-content')).not.toBeInTheDocument();
-    expect(screen.getByTestId('portal-session-expired-card')).toBeInTheDocument();
-    expect(screen.getByText('Phiên làm việc đã hết hạn')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Đăng nhập lại' })).toHaveAttribute(
-      'href',
+    expect(screen.queryByTestId('portal-session-expired-card')).not.toBeInTheDocument();
+    expect(assignSpy).toHaveBeenCalledTimes(1);
+    expect(assignSpy).toHaveBeenCalledWith(
       '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Ftenant%2Fschedule%3Fweek%3Dnext'
     );
   });
 
-  it('builds /admin/login recovery link for platform admin portal and supports optional retry', async () => {
-    const user = userEvent.setup();
+  it('navigates directly to /admin/login for platform admin portal and guards against duplicate redirects', () => {
     mockUsePathname.mockReturnValue('/admin/quotas');
     window.history.replaceState({}, '', '/admin/quotas');
+    const assignSpy = jest.spyOn(portalSessionNavigator, 'assign').mockImplementation(() => {});
 
     render(
       <PortalSessionGuard portal="admin" allowRetry>
@@ -53,14 +57,11 @@ describe('PortalSessionGuard', () => {
 
     act(() => {
       notifyPortalSessionExpired();
+      notifyPortalSessionExpired();
     });
 
-    expect(screen.getByRole('link', { name: 'Đăng nhập lại' })).toHaveAttribute(
-      'href',
-      '/admin/login?reason=expired&next=%2Fadmin%2Fquotas'
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
-    expect(screen.getByTestId('admin-content')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-content')).not.toBeInTheDocument();
+    expect(assignSpy).toHaveBeenCalledTimes(1);
+    expect(assignSpy).toHaveBeenCalledWith('/admin/login?reason=expired&next=%2Fadmin%2Fquotas');
   });
 });

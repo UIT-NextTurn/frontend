@@ -166,4 +166,88 @@ describe('/admin/login Platform Governance entry pane', () => {
       '/api/auth/superadmin/login?next=%2Fadmin%2Fquotas'
     );
   });
+
+  it('renders admin login form with expired banner without redirecting when reason=expired is set alongside unexpired SUPERADMIN cookies', async () => {
+    stubSessionCookie({
+      userId: 'sa-1',
+      email: 'super@nextturn.vn',
+      fullName: 'Quản trị nền tảng',
+      primaryRole: 'SUPERADMIN',
+      roles: ['SUPERADMIN'],
+      tenantCode: null,
+    });
+
+    const ui = await AdminLoginPage({
+      searchParams: Promise.resolve({
+        reason: 'expired',
+        next: '/admin/tenants',
+      }),
+    });
+    render(ui);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.getByTestId('admin-session-expired-banner')).toHaveTextContent(
+      'Phiên làm việc đã hết hạn'
+    );
+    expect(screen.getByTestId('admin-return-route-notice')).toHaveTextContent('/admin/tenants');
+    expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute(
+      'href',
+      '/api/auth/superadmin/login?next=%2Fadmin%2Ftenants'
+    );
+  });
+
+  it('skips /api/auth/resume and PortalAccessDenied when reason=expired is set alongside refreshable or non-superadmin cookies', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_refresh_token') {
+        return { name, value: 'stale-superadmin-rt' };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'sa-1',
+            email: 'super@nextturn.vn',
+            fullName: 'Quản trị nền tảng',
+            primaryRole: 'SUPERADMIN',
+            roles: ['SUPERADMIN'],
+            tenantCode: null,
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    const refreshUi = await AdminLoginPage({
+      searchParams: Promise.resolve({
+        reason: 'expired',
+        next: '/admin/tenants',
+      }),
+    });
+    const { unmount } = render(refreshUi);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.getByTestId('admin-session-expired-banner')).toBeInTheDocument();
+    unmount();
+
+    stubSessionCookie({
+      userId: 'staff-1',
+      email: 'admin@pk-alpha.vn',
+      fullName: 'Quản trị cơ sở',
+      primaryRole: 'TENANT_ADMIN',
+      roles: ['TENANT_ADMIN'],
+      tenantCode: 'pk-alpha',
+    });
+
+    const staffUi = await AdminLoginPage({
+      searchParams: Promise.resolve({
+        reason: 'expired',
+        next: '/admin/tenants',
+      }),
+    });
+    render(staffUi);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.queryByText('Truy cập bị từ chối')).not.toBeInTheDocument();
+    expect(screen.getByTestId('admin-session-expired-banner')).toBeInTheDocument();
+  });
 });

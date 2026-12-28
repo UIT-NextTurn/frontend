@@ -328,6 +328,7 @@ export async function refreshBffSessionAfterUnauthorized(
   failedAccessToken: string
 ): Promise<RefreshServerSessionSuccess | null> {
   if (isRecentlyRefreshedAccessToken(failedAccessToken)) {
+    await clearServerSessionCookies();
     return null;
   }
 
@@ -339,6 +340,7 @@ export async function refreshBffSessionAfterUnauthorized(
   }
 
   if (!refreshToken) {
+    await clearServerSessionCookies();
     return null;
   }
 

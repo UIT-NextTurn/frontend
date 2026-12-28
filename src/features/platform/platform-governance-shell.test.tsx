@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { portalSessionNavigator } from '@/features/auth/portal-session-guard';
+
 import { PlatformGovernanceShell } from './platform-governance-shell';
 
 const mockUsePathname = jest.fn<string, []>();
@@ -102,8 +104,9 @@ describe('PlatformGovernanceShell', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('shows context-preserving /admin/login recovery card when pending badge gets 401 and refresh fails', async () => {
+  it('redirects directly to context-preserving /admin/login when pending badge gets 401 and refresh fails', async () => {
     mockUsePathname.mockReturnValue('/admin/quotas');
+    const assignSpy = jest.spyOn(portalSessionNavigator, 'assign').mockImplementation(() => {});
     jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.startsWith('/api/health')) {
@@ -121,12 +124,9 @@ describe('PlatformGovernanceShell', () => {
     renderShell();
 
     await waitFor(() => {
-      expect(screen.getByTestId('portal-session-expired-card')).toBeInTheDocument();
+      expect(assignSpy).toHaveBeenCalledWith('/admin/login?reason=expired&next=%2Fadmin%2Fquotas');
     });
+    expect(assignSpy).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('platform-child')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Đăng nhập lại' })).toHaveAttribute(
-      'href',
-      '/admin/login?reason=expired&next=%2Fadmin%2Fquotas'
-    );
   });
 });

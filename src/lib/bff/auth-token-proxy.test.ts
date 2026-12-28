@@ -176,10 +176,70 @@ describe('auth-token-proxy shared refresh helpers', () => {
     }
     expect(mockCookieSet).toHaveBeenCalledTimes(3);
 
-    // Immediately attempting another refresh for the freshly minted access token is skipped.
+    // Immediately attempting another refresh for the freshly minted access token is skipped and clears cookies.
+    mockCookieSet.mockClear();
     const secondAttempt = await refreshBffSessionAfterUnauthorized('fresh-single-flight-jwt');
     expect(secondAttempt).toBeNull();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_access_token',
+      '',
+      expect.objectContaining({ maxAge: 0 })
+    );
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_refresh_token',
+      '',
+      expect.objectContaining({ maxAge: 0 })
+    );
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_session_meta',
+      '',
+      expect.objectContaining({ maxAge: 0 })
+    );
+  });
+
+  it('refreshBffSessionAfterUnauthorized clears cookies when refreshToken is absent or backend rejects refresh, but preserves cookies on 503/network errors', async () => {
+    // 1. Missing refreshToken -> clears cookies
+    mockCookieGet.mockReturnValue(undefined);
+    const missingRtResult = await refreshBffSessionAfterUnauthorized('revoked-jwt');
+    expect(missingRtResult).toBeNull();
+    expect(mockCookieSet).toHaveBeenCalledTimes(3);
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_access_token',
+      '',
+      expect.objectContaining({ maxAge: 0 })
+    );
+
+    // 2. Transient 503 during refresh -> preserves cookies
+    mockCookieSet.mockClear();
+    mockCookieGet.mockImplementation((name: string) =>
+      name === 'nt_refresh_token' ? { name, value: 'rt-503' } : undefined
+    );
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: 'AUTH_011' }), { status: 503 })
+      )
+      .mockRejectedValueOnce(new TypeError('network down'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: 'AUTH_008' }), { status: 401 })
+      );
+
+    expect(await refreshBffSessionAfterUnauthorized('jwt-503')).toBeNull();
+    expect(mockCookieSet).not.toHaveBeenCalled();
+
+    // 3. Transient network error during refresh -> preserves cookies
+    expect(await refreshBffSessionAfterUnauthorized('jwt-network')).toBeNull();
+    expect(mockCookieSet).not.toHaveBeenCalled();
+
+    // 4. Upstream 401 on refresh -> clears cookies
+    expect(await refreshBffSessionAfterUnauthorized('jwt-401')).toBeNull();
+    expect(mockCookieSet).toHaveBeenCalledTimes(3);
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_refresh_token',
+      '',
+      expect.objectContaining({ maxAge: 0 })
+    );
   });
 
   it('expires recently refreshed access tokens after 5,000 ms and evicts oldest entries at the 10,000-entry bound', () => {

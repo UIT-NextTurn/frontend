@@ -4,6 +4,7 @@ import type { NextResponse } from 'next/server';
 import type { z } from 'zod';
 
 import type { AuthUserSummary } from '@/features/auth/auth-session.schema';
+import { clearServerSessionCookies } from '@/lib/auth/session-cookies';
 import {
   refreshBffSessionAfterUnauthorized,
   type RefreshServerSessionSuccess,
@@ -208,7 +209,11 @@ export async function executeWithUnauthorizedRetry<TResult extends UnauthorizedR
   if (!firstAttempt.ok && firstAttempt.status === 401 && !firstAttempt.networkError) {
     const refreshed = await refreshBffSessionAfterUnauthorized(options.initialAccessToken);
     if (refreshed && options.isAuthorizedSession(refreshed.session)) {
-      return options.executeRetry(refreshed);
+      const retryAttempt = await options.executeRetry(refreshed);
+      if (!retryAttempt.ok && retryAttempt.status === 401 && !retryAttempt.networkError) {
+        await clearServerSessionCookies();
+      }
+      return retryAttempt;
     }
   }
 

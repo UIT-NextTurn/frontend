@@ -475,4 +475,81 @@ describe('/login Tenant Selection', () => {
       );
     });
   });
+
+  it('renders expired banner and login form without redirecting when reason=expired is set alongside unexpired session cookies', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_access_token') {
+        return { name, value: 'locally-unexpired-revoked-jwt' };
+      }
+      if (name === 'nt_refresh_token') {
+        return { name, value: 'revoked-refresh-jwt' };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'u-1',
+            email: 'admin@pk-alpha.vn',
+            fullName: 'Quản trị cơ sở',
+            primaryRole: 'TENANT_ADMIN',
+            roles: ['TENANT_ADMIN'],
+            tenantCode: 'pk-alpha',
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    const ui = await LoginPage({
+      searchParams: Promise.resolve({
+        reason: 'expired',
+        tenantCode: 'pk-alpha',
+        next: '/pk-alpha/tenant',
+      }),
+    });
+    render(ui);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.getByTestId('session-expired-banner')).toHaveTextContent(
+      'Phiên làm việc đã hết hạn'
+    );
+    expect(screen.getByText('/pk-alpha/tenant')).toBeInTheDocument();
+    expect(screen.getByLabelText('Mã cơ sở')).toHaveValue('pk-alpha');
+  });
+
+  it('skips /api/auth/resume redirect when reason=expired is set alongside a refresh-only session', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_refresh_token') {
+        return { name, value: 'stale-refresh-jwt' };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'u-2',
+            email: 'counter@spa-a.vn',
+            fullName: 'Nhân viên quầy',
+            primaryRole: 'COUNTER_STAFF',
+            roles: ['COUNTER_STAFF'],
+            tenantCode: 'spa-a',
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    const ui = await LoginPage({
+      searchParams: Promise.resolve({
+        reason: 'expired',
+        tenantCode: 'spa-a',
+        next: '/spa-a/counter',
+      }),
+    });
+    render(ui);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.getByTestId('session-expired-banner')).toHaveTextContent(
+      'Phiên làm việc đã hết hạn'
+    );
+  });
 });
