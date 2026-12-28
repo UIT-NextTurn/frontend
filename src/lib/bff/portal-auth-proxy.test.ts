@@ -17,7 +17,12 @@ import {
 
 const mockResolveBffSessionCookies = jest.fn();
 const mockRefreshBffSessionAfterUnauthorized = jest.fn();
+const mockClearServerSessionCookies = jest.fn();
 const mockEnforceCsrfProtection = jest.fn();
+
+jest.mock('@/lib/auth/session-cookies', () => ({
+  clearServerSessionCookies: (...args: unknown[]) => mockClearServerSessionCookies(...args),
+}));
 
 jest.mock('@/lib/bff/auth-token-proxy', () => ({
   resolveBffSessionCookies: (...args: unknown[]) => mockResolveBffSessionCookies(...args),
@@ -72,6 +77,7 @@ describe('portal-auth-proxy', () => {
     process.env = { ...originalEnv, NEXTTURN_BACKEND_URL: 'http://backend.internal:8080' };
     mockResolveBffSessionCookies.mockReset();
     mockRefreshBffSessionAfterUnauthorized.mockReset();
+    mockClearServerSessionCookies.mockReset();
     mockEnforceCsrfProtection.mockReset();
   });
 
@@ -354,6 +360,46 @@ describe('portal-auth-proxy', () => {
       expect(forbiddenRefreshResult).toEqual({ ok: false, status: 401 });
       expect(mockRefreshBffSessionAfterUnauthorized).toHaveBeenCalledTimes(2);
       expect(executeRetry).not.toHaveBeenCalled();
+      expect(mockClearServerSessionCookies).not.toHaveBeenCalled();
+    });
+
+    it('clears server session cookies when post-refresh retry still returns non-network HTTP 401', async () => {
+      const refreshed = buildRefreshedSession({ primaryRole: 'TENANT_ADMIN' }, 'retry-jwt');
+      mockRefreshBffSessionAfterUnauthorized.mockResolvedValueOnce(refreshed);
+
+      const result = await executeWithUnauthorizedRetry<SimpleRetryResult>({
+        initialAccessToken: 'stale-jwt',
+        executeInitial: async () => ({ ok: false, status: 401 }),
+        isAuthorizedSession: () => true,
+        executeRetry: async () => ({ ok: false, status: 401 }),
+      });
+
+      expect(result).toEqual({ ok: false, status: 401 });
+      expect(mockClearServerSessionCookies).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves server session cookies when post-refresh retry fails with networkError or 5xx', async () => {
+      const refreshed = buildRefreshedSession({ primaryRole: 'TENANT_ADMIN' }, 'retry-jwt');
+      mockRefreshBffSessionAfterUnauthorized
+        .mockResolvedValueOnce(refreshed)
+        .mockResolvedValueOnce(refreshed);
+
+      const networkRetryResult = await executeWithUnauthorizedRetry<SimpleRetryResult>({
+        initialAccessToken: 'stale-jwt-net',
+        executeInitial: async () => ({ ok: false, status: 401 }),
+        isAuthorizedSession: () => true,
+        executeRetry: async () => ({ ok: false, status: 401, networkError: true }),
+      });
+      expect(networkRetryResult).toEqual({ ok: false, status: 401, networkError: true });
+
+      const outageRetryResult = await executeWithUnauthorizedRetry<SimpleRetryResult>({
+        initialAccessToken: 'stale-jwt-503',
+        executeInitial: async () => ({ ok: false, status: 401 }),
+        isAuthorizedSession: () => true,
+        executeRetry: async () => ({ ok: false, status: 503 }),
+      });
+      expect(outageRetryResult).toEqual({ ok: false, status: 503 });
+      expect(mockClearServerSessionCookies).not.toHaveBeenCalled();
     });
   });
 

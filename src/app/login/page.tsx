@@ -47,23 +47,25 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     ? parsedTenantCode.data
     : (extractTenantCodeFromPath(safeNext) ?? undefined);
 
-  const session = await getServerSession();
-  if (session) {
-    const destination =
-      resolvePostLoginDestination(session.primaryRole, session.tenantCode, safeNext) ??
-      computePortalDestination(session.primaryRole, session.tenantCode);
-    if (destination) {
-      redirect(destination);
+  if (reason !== 'expired') {
+    const session = await getServerSession();
+    if (session) {
+      const destination =
+        resolvePostLoginDestination(session.primaryRole, session.tenantCode, safeNext) ??
+        computePortalDestination(session.primaryRole, session.tenantCode);
+      if (destination) {
+        redirect(destination);
+      }
     }
-  }
 
-  const { refreshToken, session: staleSession } = await getServerAuthCookies();
-  if (refreshToken && staleSession) {
-    const destination =
-      resolvePostLoginDestination(staleSession.primaryRole, staleSession.tenantCode, safeNext) ??
-      computePortalDestination(staleSession.primaryRole, staleSession.tenantCode);
-    if (destination) {
-      redirect(`/api/auth/resume?next=${encodeURIComponent(destination)}`);
+    const { refreshToken, session: staleSession } = await getServerAuthCookies();
+    if (refreshToken && staleSession) {
+      const destination =
+        resolvePostLoginDestination(staleSession.primaryRole, staleSession.tenantCode, safeNext) ??
+        computePortalDestination(staleSession.primaryRole, staleSession.tenantCode);
+      if (destination) {
+        redirect(`/api/auth/resume?next=${encodeURIComponent(destination)}`);
+      }
     }
   }
 

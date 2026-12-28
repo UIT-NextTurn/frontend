@@ -42,32 +42,34 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
   const adminNextPath = safeNext && isAdminRoutePath(safeNext) ? safeNext : null;
   const returnDestinationLabel = describeReturnDestination(adminNextPath);
 
-  const session = await getServerSession();
-
-  if (session?.primaryRole === 'SUPERADMIN') {
-    redirect(adminNextPath ?? '/admin');
-  }
-
-  if (!session) {
-    const { refreshToken, session: staleSession } = await getServerAuthCookies();
-    if (refreshToken && staleSession?.primaryRole === 'SUPERADMIN') {
-      redirect(`/api/auth/resume?next=${encodeURIComponent(adminNextPath ?? '/admin')}`);
-    }
-  }
-
-  if (session) {
-    const authorizedPortal = computePortalDestination(session.primaryRole, session.tenantCode);
-    return (
-      <PortalAccessDenied
-        authorizedPortal={authorizedPortal}
-        message="Cổng Quản trị viên nền tảng chỉ dành cho tài khoản Quản trị viên nền tảng."
-        theme="platform"
-      />
-    );
-  }
-
   const hasOutage = readFirstParam(params.error) === 'outage';
   const isSessionExpired = readFirstParam(params.reason) === 'expired';
+
+  if (!isSessionExpired) {
+    const session = await getServerSession();
+
+    if (session?.primaryRole === 'SUPERADMIN') {
+      redirect(adminNextPath ?? '/admin');
+    }
+
+    if (!session) {
+      const { refreshToken, session: staleSession } = await getServerAuthCookies();
+      if (refreshToken && staleSession?.primaryRole === 'SUPERADMIN') {
+        redirect(`/api/auth/resume?next=${encodeURIComponent(adminNextPath ?? '/admin')}`);
+      }
+    }
+
+    if (session) {
+      const authorizedPortal = computePortalDestination(session.primaryRole, session.tenantCode);
+      return (
+        <PortalAccessDenied
+          authorizedPortal={authorizedPortal}
+          message="Cổng Quản trị viên nền tảng chỉ dành cho tài khoản Quản trị viên nền tảng."
+          theme="platform"
+        />
+      );
+    }
+  }
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-nt-platform-rail px-4 py-10">

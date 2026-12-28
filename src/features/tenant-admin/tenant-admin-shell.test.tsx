@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { portalSessionNavigator } from '@/features/auth/portal-session-guard';
+
 import { TenantAdminShell } from './tenant-admin-shell';
 
 const mockUsePathname = jest.fn<string, []>();
@@ -295,9 +297,10 @@ describe('TenantAdminShell', () => {
     );
   });
 
-  it('switches to context-preserving session-expired card on unrecoverable 401 from parseTenantAdminResponse', async () => {
+  it('redirects directly to context-preserving /login on unrecoverable 401 from parseTenantAdminResponse', async () => {
     const { parseTenantAdminResponse } = await import('./tenant-admin-api');
     mockUsePathname.mockReturnValue('/pk-alpha/tenant/schedule');
+    const assignSpy = jest.spyOn(portalSessionNavigator, 'assign').mockImplementation(() => {});
 
     render(
       <TenantAdminShell
@@ -323,12 +326,11 @@ describe('TenantAdminShell', () => {
     ).rejects.toThrow();
 
     await waitFor(() => {
-      expect(screen.getByTestId('portal-session-expired-card')).toBeInTheDocument();
+      expect(assignSpy).toHaveBeenCalledWith(
+        '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Ftenant%2Fschedule'
+      );
     });
+    expect(assignSpy).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('tenant-workspace')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Đăng nhập lại' })).toHaveAttribute(
-      'href',
-      '/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Ftenant%2Fschedule'
-    );
   });
 });
