@@ -100,6 +100,76 @@ describe('mapBackendErrorEnvelope', () => {
     expectPlainVietnamese(mapped.message);
   });
 
+  it('appends Retry-After seconds for catalogued 429 rate-limit codes such as AUTH_015', () => {
+    const mapped = mapBackendErrorEnvelope({
+      upstreamStatus: 429,
+      payload: { success: false, errorCode: 'AUTH_015', message: 'Too many OTP attempts' },
+      retryAfterHeader: '5',
+    });
+
+    expect(mapped.status).toBe(429);
+    expect(mapped.errorCode).toBe('AUTH_015');
+    expect(mapped.retryAfterSeconds).toBe(5);
+    expect(mapped.message).toContain('5 giây');
+    expectPlainVietnamese(mapped.message);
+  });
+
+  it.each([
+    {
+      upstreamStatus: 400,
+      errorCode: 'TICKET_010',
+      expectedStatus: 400,
+      expectedText: 'Dịch vụ hiện không tồn tại hoặc đang tạm ngưng tiếp nhận',
+    },
+    {
+      upstreamStatus: 400,
+      errorCode: 'TICKET_014',
+      expectedStatus: 400,
+      expectedText: 'không diễn ra trong ngày hôm nay',
+    },
+    {
+      upstreamStatus: 409,
+      errorCode: 'TICKET_016',
+      expectedStatus: 409,
+      expectedText: 'xử lý nhiều yêu cầu cùng lúc',
+    },
+  ])(
+    'maps check-in ticket error $errorCode ($upstreamStatus) to specific Vietnamese recovery copy',
+    ({ upstreamStatus, errorCode, expectedStatus, expectedText }) => {
+      const mapped = mapBackendErrorEnvelope({
+        upstreamStatus,
+        payload: { success: false, errorCode, message: `Raw backend text for ${errorCode}` },
+      });
+
+      expect(mapped.recognized).toBe(true);
+      expect(mapped.status).toBe(expectedStatus);
+      expect(mapped.errorCode).toBe(errorCode);
+      expect(mapped.message).toContain(expectedText);
+      expectPlainVietnamese(mapped.message);
+    }
+  );
+
+  it('maps 429 TICKET_017 with Retry-After: 5 to daily quota copy without a 5-second retry suffix', () => {
+    const mapped = mapBackendErrorEnvelope({
+      upstreamStatus: 429,
+      payload: {
+        success: false,
+        errorCode: 'TICKET_017',
+        message: 'Cơ sở đã đạt hạn ngạch cấp vé hàng ngày theo gói thuê bao.',
+      },
+      retryAfterHeader: '5',
+    });
+
+    expect(mapped.recognized).toBe(true);
+    expect(mapped.status).toBe(429);
+    expect(mapped.errorCode).toBe('TICKET_017');
+    expect(mapped.message).toContain('hạn ngạch');
+    expect(mapped.message).toContain('phiếu thứ tự');
+    expect(mapped.message).not.toContain('5 giây');
+    expect(mapped.message).not.toContain('quá nhiều yêu cầu');
+    expectPlainVietnamese(mapped.message);
+  });
+
   it('maps AUTH_* responses without naming Keycloak or the internal code', () => {
     const mapped = mapBackendErrorEnvelope({
       upstreamStatus: 503,

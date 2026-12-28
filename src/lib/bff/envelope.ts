@@ -243,6 +243,26 @@ const backendErrorCatalog: Record<string, ErrorCatalogEntry> = {
     defaultStatus: 400,
     message: 'Cơ sở hiện không ở trạng thái tạm ngưng nên không thể kích hoạt lại.',
   },
+  TICKET_010: {
+    defaultStatus: 400,
+    message:
+      'Dịch vụ hiện không tồn tại hoặc đang tạm ngưng tiếp nhận. Vui lòng chọn dịch vụ khác hoặc nhờ nhân viên quầy hỗ trợ.',
+  },
+  TICKET_014: {
+    defaultStatus: 400,
+    message:
+      'Lịch hẹn này không diễn ra trong ngày hôm nay nên chưa thể check-in lấy phiếu thứ tự. Vui lòng kiểm tra lại ngày hẹn hoặc nhờ nhân viên quầy hỗ trợ.',
+  },
+  TICKET_016: {
+    defaultStatus: 409,
+    message:
+      'Nền tảng cấp phiếu thứ tự đang xử lý nhiều yêu cầu cùng lúc. Vui lòng thử lại sau giây lát.',
+  },
+  TICKET_017: {
+    defaultStatus: 429,
+    message:
+      'Cơ sở đã đạt hạn ngạch phát hành phiếu thứ tự trong ngày hôm nay. Vui lòng liên hệ nhân viên quầy để được hỗ trợ.',
+  },
 };
 
 export interface MapBackendErrorInput {
@@ -415,7 +435,10 @@ export function mapBackendErrorEnvelope(input: MapBackendErrorInput): MappedBack
     }
 
     const appendRetryAfter =
-      input.upstreamStatus === 429 && retryAfterSeconds !== undefined && errorCode !== 'AUTH_018';
+      input.upstreamStatus === 429 &&
+      retryAfterSeconds !== undefined &&
+      errorCode !== 'AUTH_018' &&
+      errorCode !== 'TICKET_017';
     const message = appendRetryAfter
       ? `${catalogEntry.message} Vui lòng thử lại sau ${retryAfterSeconds} giây.`
       : catalogEntry.message;
