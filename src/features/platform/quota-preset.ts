@@ -29,6 +29,57 @@ export const ENTERPRISE_QUOTA_PRESET: Readonly<TenantQuotaDto> = Object.freeze({
 export type QuotaValidationResult =
   { ok: true; data: TenantQuotaDto } | { ok: false; fieldErrors: Record<string, string> };
 
+const MAX_STAFFS_ERROR = 'Hạn ngạch nhân sự phải là số nguyên lớn hơn hoặc bằng 1.';
+const DAILY_TICKET_QUOTA_ERROR =
+  'Hạn ngạch vé mỗi ngày phải là số nguyên >= 1 hoặc chọn Không giới hạn.';
+const MAX_SERVICES_ERROR = 'Hạn ngạch dịch vụ phải là số nguyên >= 1 hoặc chọn Không giới hạn.';
+const MAX_APPOINTMENTS_ERROR =
+  'Hạn ngạch lịch hẹn phải là số nguyên >= 1 hoặc chọn Không giới hạn.';
+
+function toObjectOrEmpty(value: unknown): object {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {};
+}
+
+function createUnlimitedOrPositiveQuotaSchema(message: string) {
+  return z
+    .number({ error: message })
+    .int({ error: message })
+    .refine((value) => value === -1 || value >= 1, { error: message });
+}
+
+const maxStaffsSchema = z
+  .number({ error: MAX_STAFFS_ERROR })
+  .int({ error: MAX_STAFFS_ERROR })
+  .min(1, { error: MAX_STAFFS_ERROR });
+
+const dailyTicketQuotaSchema = createUnlimitedOrPositiveQuotaSchema(DAILY_TICKET_QUOTA_ERROR);
+const maxServicesSchema = createUnlimitedOrPositiveQuotaSchema(MAX_SERVICES_ERROR);
+const maxAppointmentsSchema = createUnlimitedOrPositiveQuotaSchema(MAX_APPOINTMENTS_ERROR);
+
+export const tenantQuotaSchema = z.object({
+  maxStaffs: maxStaffsSchema,
+  dailyTicketQuota: dailyTicketQuotaSchema,
+  maxServices: maxServicesSchema,
+  maxAppointments: maxAppointmentsSchema,
+});
+
+function createNormalizedQuotaFieldSchema(defaultValue: number) {
+  return z
+    .unknown()
+    .nullish()
+    .transform((value) => (value === undefined || value === null ? defaultValue : value));
+}
+
+const normalizeTenantQuotasSchema = z.preprocess(
+  toObjectOrEmpty,
+  z.object({
+    maxStaffs: createNormalizedQuotaFieldSchema(ENTERPRISE_QUOTA_PRESET.maxStaffs),
+    dailyTicketQuota: createNormalizedQuotaFieldSchema(ENTERPRISE_QUOTA_PRESET.dailyTicketQuota),
+    maxServices: createNormalizedQuotaFieldSchema(ENTERPRISE_QUOTA_PRESET.maxServices),
+    maxAppointments: createNormalizedQuotaFieldSchema(ENTERPRISE_QUOTA_PRESET.maxAppointments),
+  })
+);
+
 /**
  * Normalizes any optional or partial quota payload into a complete
  * `TenantQuotaDto`, filling omitted (`undefined` / `null`) fields from
@@ -40,30 +91,7 @@ export type QuotaValidationResult =
 export function normalizeTenantQuotas(
   input?: Record<string, unknown> | PartialTenantQuotaInput | null
 ): Record<keyof TenantQuotaDto, unknown> {
-  const source =
-    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {};
-  return {
-    maxStaffs:
-      source.maxStaffs === undefined || source.maxStaffs === null
-        ? ENTERPRISE_QUOTA_PRESET.maxStaffs
-        : source.maxStaffs,
-    dailyTicketQuota:
-      source.dailyTicketQuota === undefined || source.dailyTicketQuota === null
-        ? ENTERPRISE_QUOTA_PRESET.dailyTicketQuota
-        : source.dailyTicketQuota,
-    maxServices:
-      source.maxServices === undefined || source.maxServices === null
-        ? ENTERPRISE_QUOTA_PRESET.maxServices
-        : source.maxServices,
-    maxAppointments:
-      source.maxAppointments === undefined || source.maxAppointments === null
-        ? ENTERPRISE_QUOTA_PRESET.maxAppointments
-        : source.maxAppointments,
-  };
-}
-
-function isValidUnlimitedOrPositiveInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && (value === -1 || value >= 1);
+  return normalizeTenantQuotasSchema.parse(input);
 }
 
 /**
@@ -72,44 +100,21 @@ function isValidUnlimitedOrPositiveInt(value: unknown): value is number {
  * other three fields `>= 1` or `-1` unlimited).
  */
 export function validateQuotaInputs(raw: unknown): QuotaValidationResult {
-  const record = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  const result = tenantQuotaSchema.safeParse(toObjectOrEmpty(raw));
+  if (result.success) {
+    return { ok: true, data: result.data };
+  }
+
+  const { fieldErrors: flattened } = z.flattenError(result.error);
   const fieldErrors: Record<string, string> = {};
-
-  const maxStaffs = record.maxStaffs;
-  if (typeof maxStaffs !== 'number' || !Number.isInteger(maxStaffs) || maxStaffs < 1) {
-    fieldErrors.maxStaffs = 'Hạn ngạch nhân sự phải là số nguyên lớn hơn hoặc bằng 1.';
+  for (const [key, messages] of Object.entries(flattened)) {
+    const firstMessage = messages?.[0];
+    if (firstMessage) {
+      fieldErrors[key] = firstMessage;
+    }
   }
 
-  const dailyTicketQuota = record.dailyTicketQuota;
-  if (!isValidUnlimitedOrPositiveInt(dailyTicketQuota)) {
-    fieldErrors.dailyTicketQuota =
-      'Hạn ngạch vé mỗi ngày phải là số nguyên >= 1 hoặc chọn Không giới hạn.';
-  }
-
-  const maxServices = record.maxServices;
-  if (!isValidUnlimitedOrPositiveInt(maxServices)) {
-    fieldErrors.maxServices = 'Hạn ngạch dịch vụ phải là số nguyên >= 1 hoặc chọn Không giới hạn.';
-  }
-
-  const maxAppointments = record.maxAppointments;
-  if (!isValidUnlimitedOrPositiveInt(maxAppointments)) {
-    fieldErrors.maxAppointments =
-      'Hạn ngạch lịch hẹn phải là số nguyên >= 1 hoặc chọn Không giới hạn.';
-  }
-
-  if (Object.keys(fieldErrors).length > 0) {
-    return { ok: false, fieldErrors };
-  }
-
-  return {
-    ok: true,
-    data: {
-      maxStaffs: maxStaffs as number,
-      dailyTicketQuota: dailyTicketQuota as number,
-      maxServices: maxServices as number,
-      maxAppointments: maxAppointments as number,
-    },
-  };
+  return { ok: false, fieldErrors };
 }
 
 /** Formats a quota value for read-only cells (`-1` → `Không giới hạn`). */
@@ -134,29 +139,18 @@ function parseQuotaNumber(value: number | string): number {
   return Number(trimmed);
 }
 
-function createUnlimitedOrPositiveQuotaSchema(message: string) {
+function createQuotaFormFieldSchema(targetSchema: z.ZodType<number, number>, message: string) {
   return z
-    .union([z.number(), z.string()])
+    .union([z.number(), z.string()], { error: message })
     .transform(parseQuotaNumber)
-    .refine((value) => isValidUnlimitedOrPositiveInt(value), { message });
+    .pipe(targetSchema);
 }
 
 export const tenantQuotaFormSchema = z.object({
-  maxStaffs: z
-    .union([z.number(), z.string()])
-    .transform(parseQuotaNumber)
-    .refine((value) => Number.isInteger(value) && value >= 1, {
-      message: 'Hạn ngạch nhân sự phải là số nguyên lớn hơn hoặc bằng 1.',
-    }),
-  dailyTicketQuota: createUnlimitedOrPositiveQuotaSchema(
-    'Hạn ngạch vé mỗi ngày phải là số nguyên >= 1 hoặc chọn Không giới hạn.'
-  ),
-  maxServices: createUnlimitedOrPositiveQuotaSchema(
-    'Hạn ngạch dịch vụ phải là số nguyên >= 1 hoặc chọn Không giới hạn.'
-  ),
-  maxAppointments: createUnlimitedOrPositiveQuotaSchema(
-    'Hạn ngạch lịch hẹn phải là số nguyên >= 1 hoặc chọn Không giới hạn.'
-  ),
+  maxStaffs: createQuotaFormFieldSchema(maxStaffsSchema, MAX_STAFFS_ERROR),
+  dailyTicketQuota: createQuotaFormFieldSchema(dailyTicketQuotaSchema, DAILY_TICKET_QUOTA_ERROR),
+  maxServices: createQuotaFormFieldSchema(maxServicesSchema, MAX_SERVICES_ERROR),
+  maxAppointments: createQuotaFormFieldSchema(maxAppointmentsSchema, MAX_APPOINTMENTS_ERROR),
 });
 
 export type TenantQuotaFormInput = z.input<typeof tenantQuotaFormSchema>;
