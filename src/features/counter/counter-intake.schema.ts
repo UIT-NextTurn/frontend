@@ -96,6 +96,14 @@ export const counterIntakeAppointmentRequestSchema = z
       .max(4096, 'Mã QR lịch hẹn không hợp lệ.')
       .optional()
       .transform((value) => (value && value.length > 0 ? value : undefined)),
+    clientTimestamp: z
+      .string()
+      .trim()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/,
+        'Thời gian gửi lên phải theo chuẩn ISO-8601 kèm múi giờ.'
+      )
+      .optional(),
   })
   .superRefine((values, context) => {
     if (!values.appointmentId && !values.qrToken) {

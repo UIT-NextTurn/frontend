@@ -92,6 +92,7 @@ function createInitialMockState(): MockBackendState {
     walkInDuplicatePhones: new Map(),
     walkInCheckInCalls: [],
     appointmentCheckInCalls: [],
+    appointmentCheckInFailure: null,
     tickets: new Map(),
     ticketSeq: 0,
     ticketRecoverByPhone: new Map(),
@@ -138,6 +139,7 @@ function resetMockState(state: MockBackendState): void {
   state.walkInDuplicatePhones.clear();
   state.walkInCheckInCalls = [];
   state.appointmentCheckInCalls = [];
+  state.appointmentCheckInFailure = null;
   state.tickets.clear();
   state.ticketSeq = 0;
   state.ticketRecoverByPhone.clear();

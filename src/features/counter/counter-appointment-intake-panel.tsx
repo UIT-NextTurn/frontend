@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { formatBackendTimestamp } from '@/lib/bff/timestamp';
 
 import {
   counterAppointmentFormSchema,
@@ -17,22 +18,81 @@ import {
   type CounterReceptionPoint,
 } from './counter-intake.schema';
 
+function formatCheckInWindowTimestamp(value: string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+  return formatBackendTimestamp(value) ?? value;
+}
+
+export interface CheckInWindowMetadata {
+  currentDateTime?: string | null;
+  slotStart?: string | null;
+  slotStartAt?: string | null;
+  earliestCheckInAt?: string | null;
+  latestCheckInAt?: string | null;
+}
+
+function CheckInWindowDetails({
+  currentDateTime,
+  slotStart,
+  slotStartAt,
+  earliestCheckInAt,
+  latestCheckInAt,
+}: CheckInWindowMetadata) {
+  const formattedCurrent = formatCheckInWindowTimestamp(currentDateTime);
+  const formattedSlotStart = formatCheckInWindowTimestamp(slotStartAt ?? slotStart);
+  const formattedEarliest = formatCheckInWindowTimestamp(earliestCheckInAt);
+  const formattedLatest = formatCheckInWindowTimestamp(latestCheckInAt);
+
+  if (!formattedCurrent && !formattedSlotStart && !formattedEarliest && !formattedLatest) {
+    return null;
+  }
+
+  return (
+    <div className="space-y-1">
+      {formattedCurrent ? (
+        <p className="font-tabular font-medium" data-testid="checkin-current-datetime">
+          Thời gian hiện tại: {formattedCurrent}
+        </p>
+      ) : null}
+      {formattedSlotStart ? (
+        <p className="font-tabular font-medium" data-testid="checkin-slot-start">
+          Giờ hẹn: {formattedSlotStart}
+        </p>
+      ) : null}
+      {formattedEarliest ? (
+        <p className="font-tabular font-medium" data-testid="checkin-earliest-at">
+          Thời điểm check-in sớm nhất: {formattedEarliest}
+        </p>
+      ) : null}
+      {formattedLatest ? (
+        <p className="font-tabular font-medium" data-testid="checkin-latest-at">
+          Thời điểm check-in muộn nhất: {formattedLatest}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export type AppointmentPanelState =
   | { kind: 'checkin003'; message: string }
   | { kind: 'expired'; message: string }
-  | {
+  | ({
       kind: 'early';
       message: string;
       slotStart: string | null;
       earliestCheckInAt: string | null;
-    }
-  | { kind: 'late'; message: string; serviceId: string | null }
-  | {
+    } & CheckInWindowMetadata)
+  | ({
+      kind: 'late';
+      message: string;
+      serviceId: string | null;
+    } & CheckInWindowMetadata)
+  | ({
       kind: 'rule_error';
       message: string;
-      slotStart?: string | null;
-      earliestCheckInAt?: string | null;
-    }
+    } & CheckInWindowMetadata)
   | { kind: 'general'; message: string };
 
 export interface CounterAppointmentIntakePanelProps {
@@ -169,14 +229,13 @@ export function CounterAppointmentIntakePanel({
             <div className="space-y-1">
               <p className="font-semibold">Chưa đến giờ check-in</p>
               <p>{panel.message}</p>
-              {panel.slotStart ? (
-                <p className="font-tabular font-medium">Giờ hẹn: {panel.slotStart}</p>
-              ) : null}
-              {panel.earliestCheckInAt ? (
-                <p className="font-tabular font-medium">
-                  Thời điểm check-in sớm nhất: {panel.earliestCheckInAt}
-                </p>
-              ) : null}
+              <CheckInWindowDetails
+                currentDateTime={panel.currentDateTime}
+                slotStart={panel.slotStart}
+                slotStartAt={panel.slotStartAt}
+                earliestCheckInAt={panel.earliestCheckInAt}
+                latestCheckInAt={panel.latestCheckInAt}
+              />
             </div>
           </div>
           <Button
@@ -198,8 +257,17 @@ export function CounterAppointmentIntakePanel({
           data-appointment-recovery="late"
           className="space-y-3 rounded-nt-pane border border-nt-crimson-border bg-nt-crimson-wash p-4 text-sm text-nt-crimson-ink"
         >
-          <p className="font-semibold">Đã quá khung giờ check-in</p>
-          <p>{panel.message}</p>
+          <div className="space-y-1">
+            <p className="font-semibold">Đã quá khung giờ check-in</p>
+            <p>{panel.message}</p>
+            <CheckInWindowDetails
+              currentDateTime={panel.currentDateTime}
+              slotStart={panel.slotStart}
+              slotStartAt={panel.slotStartAt}
+              earliestCheckInAt={panel.earliestCheckInAt}
+              latestCheckInAt={panel.latestCheckInAt}
+            />
+          </div>
           <Button
             type="button"
             onClick={() => onSwitchToWalkIn(panel.serviceId)}
@@ -264,14 +332,13 @@ export function CounterAppointmentIntakePanel({
             <div className="space-y-1">
               <p className="font-semibold">Không thể check-in lịch hẹn</p>
               <p>{panel.message}</p>
-              {panel.slotStart ? (
-                <p className="font-tabular font-medium">Giờ hẹn: {panel.slotStart}</p>
-              ) : null}
-              {panel.earliestCheckInAt ? (
-                <p className="font-tabular font-medium">
-                  Thời điểm check-in sớm nhất: {panel.earliestCheckInAt}
-                </p>
-              ) : null}
+              <CheckInWindowDetails
+                currentDateTime={panel.currentDateTime}
+                slotStart={panel.slotStart}
+                slotStartAt={panel.slotStartAt}
+                earliestCheckInAt={panel.earliestCheckInAt}
+                latestCheckInAt={panel.latestCheckInAt}
+              />
             </div>
           </div>
         </div>

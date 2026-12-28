@@ -611,8 +611,11 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
         .mockResolvedValueOnce(backendOk(makeQr()))
         .mockResolvedValueOnce(
           backendError('TICKET_012', 'Too early TICKET_012', 400, {
-            slotStart: '09:00:00',
-            earliestCheckInAt: '08:45:00',
+            currentDateTime: '2026-12-28T09:30:00Z',
+            earliestCheckInAt: '2026-12-28T09:45:00Z',
+            latestCheckInAt: '2026-12-28T10:10:00Z',
+            slotStartAt: '2026-12-28T10:00:00Z',
+            slotStart: '2026-12-28T10:00:00Z',
             serviceId: 'svc-1',
           })
         );
@@ -621,6 +624,7 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
         mutationRequest('/api/counter/intake/appointment', 'POST', {
           receptionPointId: 'rp-1',
           appointmentId: 'APT-1',
+          clientTimestamp: '2026-12-28T16:30:00+07:00',
         })
       );
       expect(response.status).toBe(400);
@@ -633,8 +637,11 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       expect(body.message).toContain('15 phút');
       expect(body.message).not.toContain('TICKET_012');
       expect(body.meta).toEqual({
-        slotStart: '09:00:00',
-        earliestCheckInAt: '08:45:00',
+        currentDateTime: '2026-12-28T09:30:00Z',
+        earliestCheckInAt: '2026-12-28T09:45:00Z',
+        latestCheckInAt: '2026-12-28T10:10:00Z',
+        slotStartAt: '2026-12-28T10:00:00Z',
+        slotStart: '2026-12-28T10:00:00Z',
         serviceId: 'svc-1',
       });
 
@@ -642,7 +649,13 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
         .spyOn(global, 'fetch')
         .mockResolvedValueOnce(backendOk(makeQr()))
         .mockResolvedValueOnce(
-          backendError('TICKET_013', 'Late TICKET_013', 400, { serviceId: 'svc-2' })
+          backendError('TICKET_013', 'Late TICKET_013', 400, {
+            currentDateTime: '2026-12-28T10:15:00Z',
+            earliestCheckInAt: '2026-12-28T09:45:00Z',
+            latestCheckInAt: '2026-12-28T10:10:00Z',
+            slotStartAt: '2026-12-28T10:00:00Z',
+            serviceId: 'svc-2',
+          })
         );
 
       response = await postIntakeAppointment(
@@ -655,7 +668,14 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       body = (await response.json()) as typeof body;
       expect(body.errorCode).toBe('TICKET_013');
       expect(body.message).toContain('vãng lai');
-      expect(body.meta).toEqual({ serviceId: 'svc-2' });
+      expect(body.meta).toEqual({
+        currentDateTime: '2026-12-28T10:15:00Z',
+        earliestCheckInAt: '2026-12-28T09:45:00Z',
+        latestCheckInAt: '2026-12-28T10:10:00Z',
+        slotStartAt: '2026-12-28T10:00:00Z',
+        slotStart: '2026-12-28T10:00:00Z',
+        serviceId: 'svc-2',
+      });
     });
 
     it('defaults missing TICKET_012 and TICKET_013 metadata to null', async () => {
@@ -671,7 +691,14 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       );
       expect(response.status).toBe(400);
       let body = (await response.json()) as { meta: Record<string, unknown> };
-      expect(body.meta).toEqual({ slotStart: null, earliestCheckInAt: null, serviceId: null });
+      expect(body.meta).toEqual({
+        currentDateTime: null,
+        earliestCheckInAt: null,
+        latestCheckInAt: null,
+        slotStartAt: null,
+        slotStart: null,
+        serviceId: null,
+      });
 
       jest
         .spyOn(global, 'fetch')
@@ -685,7 +712,14 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       );
       expect(response.status).toBe(400);
       body = (await response.json()) as typeof body;
-      expect(body.meta).toEqual({ serviceId: null });
+      expect(body.meta).toEqual({
+        currentDateTime: null,
+        earliestCheckInAt: null,
+        latestCheckInAt: null,
+        slotStartAt: null,
+        slotStart: null,
+        serviceId: null,
+      });
     });
 
     it('maps catalogued APPT_001, APPT_013, and SERVICE_MISMATCH_WITH_RECEPTION appointment rule errors to plain Vietnamese copy', async () => {
