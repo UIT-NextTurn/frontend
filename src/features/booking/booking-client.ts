@@ -1,15 +1,14 @@
 import { z } from 'zod';
 
 import {
-  CustomerAuthApiError,
   type EmailOtpSendPayload,
   type EmailOtpSendResult,
   type EmailOtpVerifyPayload,
+  parseRetryAfterHeaderValue,
+  sendEmailOtpRequest,
+  verifyEmailOtpRequest,
 } from '@/features/customer-auth/customer-otp-client';
 import {
-  CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
-  CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS,
-  CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS,
   type CustomerSessionPublic,
   customerSessionPublicSchema,
 } from '@/features/customer-auth/customer-otp.schema';
@@ -96,95 +95,6 @@ const createAppointmentSuccessSchema = z.object({
   }),
 });
 
-const delegatedOtpErrorSchema = z.object({
-  success: z.literal(false).optional(),
-  errorCode: z.string().optional(),
-  message: z.string().optional(),
-  retryAfterSeconds: z.number().int().nonnegative().optional(),
-  remainingAttempts: z.number().int().nonnegative().optional(),
-  data: z.record(z.string(), z.string()).optional(),
-});
-
-const delegatedOtpSendSuccessSchema = z.object({
-  success: z.literal(true),
-  data: z.object({
-    email: z.string(),
-    expiresInSeconds: z.number().int().positive().default(CUSTOMER_OTP_DEFAULT_EXPIRY_SECONDS),
-    resendCooldownSeconds: z
-      .number()
-      .int()
-      .positive()
-      .default(CUSTOMER_OTP_DEFAULT_COOLDOWN_SECONDS),
-  }),
-});
-
-const delegatedOtpVerifySuccessSchema = z.object({
-  success: z.literal(true),
-  data: z.object({
-    status: z.literal('authenticated'),
-    session: customerSessionPublicSchema,
-  }),
-});
-
-function parseRetryAfterHeader(
-  header: string | null,
-  nowMs: number = Date.now()
-): number | undefined {
-  if (!header) {
-    return undefined;
-  }
-  const trimmed = header.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  if (/^\d+$/.test(trimmed)) {
-    const seconds = Number(trimmed);
-    return seconds > 0 ? seconds : undefined;
-  }
-  if (/^[-+]\d+$/.test(trimmed)) {
-    return undefined;
-  }
-  const timestamp = Date.parse(trimmed);
-  if (Number.isNaN(timestamp)) {
-    return undefined;
-  }
-  const diffMs = timestamp - nowMs;
-  return diffMs > 0 ? Math.ceil(diffMs / 1000) : undefined;
-}
-
-function parseRetrySecondsFromMessage(message: string | undefined): number | undefined {
-  if (!message) {
-    return undefined;
-  }
-  const match = message.match(/(\d+)\s*(?:seconds?|secs?|giây)(?![a-zA-Z0-9_\u00C0-\u024F])/i);
-  if (!match?.[1]) {
-    return undefined;
-  }
-  const parsed = Number(match[1]);
-  return parsed > 0 ? parsed : undefined;
-}
-
-function resolveDelegatedRetryAfterSeconds(
-  status: number,
-  bodyRetryAfter: number | undefined,
-  headerRetryAfter: number | undefined,
-  message: string | undefined
-): number | undefined {
-  if (status !== 429) {
-    return bodyRetryAfter ?? headerRetryAfter;
-  }
-
-  const candidates = [
-    bodyRetryAfter,
-    headerRetryAfter,
-    parseRetrySecondsFromMessage(message),
-  ].filter(
-    (value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
-  );
-
-  return candidates.length > 0 ? Math.max(...candidates) : undefined;
-}
-
 async function parseJsonOrThrow(response: Response, fallbackMessage: string): Promise<unknown> {
   try {
     return await response.json();
@@ -203,7 +113,7 @@ function buildErrorFromPayload(
   fallbackMessage: string
 ): BookingApiError {
   const parsed = bookingErrorEnvelopeSchema.safeParse(payload);
-  const headerRetryAfter = parseRetryAfterHeader(response.headers.get('Retry-After'));
+  const headerRetryAfter = parseRetryAfterHeaderValue(response.headers.get('Retry-After'));
 
   if (!parsed.success) {
     return new BookingApiError({
@@ -582,38 +492,6 @@ export async function createBookingAppointment(
   };
 }
 
-function buildDelegatedOtpError(
-  response: Response,
-  payload: unknown,
-  fallbackMessage: string
-): CustomerAuthApiError {
-  const parsed = delegatedOtpErrorSchema.safeParse(payload);
-  const headerRetryAfter = parseRetryAfterHeader(response.headers.get('Retry-After'));
-
-  if (!parsed.success) {
-    return new CustomerAuthApiError({
-      status: response.status,
-      errorCode: 'SYS_001',
-      message: fallbackMessage,
-      retryAfterSeconds: headerRetryAfter,
-    });
-  }
-
-  return new CustomerAuthApiError({
-    status: response.status,
-    errorCode: parsed.data.errorCode ?? 'SYS_001',
-    message: parsed.data.message ?? fallbackMessage,
-    retryAfterSeconds: resolveDelegatedRetryAfterSeconds(
-      response.status,
-      parsed.data.retryAfterSeconds,
-      headerRetryAfter,
-      parsed.data.message
-    ),
-    remainingAttempts: parsed.data.remainingAttempts,
-    fieldErrors: parsed.data.data,
-  });
-}
-
 /**
  * Requests a 6-digit recipient Email OTP for delegated booking (`Đặt cho người khác`)
  * without mutating the initiating Customer session.
@@ -621,55 +499,7 @@ function buildDelegatedOtpError(
 export async function sendDelegatedBookingOtp(
   payload: EmailOtpSendPayload
 ): Promise<EmailOtpSendResult> {
-  let response: Response;
-  try {
-    response = await fetch('/api/auth/customer/booking-contact/otp/send', {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    throw new CustomerAuthApiError({
-      status: 503,
-      errorCode: 'SYS_001',
-      message: 'Không thể kết nối đến nền tảng xác minh. Vui lòng thử lại sau.',
-    });
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    throw new CustomerAuthApiError({
-      status: response.status >= 400 ? response.status : 502,
-      errorCode: 'SYS_001',
-      message: 'Không thể gửi mã xác minh lúc này. Vui lòng thử lại sau.',
-    });
-  }
-
-  if (!response.ok) {
-    throw buildDelegatedOtpError(
-      response,
-      body,
-      'Không thể gửi mã xác minh lúc này. Vui lòng thử lại sau.'
-    );
-  }
-
-  const parsed = delegatedOtpSendSuccessSchema.safeParse(body);
-  if (!parsed.success) {
-    throw new CustomerAuthApiError({
-      status: 502,
-      errorCode: 'SYS_001',
-      message: 'Phản hồi gửi mã xác minh không hợp lệ. Vui lòng thử lại sau.',
-    });
-  }
-
-  return parsed.data.data;
+  return sendEmailOtpRequest('/api/auth/customer/booking-contact/otp/send', payload);
 }
 
 /**
@@ -679,49 +509,7 @@ export async function sendDelegatedBookingOtp(
 export async function verifyDelegatedBookingOtp(
   payload: EmailOtpVerifyPayload
 ): Promise<CustomerSessionPublic> {
-  let response: Response;
-  try {
-    response = await fetch('/api/auth/customer/booking-contact/otp/verify', {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    throw new CustomerAuthApiError({
-      status: 503,
-      errorCode: 'AUTH_011',
-      message: CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
-    });
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    throw new CustomerAuthApiError({
-      status: response.status >= 400 ? response.status : 502,
-      errorCode: 'AUTH_011',
-      message: CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
-    });
-  }
-
-  if (!response.ok) {
-    throw buildDelegatedOtpError(response, body, CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE);
-  }
-
-  const parsed = delegatedOtpVerifySuccessSchema.safeParse(body);
-  if (!parsed.success) {
-    throw new CustomerAuthApiError({
-      status: 503,
-      errorCode: 'AUTH_011',
-      message: CUSTOMER_AUTH_FAIL_CLOSED_MESSAGE,
-    });
-  }
-
-  return parsed.data.data.session;
+  return verifyEmailOtpRequest('/api/auth/customer/booking-contact/otp/verify', payload, {
+    handleWidgetClosureToken: false,
+  });
 }

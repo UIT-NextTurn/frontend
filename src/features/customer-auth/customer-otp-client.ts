@@ -116,7 +116,7 @@ const logoutSuccessSchema = z.object({
   }),
 });
 
-function parseRetryAfterHeaderValue(
+export function parseRetryAfterHeaderValue(
   header: string | null,
   nowMs: number = Date.now()
 ): number | undefined {
@@ -220,12 +220,15 @@ function buildErrorFromPayload(
 }
 
 /**
- * Requests a 6-digit Email OTP code for a Customer on a specific Tenant.
+ * Internal parameterized helper to request a 6-digit Email OTP from a Customer BFF endpoint.
  */
-export async function sendCustomerOtp(payload: EmailOtpSendPayload): Promise<EmailOtpSendResult> {
+export async function sendEmailOtpRequest(
+  endpoint: string,
+  payload: EmailOtpSendPayload
+): Promise<EmailOtpSendResult> {
   let response: Response;
   try {
-    response = await fetch('/api/auth/customer/otp/send', {
+    response = await fetch(endpoint, {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -269,24 +272,34 @@ export async function sendCustomerOtp(payload: EmailOtpSendPayload): Promise<Ema
 }
 
 /**
+ * Requests a 6-digit Email OTP code for a Customer on a specific Tenant.
+ */
+export async function sendCustomerOtp(payload: EmailOtpSendPayload): Promise<EmailOtpSendResult> {
+  return sendEmailOtpRequest('/api/auth/customer/otp/send', payload);
+}
+
+/**
  * Verifies a 6-digit Email OTP code and establishes a Tenant-partitioned Customer session.
  */
 export interface VerifyCustomerOtpOptions {
   widgetHostOrigin?: string;
 }
 
+export interface VerifyEmailOtpRequestOptions extends VerifyCustomerOtpOptions {
+  handleWidgetClosureToken?: boolean;
+}
+
 /**
- * Verifies the 6-digit Customer Email OTP and establishes a Tenant-partitioned session.
- * When invoked from the Widget fallback flow with a verified `widgetHostOrigin`,
- * stores any returned `ephemeralToken` strictly in the in-memory closure.
+ * Internal parameterized helper to verify a 6-digit Email OTP against a Customer BFF endpoint.
  */
-export async function verifyCustomerOtp(
+export async function verifyEmailOtpRequest(
+  endpoint: string,
   payload: EmailOtpVerifyPayload,
-  options: VerifyCustomerOtpOptions = {}
+  options: VerifyEmailOtpRequestOptions = {}
 ): Promise<CustomerSessionPublic> {
   let response: Response;
   try {
-    response = await fetch('/api/auth/customer/otp/verify', {
+    response = await fetch(endpoint, {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -322,12 +335,27 @@ export async function verifyCustomerOtp(
     });
   }
 
-  if (parsed.data.data.ephemeralToken) {
+  if (options.handleWidgetClosureToken && parsed.data.data.ephemeralToken) {
     setWidgetClosureToken(payload.tenantCode, parsed.data.data.ephemeralToken);
     await probeWidgetSessionCookie(payload.tenantCode, options.widgetHostOrigin);
   }
 
   return parsed.data.data.session;
+}
+
+/**
+ * Verifies the 6-digit Customer Email OTP and establishes a Tenant-partitioned session.
+ * When invoked from the Widget fallback flow with a verified `widgetHostOrigin`,
+ * stores any returned `ephemeralToken` strictly in the in-memory closure.
+ */
+export async function verifyCustomerOtp(
+  payload: EmailOtpVerifyPayload,
+  options: VerifyCustomerOtpOptions = {}
+): Promise<CustomerSessionPublic> {
+  return verifyEmailOtpRequest('/api/auth/customer/otp/verify', payload, {
+    widgetHostOrigin: options.widgetHostOrigin,
+    handleWidgetClosureToken: true,
+  });
 }
 
 /**
