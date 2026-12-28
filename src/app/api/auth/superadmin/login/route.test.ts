@@ -100,4 +100,70 @@ describe('GET /api/auth/superadmin/login', () => {
     expect(response.status).toBe(307);
     expect(response.headers.get('location')).toBe('http://localhost:3000/admin/login?error=outage');
   });
+
+  it('redirects outage responses to the forwarded public origin from x-forwarded-host and x-forwarded-proto', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('Service Unavailable', { status: 503 }));
+
+    const response = await GET(
+      new Request('http://frontend.internal:3000/api/auth/superadmin/login', {
+        headers: {
+          'x-forwarded-host': 'portal.nextturn.vn',
+          'x-forwarded-proto': 'https',
+        },
+      })
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(
+      'https://portal.nextturn.vn/admin/login?error=outage'
+    );
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('falls back to host with x-forwarded-proto when x-forwarded-host is omitted during an outage', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('Service Unavailable', { status: 503 }));
+
+    const response = await GET(
+      new Request('http://frontend.internal:3000/api/auth/superadmin/login', {
+        headers: {
+          host: 'portal.nextturn.vn',
+          'x-forwarded-proto': 'https',
+        },
+      })
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(
+      'https://portal.nextturn.vn/admin/login?error=outage'
+    );
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('preserves a valid next admin path on the forwarded public origin during an outage', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('Service Unavailable', { status: 503 }));
+
+    const response = await GET(
+      new Request(
+        'http://frontend.internal:3000/api/auth/superadmin/login?next=%2Fadmin%2Ftenants',
+        {
+          headers: {
+            'x-forwarded-host': 'portal.nextturn.vn',
+            'x-forwarded-proto': 'https',
+          },
+        }
+      )
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(
+      'https://portal.nextturn.vn/admin/login?error=outage&next=%2Fadmin%2Ftenants'
+    );
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
 });

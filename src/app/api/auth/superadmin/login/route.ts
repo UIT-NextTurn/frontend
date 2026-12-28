@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { fetchPlatformAdminLoginUrl } from '@/features/auth/admin-entry-service';
 import { isAdminRoutePath, sanitizeNextPath } from '@/lib/auth/login-redirect';
 import { clearPostLoginNextCookie, setPostLoginNextCookie } from '@/lib/auth/session-cookies';
+import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +27,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const result = await fetchPlatformAdminLoginUrl();
 
   if (!result.ok) {
-    const outageUrl = new URL(OUTAGE_PATH, request.url);
+    const outageUrl = new URL(OUTAGE_PATH, resolveExpectedOrigin(request));
     if (adminNextPath) {
       outageUrl.searchParams.set('next', adminNextPath);
     }
