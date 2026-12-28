@@ -12,6 +12,7 @@ import {
 } from '@/features/booking/booking.schema';
 import { buildBookingWindowDates } from '@/features/booking/slot-filtering';
 import type { MapBackendErrorInput } from '@/lib/bff/envelope';
+import { toTenantWorkDate } from '@/lib/bff/server-clock';
 
 export const SERVICE_POINT_DIRECTORY_CONCURRENCY = 4;
 const CACHE_TTL_MS = 60_000;
@@ -312,7 +313,7 @@ export async function loadServicePointDirectory(
   }
 
   const { settings } = settingsResult;
-  const startDate = options.fromDate ?? now.toISOString().slice(0, 10);
+  const startDate = options.fromDate ?? toTenantWorkDate(now.getTime());
   const windowDates = options.singleDate
     ? [options.singleDate]
     : buildBookingWindowDates(startDate, settings.maxAdvanceBookingDays);

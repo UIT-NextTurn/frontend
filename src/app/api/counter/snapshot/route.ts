@@ -12,7 +12,7 @@ import {
   requireCounterSession,
 } from '@/lib/bff/counter-auth';
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
-import { normalizeServerTimeFromDateHeader, toUtcWorkDate } from '@/lib/bff/server-clock';
+import { normalizeServerTimeFromDateHeader, toTenantWorkDate } from '@/lib/bff/server-clock';
 
 const INVALID_SNAPSHOT_MESSAGE = 'Dữ liệu bảng điều phối trả về không hợp lệ. Vui lòng thử lại.';
 
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const serviceId = url.searchParams.get('serviceId')?.trim() || undefined;
-  const workDate = toUtcWorkDate();
+  const workDate = toTenantWorkDate();
 
   const [boardResult, appointmentsResult, ticketsResult] = await Promise.all([
     proxyCounterBackend({

@@ -249,6 +249,42 @@ describe('counter appointment reservation helpers', () => {
     expect(evaluation.reservationsByProviderId['sp-lan']?.slotStartLabel).toBe('00:00');
   });
 
+  it('defaults todayWorkDate to Asia/Ho_Chi_Minh during 00:00-06:59 ICT across month boundaries', () => {
+    const midnightIctEval = evaluateCounterReservations({
+      appointments: [],
+      services: [makeService()],
+      tickets: [],
+      nowMs: Date.UTC(2026, 10, 30, 17, 0, 0), // 2026-12-01 00:00:00 ICT
+    });
+    expect(midnightIctEval.todayWorkDate).toBe('2026-12-01');
+
+    // 2026-11-30T23:50:00Z is 2026-12-01 06:50:00 ICT (different month from UTC).
+    const earlyMorningIctEval = evaluateCounterReservations({
+      appointments: [
+        makeAppointment({
+          id: 'apt-ict-today',
+          workDate: '2026-12-01',
+          slotStart: '00:00:00',
+        }),
+        makeAppointment({
+          id: 'apt-utc-yesterday',
+          workDate: '2026-11-30',
+          slotStart: '23:50:00',
+          requestedProviderId: 'sp-yesterday',
+        }),
+      ],
+      services: [makeService()],
+      tickets: [],
+      nowMs: Date.UTC(2026, 10, 30, 23, 50, 0),
+    });
+
+    expect(earlyMorningIctEval.todayWorkDate).toBe('2026-12-01');
+    expect(earlyMorningIctEval.reservationsByProviderId['sp-lan']?.appointmentId).toBe(
+      'apt-ict-today'
+    );
+    expect(earlyMorningIctEval.reservationsByProviderId['sp-yesterday']).toBeUndefined();
+  });
+
   it('releases the reservation when a linked Queue Ticket reaches a releasing status', () => {
     const services = [makeService()];
     const appointment = makeAppointment();

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { toTenantWorkDate } from '@/lib/bff/server-clock';
+
 import { timeSlotSchema } from './booking.schema';
 import { buildBookingWindowDates, isSlotLeadTimeEligible } from './slot-filtering';
 
@@ -118,7 +120,7 @@ export async function loadMonthSlotAvailability(params: {
   now?: Date;
 }): Promise<MonthAvailabilityResult> {
   const now = params.now ?? new Date();
-  const startDateIso = now.toISOString().slice(0, 10);
+  const startDateIso = toTenantWorkDate(now.getTime());
   const windowDates = buildBookingWindowDates(startDateIso, params.maxAdvanceBookingDays);
   const monthPrefix = `${params.month}-`;
   const monthDates = windowDates.filter((dateIso) => dateIso.startsWith(monthPrefix));

@@ -116,4 +116,69 @@ describe('GET /api/public/[tenantSlug]/slot-availability', () => {
     expect(secondRes.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(5);
   });
+
+  it('starts the booking window from Asia/Ho_Chi_Minh today during 00:00-06:59 ICT across month boundaries', async () => {
+    // 2026-11-30T17:30:00Z is 2026-12-01 00:30:00 ICT.
+    jest.setSystemTime(new Date('2026-11-30T17:30:00Z'));
+
+    const queriedDates: string[] = [];
+    const fetchMock = jest.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/v1/public/calendar/settings')) {
+        return makeJsonResponse(200, {
+          success: true,
+          data: {
+            minLeadTimeHours: 2,
+            maxAdvanceBookingDays: 2,
+          },
+        });
+      }
+
+      const appointmentDate = new URL(url).searchParams.get('appointmentDate') ?? '';
+      queriedDates.push(appointmentDate);
+      if (appointmentDate === '2026-12-03') {
+        return makeJsonResponse(200, {
+          success: true,
+          data: [
+            {
+              id: 'slot-last-day',
+              serviceId: 'svc-1',
+              serviceName: 'General Consultation',
+              workDate: '2026-12-03',
+              slotStart: '09:00:00',
+              slotEnd: '09:15:00',
+              capacityPerSlot: 1,
+              bookedCount: 0,
+              availableCount: 1,
+              status: 'AVAILABLE',
+            },
+          ],
+        });
+      }
+      return makeJsonResponse(404, {
+        success: false,
+        errorCode: 'APPT_009',
+        message: 'No slots',
+      });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const res = await GET(
+      new Request(
+        'http://localhost:3000/api/public/shop-b/slot-availability?serviceId=svc-1&month=2026-12'
+      ),
+      { params: Promise.resolve({ tenantSlug: 'shop-b' }) }
+    );
+
+    expect(res.status).toBe(200);
+    expect(queriedDates.sort()).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+    await expect(res.json()).resolves.toEqual({
+      success: true,
+      data: {
+        month: '2026-12',
+        checkedDates: ['2026-12-01', '2026-12-02', '2026-12-03'],
+        availableDates: ['2026-12-03'],
+      },
+    });
+  });
 });

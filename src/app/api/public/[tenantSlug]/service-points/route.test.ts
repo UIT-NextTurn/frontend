@@ -217,4 +217,47 @@ describe('GET /api/public/[tenantSlug]/service-points', () => {
     expect(body.data.windowDates).toEqual(['2026-12-15']);
     expect(body.data.servicePoints[0].availableDates).toEqual(['2026-12-15']);
   });
+
+  it('defaults startDate to Asia/Ho_Chi_Minh today when fromDate is omitted during 00:00-06:59 ICT across month boundaries', async () => {
+    // 2026-11-30T18:00:00Z is 2026-12-01 01:00:00 ICT.
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-11-30T18:00:00Z'));
+
+    try {
+      const queriedDates: string[] = [];
+      jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes('/api/v1/public/calendar/settings')) {
+          return jsonResponse(settingsPayload('OPTIONAL', 2));
+        }
+
+        const date = new URL(url).searchParams.get('date') ?? '';
+        queriedDates.push(date);
+        if (date === '2026-12-03') {
+          return jsonResponse({
+            success: true,
+            data: [{ id: 'sp-last', staffCode: 'STF-3', fullName: 'Bác sĩ Minh' }],
+          });
+        }
+        return jsonResponse({ success: true, data: [] });
+      });
+
+      const response = await GET(makeRequest('?serviceId=svc-1'), routeContext('pk-alpha'));
+
+      expect(response.status).toBe(200);
+      expect(queriedDates.sort()).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+      const body = await response.json();
+      expect(body.data.windowDates).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+      expect(body.data.servicePoints).toEqual([
+        {
+          id: 'sp-last',
+          staffCode: 'STF-3',
+          fullName: 'Bác sĩ Minh',
+          availableDates: ['2026-12-03'],
+        },
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
