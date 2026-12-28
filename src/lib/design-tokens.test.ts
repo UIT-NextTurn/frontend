@@ -3,33 +3,43 @@ import path from 'node:path';
 
 import { readProjectSource } from '@/lib/testing/read-project-source';
 
-const TOKENS = {
-  '--nt-paper': '#f3f5f4',
+const ROOT_TOKENS = {
   '--nt-surface': '#ffffff',
-  '--nt-well': '#e8ecea',
   '--nt-rule': '#d4dcd8',
-  '--nt-rule-strong': '#748880',
   '--nt-ink': '#13221d',
   '--nt-ink-muted': '#465952',
-  '--nt-ink-subtle': '#5b6d66',
-  '--nt-rail-tenant': '#0f2925',
+  '--nt-platform-accent': '#1d4e78',
+
   '--nt-brand': '#0e5a4f',
   '--nt-brand-strong': '#094038',
   '--nt-brand-wash': '#e3f1ee',
   '--nt-brand-border': '#86b8b0',
   '--nt-brand-ink': '#0e5a4f',
-  '--nt-on-brand': '#ffffff',
   '--nt-brand-foreground': '#ffffff',
+  '--nt-focus-ring': '#0e5a4f',
 
-  '--nt-customer-canvas': '#f6f8f7',
-  '--nt-customer-card': '#ffffff',
   '--nt-tenant-brand': '#0e5a4f',
-  '--nt-tenant-brand-strong': 'var(--nt-tenant-brand)',
-  '--nt-tenant-brand-wash': 'var(--nt-well)',
   '--nt-tenant-brand-border': '#0e5a4f',
   '--nt-tenant-brand-contrast': '#ffffff',
   '--nt-tenant-brand-ink': '#0e5a4f',
   '--nt-tenant-focus-ring': '#0e5a4f',
+} as const;
+
+const DERIVED_TENANT_TOKENS = {
+  '--nt-tenant-brand-strong': 'color-mix(in srgb, var(--nt-tenant-brand) 82%, black)',
+  '--nt-tenant-brand-wash': 'color-mix(in srgb, var(--nt-tenant-brand) 10%, white)',
+} as const;
+
+const STATIC_THEME_TOKENS = {
+  '--nt-paper': '#f3f5f4',
+  '--nt-well': '#e8ecea',
+  '--nt-rule-strong': '#748880',
+  '--nt-ink-subtle': '#5b6d66',
+  '--nt-rail-tenant': '#0f2925',
+  '--nt-on-brand': '#ffffff',
+
+  '--nt-customer-canvas': '#f6f8f7',
+  '--nt-customer-card': '#ffffff',
   '--nt-ticket-perforation': '#cbd5d0',
 
   '--nt-lobby-bg': '#0c1816',
@@ -44,7 +54,6 @@ const TOKENS = {
   '--nt-platform-surface': '#ffffff',
   '--nt-platform-rail': '#181c22',
   '--nt-platform-banner': '#1f242d',
-  '--nt-platform-accent': '#1d4e78',
   '--nt-platform-accent-strong': '#153a5b',
   '--nt-platform-accent-wash': '#e6eff7',
 
@@ -63,7 +72,6 @@ const TOKENS = {
   '--nt-status-appointment-bg': '#0e5a4f',
   '--nt-status-appointment-ink': '#ffffff',
 
-  '--nt-focus-ring': '#0e5a4f',
   '--nt-focus-ring-inverse': '#f3f5f4',
   '--nt-focus-ring-platform': '#1d4e78',
   '--nt-focus-ring-danger': '#b42318',
@@ -76,11 +84,31 @@ const TOKENS = {
   '--nt-shadow-calling': '0 4px 14px rgba(19, 34, 29, 0.08), 0 0 0 1px #f59e0b',
   '--nt-shadow-popover': '0 8px 20px -4px rgba(19, 34, 29, 0.1), 0 0 0 1px #d4dcd8',
   '--nt-shadow-modal': '0 24px 48px -12px rgba(19, 34, 29, 0.18), 0 0 0 1px #d4dcd8',
-  '--nt-shadow-skip-link-focus': '0 0 0 6px var(--nt-surface), var(--nt-shadow-modal)',
+  '--nt-shadow-skip-link-focus': '0 0 0 6px var(--nt-surface), var(--shadow-nt-modal)',
+} as const;
+
+const INLINE_THEME_TOKENS = {
+  ...ROOT_TOKENS,
+  ...DERIVED_TENANT_TOKENS,
+} as const;
+
+const ALL_TOKENS = {
+  ...INLINE_THEME_TOKENS,
+  ...STATIC_THEME_TOKENS,
 } as const;
 
 function normalize(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
+}
+
+function toThemeVariableName(tokenName: string): string {
+  if (tokenName.startsWith('--nt-radius-')) {
+    return `--radius-nt-${tokenName.replace('--nt-radius-', '')}`;
+  }
+  if (tokenName.startsWith('--nt-shadow-')) {
+    return `--shadow-nt-${tokenName.replace('--nt-shadow-', '')}`;
+  }
+  return `--color-nt-${tokenName.replace('--nt-', '')}`;
 }
 
 function extractBlock(css: string, selector: string): string {
@@ -93,9 +121,8 @@ function extractBlock(css: string, selector: string): string {
   return blockStart === -1 || blockEnd === -1 ? '' : css.slice(blockStart + 1, blockEnd);
 }
 
-function parseDeclarations(block: string): Map<string, string> {
+function parseDeclarations(block: string, pattern: RegExp): Map<string, string> {
   const declarations = new Map<string, string>();
-  const pattern = /(--nt-[a-z-]+)\s*:\s*([^;]+);/g;
   for (const match of block.matchAll(pattern)) {
     declarations.set(match[1], normalize(match[2]));
   }
@@ -113,37 +140,53 @@ function parseDocumentedTokens(markdown: string): Map<string, string> {
 
 describe('design token contract', () => {
   const css = readProjectSource('src/app/globals.css');
-  const rootDeclarations = parseDeclarations(extractBlock(css, ':root'));
-  const themeBlock = extractBlock(css, '@theme inline');
+  const rootDeclarations = parseDeclarations(
+    extractBlock(css, ':root {'),
+    /(--nt-[a-z-]+)\s*:\s*([^;]+);/g
+  );
+  const derivedDeclarations = parseDeclarations(
+    extractBlock(css, ":root,\n[data-tenant-slug],\n[data-tenant-theme='customer']"),
+    /(--nt-[a-z-]+)\s*:\s*([^;]+);/g
+  );
+  const staticThemeBlock = extractBlock(css, '@theme {');
+  const staticThemeDeclarations = parseDeclarations(
+    staticThemeBlock,
+    /(--(?:color|radius|shadow)-nt-[a-z-]+)\s*:\s*([^;]+);/g
+  );
+  const inlineThemeBlock = extractBlock(css, '@theme inline');
+  const inlineThemeDeclarations = parseDeclarations(
+    inlineThemeBlock,
+    /(--(?:color|radius|shadow)-nt-[a-z-]+)\s*:\s*([^;]+);/g
+  );
 
-  it('declares every Civic Porcelain token with the documented value', () => {
-    expect(Object.fromEntries(rootDeclarations)).toEqual(TOKENS);
+  it('declares the 17 direct :root tokens and 2 unconditional color-mix() tenant tokens without @supports', () => {
+    expect(Object.fromEntries(rootDeclarations)).toEqual(ROOT_TOKENS);
+    expect(Object.fromEntries(derivedDeclarations)).toEqual(DERIVED_TENANT_TOKENS);
+    expect(css).not.toContain('@supports');
   });
 
-  it('bridges every token through @theme inline using variable references only', () => {
-    expect(themeBlock).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  it('declares the 47 purely static tokens directly in @theme', () => {
+    const expectedStaticTheme = Object.fromEntries(
+      Object.entries(STATIC_THEME_TOKENS).map(([name, value]) => [toThemeVariableName(name), value])
+    );
 
-    for (const name of Object.keys(TOKENS)) {
-      if (name.startsWith('--nt-radius-')) {
-        const utilityName = `--radius-nt-${name.replace('--nt-radius-', '')}`;
-        expect(themeBlock).toContain(`${utilityName}: var(${name});`);
-        continue;
-      }
+    expect(Object.fromEntries(staticThemeDeclarations)).toEqual(expectedStaticTheme);
+  });
 
-      if (name.startsWith('--nt-shadow-')) {
-        const utilityName = `--shadow-nt-${name.replace('--nt-shadow-', '')}`;
-        expect(themeBlock).toContain(`${utilityName}: var(${name});`);
-        continue;
-      }
+  it('bridges only the 19 dynamic and raw-referenced tokens through @theme inline using variable references', () => {
+    expect(inlineThemeBlock).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
 
-      expect(themeBlock).toContain(`--color-nt-${name.replace('--nt-', '')}: var(${name});`);
-    }
+    const expectedInlineTheme = Object.fromEntries(
+      Object.keys(INLINE_THEME_TOKENS).map((name) => [toThemeVariableName(name), `var(${name})`])
+    );
+
+    expect(Object.fromEntries(inlineThemeDeclarations)).toEqual(expectedInlineTheme);
   });
 
   it('keeps the design token reference synchronized with the stylesheet', () => {
     const documented = parseDocumentedTokens(readProjectSource('docs/design-tokens.md'));
 
-    expect(Object.fromEntries(documented)).toEqual(TOKENS);
+    expect(Object.fromEntries(documented)).toEqual(ALL_TOKENS);
   });
 
   it('applies the global 1.55 body line height and reduced-motion safeguard', () => {

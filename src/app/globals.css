@@ -1,101 +1,36 @@
 @import 'tailwindcss';
 
 :root {
-  /* Operational mode */
-  --nt-paper: #f3f5f4;
+  /* Raw-referenced static tokens (print CSS, QR components, E2E audits) */
   --nt-surface: #ffffff;
-  --nt-well: #e8ecea;
   --nt-rule: #d4dcd8;
-  --nt-rule-strong: #748880;
   --nt-ink: #13221d;
   --nt-ink-muted: #465952;
-  --nt-ink-subtle: #5b6d66;
-  --nt-rail-tenant: #0f2925;
+  --nt-platform-accent: #1d4e78;
+
+  /* Dynamic brand and focus tokens (remapped inside [data-tenant-theme='customer']) */
   --nt-brand: #0e5a4f;
   --nt-brand-strong: #094038;
   --nt-brand-wash: #e3f1ee;
   --nt-brand-border: #86b8b0;
   --nt-brand-ink: #0e5a4f;
-  --nt-on-brand: #ffffff;
   --nt-brand-foreground: #ffffff;
+  --nt-focus-ring: #0e5a4f;
 
-  /* Customer mode */
-  --nt-customer-canvas: #f6f8f7;
-  --nt-customer-card: #ffffff;
+  /* Dynamic tenant tokens (overridden inline on [data-tenant-slug]) */
   --nt-tenant-brand: #0e5a4f;
-  --nt-tenant-brand-strong: var(--nt-tenant-brand);
-  --nt-tenant-brand-wash: var(--nt-well);
   --nt-tenant-brand-border: #0e5a4f;
   --nt-tenant-brand-contrast: #ffffff;
   --nt-tenant-brand-ink: #0e5a4f;
   --nt-tenant-focus-ring: #0e5a4f;
-  --nt-ticket-perforation: #cbd5d0;
-
-  /* Lobby TV mode */
-  --nt-lobby-bg: #0c1816;
-  --nt-lobby-panel: #122320;
-  --nt-lobby-divider: #182c28;
-  --nt-lobby-ink: #f1f6f4;
-  --nt-lobby-muted: #9ab0a9;
-  --nt-lobby-call-beacon: #f59e0b;
-  --nt-lobby-serve-dot: #34d399;
-
-  /* Platform governance mode */
-  --nt-platform-canvas: #f1f2f4;
-  --nt-platform-surface: #ffffff;
-  --nt-platform-rail: #181c22;
-  --nt-platform-banner: #1f242d;
-  --nt-platform-accent: #1d4e78;
-  --nt-platform-accent-strong: #153a5b;
-  --nt-platform-accent-wash: #e6eff7;
-
-  /* Semantic status tokens */
-  --nt-amber-ink: #92400e;
-  --nt-amber-wash: #fef3c7;
-  --nt-amber-border: #f59e0b;
-  --nt-moss-ink: #2d6a4f;
-  --nt-moss-wash: #edf6f1;
-  --nt-moss-border: #c7e0d3;
-  --nt-crimson-ink: #b42318;
-  --nt-crimson-wash: #fee4e2;
-  --nt-crimson-border: #fca5a5;
-  --nt-status-positive-ink: #0e5a4f;
-  --nt-status-positive-wash: #e3f1ee;
-  --nt-status-positive-border: #86b8b0;
-  --nt-status-appointment-bg: #0e5a4f;
-  --nt-status-appointment-ink: #ffffff;
-
-  /* Focus ring tokens */
-  --nt-focus-ring: #0e5a4f;
-  --nt-focus-ring-inverse: #f3f5f4;
-  --nt-focus-ring-platform: #1d4e78;
-  --nt-focus-ring-danger: #b42318;
-
-  /* Radii and floating elevation shadows */
-  --nt-radius-instrument: 4px;
-  --nt-radius-control: 6px;
-  --nt-radius-pane: 10px;
-  --nt-radius-ticket: 14px;
-  --nt-shadow-calling: 0 4px 14px rgba(19, 34, 29, 0.08), 0 0 0 1px #f59e0b;
-  --nt-shadow-popover: 0 8px 20px -4px rgba(19, 34, 29, 0.1), 0 0 0 1px #d4dcd8;
-  --nt-shadow-modal: 0 24px 48px -12px rgba(19, 34, 29, 0.18), 0 0 0 1px #d4dcd8;
-  --nt-shadow-skip-link-focus: 0 0 0 6px var(--nt-surface), var(--nt-shadow-modal);
 }
 
-/* Derived tenant brand tokens recompute at tenant/customer boundaries with safe fallbacks */
+/* Derived tenant brand tokens recompute at tenant/customer boundaries */
+:root,
 [data-tenant-slug],
 [data-tenant-theme='customer'] {
-  --nt-tenant-brand-strong: var(--nt-tenant-brand);
-  --nt-tenant-brand-wash: var(--nt-well);
-}
-
-@supports (color: color-mix(in srgb, black 50%, white)) {
-  :root,
-  [data-tenant-slug],
-  [data-tenant-theme='customer'] {
-    --nt-tenant-brand-strong: color-mix(in srgb, var(--nt-tenant-brand) 82%, black);
-    --nt-tenant-brand-wash: color-mix(in srgb, var(--nt-tenant-brand) 10%, white);
-  }
+  --nt-tenant-brand-strong: color-mix(in srgb, var(--nt-tenant-brand) 82%, black);
+  --nt-tenant-brand-wash: color-mix(in srgb, var(--nt-tenant-brand) 10%, white);
 }
 
 /* Scoped customer theme boundary: remaps brand and focus tokens to the tenant palette */
@@ -109,31 +44,92 @@
   --nt-focus-ring: var(--nt-tenant-focus-ring);
 }
 
+@theme {
+  /* Operational mode */
+  --color-nt-paper: #f3f5f4;
+  --color-nt-well: #e8ecea;
+  --color-nt-rule-strong: #748880;
+  --color-nt-ink-subtle: #5b6d66;
+  --color-nt-rail-tenant: #0f2925;
+  --color-nt-on-brand: #ffffff;
+
+  /* Customer mode */
+  --color-nt-customer-canvas: #f6f8f7;
+  --color-nt-customer-card: #ffffff;
+  --color-nt-ticket-perforation: #cbd5d0;
+
+  /* Lobby TV mode */
+  --color-nt-lobby-bg: #0c1816;
+  --color-nt-lobby-panel: #122320;
+  --color-nt-lobby-divider: #182c28;
+  --color-nt-lobby-ink: #f1f6f4;
+  --color-nt-lobby-muted: #9ab0a9;
+  --color-nt-lobby-call-beacon: #f59e0b;
+  --color-nt-lobby-serve-dot: #34d399;
+
+  /* Platform governance mode */
+  --color-nt-platform-canvas: #f1f2f4;
+  --color-nt-platform-surface: #ffffff;
+  --color-nt-platform-rail: #181c22;
+  --color-nt-platform-banner: #1f242d;
+  --color-nt-platform-accent-strong: #153a5b;
+  --color-nt-platform-accent-wash: #e6eff7;
+
+  /* Semantic status tokens */
+  --color-nt-amber-ink: #92400e;
+  --color-nt-amber-wash: #fef3c7;
+  --color-nt-amber-border: #f59e0b;
+  --color-nt-moss-ink: #2d6a4f;
+  --color-nt-moss-wash: #edf6f1;
+  --color-nt-moss-border: #c7e0d3;
+  --color-nt-crimson-ink: #b42318;
+  --color-nt-crimson-wash: #fee4e2;
+  --color-nt-crimson-border: #fca5a5;
+  --color-nt-status-positive-ink: #0e5a4f;
+  --color-nt-status-positive-wash: #e3f1ee;
+  --color-nt-status-positive-border: #86b8b0;
+  --color-nt-status-appointment-bg: #0e5a4f;
+  --color-nt-status-appointment-ink: #ffffff;
+
+  /* Focus ring tokens */
+  --color-nt-focus-ring-inverse: #f3f5f4;
+  --color-nt-focus-ring-platform: #1d4e78;
+  --color-nt-focus-ring-danger: #b42318;
+
+  /* Radii */
+  --radius-nt-instrument: 4px;
+  --radius-nt-control: 6px;
+  --radius-nt-pane: 10px;
+  --radius-nt-ticket: 14px;
+
+  /* Floating elevation shadows */
+  --shadow-nt-calling: 0 4px 14px rgba(19, 34, 29, 0.08), 0 0 0 1px #f59e0b;
+  --shadow-nt-popover: 0 8px 20px -4px rgba(19, 34, 29, 0.1), 0 0 0 1px #d4dcd8;
+  --shadow-nt-modal: 0 24px 48px -12px rgba(19, 34, 29, 0.18), 0 0 0 1px #d4dcd8;
+  --shadow-nt-skip-link-focus: 0 0 0 6px var(--nt-surface), var(--shadow-nt-modal);
+}
+
 @theme inline {
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 
-  /* Operational mode */
-  --color-nt-paper: var(--nt-paper);
+  /* Raw-referenced static tokens */
   --color-nt-surface: var(--nt-surface);
-  --color-nt-well: var(--nt-well);
   --color-nt-rule: var(--nt-rule);
-  --color-nt-rule-strong: var(--nt-rule-strong);
   --color-nt-ink: var(--nt-ink);
   --color-nt-ink-muted: var(--nt-ink-muted);
-  --color-nt-ink-subtle: var(--nt-ink-subtle);
-  --color-nt-rail-tenant: var(--nt-rail-tenant);
+  --color-nt-platform-accent: var(--nt-platform-accent);
+
+  /* Dynamic brand and focus tokens */
   --color-nt-brand: var(--nt-brand);
   --color-nt-brand-strong: var(--nt-brand-strong);
   --color-nt-brand-wash: var(--nt-brand-wash);
   --color-nt-brand-border: var(--nt-brand-border);
   --color-nt-brand-ink: var(--nt-brand-ink);
-  --color-nt-on-brand: var(--nt-on-brand);
   --color-nt-brand-foreground: var(--nt-brand-foreground);
+  --color-nt-focus-ring: var(--nt-focus-ring);
 
-  /* Customer mode */
-  --color-nt-customer-canvas: var(--nt-customer-canvas);
-  --color-nt-customer-card: var(--nt-customer-card);
+  /* Dynamic tenant tokens */
   --color-nt-tenant-brand: var(--nt-tenant-brand);
   --color-nt-tenant-brand-strong: var(--nt-tenant-brand-strong);
   --color-nt-tenant-brand-wash: var(--nt-tenant-brand-wash);
@@ -141,59 +137,6 @@
   --color-nt-tenant-brand-contrast: var(--nt-tenant-brand-contrast);
   --color-nt-tenant-brand-ink: var(--nt-tenant-brand-ink);
   --color-nt-tenant-focus-ring: var(--nt-tenant-focus-ring);
-  --color-nt-ticket-perforation: var(--nt-ticket-perforation);
-
-  /* Lobby TV mode */
-  --color-nt-lobby-bg: var(--nt-lobby-bg);
-  --color-nt-lobby-panel: var(--nt-lobby-panel);
-  --color-nt-lobby-divider: var(--nt-lobby-divider);
-  --color-nt-lobby-ink: var(--nt-lobby-ink);
-  --color-nt-lobby-muted: var(--nt-lobby-muted);
-  --color-nt-lobby-call-beacon: var(--nt-lobby-call-beacon);
-  --color-nt-lobby-serve-dot: var(--nt-lobby-serve-dot);
-
-  /* Platform governance mode */
-  --color-nt-platform-canvas: var(--nt-platform-canvas);
-  --color-nt-platform-surface: var(--nt-platform-surface);
-  --color-nt-platform-rail: var(--nt-platform-rail);
-  --color-nt-platform-banner: var(--nt-platform-banner);
-  --color-nt-platform-accent: var(--nt-platform-accent);
-  --color-nt-platform-accent-strong: var(--nt-platform-accent-strong);
-  --color-nt-platform-accent-wash: var(--nt-platform-accent-wash);
-
-  /* Semantic status tokens */
-  --color-nt-amber-ink: var(--nt-amber-ink);
-  --color-nt-amber-wash: var(--nt-amber-wash);
-  --color-nt-amber-border: var(--nt-amber-border);
-  --color-nt-moss-ink: var(--nt-moss-ink);
-  --color-nt-moss-wash: var(--nt-moss-wash);
-  --color-nt-moss-border: var(--nt-moss-border);
-  --color-nt-crimson-ink: var(--nt-crimson-ink);
-  --color-nt-crimson-wash: var(--nt-crimson-wash);
-  --color-nt-crimson-border: var(--nt-crimson-border);
-  --color-nt-status-positive-ink: var(--nt-status-positive-ink);
-  --color-nt-status-positive-wash: var(--nt-status-positive-wash);
-  --color-nt-status-positive-border: var(--nt-status-positive-border);
-  --color-nt-status-appointment-bg: var(--nt-status-appointment-bg);
-  --color-nt-status-appointment-ink: var(--nt-status-appointment-ink);
-
-  /* Focus ring tokens */
-  --color-nt-focus-ring: var(--nt-focus-ring);
-  --color-nt-focus-ring-inverse: var(--nt-focus-ring-inverse);
-  --color-nt-focus-ring-platform: var(--nt-focus-ring-platform);
-  --color-nt-focus-ring-danger: var(--nt-focus-ring-danger);
-
-  /* Radii */
-  --radius-nt-instrument: var(--nt-radius-instrument);
-  --radius-nt-control: var(--nt-radius-control);
-  --radius-nt-pane: var(--nt-radius-pane);
-  --radius-nt-ticket: var(--nt-radius-ticket);
-
-  /* Floating elevation shadows */
-  --shadow-nt-calling: var(--nt-shadow-calling);
-  --shadow-nt-popover: var(--nt-shadow-popover);
-  --shadow-nt-modal: var(--nt-shadow-modal);
-  --shadow-nt-skip-link-focus: var(--nt-shadow-skip-link-focus);
 }
 
 html {

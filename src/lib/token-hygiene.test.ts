@@ -63,19 +63,22 @@ function findBlockEnd(css: string, blockStart: number): number {
   return -1;
 }
 
-function extractRootBlock(css: string): { rootBlock: string; remainder: string } {
-  const rootStart = css.indexOf(':root {');
-  if (rootStart === -1) {
-    return { rootBlock: '', remainder: css };
+function extractBlockAndRemainder(
+  css: string,
+  selector: string
+): { block: string; remainder: string } {
+  const selectorStart = css.indexOf(selector);
+  if (selectorStart === -1) {
+    return { block: '', remainder: css };
   }
-  const blockStart = css.indexOf('{', rootStart);
+  const blockStart = css.indexOf('{', selectorStart);
   const blockEnd = blockStart === -1 ? -1 : findBlockEnd(css, blockStart);
   if (blockStart === -1 || blockEnd === -1) {
-    return { rootBlock: '', remainder: css };
+    return { block: '', remainder: css };
   }
   return {
-    rootBlock: css.slice(blockStart + 1, blockEnd),
-    remainder: `${css.slice(0, rootStart)}${css.slice(blockEnd + 1)}`,
+    block: css.slice(blockStart + 1, blockEnd),
+    remainder: `${css.slice(0, selectorStart)}${css.slice(blockEnd + 1)}`,
   };
 }
 
@@ -131,12 +134,17 @@ describe('design token hygiene audit', () => {
     expect(exemptFilesWithHex).toEqual([...RAW_HEX_EXEMPT_FILES].sort());
   });
 
-  it('allows raw token definitions only in :root and keeps @theme inline free of hex values', () => {
-    const { rootBlock, remainder } = extractRootBlock(globalsCss);
-    const themeBlock = extractBlock(globalsCss, '@theme inline');
+  it('allows raw token definitions only in :root and @theme while keeping @theme inline and other rules free of hex values', () => {
+    const { block: rootBlock, remainder: afterRoot } = extractBlockAndRemainder(
+      globalsCss,
+      ':root {'
+    );
+    const { block: staticThemeBlock, remainder } = extractBlockAndRemainder(afterRoot, '@theme {');
+    const inlineThemeBlock = extractBlock(globalsCss, '@theme inline');
 
     expect(rootBlock).toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(themeBlock).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(staticThemeBlock).toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(inlineThemeBlock).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(remainder).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 });

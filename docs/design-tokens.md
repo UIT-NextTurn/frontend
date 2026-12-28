@@ -4,13 +4,13 @@ The Civic Porcelain and Wayfinding Ink token layer lives in [`src/app/globals.cs
 
 ## Bridge rule
 
-Raw values stay in `:root` as `--nt-*` custom properties. The `@theme inline` block maps them to Tailwind namespaces without repeating a literal value:
+Static design tokens live directly in the Tailwind CSS v4 `@theme` block with literal values under the Tailwind namespaces:
 
-- Colors become `--color-nt-*`, which generates utilities such as `bg-nt-paper`, `text-nt-ink`, and `border-nt-rule`.
-- Radii become `--radius-nt-*`, which generates `rounded-nt-control`.
-- Shadows become `--shadow-nt-*`, which generates `shadow-nt-popover`.
+- Colors use `--color-nt-*`, which generates utilities such as `bg-nt-paper`, `text-nt-ink-subtle`, and `border-nt-rule-strong`.
+- Radii use `--radius-nt-*`, which generates `rounded-nt-control`.
+- Shadows use `--shadow-nt-*`, which generates `shadow-nt-popover`.
 
-Keep literal hex values out of `@theme inline`. A per-tenant override of `--nt-tenant-brand` must inherit into every generated utility, so the bridge references the runtime variable rather than a copied value.
+Only the 14 dynamic Tenant tokens (`--nt-tenant-brand*`, `--nt-tenant-focus-ring`, `--nt-brand*`, and `--nt-focus-ring`) and the 5 raw-referenced static tokens (`--nt-surface`, `--nt-rule`, `--nt-ink`, `--nt-ink-muted`, and `--nt-platform-accent`) stay in `:root` as `--nt-*` custom properties and are bridged through `@theme inline` via `var(--nt-*)`. Keep literal hex values out of `@theme inline` so per-tenant overrides of `--nt-tenant-brand` inherit into every generated utility at runtime.
 
 ## Operational mode
 
@@ -44,8 +44,8 @@ Used by `/tenantSlug/...` and embedded `/tenantSlug/widget` flows. The tenant br
 | `--nt-customer-canvas` | `#f6f8f7` | Mobile-first page backdrop |
 | `--nt-customer-card` | `#ffffff` | Booking sheet and perforated queue ticket body |
 | `--nt-tenant-brand` | `#0e5a4f` | White-label brand override injected per tenant configuration |
-| `--nt-tenant-brand-strong` | `var(--nt-tenant-brand)` | Derived darker tenant brand hover/pressed state (`color-mix(in srgb, var(--nt-tenant-brand) 82%, black)` when supported) |
-| `--nt-tenant-brand-wash` | `var(--nt-well)` | Derived tinted tenant selection wash (`color-mix(in srgb, var(--nt-tenant-brand) 10%, white)` when supported) |
+| `--nt-tenant-brand-strong` | `color-mix(in srgb, var(--nt-tenant-brand) 82%, black)` | Derived darker tenant brand hover/pressed state |
+| `--nt-tenant-brand-wash` | `color-mix(in srgb, var(--nt-tenant-brand) 10%, white)` | Derived tinted tenant selection wash |
 | `--nt-tenant-brand-border` | `#0e5a4f` | WCAG 2.2 AA (>= 3.0:1 on `#ffffff`, `#f6f8f7`, `#e8ecea`, and the 10% brand wash) tenant border color for light customer surfaces |
 | `--nt-tenant-brand-contrast` | `#ffffff` | Foreground label color paired with the tenant brand |
 | `--nt-tenant-brand-ink` | `#0e5a4f` | WCAG 2.2 AA (>= 4.5:1 on `#ffffff`, `#f6f8f7`, `#e8ecea`, and the 10% brand wash) tenant ink color for text and icons on light customer surfaces |
@@ -146,7 +146,7 @@ High-contrast solid `:focus-visible` outline colors (WCAG 2.2 SC 1.4.11 and SC 2
 | `--nt-shadow-calling` | `0 4px 14px rgba(19, 34, 29, 0.08), 0 0 0 1px #f59e0b` | Urgent calling banner and card |
 | `--nt-shadow-popover` | `0 8px 20px -4px rgba(19, 34, 29, 0.1), 0 0 0 1px #d4dcd8` | Floating popovers and menus |
 | `--nt-shadow-modal` | `0 24px 48px -12px rgba(19, 34, 29, 0.18), 0 0 0 1px #d4dcd8` | Modal dialogs and side drawers |
-| `--nt-shadow-skip-link-focus` | `0 0 0 6px var(--nt-surface), var(--nt-shadow-modal)` | Opaque light halo and modal elevation for two-color `SkipLink` focus indicator |
+| `--nt-shadow-skip-link-focus` | `0 0 0 6px var(--nt-surface), var(--shadow-nt-modal)` | Opaque light halo and modal elevation for two-color `SkipLink` focus indicator |
 
 Operational panes stay flat: `1px solid` rules and no drop shadow. Shadows are reserved for active interaction layers.
 
