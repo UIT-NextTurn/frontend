@@ -269,8 +269,11 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
       setAppointmentPanel({
         kind: 'early',
         message: info?.message ?? 'Chưa đến thời điểm check-in cho lịch hẹn này.',
+        currentDateTime: readIntakeErrorMetaString(info?.meta, 'currentDateTime'),
         slotStart: readIntakeErrorMetaString(info?.meta, 'slotStart'),
+        slotStartAt: readIntakeErrorMetaString(info?.meta, 'slotStartAt'),
         earliestCheckInAt: readIntakeErrorMetaString(info?.meta, 'earliestCheckInAt'),
+        latestCheckInAt: readIntakeErrorMetaString(info?.meta, 'latestCheckInAt'),
       });
       return;
     }
@@ -278,6 +281,11 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
       setAppointmentPanel({
         kind: 'late',
         message: info?.message ?? 'Lịch hẹn đã quá khung giờ check-in.',
+        currentDateTime: readIntakeErrorMetaString(info?.meta, 'currentDateTime'),
+        slotStart: readIntakeErrorMetaString(info?.meta, 'slotStart'),
+        slotStartAt: readIntakeErrorMetaString(info?.meta, 'slotStartAt'),
+        earliestCheckInAt: readIntakeErrorMetaString(info?.meta, 'earliestCheckInAt'),
+        latestCheckInAt: readIntakeErrorMetaString(info?.meta, 'latestCheckInAt'),
         serviceId: resolveLateCheckInServiceId(
           readIntakeErrorMetaString(info?.meta, 'serviceId'),
           attempt,

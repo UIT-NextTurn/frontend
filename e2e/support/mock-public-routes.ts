@@ -451,6 +451,16 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
           });
           return true;
         }
+        if (state.appointmentCheckInFailure) {
+          const failure = state.appointmentCheckInFailure;
+          writeJson(response, failure.status, {
+            success: false,
+            errorCode: failure.errorCode,
+            message: failure.message,
+            ...(failure.data ? { data: failure.data } : {}),
+          });
+          return true;
+        }
 
         state.ticketSeq += 1;
         const ticketCode = `A${String(state.ticketSeq).padStart(3, '0')}`;

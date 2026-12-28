@@ -6,6 +6,7 @@ import {
   type CounterAppointmentIntakePanelProps,
 } from '@/features/counter/counter-appointment-intake-panel';
 import type { CounterReceptionPoint } from '@/features/counter/counter-intake.schema';
+import { formatBackendTimestamp } from '@/lib/bff/timestamp';
 
 const RECEPTION_POINT_A: CounterReceptionPoint = {
   id: 'rp-1',
@@ -160,5 +161,67 @@ describe('CounterAppointmentIntakePanel', () => {
       />
     );
     expect(screen.getByTestId('appointment-general-error')).toHaveTextContent('Lỗi hệ thống.');
+  });
+
+  it('formats UTC ISO-8601 currentDateTime and check-in window timestamps in local timezone for both early and late panels', () => {
+    const currentEarly = '2026-12-28T09:30:00Z';
+    const earliest = '2026-12-28T09:45:00Z';
+    const slotStartAt = '2026-12-28T10:00:00Z';
+    const latest = '2026-12-28T10:10:00Z';
+
+    const { rerender, props } = renderPanel({
+      panel: {
+        kind: 'early',
+        message: 'Chưa đến thời điểm check-in.',
+        currentDateTime: currentEarly,
+        slotStart: slotStartAt,
+        slotStartAt,
+        earliestCheckInAt: earliest,
+        latestCheckInAt: latest,
+      },
+    });
+
+    expect(screen.getByTestId('checkin-current-datetime')).toHaveTextContent(
+      `Thời gian hiện tại: ${formatBackendTimestamp(currentEarly)}`
+    );
+    expect(screen.getByTestId('checkin-slot-start')).toHaveTextContent(
+      `Giờ hẹn: ${formatBackendTimestamp(slotStartAt)}`
+    );
+    expect(screen.getByTestId('checkin-earliest-at')).toHaveTextContent(
+      `Thời điểm check-in sớm nhất: ${formatBackendTimestamp(earliest)}`
+    );
+    expect(screen.getByTestId('checkin-latest-at')).toHaveTextContent(
+      `Thời điểm check-in muộn nhất: ${formatBackendTimestamp(latest)}`
+    );
+
+    const currentLate = '2026-12-28T10:15:00Z';
+    rerender(
+      <CounterAppointmentIntakePanel
+        {...props}
+        panel={{
+          kind: 'late',
+          message: 'Đã quá khung giờ check-in.',
+          serviceId: 'svc-1',
+          currentDateTime: currentLate,
+          slotStart: slotStartAt,
+          slotStartAt,
+          earliestCheckInAt: earliest,
+          latestCheckInAt: latest,
+        }}
+      />
+    );
+
+    expect(screen.getByTestId('checkin-current-datetime')).toHaveTextContent(
+      `Thời gian hiện tại: ${formatBackendTimestamp(currentLate)}`
+    );
+    expect(screen.getByTestId('checkin-slot-start')).toHaveTextContent(
+      `Giờ hẹn: ${formatBackendTimestamp(slotStartAt)}`
+    );
+    expect(screen.getByTestId('checkin-earliest-at')).toHaveTextContent(
+      `Thời điểm check-in sớm nhất: ${formatBackendTimestamp(earliest)}`
+    );
+    expect(screen.getByTestId('checkin-latest-at')).toHaveTextContent(
+      `Thời điểm check-in muộn nhất: ${formatBackendTimestamp(latest)}`
+    );
   });
 });

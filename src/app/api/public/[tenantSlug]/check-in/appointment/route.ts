@@ -84,17 +84,24 @@ export async function POST(
         const rawData =
           isRecord(failure.payload) && isRecord(failure.payload.data) ? failure.payload.data : null;
 
+        const slotStartAt = rawData ? readString(rawData, 'slotStartAt') : null;
+        const slotStart = slotStartAt ?? (rawData ? readString(rawData, 'slotStart') : null);
+        const checkInWindowMeta = {
+          currentDateTime: rawData ? readString(rawData, 'currentDateTime') : null,
+          earliestCheckInAt: rawData ? readString(rawData, 'earliestCheckInAt') : null,
+          latestCheckInAt: rawData ? readString(rawData, 'latestCheckInAt') : null,
+          slotStartAt,
+          slotStart,
+          serviceId: rawData ? readString(rawData, 'serviceId') : null,
+        };
+
         if (mapped.errorCode === 'TICKET_012') {
           return buildBffErrorResponse(
             400,
             'TICKET_012',
             'Chưa đến thời điểm check-in cho lịch hẹn này. Bạn có thể check-in trước giờ hẹn tối đa 15 phút.',
             {
-              meta: {
-                slotStart: rawData ? readString(rawData, 'slotStart') : null,
-                earliestCheckInAt: rawData ? readString(rawData, 'earliestCheckInAt') : null,
-                serviceId: rawData ? readString(rawData, 'serviceId') : null,
-              },
+              meta: checkInWindowMeta,
             }
           );
         }
@@ -105,9 +112,7 @@ export async function POST(
             'TICKET_013',
             'Lịch hẹn đã quá khung giờ check-in và được ghi nhận vắng mặt. Bạn có thể lấy số vãng lai bên dưới hoặc nhờ nhân viên quầy hỗ trợ.',
             {
-              meta: {
-                serviceId: rawData ? readString(rawData, 'serviceId') : null,
-              },
+              meta: checkInWindowMeta,
             }
           );
         }

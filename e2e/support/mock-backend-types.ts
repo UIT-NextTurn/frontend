@@ -162,6 +162,12 @@ export interface MockBackendState {
   walkInDuplicatePhones: Map<string, string>;
   walkInCheckInCalls: Array<Record<string, unknown>>;
   appointmentCheckInCalls: Array<Record<string, unknown>>;
+  appointmentCheckInFailure: {
+    status: number;
+    errorCode: string;
+    message: string;
+    data?: Record<string, unknown>;
+  } | null;
   tickets: Map<string, MockPublicTicketRecord>;
   ticketSeq: number;
   ticketRecoverByPhone: Map<string, string[]>;

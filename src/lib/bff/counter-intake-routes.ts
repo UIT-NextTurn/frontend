@@ -110,6 +110,19 @@ function readSanitizedUpstreamMessage(payload: unknown): string | null {
   return sanitized;
 }
 
+function extractCheckInWindowMeta(rawData: Record<string, unknown> | null) {
+  const slotStartAt = rawData ? readString(rawData, 'slotStartAt') : null;
+  const slotStart = slotStartAt ?? (rawData ? readString(rawData, 'slotStart') : null);
+  return {
+    currentDateTime: rawData ? readString(rawData, 'currentDateTime') : null,
+    earliestCheckInAt: rawData ? readString(rawData, 'earliestCheckInAt') : null,
+    latestCheckInAt: rawData ? readString(rawData, 'latestCheckInAt') : null,
+    slotStartAt,
+    slotStart,
+    serviceId: rawData ? readString(rawData, 'serviceId') : null,
+  };
+}
+
 function extractAppointmentRuleMeta(
   rawData: Record<string, unknown> | null
 ): Record<string, string> | undefined {
@@ -117,14 +130,26 @@ function extractAppointmentRuleMeta(
     return undefined;
   }
   const meta: Record<string, string> = {};
-  const slotStart = readString(rawData, 'slotStart');
+  const slotStartAt = readString(rawData, 'slotStartAt');
+  const slotStart = slotStartAt ?? readString(rawData, 'slotStart');
   const earliestCheckInAt = readString(rawData, 'earliestCheckInAt');
+  const latestCheckInAt = readString(rawData, 'latestCheckInAt');
+  const currentDateTime = readString(rawData, 'currentDateTime');
   const serviceId = readString(rawData, 'serviceId');
   if (slotStart) {
     meta.slotStart = slotStart;
   }
+  if (slotStartAt) {
+    meta.slotStartAt = slotStartAt;
+  }
   if (earliestCheckInAt) {
     meta.earliestCheckInAt = earliestCheckInAt;
+  }
+  if (latestCheckInAt) {
+    meta.latestCheckInAt = latestCheckInAt;
+  }
+  if (currentDateTime) {
+    meta.currentDateTime = currentDateTime;
   }
   if (serviceId) {
     meta.serviceId = serviceId;
@@ -149,11 +174,7 @@ function buildDeskIssuanceFailureResponse(
     return buildCounterIntakeErrorResponse(input, {
       status: 400,
       extra: {
-        meta: {
-          slotStart: rawData ? readString(rawData, 'slotStart') : null,
-          earliestCheckInAt: rawData ? readString(rawData, 'earliestCheckInAt') : null,
-          serviceId: rawData ? readString(rawData, 'serviceId') : null,
-        },
+        meta: extractCheckInWindowMeta(rawData),
       },
     });
   }
@@ -162,9 +183,7 @@ function buildDeskIssuanceFailureResponse(
     return buildCounterIntakeErrorResponse(input, {
       status: 400,
       extra: {
-        meta: {
-          serviceId: rawData ? readString(rawData, 'serviceId') : null,
-        },
+        meta: extractCheckInWindowMeta(rawData),
       },
     });
   }
@@ -473,6 +492,7 @@ export async function handleCounterIntakeAppointmentRequest(
       body: {
         ...(parsed.data.appointmentId ? { appointmentId: parsed.data.appointmentId } : {}),
         ...(parsed.data.qrToken ? { qrToken: parsed.data.qrToken } : {}),
+        ...(parsed.data.clientTimestamp ? { clientTimestamp: parsed.data.clientTimestamp } : {}),
         receptionQrToken,
       },
     }),

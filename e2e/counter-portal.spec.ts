@@ -619,4 +619,112 @@ test.describe('Counter Staff Portal E2E', () => {
     });
     await expect(page.getByTestId('row-feedback-appt-c-102')).toBeVisible();
   });
+
+  test('renders current date/time and minimum check-in date/time in local timezone on TICKET_012 and TICKET_013 failures', async ({
+    page,
+  }) => {
+    const captureScreenshots = process.env.CAPTURE_SCREENSHOTS === '1';
+    counterState.receptionPoints = [DEFAULT_RECEPTION_POINT];
+    counterState.qrTokensByPointId.set('rp-main', 'dyn-qr-tok-window-01');
+    servers.state.receptionPointsByToken.set('dyn-qr-tok-window-01', {
+      tenantCode: 'pk-alpha',
+      tenantName: 'Phòng khám Alpha',
+      receptionPointId: 'rp-main',
+      pointCode: 'RP-01',
+      pointName: 'Quầy tiếp đón chính',
+      locationLabel: 'Tầng 1 - Sảnh A',
+      qrMode: 'DYNAMIC',
+      scopedService: null,
+      availableServices: servers.state.services,
+      supportsAppointmentCheckIn: true,
+      supportsWalkIn: true,
+      status: 'ACTIVE',
+    });
+
+    const currentDateTime = '2026-12-28T09:00:00Z';
+    const earliestCheckInAt = '2026-12-28T09:45:00Z';
+    const latestCheckInAt = '2026-12-28T10:15:00Z';
+    const slotStartAt = '2026-12-28T10:00:00Z';
+
+    const formatExpected = (iso: string) =>
+      new Intl.DateTimeFormat('vi-VN', {
+        dateStyle: 'short',
+        timeStyle: 'medium',
+      }).format(new Date(iso));
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-counter-staff`);
+    await page.waitForURL('**/pk-alpha/counter');
+    await page.goto(`${servers.baseUrl}/pk-alpha/counter/intake`);
+    await expect(page.getByTestId('counter-intake-screen')).toBeVisible();
+
+    await page.getByLabel('Điểm tiếp đón').selectOption('rp-main');
+    await page.getByLabel(/Mã lịch hẹn/).fill('APT-20261228-1700');
+
+    // 1. Early check-in (TICKET_012)
+    servers.state.appointmentCheckInFailure = {
+      status: 400,
+      errorCode: 'TICKET_012',
+      message: 'Appointment check-in is too early',
+      data: {
+        currentDateTime,
+        earliestCheckInAt,
+        latestCheckInAt,
+        slotStartAt,
+        slotStart: '17:00:00',
+        serviceId: 'svc-1',
+      },
+    };
+
+    await page.getByRole('button', { name: 'Check-in lịch hẹn' }).click();
+    const earlyAlert = page.locator('[data-appointment-recovery="early"]');
+    await expect(earlyAlert).toBeVisible();
+    await expect(earlyAlert).toContainText('Chưa đến giờ check-in');
+    await expect(earlyAlert.getByTestId('checkin-current-datetime')).toContainText(
+      formatExpected(currentDateTime)
+    );
+    await expect(earlyAlert.getByTestId('checkin-earliest-at')).toContainText(
+      formatExpected(earliestCheckInAt)
+    );
+    await expect(earlyAlert).not.toContainText('TICKET_012');
+
+    if (captureScreenshots) {
+      await page.screenshot({ path: '/tmp/counter-intake-early-error.png', fullPage: true });
+    }
+
+    // 2. Late check-in (TICKET_013)
+    const lateNow = '2026-12-28T10:30:00Z';
+    servers.state.appointmentCheckInFailure = {
+      status: 400,
+      errorCode: 'TICKET_013',
+      message: 'Appointment check-in window expired',
+      data: {
+        currentDateTime: lateNow,
+        earliestCheckInAt,
+        latestCheckInAt,
+        slotStartAt,
+        slotStart: '17:00:00',
+        serviceId: 'svc-1',
+      },
+    };
+
+    await page.getByRole('button', { name: 'Check-in lịch hẹn' }).click();
+    const lateAlert = page.locator('[data-appointment-recovery="late"]');
+    await expect(lateAlert).toBeVisible();
+    await expect(lateAlert).toContainText('Đã quá khung giờ check-in');
+    await expect(lateAlert.getByTestId('checkin-current-datetime')).toContainText(
+      formatExpected(lateNow)
+    );
+    await expect(lateAlert.getByTestId('checkin-earliest-at')).toContainText(
+      formatExpected(earliestCheckInAt)
+    );
+    await expect(lateAlert.getByTestId('checkin-latest-at')).toContainText(
+      formatExpected(latestCheckInAt)
+    );
+    await expect(lateAlert).not.toContainText('TICKET_013');
+
+    if (captureScreenshots) {
+      await page.screenshot({ path: '/tmp/counter-intake-late-error.png', fullPage: true });
+    }
+  });
 });

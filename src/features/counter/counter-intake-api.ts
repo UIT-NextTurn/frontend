@@ -105,6 +105,7 @@ export interface DeskAppointmentCheckInInput {
   receptionPointId: string;
   appointmentId?: string;
   qrToken?: string;
+  clientTimestamp?: string;
 }
 
 /**
@@ -119,11 +120,15 @@ export async function checkInDeskAppointment(
   };
   const appointmentId = input.appointmentId?.trim();
   const qrToken = input.qrToken?.trim();
+  const clientTimestamp = input.clientTimestamp?.trim();
   if (appointmentId) {
     body.appointmentId = appointmentId;
   }
   if (qrToken) {
     body.qrToken = qrToken;
+  }
+  if (clientTimestamp) {
+    body.clientTimestamp = clientTimestamp;
   }
 
   const payload = await requestCounterJson(
