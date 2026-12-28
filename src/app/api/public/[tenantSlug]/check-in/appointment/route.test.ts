@@ -102,4 +102,63 @@ describe('POST /api/public/[tenantSlug]/check-in/appointment', () => {
       expect(json.message).not.toContain(code);
     }
   });
+
+  it.each([
+    ['APPT_001', 404, 'Không tìm thấy lịch hẹn'],
+    ['APPT_013', 400, 'không ở trạng thái cho phép check-in'],
+    ['TICKET_010', 400, 'tạm ngưng tiếp nhận'],
+    ['TICKET_014', 400, 'không diễn ra trong ngày hôm nay'],
+    ['TICKET_016', 409, 'xử lý nhiều yêu cầu cùng lúc'],
+  ] as const)(
+    'maps %s (%i) to specific Vietnamese recovery copy without exposing raw codes',
+    async (code, status, expectedFragment) => {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: code, message: `raw ${code}` }), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
+
+      const res = await POST(
+        makeRequest({ appointmentId: 'APT-20261217-0001', receptionQrToken: 'rp-tok-1' }),
+        routeContext('clinic-sai-gon')
+      );
+      expect(res.status).toBe(status);
+      const json = (await res.json()) as { errorCode: string; message: string };
+      expect(json.errorCode).toBe(code);
+      expect(json.message).toContain(expectedFragment);
+      expect(json.message).not.toContain(code);
+      expect(json.message).not.toMatch(/\b[A-Z][A-Z0-9]*_\d{3}\b/);
+    }
+  );
+
+  it('maps 429 TICKET_017 with Retry-After: 5 to daily quota copy without a 5-second retry prompt', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'TICKET_017',
+          message: 'Cơ sở đã đạt hạn ngạch cấp vé hàng ngày theo gói thuê bao.',
+        }),
+        {
+          status: 429,
+          headers: {
+            'content-type': 'application/json',
+            'retry-after': '5',
+          },
+        }
+      )
+    );
+
+    const res = await POST(
+      makeRequest({ appointmentId: 'APT-20261217-0001', receptionQrToken: 'rp-tok-1' }),
+      routeContext('clinic-sai-gon')
+    );
+    expect(res.status).toBe(429);
+    const json = (await res.json()) as { errorCode: string; message: string };
+    expect(json.errorCode).toBe('TICKET_017');
+    expect(json.message).toContain('hạn ngạch');
+    expect(json.message).not.toContain('5 giây');
+    expect(json.message).not.toContain('TICKET_017');
+  });
 });

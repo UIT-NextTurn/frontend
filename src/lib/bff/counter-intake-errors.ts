@@ -23,13 +23,21 @@ export const COUNTER_INTAKE_ERROR_MESSAGES: Record<string, string> = {
     'Điểm tiếp đón hiện đang tạm ngưng. Vui lòng chọn Điểm tiếp đón khác đang hoạt động hoặc thử lại sau.',
   CHECKIN_004: 'Mã QR điểm tiếp đón không hợp lệ. Vui lòng chọn lại Điểm tiếp đón.',
   CHECKIN_005: 'Mã QR điểm tiếp đón đã hết hạn. Vui lòng thử lại để lấy mã mới tại quầy.',
+  TICKET_010:
+    'Dịch vụ không tồn tại hoặc hiện đang tạm ngưng tiếp nhận. Vui lòng chọn dịch vụ khác đang hoạt động.',
   TICKET_011:
     'Hiện chưa thể lấy số trực tiếp cho dịch vụ này vì đã hết lượt tiếp nhận hoặc ngoài ca làm việc.',
   TICKET_012:
     'Chưa đến thời điểm check-in cho lịch hẹn này. Có thể check-in sớm tối đa 15 phút trước giờ hẹn.',
   TICKET_013:
     'Lịch hẹn đã quá khung giờ check-in và được ghi nhận vắng mặt. Có thể chuyển sang lấy số vãng lai cho dịch vụ này.',
+  TICKET_014:
+    'Lịch hẹn này không diễn ra trong ngày hôm nay nên chưa thể check-in lấy phiếu thứ tự. Vui lòng kiểm tra lại ngày hẹn của khách.',
   TICKET_015: 'Số điện thoại này hiện đã có phiếu thứ tự đang hoạt động cho dịch vụ đã chọn.',
+  TICKET_016:
+    'Nền tảng cấp phiếu thứ tự đang xử lý nhiều yêu cầu cùng lúc. Vui lòng thử lại sau giây lát.',
+  TICKET_017:
+    'Cơ sở đã đạt hạn ngạch phát hành phiếu thứ tự trong ngày hôm nay. Vui lòng liên hệ quản trị viên cơ sở để nâng hạn ngạch.',
   SERVICE_MISMATCH_WITH_RECEPTION:
     'Dịch vụ đã chọn không khớp với Điểm tiếp đón. Vui lòng chọn dịch vụ gắn với Điểm tiếp đón.',
 };

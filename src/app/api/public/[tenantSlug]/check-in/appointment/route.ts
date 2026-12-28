@@ -169,6 +169,22 @@ export async function POST(
       );
     }
 
+    if (mapped.errorCode === 'APPT_001') {
+      return buildBffErrorResponse(
+        404,
+        'APPT_001',
+        'Không tìm thấy lịch hẹn phù hợp hoặc lịch hẹn đã bị hủy. Vui lòng kiểm tra lại mã lịch hẹn hoặc nhờ nhân viên quầy hỗ trợ.'
+      );
+    }
+
+    if (mapped.errorCode === 'APPT_013') {
+      return buildBffErrorResponse(
+        400,
+        'APPT_013',
+        'Lịch hẹn này hiện không ở trạng thái cho phép check-in. Vui lòng kiểm tra lại thông tin lịch hẹn hoặc nhờ nhân viên quầy hỗ trợ.'
+      );
+    }
+
     if (mapped.errorCode === 'CHECKIN_004' || mapped.errorCode === 'CHECKIN_001') {
       return buildBffErrorResponse(
         mapped.status,

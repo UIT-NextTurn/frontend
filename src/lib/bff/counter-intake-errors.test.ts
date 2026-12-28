@@ -21,10 +21,14 @@ describe('counter-intake-errors', () => {
     ['APPT_013', 400, 'không ở trạng thái cho phép check-in'],
     ['CHECKIN_003', 400, 'tạm ngưng'],
     ['CHECKIN_005', 400, 'hết hạn'],
+    ['TICKET_010', 400, 'tạm ngưng tiếp nhận'],
     ['TICKET_011', 400, 'chưa thể lấy số'],
     ['TICKET_012', 400, '15 phút'],
     ['TICKET_013', 400, 'vãng lai'],
+    ['TICKET_014', 400, 'không diễn ra trong ngày hôm nay'],
     ['TICKET_015', 409, 'đang hoạt động'],
+    ['TICKET_016', 409, 'xử lý nhiều yêu cầu cùng lúc'],
+    ['TICKET_017', 429, 'hạn ngạch'],
     ['SERVICE_MISMATCH_WITH_RECEPTION', 400, 'không khớp'],
   ] as const)(
     'maps %s to plain Vietnamese recovery copy without exposing the raw code',
@@ -34,6 +38,7 @@ describe('counter-intake-errors', () => {
         payload: backendError(errorCode, `Raw backend message for ${errorCode}`),
       });
 
+      expect(mapped.status).toBe(upstreamStatus);
       expect(mapped.errorCode).toBe(errorCode);
       expect(mapped.message).toBe(COUNTER_INTAKE_ERROR_MESSAGES[errorCode]);
       expect(mapped.message).toContain(expectedFragment);
@@ -41,6 +46,21 @@ describe('counter-intake-errors', () => {
       expect(mapped.message).not.toMatch(/\b[A-Z][A-Z0-9]*_\d{3}\b/);
     }
   );
+
+  it('maps 429 TICKET_017 with Retry-After: 5 to daily quota copy without a 5-second retry prompt', async () => {
+    const response = buildCounterIntakeErrorResponse({
+      upstreamStatus: 429,
+      payload: backendError('TICKET_017', 'Raw TICKET_017 quota error'),
+      retryAfterHeader: '5',
+    });
+
+    expect(response.status).toBe(429);
+    const body = (await response.json()) as { errorCode: string; message: string };
+    expect(body.errorCode).toBe('TICKET_017');
+    expect(body.message).toBe(COUNTER_INTAKE_ERROR_MESSAGES.TICKET_017);
+    expect(body.message).not.toContain('5 giây');
+    expect(body.message).not.toContain('TICKET_017');
+  });
 
   it('rewrites chuyên viên to Điểm phục vụ in fallback messages and field errors', () => {
     const mapped = mapCounterIntakeErrorEnvelope({
