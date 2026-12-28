@@ -633,14 +633,30 @@ export interface UpsertCustomerSessionOptions {
   secretConfig?: CustomerSessionSecretConfig;
 }
 
+export interface PreparedCustomerSessionUpsert {
+  store: CustomerSessionStore;
+  session: CustomerTenantSession;
+  signedValue: string;
+  tokenCookieNames: ReturnType<typeof getCustomerTokenCookieNames>;
+  accessToken: string;
+  refreshToken: string | null;
+  evictedTenantCodes: string[];
+}
+
+export interface PreparedCustomerSessionUpdate {
+  session: CustomerTenantSession;
+  signedValue: string;
+  evictedTenantCodes: string[];
+}
+
 /**
- * Inserts or updates the Customer session for one `tenantCode` while preserving
- * sessions for all other Tenants and writing `nt_customer_*` cookies only.
+ * Computes and signs an upserted Customer session for one `tenantCode` without
+ * writing cookies yet, allowing callers to build a `NextResponse` first and
+ * then attach cookies directly via `applyCustomerTenantSessionUpsert`.
  */
-export async function upsertCustomerTenantSession(
-  response: NextResponse,
+export async function prepareCustomerTenantSessionUpsert(
   options: UpsertCustomerSessionOptions
-): Promise<{ store: CustomerSessionStore; session: CustomerTenantSession }> {
+): Promise<PreparedCustomerSessionUpsert> {
   const config = resolveSecretConfig(options.secretConfig);
   const now = options.now ?? new Date();
   const issuedAt = Math.floor(now.getTime() / 1000);
@@ -671,37 +687,131 @@ export async function upsertCustomerTenantSession(
     config,
     now
   );
+
+  return {
+    store,
+    session,
+    signedValue,
+    tokenCookieNames,
+    accessToken: options.accessToken,
+    refreshToken: options.refreshToken ?? null,
+    evictedTenantCodes,
+  };
+}
+
+/**
+ * Attaches the `nt_customer_*` cookies prepared by
+ * `prepareCustomerTenantSessionUpsert` directly onto a `NextResponse`.
+ */
+export function applyCustomerTenantSessionUpsert(
+  response: NextResponse,
+  prepared: PreparedCustomerSessionUpsert
+): void {
   const baseOptions = getBaseCustomerCookieOptions();
 
-  writeSessionMetaCookie(response, signedValue);
-  response.cookies.set(tokenCookieNames.accessToken, options.accessToken, {
+  writeSessionMetaCookie(response, prepared.signedValue);
+  response.cookies.set(prepared.tokenCookieNames.accessToken, prepared.accessToken, {
     ...baseOptions,
     maxAge: CUSTOMER_SESSION_TTL_SECONDS,
   });
 
-  if (options.refreshToken) {
-    response.cookies.set(tokenCookieNames.refreshToken, options.refreshToken, {
+  if (prepared.refreshToken) {
+    response.cookies.set(prepared.tokenCookieNames.refreshToken, prepared.refreshToken, {
       ...baseOptions,
       maxAge: CUSTOMER_SESSION_TTL_SECONDS,
     });
   } else {
-    response.cookies.set(tokenCookieNames.refreshToken, '', {
+    response.cookies.set(prepared.tokenCookieNames.refreshToken, '', {
       ...baseOptions,
       maxAge: 0,
       expires: new Date(0),
     });
   }
 
-  for (const evictedTenantCode of evictedTenantCodes) {
+  for (const evictedTenantCode of prepared.evictedTenantCodes) {
     expireCustomerTenantTokenCookies(response, evictedTenantCode);
   }
+}
 
-  return { store, session };
+/**
+ * Inserts or updates the Customer session for one `tenantCode` while preserving
+ * sessions for all other Tenants and writing `nt_customer_*` cookies only.
+ */
+export async function upsertCustomerTenantSession(
+  response: NextResponse,
+  options: UpsertCustomerSessionOptions
+): Promise<{ store: CustomerSessionStore; session: CustomerTenantSession }> {
+  const prepared = await prepareCustomerTenantSessionUpsert(options);
+  applyCustomerTenantSessionUpsert(response, prepared);
+  return { store: prepared.store, session: prepared.session };
 }
 
 export interface UpdateCustomerTenantSessionOptions {
   now?: Date;
   secretConfig?: CustomerSessionSecretConfig;
+}
+
+async function prepareTenantSessionMetaUpdate(
+  store: CustomerSessionStore,
+  tenantCode: string,
+  options: UpdateCustomerTenantSessionOptions,
+  claimedPhone?: string
+): Promise<PreparedCustomerSessionUpdate | null> {
+  if (!Object.prototype.hasOwnProperty.call(store.sessionsByTenant, tenantCode)) {
+    return null;
+  }
+
+  const config = resolveSecretConfig(options.secretConfig);
+  const now = options.now ?? new Date();
+  const expiresAt = Math.floor(now.getTime() / 1000) + CUSTOMER_SESSION_TTL_SECONDS;
+  const existing = store.sessionsByTenant[tenantCode];
+  const updated: CustomerTenantSession = {
+    ...existing,
+    ...(claimedPhone !== undefined ? { claimedPhone } : {}),
+    expiresAt,
+  };
+
+  const nextSessions = cloneSessionsMap(store.sessionsByTenant);
+  nextSessions[tenantCode] = updated;
+  const { signedValue, evictedTenantCodes } = await pruneStoreToBounds(
+    nextSessions,
+    tenantCode,
+    config,
+    now
+  );
+
+  return {
+    session: updated,
+    signedValue,
+    evictedTenantCodes,
+  };
+}
+
+/**
+ * Attaches the updated session metadata cookie and any evicted-Tenant token
+ * expirations prepared by `prepareCustomerTenantSessionSlide` or
+ * `prepareCustomerClaimedPhoneUpdate` directly onto a `NextResponse`.
+ */
+export function applyCustomerSessionUpdate(
+  response: NextResponse,
+  prepared: PreparedCustomerSessionUpdate
+): void {
+  writeSessionMetaCookie(response, prepared.signedValue);
+  for (const evictedTenantCode of prepared.evictedTenantCodes) {
+    expireCustomerTenantTokenCookies(response, evictedTenantCode);
+  }
+}
+
+/**
+ * Prepares a 400-day TTL slide for one Tenant Customer session without writing
+ * cookies yet.
+ */
+export async function prepareCustomerTenantSessionSlide(
+  store: CustomerSessionStore,
+  tenantCode: string,
+  options: UpdateCustomerTenantSessionOptions = {}
+): Promise<PreparedCustomerSessionUpdate | null> {
+  return prepareTenantSessionMetaUpdate(store, tenantCode, options);
 }
 
 /**
@@ -714,33 +824,25 @@ export async function slideCustomerTenantSession(
   tenantCode: string,
   options: UpdateCustomerTenantSessionOptions = {}
 ): Promise<CustomerTenantSession | null> {
-  if (!Object.prototype.hasOwnProperty.call(store.sessionsByTenant, tenantCode)) {
+  const prepared = await prepareCustomerTenantSessionSlide(store, tenantCode, options);
+  if (!prepared) {
     return null;
   }
+  applyCustomerSessionUpdate(response, prepared);
+  return prepared.session;
+}
 
-  const config = resolveSecretConfig(options.secretConfig);
-  const now = options.now ?? new Date();
-  const expiresAt = Math.floor(now.getTime() / 1000) + CUSTOMER_SESSION_TTL_SECONDS;
-  const existing = store.sessionsByTenant[tenantCode];
-  const updated: CustomerTenantSession = {
-    ...existing,
-    expiresAt,
-  };
-
-  const nextSessions = cloneSessionsMap(store.sessionsByTenant);
-  nextSessions[tenantCode] = updated;
-  const { signedValue, evictedTenantCodes } = await pruneStoreToBounds(
-    nextSessions,
-    tenantCode,
-    config,
-    now
-  );
-  writeSessionMetaCookie(response, signedValue);
-  for (const evictedTenantCode of evictedTenantCodes) {
-    expireCustomerTenantTokenCookies(response, evictedTenantCode);
-  }
-
-  return updated;
+/**
+ * Prepares a claimed-phone update and 400-day TTL slide for one Tenant Customer
+ * session without writing cookies yet.
+ */
+export async function prepareCustomerClaimedPhoneUpdate(
+  store: CustomerSessionStore,
+  tenantCode: string,
+  claimedPhone: string,
+  options: UpdateCustomerTenantSessionOptions = {}
+): Promise<PreparedCustomerSessionUpdate | null> {
+  return prepareTenantSessionMetaUpdate(store, tenantCode, options, claimedPhone);
 }
 
 /**
@@ -754,34 +856,17 @@ export async function setCustomerClaimedPhone(
   claimedPhone: string,
   options: UpdateCustomerTenantSessionOptions = {}
 ): Promise<CustomerTenantSession | null> {
-  if (!Object.prototype.hasOwnProperty.call(store.sessionsByTenant, tenantCode)) {
+  const prepared = await prepareCustomerClaimedPhoneUpdate(
+    store,
+    tenantCode,
+    claimedPhone,
+    options
+  );
+  if (!prepared) {
     return null;
   }
-
-  const config = resolveSecretConfig(options.secretConfig);
-  const now = options.now ?? new Date();
-  const expiresAt = Math.floor(now.getTime() / 1000) + CUSTOMER_SESSION_TTL_SECONDS;
-  const existing = store.sessionsByTenant[tenantCode];
-  const updated: CustomerTenantSession = {
-    ...existing,
-    claimedPhone,
-    expiresAt,
-  };
-
-  const nextSessions = cloneSessionsMap(store.sessionsByTenant);
-  nextSessions[tenantCode] = updated;
-  const { signedValue, evictedTenantCodes } = await pruneStoreToBounds(
-    nextSessions,
-    tenantCode,
-    config,
-    now
-  );
-  writeSessionMetaCookie(response, signedValue);
-  for (const evictedTenantCode of evictedTenantCodes) {
-    expireCustomerTenantTokenCookies(response, evictedTenantCode);
-  }
-
-  return updated;
+  applyCustomerSessionUpdate(response, prepared);
+  return prepared.session;
 }
 
 /**

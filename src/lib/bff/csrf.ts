@@ -3,7 +3,7 @@ import 'server-only';
 import type { NextResponse } from 'next/server';
 
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
-import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
+import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 
 export type CsrfFailureReason =
   'missing_origin' | 'invalid_origin' | 'origin_mismatch' | 'invalid_sec_fetch_site';
@@ -34,7 +34,7 @@ export function validateCsrfHeaders(request: Request): CsrfValidationResult {
     return { ok: false, reason: 'invalid_origin' };
   }
 
-  const expectedOrigin = resolveExpectedOrigin(request);
+  const expectedOrigin = resolveRequestOrigin(request);
   if (parsedOrigin.origin !== expectedOrigin) {
     return { ok: false, reason: 'origin_mismatch' };
   }

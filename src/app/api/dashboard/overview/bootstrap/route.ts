@@ -14,7 +14,7 @@ import {
   mapBackendErrorEnvelope,
   type MapBackendErrorInput,
 } from '@/lib/bff/envelope';
-import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
+import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import { getServerEnv } from '@/lib/env';
 
 const streamTokenSuccessSchema = z.object({
@@ -38,26 +38,13 @@ function readSameOrigin(request: Request): string | null {
 
   try {
     const parsed = new URL(rawOrigin.trim());
-    if (parsed.origin === 'null' || parsed.origin !== resolveExpectedOrigin(request)) {
+    if (parsed.origin === 'null' || parsed.origin !== resolveRequestOrigin(request)) {
       return null;
     }
     return parsed.origin;
   } catch {
     return null;
   }
-}
-
-/**
- * Reads every `Set-Cookie` header the runtime exposes, including runtimes that
- * only return the first cookie through `Headers.get`.
- */
-function readSetCookieHeaders(response: Response): string[] {
-  if (typeof response.headers.getSetCookie === 'function') {
-    return response.headers.getSetCookie();
-  }
-
-  const single = response.headers.get('set-cookie');
-  return single ? [single] : [];
 }
 
 function filterStreamSessionCookies(setCookies: string[]): string[] {
@@ -282,7 +269,7 @@ export async function POST(request: Request) {
     return failureResponse;
   }
 
-  const sessionCookies = filterStreamSessionCookies(readSetCookieHeaders(sessionResponse));
+  const sessionCookies = filterStreamSessionCookies(sessionResponse.headers.getSetCookie());
   if (sessionCookies.length === 0) {
     const invalidResponse = buildInvalidSessionResponse();
     if (refreshedSession) {

@@ -2,7 +2,7 @@ import { tokenExchangeRequestSchema } from '@/features/auth/auth-session.schema'
 import { getPostLoginNextCookie } from '@/lib/auth/session-cookies';
 import { proxyAuthTokenExchange } from '@/lib/bff/auth-token-proxy';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
-import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
+import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
 function isValidCallbackRedirectUri(redirectUri: string, request: Request): boolean {
@@ -13,7 +13,7 @@ function isValidCallbackRedirectUri(redirectUri: string, request: Request): bool
   const parsedRedirectUri = new URL(redirectUri);
   return (
     parsedRedirectUri.pathname === '/auth/callback' &&
-    parsedRedirectUri.origin === resolveExpectedOrigin(request)
+    parsedRedirectUri.origin === resolveRequestOrigin(request)
   );
 }
 

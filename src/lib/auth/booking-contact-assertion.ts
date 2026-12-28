@@ -146,15 +146,20 @@ export async function signBookingContactAssertion(
   });
 }
 
+export interface PreparedBookingContactAssertion {
+  assertion: BookingContactAssertion;
+  cookieName: string;
+  signedValue: string;
+}
+
 /**
- * Mints and attaches the tenant-scoped `nt_booking_contact_<tenantCode>`
- * `httpOnly` cookie onto a BFF response without reading or mutating any
- * initiating Customer session cookies.
+ * Mints and signs a tenant-scoped `nt_booking_contact_<tenantCode>` assertion
+ * without writing cookies yet, allowing callers to build a `NextResponse` first
+ * and attach the cookie directly via `setBookingContactAssertionCookie`.
  */
-export async function issueBookingContactAssertion(
-  response: NextResponse,
+export async function prepareBookingContactAssertion(
   input: IssueBookingContactAssertionInput
-): Promise<BookingContactAssertion> {
+): Promise<PreparedBookingContactAssertion> {
   const cookieName = getBookingContactCookieName(input.tenantCode);
   const config = resolveSecretConfig(input.secretConfig);
   const assertion = buildBookingContactAssertion(input, config);
@@ -165,12 +170,35 @@ export async function issueBookingContactAssertion(
     expiresAtSec: assertion.expiresAt,
   });
 
-  response.cookies.set(cookieName, signedValue, {
+  return { assertion, cookieName, signedValue };
+}
+
+/**
+ * Attaches the signed `nt_booking_contact_<tenantCode>` cookie prepared by
+ * `prepareBookingContactAssertion` directly onto a BFF `NextResponse`.
+ */
+export function setBookingContactAssertionCookie(
+  response: NextResponse,
+  prepared: PreparedBookingContactAssertion
+): void {
+  response.cookies.set(prepared.cookieName, prepared.signedValue, {
     ...getBookingContactCookieOptions(),
     maxAge: BOOKING_CONTACT_TTL_SECONDS,
   });
+}
 
-  return assertion;
+/**
+ * Mints and attaches the tenant-scoped `nt_booking_contact_<tenantCode>`
+ * `httpOnly` cookie onto a BFF response without reading or mutating any
+ * initiating Customer session cookies.
+ */
+export async function issueBookingContactAssertion(
+  response: NextResponse,
+  input: IssueBookingContactAssertionInput
+): Promise<BookingContactAssertion> {
+  const prepared = await prepareBookingContactAssertion(input);
+  setBookingContactAssertionCookie(response, prepared);
+  return prepared.assertion;
 }
 
 /**
