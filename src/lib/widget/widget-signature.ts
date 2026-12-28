@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
 
-export const WIDGET_TIMESTAMP_SKEW_SECONDS = 300;
+const WIDGET_TIMESTAMP_SKEW_SECONDS = 300;
 const MAX_EPOCH_SECONDS = 100_000_000_000;
 const DELIMITER_PATTERN = /[|\r\n]/;
 const NONCE_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;

@@ -13,7 +13,7 @@ import { ResponsiveContainer } from 'recharts';
 
 import { cn } from '@/lib/utils';
 
-export const ADMIN_CHART_AXIS_TICK_STYLE = {
+const ADMIN_CHART_AXIS_TICK_STYLE = {
   fill: 'var(--nt-ink-muted)',
   fontSize: 11,
 };

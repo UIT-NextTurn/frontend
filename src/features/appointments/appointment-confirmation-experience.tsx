@@ -38,7 +38,7 @@ type ConfirmationView =
 
 const BOOKING_BANNER_STORAGE_PREFIX = 'nt.booking.banner.';
 
-export const appointmentConfirmationQueryKeys = {
+const appointmentConfirmationQueryKeys = {
   detail: (tenantSlug: string, appointmentCode: string) =>
     ['appointments', 'confirmation', tenantSlug, appointmentCode] as const,
 };

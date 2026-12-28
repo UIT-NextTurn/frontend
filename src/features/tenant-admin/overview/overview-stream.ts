@@ -10,10 +10,10 @@ export const TENANT_DASHBOARD_STREAM_PATH = '/api/v1/dashboard/overview/stream';
 export const DEFAULT_TENANT_DASHBOARD_LOGIN_PATH = '/login';
 
 /** Lower clamp for a backend `Retry-After` hint on a rate-limited bootstrap. */
-export const TENANT_DASHBOARD_MIN_RETRY_AFTER_MS = 5_000;
+const TENANT_DASHBOARD_MIN_RETRY_AFTER_MS = 5_000;
 
 /** Upper clamp for a backend `Retry-After` hint on a rate-limited bootstrap. */
-export const TENANT_DASHBOARD_MAX_RETRY_AFTER_MS = 60_000;
+const TENANT_DASHBOARD_MAX_RETRY_AFTER_MS = 60_000;
 
 /** Named frames the Tenant Dashboard stream can deliver. */
 export const TENANT_DASHBOARD_STREAM_EVENT_NAMES = [
@@ -139,13 +139,13 @@ export interface TenantDashboardRecoveryOptions {
 }
 
 /** One automatic bootstrap cycle: an initial attempt plus its bounded retries. */
-export const TENANT_DASHBOARD_NETWORK_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
+const TENANT_DASHBOARD_NETWORK_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 
 /** Maximum automatic bootstrap cycles in one failure episode. */
-export const TENANT_DASHBOARD_MAX_BOOTSTRAP_CYCLES = 3;
+const TENANT_DASHBOARD_MAX_BOOTSTRAP_CYCLES = 3;
 
 /** Minimum spacing between automatic bootstrap cycles in one failure episode. */
-export const TENANT_DASHBOARD_CYCLE_SPACING_MS = 60_000;
+const TENANT_DASHBOARD_CYCLE_SPACING_MS = 60_000;
 
 /** Result of one automatic or manual bootstrap cycle. */
 export type TenantDashboardBootstrapCycleOutcome =

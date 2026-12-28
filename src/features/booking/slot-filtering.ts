@@ -2,7 +2,7 @@ import { parseBackendTimestamp } from '@/lib/bff/timestamp';
 
 import type { TimeSlot } from './booking.schema';
 
-export const DEFAULT_BOOKING_WINDOW_CAP_DAYS = 60;
+const DEFAULT_BOOKING_WINDOW_CAP_DAYS = 60;
 
 export interface SlotFilterOptions {
   selectedServicePointId: string | null;
@@ -31,7 +31,7 @@ function normalizeTimePart(timeStr: string): string {
  * Parses a slot's `workDate` and `slotStart` as a UTC instant matching backend
  * `APP_TIMEZONE=UTC` semantics.
  */
-export function parseSlotStartTimestamp(workDate: string, slotStart: string): Date | null {
+function parseSlotStartTimestamp(workDate: string, slotStart: string): Date | null {
   return parseBackendTimestamp(`${workDate.trim()}T${normalizeTimePart(slotStart)}`);
 }
 
@@ -58,7 +58,7 @@ export function isSlotLeadTimeEligible(
  * the backend provides that array; when omitted, keeps available slots so the
  * server remains authoritative on `requestedProviderId`.
  */
-export function isSlotServicePointEligible(
+function isSlotServicePointEligible(
   slot: TimeSlot,
   selectedServicePointId: string | null
 ): boolean {

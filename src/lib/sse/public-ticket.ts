@@ -22,22 +22,16 @@ export const PUBLIC_TICKET_STREAM_EVENT_NAMES = [
 ] as const;
 
 /** The five Queue Ticket states the public contract can carry. */
-export const PUBLIC_TICKET_STATUSES = [
-  'WAITING',
-  'CALLING',
-  'SERVING',
-  'COMPLETED',
-  'NO_SHOW',
-] as const;
+const PUBLIC_TICKET_STATUSES = ['WAITING', 'CALLING', 'SERVING', 'COMPLETED', 'NO_SHOW'] as const;
 
 export const publicTicketStatusSchema = z.enum(PUBLIC_TICKET_STATUSES);
 
 export type PublicTicketStatus = z.infer<typeof publicTicketStatusSchema>;
 
 /** Final states close the stream instead of reconnecting. */
-export const TERMINAL_TICKET_STATUSES = ['COMPLETED', 'NO_SHOW'] as const;
+const TERMINAL_TICKET_STATUSES = ['COMPLETED', 'NO_SHOW'] as const;
 
-export const terminalTicketStatusSchema = z.enum(TERMINAL_TICKET_STATUSES);
+const terminalTicketStatusSchema = z.enum(TERMINAL_TICKET_STATUSES);
 
 export type TerminalTicketStatus = z.infer<typeof terminalTicketStatusSchema>;
 
@@ -51,7 +45,7 @@ const nullableNumberSchema = z.number().nullable().catch(null);
 const nullableBooleanSchema = z.boolean().nullable().catch(null);
 
 /** Allowlist schema for a live frame or recovery snapshot Public Queue Ticket projection. */
-export const publicTicketSnapshotSchema = z.object({
+const publicTicketSnapshotSchema = z.object({
   ticketCode: z.string().refine((value) => value.trim().length > 0),
   status: publicTicketStatusSchema,
   currentServingNumber: nullableStringSchema,

@@ -17,7 +17,7 @@ import { computeLedgerScope } from './customer-session';
 import { signSignedToken, verifySignedToken } from './signed-token';
 
 export const BOOKING_CONTACT_COOKIE_NAME = 'nt_booking_contact';
-export const BOOKING_CONTACT_DOMAIN = 'nt.booking-contact.v1' as const;
+const BOOKING_CONTACT_DOMAIN = 'nt.booking-contact.v1' as const;
 export const BOOKING_CONTACT_TTL_SECONDS = 15 * 60;
 const BOOKING_CONTACT_VERSION = 1 as const;
 const MAX_CONSUMED_ASSERTIONS = 10_000;

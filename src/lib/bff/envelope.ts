@@ -6,7 +6,7 @@ import {
   type InactiveTenantStatus,
 } from '@/features/auth/tenant-verify.schema';
 
-export const backendFieldErrorMapSchema = z.record(z.string(), z.string());
+const backendFieldErrorMapSchema = z.record(z.string(), z.string());
 
 export const backendErrorEnvelopeSchema = z.object({
   success: z.literal(false).optional(),
@@ -15,7 +15,7 @@ export const backendErrorEnvelopeSchema = z.object({
   data: z.unknown().nullable().optional(),
 });
 
-export const backendWarningSchema = z.object({
+const backendWarningSchema = z.object({
   code: z.string().min(1),
   message: z.string().min(1),
   retryable: z.boolean().optional(),

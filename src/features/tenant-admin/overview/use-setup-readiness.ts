@@ -12,10 +12,10 @@ import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.sc
 import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
 import type { PaginatedResult } from '@/lib/bff/pagination';
 
-export const SETUP_SERVICES_ENDPOINT = '/api/tenant/services?status=ACTIVE&size=1&page=1';
-export const SETUP_SERVICE_POINTS_ENDPOINT = '/api/tenant/staff?role=SERVICE_POINT&size=100&page=1';
-export const SETUP_SHIFTS_ENDPOINT = '/api/tenant/calendar/shifts';
-export const SETUP_RECEPTION_POINTS_ENDPOINT = '/api/tenant/reception-points';
+const SETUP_SERVICES_ENDPOINT = '/api/tenant/services?status=ACTIVE&size=1&page=1';
+const SETUP_SERVICE_POINTS_ENDPOINT = '/api/tenant/staff?role=SERVICE_POINT&size=100&page=1';
+const SETUP_SHIFTS_ENDPOINT = '/api/tenant/calendar/shifts';
+const SETUP_RECEPTION_POINTS_ENDPOINT = '/api/tenant/reception-points';
 
 export type SetupStepId = 'services' | 'staff' | 'schedule' | 'reception-points';
 

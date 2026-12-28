@@ -4,8 +4,8 @@ import { z } from 'zod';
 export const FEEDBACK_COMMENT_MAX_LENGTH = 500;
 
 /** Lowest and highest CSAT star scores supported by the backend. */
-export const FEEDBACK_RATING_MIN = 1;
-export const FEEDBACK_RATING_MAX = 5;
+const FEEDBACK_RATING_MIN = 1;
+const FEEDBACK_RATING_MAX = 5;
 
 /**
  * Service context returned by `GET /api/v1/public/feedback/{token}` when the

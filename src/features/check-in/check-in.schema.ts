@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-export const CHECK_IN_PHONE_REGEX = /^[0-9]{10}$/;
-export const CHECK_IN_PLACEHOLDER_PHONE = '0000000000';
+const CHECK_IN_PHONE_REGEX = /^[0-9]{10}$/;
+const CHECK_IN_PLACEHOLDER_PHONE = '0000000000';
 
 export const walkInCheckInFormSchema = z.object({
   serviceId: z.string().trim().min(1, 'Vui lòng chọn dịch vụ bạn cần thực hiện.'),

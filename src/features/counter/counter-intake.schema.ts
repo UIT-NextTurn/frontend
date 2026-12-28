@@ -4,8 +4,8 @@ import { MISSING_RECEPTION_POINT_MESSAGE } from './counter-intake-copy';
 
 export const DESK_MISSING_RECEPTION_POINT_MESSAGE = MISSING_RECEPTION_POINT_MESSAGE;
 
-export const COUNTER_WALK_IN_PHONE_PATTERN = /^[0-9]{10}$/;
-export const COUNTER_WALK_IN_PLACEHOLDER_PHONE = '0000000000';
+const COUNTER_WALK_IN_PHONE_PATTERN = /^[0-9]{10}$/;
+const COUNTER_WALK_IN_PLACEHOLDER_PHONE = '0000000000';
 
 export const COUNTER_APPOINTMENT_STATUSES = [
   'PENDING',
@@ -41,8 +41,8 @@ const nullableInt = z
   .nullish()
   .transform((value) => value ?? null);
 
-export const receptionPointQrModeSchema = z.enum(['DYNAMIC', 'STATIC']);
-export const receptionPointStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
+const receptionPointQrModeSchema = z.enum(['DYNAMIC', 'STATIC']);
+const receptionPointStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
 
 export const receptionPointSchema = z.object({
   id: z.string().min(1),

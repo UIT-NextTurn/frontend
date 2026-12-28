@@ -12,7 +12,7 @@ import type { PublicService } from './discovery.schemas';
 import { ServiceCard } from './service-card';
 import { filterServicesByKeyword } from './service-filter';
 
-export const SERVICE_SEARCH_QUERY_KEY = 'q';
+const SERVICE_SEARCH_QUERY_KEY = 'q';
 
 export interface ServiceDiscoveryListProps {
   tenantSlug: string;

@@ -46,7 +46,7 @@ import type { CounterAppointment, CounterService, CounterTicket } from './counte
 
 type IntakeTab = 'appointment' | 'walkin';
 
-export const counterIntakeQueryKeys = {
+const counterIntakeQueryKeys = {
   receptionPoints: (tenantCode: string) =>
     ['counter', 'intake', tenantCode, 'reception-points'] as const,
   services: (tenantCode: string) => ['counter', 'intake', tenantCode, 'services'] as const,

@@ -44,7 +44,7 @@ export class CounterApiError extends Error {
   }
 }
 
-export function isAbortError(error: unknown): boolean {
+function isAbortError(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
   );
@@ -62,7 +62,7 @@ function createAbortError(signal: AbortSignal): unknown {
  * the shared single-flight `refreshClientSession` helper calling
  * `POST /api/auth/refresh`.
  */
-export function refreshCounterSession(): Promise<boolean> {
+function refreshCounterSession(): Promise<boolean> {
   return refreshClientSession().then((result) => result.ok);
 }
 

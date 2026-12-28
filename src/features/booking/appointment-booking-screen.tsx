@@ -68,7 +68,7 @@ import { SlotConflictRecovery } from './slot-conflict-recovery';
 import { findNearestAlternativeSlots, formatSlotTimeRange } from './slot-filtering';
 import { TimeSlotGrid } from './time-slot-grid';
 
-export const BOOKING_BANNER_STORAGE_PREFIX = 'nt.booking.banner.';
+const BOOKING_BANNER_STORAGE_PREFIX = 'nt.booking.banner.';
 
 export type BookingPresentation = 'web' | 'widget';
 

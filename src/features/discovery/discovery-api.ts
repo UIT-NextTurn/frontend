@@ -10,8 +10,7 @@ import { filterActiveServices } from './service-catalog';
 const SERVICE_LIST_RESOURCE = 'services';
 const BOOKING_POLICY_RESOURCE = 'calendar-settings';
 
-export const DISCOVERY_FALLBACK_ERROR_MESSAGE =
-  'Không thể tải dữ liệu đặt lịch. Vui lòng thử lại sau.';
+const DISCOVERY_FALLBACK_ERROR_MESSAGE = 'Không thể tải dữ liệu đặt lịch. Vui lòng thử lại sau.';
 
 const CONNECTIVITY_ERROR_MESSAGE =
   'Không thể kết nối đến nền tảng đặt lịch. Vui lòng kiểm tra kết nối và thử lại.';

@@ -61,10 +61,9 @@ export interface RescheduleSlotPickerProps {
   onVerifyDelegatedOtp?: EmailOtpSheetProps['onVerifyOtp'];
 }
 
-export const RESCHEDULE_NO_HOLD_NOTICE =
-  'Khung giờ mới chỉ được giữ sau khi bạn nhấn xác nhận đổi lịch.';
+const RESCHEDULE_NO_HOLD_NOTICE = 'Khung giờ mới chỉ được giữ sau khi bạn nhấn xác nhận đổi lịch.';
 
-export const rescheduleSlotPickerQueryKeys = {
+const rescheduleSlotPickerQueryKeys = {
   directory: (tenantSlug: string, serviceId: string) =>
     ['appointments', 'reschedule', tenantSlug, 'service-points', serviceId] as const,
   monthAvailability: (tenantSlug: string, serviceId: string, month: string) =>
