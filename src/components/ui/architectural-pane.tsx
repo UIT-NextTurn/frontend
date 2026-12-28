@@ -1,42 +1,16 @@
-import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps } from 'react';
 
 import { cn } from '@/lib/utils';
 
-export const architecturalPaneVariants = cva(
-  'flex flex-col rounded-nt-pane border border-nt-rule text-nt-ink',
-  {
-    variants: {
-      surface: {
-        default: 'bg-nt-surface',
-        well: 'bg-nt-well',
-        canvas: 'bg-nt-paper',
-      },
-      elevation: {
-        flat: 'shadow-none',
-        calling: 'shadow-nt-calling',
-        popover: 'shadow-nt-popover',
-        modal: 'shadow-nt-modal',
-      },
-    },
-    defaultVariants: {
-      surface: 'default',
-      elevation: 'flat',
-    },
-  }
-);
-
-export interface ArchitecturalPaneProps
-  extends ComponentProps<'div'>, VariantProps<typeof architecturalPaneVariants> {}
-
-export function ArchitecturalPane({
-  className,
-  surface,
-  elevation,
-  ...props
-}: ArchitecturalPaneProps) {
+export function ArchitecturalPane({ className, ...props }: ComponentProps<'div'>) {
   return (
-    <div className={cn(architecturalPaneVariants({ surface, elevation }), className)} {...props} />
+    <div
+      className={cn(
+        'flex flex-col rounded-nt-pane border border-nt-rule bg-nt-surface text-nt-ink shadow-none',
+        className
+      )}
+      {...props}
+    />
   );
 }
 

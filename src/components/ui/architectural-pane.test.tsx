@@ -39,19 +39,25 @@ describe('ArchitecturalPane', () => {
     );
   });
 
-  it('reserves floating shadows and recessed surfaces for intentional elevations', () => {
-    const { rerender } = render(
-      <ArchitecturalPane data-testid="pane" elevation="modal" surface="well" />
+  it('merges className overrides and forwards standard div props', () => {
+    render(
+      <ArchitecturalPane
+        id="reception-pane"
+        role="region"
+        aria-label="Thông tin điểm tiếp nhận"
+        data-testid="pane"
+        className="bg-nt-well print:hidden"
+      />
     );
 
     const pane = screen.getByTestId('pane');
-    expect(pane.className).toContain('shadow-nt-modal');
+    expect(pane).toHaveAttribute('id', 'reception-pane');
+    expect(pane).toHaveAttribute('role', 'region');
+    expect(pane).toHaveAttribute('aria-label', 'Thông tin điểm tiếp nhận');
     expect(pane.className).toContain('bg-nt-well');
-
-    rerender(<ArchitecturalPane data-testid="pane" elevation="calling" />);
-    expect(screen.getByTestId('pane').className).toContain('shadow-nt-calling');
-
-    rerender(<ArchitecturalPane data-testid="pane" elevation="popover" />);
-    expect(screen.getByTestId('pane').className).toContain('shadow-nt-popover');
+    expect(pane.className).not.toContain('bg-nt-surface');
+    expect(pane.className).toContain('print:hidden');
+    expect(pane.className).toContain('rounded-nt-pane');
+    expect(pane.className).toContain('shadow-none');
   });
 });
