@@ -5,6 +5,21 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import { PlatformOverviewScreen } from './platform-overview-screen';
 
+let chartCanvasRenderCount = 0;
+
+jest.mock('@/features/shared/admin-chart-primitives', () => {
+  const actual = jest.requireActual<typeof import('@/features/shared/admin-chart-primitives')>(
+    '@/features/shared/admin-chart-primitives'
+  );
+  return {
+    ...actual,
+    AdminChartCanvas: (props: Parameters<typeof actual.AdminChartCanvas>[0]) => {
+      chartCanvasRenderCount += 1;
+      return actual.AdminChartCanvas(props);
+    },
+  };
+});
+
 function renderOverview() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -50,6 +65,7 @@ function makeOverviewResponse(overrides: Record<string, unknown> = {}) {
 
 describe('PlatformOverviewScreen', () => {
   beforeEach(() => {
+    chartCanvasRenderCount = 0;
     jest.useFakeTimers();
   });
 
@@ -242,24 +258,50 @@ describe('PlatformOverviewScreen', () => {
     expect(countdown).toHaveTextContent('Làm mới sau 55s');
     expect(fetchSpy).toHaveBeenCalledTimes(callsWhilePaused);
 
-    // Resume auto-refresh
+    // Resume auto-refresh -> starts a fresh 60s React Query polling cycle
     fireEvent.click(pauseButton);
     expect(pauseButton).toHaveAttribute('aria-pressed', 'false');
     expect(pauseButton).toHaveAccessibleName('Tạm dừng tự động làm mới');
+    expect(document.querySelector('[data-refresh-countdown="true"]')).toHaveTextContent(
+      'Làm mới sau 60s'
+    );
     act(() => {
       jest.advanceTimersByTime(300);
     });
     expect(politeRegion).toHaveTextContent(
-      'Đã tiếp tục tự động làm mới dữ liệu tổng quan sau 55 giây.'
+      'Đã tiếp tục tự động làm mới dữ liệu tổng quan sau 60 giây.'
     );
 
-    // Remaining 55s elapses and triggers refetch
+    // Fresh 60s cycle elapses and triggers refetch
     act(() => {
-      jest.advanceTimersByTime(55_000);
+      jest.advanceTimersByTime(60_000);
     });
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledTimes(callsWhilePaused + 1);
     });
+  });
+
+  it('does not re-render chart elements on 1-second countdown ticks', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(makeOverviewResponse());
+
+    renderOverview();
+
+    await waitFor(() => {
+      expect(screen.getByText('1250')).toBeInTheDocument();
+    });
+
+    const countdown = document.querySelector('[data-refresh-countdown="true"]');
+    expect(countdown).toHaveTextContent('Làm mới sau 60s');
+
+    const chartRendersBeforeTicks = chartCanvasRenderCount;
+    expect(chartRendersBeforeTicks).toBeGreaterThan(0);
+
+    act(() => {
+      jest.advanceTimersByTime(5_000);
+    });
+
+    expect(countdown).toHaveTextContent('Làm mới sau 55s');
+    expect(chartCanvasRenderCount).toBe(chartRendersBeforeTicks);
   });
 
   it('shows accessible tooltips on line chart via keyboard navigation, dismisses on Escape, and suppresses when table expands', async () => {

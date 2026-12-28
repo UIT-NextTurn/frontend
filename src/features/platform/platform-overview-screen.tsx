@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Pause, Play, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsInteger, useQueryState } from 'nuqs';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CartesianGrid,
   Cell,
@@ -183,6 +183,37 @@ async function fetchPlatformOverview(
   return payload.data;
 }
 
+function OverviewRefreshCountdown({ isPaused }: { isPaused: boolean }) {
+  const [secondsRemaining, setSecondsRemaining] = useState(OVERVIEW_REFRESH_INTERVAL_SECONDS);
+
+  useEffect(() => {
+    if (isPaused) {
+      return;
+    }
+
+    const tick = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+
+      setSecondsRemaining((current) =>
+        current <= 1 ? OVERVIEW_REFRESH_INTERVAL_SECONDS : current - 1
+      );
+    }, 1_000);
+
+    return () => window.clearInterval(tick);
+  }, [isPaused]);
+
+  return (
+    <span
+      data-refresh-countdown="true"
+      className="font-mono font-tabular rounded-nt-control border border-nt-rule bg-nt-platform-surface px-3 py-1.5 text-xs font-medium text-nt-ink-muted"
+    >
+      Làm mới sau {secondsRemaining}s
+    </span>
+  );
+}
+
 /**
  * Platform Overview dashboard (`/admin`).
  * Uses `useQuery(['platform', 'overview', days])` so mutations on
@@ -205,11 +236,11 @@ export function PlatformOverviewScreen() {
 
   const { announce } = useLiveAnnouncer();
   const [isAutoRefreshPaused, setIsAutoRefreshPaused] = useState(false);
-  const [secondsRemaining, setSecondsRemaining] = useState(OVERVIEW_REFRESH_INTERVAL_SECONDS);
-  const secondsRef = useRef(OVERVIEW_REFRESH_INTERVAL_SECONDS);
+  const [resumeCycle, setResumeCycle] = useState(0);
 
   const {
     data: overview = null,
+    dataUpdatedAt,
     isFetching,
     error,
     refetch,
@@ -217,48 +248,27 @@ export function PlatformOverviewScreen() {
     queryKey: ['platform', 'overview', days],
     queryFn: ({ signal }) => fetchPlatformOverview(days, signal),
     retry: false,
+    refetchInterval: isAutoRefreshPaused ? false : OVERVIEW_REFRESH_INTERVAL_SECONDS * 1_000,
+    refetchIntervalInBackground: false,
   });
 
   const errorMessage = error ? error.message : null;
 
-  // 60-second visible-tab countdown and auto-refresh (pauses when tab is hidden or user pauses).
-  useEffect(() => {
-    if (isAutoRefreshPaused) {
-      return;
-    }
-
-    const tick = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-        return;
-      }
-
-      if (secondsRef.current <= 1) {
-        secondsRef.current = OVERVIEW_REFRESH_INTERVAL_SECONDS;
-        setSecondsRemaining(OVERVIEW_REFRESH_INTERVAL_SECONDS);
-        void refetch();
-      } else {
-        secondsRef.current -= 1;
-        setSecondsRemaining(secondsRef.current);
-      }
-    }, 1_000);
-
-    return () => window.clearInterval(tick);
-  }, [isAutoRefreshPaused, refetch]);
-
   const handleToggleAutoRefresh = () => {
     const nextPaused = !isAutoRefreshPaused;
     setIsAutoRefreshPaused(nextPaused);
+    if (!nextPaused) {
+      setResumeCycle((current) => current + 1);
+    }
     announce(
       nextPaused
         ? 'Đã tạm dừng tự động làm mới dữ liệu tổng quan.'
-        : `Đã tiếp tục tự động làm mới dữ liệu tổng quan sau ${secondsRef.current} giây.`,
+        : `Đã tiếp tục tự động làm mới dữ liệu tổng quan sau ${OVERVIEW_REFRESH_INTERVAL_SECONDS} giây.`,
       'polite'
     );
   };
 
   const handleManualRefresh = () => {
-    secondsRef.current = OVERVIEW_REFRESH_INTERVAL_SECONDS;
-    setSecondsRemaining(OVERVIEW_REFRESH_INTERVAL_SECONDS);
     void refetch();
   };
 
@@ -266,8 +276,6 @@ export function PlatformOverviewScreen() {
     if (option === days) {
       return;
     }
-    secondsRef.current = OVERVIEW_REFRESH_INTERVAL_SECONDS;
-    setSecondsRemaining(OVERVIEW_REFRESH_INTERVAL_SECONDS);
     void setRawDays(option);
   };
 
@@ -370,12 +378,10 @@ export function PlatformOverviewScreen() {
             ))}
           </div>
 
-          <span
-            data-refresh-countdown="true"
-            className="font-mono font-tabular rounded-nt-control border border-nt-rule bg-nt-platform-surface px-3 py-1.5 text-xs font-medium text-nt-ink-muted"
-          >
-            Làm mới sau {secondsRemaining}s
-          </span>
+          <OverviewRefreshCountdown
+            key={`${dataUpdatedAt}-${resumeCycle}`}
+            isPaused={isAutoRefreshPaused}
+          />
 
           <Button
             type="button"
