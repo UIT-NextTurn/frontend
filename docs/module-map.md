@@ -132,7 +132,7 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 ## Feature Modules (`src/features/lobby/`, `src/features/tickets/`, & `src/features/check-in/`)
 
 - `src/features/lobby/`: `use-lobby-stream.ts`, `lobby-display-snapshot.ts`, `lobby-board-logic.ts` (4-card paging, newest-first calling, oldest-first serving), `lobby-chime.ts` (Web Audio unlock gate, 1.5-second coalescing, `lastEventId` ledger), and `lobby-display-board.tsx`.
-- `src/features/tickets/`: `use-public-ticket-stream.ts`, `public-ticket-connection-status.tsx`, `public-ticket-snapshot.ts`, `perforated-ticket-view.tsx`, and `ticket-recovery-screen.tsx`.
+- `src/features/tickets/`: `use-public-ticket-stream.ts`, `public-ticket-snapshot.ts`, `perforated-ticket-view.tsx`, and `ticket-recovery-screen.tsx`.
 - `src/features/check-in/`: `check-in.types.ts`, `check-in-draft.ts` (`sessionStorage` draft persistence keyed by `receptionPointId`), `check-in-recovery-views.tsx`, `appointment-check-in-tab.tsx`, `walk-in-check-in-tab.tsx`, and `check-in-landing-shell.tsx`.
 
 ## Feature Modules (`src/features/platform/`)

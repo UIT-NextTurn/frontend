@@ -1,12 +1,12 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 
+import { SseConnectionStatus } from '@/components/ui/sse-connection-status';
 import type { PublicTicketSnapshot, PublicTicketStatus } from '@/lib/sse/public-ticket';
 import {
   createMockEventSourceHarness,
   type MockEventSourceHarness,
 } from '@test-support/mock-event-source';
 
-import { PublicTicketConnectionStatus } from './public-ticket-connection-status';
 import { usePublicTicketStream } from './use-public-ticket-stream';
 
 const TENANT_CODE = 'shop-b';
@@ -451,7 +451,7 @@ describe('usePublicTicketStream', () => {
         fetchSnapshot,
       });
 
-      return <PublicTicketConnectionStatus state={state} label={label} onRefresh={refresh} />;
+      return <SseConnectionStatus state={state} label={label} onRefresh={refresh} />;
     }
 
     render(<TicketStatusProbe />);
