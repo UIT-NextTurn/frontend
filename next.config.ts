@@ -16,7 +16,6 @@ import { createDevApiRewrites } from './src/lib/dev-api-rewrites';
 const nextConfig: NextConfig = {
   output: 'standalone',
   compress: false,
-  transpilePackages: ['nuqs'],
   async rewrites() {
     return createDevApiRewrites(process.env);
   },

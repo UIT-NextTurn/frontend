@@ -1,5 +1,7 @@
+import { CustomerAuthApiError } from '@/features/customer-auth/customer-otp-client';
 import {
   clearWidgetClosureToken,
+  getWidgetClosureToken,
   getWidgetLookupAttestation,
   setWidgetClosureToken,
 } from '@/features/widget/widget-session-closure';
@@ -427,5 +429,56 @@ describe('booking-client', () => {
       status: 429,
       retryAfterSeconds: 180,
     });
+  });
+
+  it('throws CustomerAuthApiError with SYS_001 on non-JSON verifyDelegatedBookingOtp responses and keeps widget closure token untouched', async () => {
+    clearWidgetClosureToken('pk-alpha');
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('<html>502 Bad Gateway</html>', { status: 502 }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            status: 'authenticated',
+            session: {
+              tenantCode: 'pk-alpha',
+              ledgerScope: 'scope-recipient-1',
+              verifiedEmail: 'ban@example.vn',
+              source: 'otp',
+              issuedAt: '2026-12-12T08:00:00.000Z',
+              expiresAt: '2026-12-12T08:15:00.000Z',
+            },
+            ephemeralToken: 'should-not-be-stored',
+          },
+        })
+      );
+
+    let caught: unknown;
+    try {
+      await verifyDelegatedBookingOtp({
+        tenantCode: 'pk-alpha',
+        email: 'ban@example.vn',
+        otp: '123456',
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(CustomerAuthApiError);
+    expect(caught).toMatchObject({
+      status: 502,
+      errorCode: 'SYS_001',
+    });
+
+    const session = await verifyDelegatedBookingOtp({
+      tenantCode: 'pk-alpha',
+      email: 'ban@example.vn',
+      otp: '123456',
+    });
+    expect(session.verifiedEmail).toBe('ban@example.vn');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(getWidgetClosureToken('pk-alpha')).toBeNull();
   });
 });

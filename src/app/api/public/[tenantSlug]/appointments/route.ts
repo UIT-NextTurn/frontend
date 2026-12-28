@@ -1,4 +1,3 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import {
@@ -20,8 +19,10 @@ import {
   toPublicBookingContactSession,
 } from '@/lib/auth/booking-contact-assertion';
 import {
+  applyCustomerSessionUpdate,
   getServerCustomerSessionForTenant,
-  setCustomerClaimedPhone,
+  prepareCustomerClaimedPhoneUpdate,
+  type PreparedCustomerSessionUpdate,
   toPublicCustomerSession,
 } from '@/lib/auth/customer-session';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
@@ -268,13 +269,14 @@ export async function POST(
 
   const bookedFor = isDelegated ? 'other' : 'self';
   const summary = buildCreatedAppointmentSummary(parsedCreated.data.data, bookedFor);
-  const cookieStaging = new NextResponse(null);
 
   let responseSession;
   let lookupAttestationToken: string | undefined;
+  let preparedPhoneUpdate: PreparedCustomerSessionUpdate | null = null;
+  let shouldClearDelegatedAssertion = false;
   if (isDelegated && delegatedAssertion) {
     markBookingContactAssertionConsumed(delegatedAssertion);
-    clearBookingContactAssertion(cookieStaging, tenantCode);
+    shouldClearDelegatedAssertion = true;
     responseSession = toPublicBookingContactSession(delegatedAssertion);
   } else if (widgetSession) {
     responseSession = toPublicWidgetCustomerSession(widgetSession, {
@@ -291,17 +293,17 @@ export async function POST(
       secretConfig
     );
   } else if (sessionLookup.status === 'authenticated') {
-    const updatedSession =
-      (await setCustomerClaimedPhone(
-        cookieStaging,
-        sessionLookup.store,
-        tenantCode,
-        input.customerPhone,
-        {
-          secretConfig,
-        }
-      )) ?? sessionLookup.session;
-    responseSession = toPublicCustomerSession(updatedSession);
+    preparedPhoneUpdate = await prepareCustomerClaimedPhoneUpdate(
+      sessionLookup.store,
+      tenantCode,
+      input.customerPhone,
+      {
+        secretConfig,
+      }
+    );
+    responseSession = toPublicCustomerSession(
+      preparedPhoneUpdate?.session ?? sessionLookup.session
+    );
   } else {
     return buildBffErrorResponse(
       401,
@@ -309,13 +311,6 @@ export async function POST(
       'Vui lòng xác minh email trước khi đặt lịch hẹn.'
     );
   }
-
-  await issueLookupAttestation(cookieStaging, {
-    tenantCode,
-    appointmentCode: parsedCreated.data.data.appointmentCode,
-    customerPhone: parsedCreated.data.data.customerPhone,
-    secretConfig,
-  });
 
   const response = buildPublicJsonResponse(
     {
@@ -326,9 +321,18 @@ export async function POST(
     201
   );
 
-  for (const setCookieHeader of cookieStaging.headers.getSetCookie()) {
-    response.headers.append('Set-Cookie', setCookieHeader);
+  if (shouldClearDelegatedAssertion) {
+    clearBookingContactAssertion(response, tenantCode);
+  } else if (preparedPhoneUpdate) {
+    applyCustomerSessionUpdate(response, preparedPhoneUpdate);
   }
+
+  await issueLookupAttestation(response, {
+    tenantCode,
+    appointmentCode: parsedCreated.data.data.appointmentCode,
+    customerPhone: parsedCreated.data.data.customerPhone,
+    secretConfig,
+  });
 
   return response;
 }

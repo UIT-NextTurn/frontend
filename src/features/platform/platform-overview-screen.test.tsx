@@ -74,8 +74,8 @@ describe('PlatformOverviewScreen', () => {
     expect(document.querySelector('[data-legend-status="REJECTED"]')).toBeNull();
 
     const pendingSlice = document.querySelector('[data-donut-slice="PENDING_APPROVAL"]');
-    expect(pendingSlice).toHaveClass('stroke-nt-amber-ink');
-    expect(pendingSlice).not.toHaveClass('stroke-nt-amber-border');
+    expect(pendingSlice).toHaveAttribute('fill', 'var(--nt-amber-ink)');
+    expect(pendingSlice).not.toHaveAttribute('fill', 'var(--nt-amber-border)');
 
     const pendingLegendDot = document.querySelector(
       '[data-legend-status="PENDING_APPROVAL"] .rounded-full'
@@ -163,13 +163,16 @@ describe('PlatformOverviewScreen', () => {
       expect(screen.getByText('1250')).toBeInTheDocument();
     });
 
-    const issuedLine = document.querySelector('[data-series-line="issued"]');
-    const completedLine = document.querySelector('[data-series-line="completed"]');
-    const noShowLine = document.querySelector('[data-series-line="no-show"]');
+    const trafficChart = screen.getByTestId('platform-traffic-chart');
+    const lineCurves = Array.from(trafficChart.querySelectorAll('.recharts-line-curve'));
+    expect(lineCurves).toHaveLength(3);
+    expect(lineCurves[0]).not.toHaveAttribute('stroke-dasharray');
+    expect(lineCurves[1]).toHaveAttribute('stroke-dasharray', '6 4');
+    expect(lineCurves[2]).toHaveAttribute('stroke-dasharray', '2 3');
 
-    expect(issuedLine).not.toHaveAttribute('stroke-dasharray');
-    expect(completedLine).toHaveAttribute('stroke-dasharray', '6 4');
-    expect(noShowLine).toHaveAttribute('stroke-dasharray', '2 3');
+    expect(
+      trafficChart.querySelectorAll('.recharts-yAxis .recharts-cartesian-axis-tick').length
+    ).toBeGreaterThan(0);
 
     expect(document.querySelectorAll('circle[data-series-marker="issued"]').length).toBeGreaterThan(
       0
@@ -259,7 +262,7 @@ describe('PlatformOverviewScreen', () => {
     });
   });
 
-  it('shows accessible tooltips on line chart date columns via hover, keyboard focus, and Escape dismissal', async () => {
+  it('shows accessible tooltips on line chart via keyboard navigation, dismisses on Escape, and suppresses when table expands', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(makeOverviewResponse());
 
     renderOverview();
@@ -268,12 +271,15 @@ describe('PlatformOverviewScreen', () => {
       expect(screen.getByText('1250')).toBeInTheDocument();
     });
 
-    const hitTarget = document.querySelector('[data-series-hit-target="2026-12-17"]');
-    expect(hitTarget).not.toBeNull();
-    expect(hitTarget).toHaveAttribute('tabindex', '0');
+    const trafficChart = screen.getByTestId('platform-traffic-chart');
+    const focusableSurface = trafficChart.querySelector('.recharts-surface[tabindex="0"]');
+    expect(focusableSurface).not.toBeNull();
 
-    // Hover opens the shared ChartTooltip with reportDate and all three counts
-    fireEvent.mouseEnter(hitTarget!);
+    // Navigate via Recharts accessibilityLayer to the last date (2026-12-17)
+    fireEvent.focus(focusableSurface!);
+    for (let step = 0; step < 7; step += 1) {
+      fireEvent.keyDown(focusableSurface!, { key: 'ArrowRight' });
+    }
     const tooltip = screen.getByTestId('traffic-chart-tooltip');
     expect(tooltip).toHaveAttribute('role', 'tooltip');
     expect(tooltip).toHaveTextContent('2026-12-17');
@@ -283,21 +289,23 @@ describe('PlatformOverviewScreen', () => {
     expect(tooltip).toHaveTextContent('290');
     expect(tooltip).toHaveTextContent('Vắng mặt');
     expect(tooltip).toHaveTextContent('12');
-    expect(hitTarget).toHaveAttribute('aria-describedby', tooltip.id);
 
     // Escape dismisses the tooltip
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('traffic-chart-tooltip')).not.toBeInTheDocument();
 
-    // Keyboard focus re-opens and blur closes
-    fireEvent.focus(hitTarget!);
-    expect(screen.getByTestId('traffic-chart-tooltip')).toHaveTextContent('2026-12-17');
+    // Subsequent ArrowLeft re-opens tooltip
+    fireEvent.keyDown(focusableSurface!, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('traffic-chart-tooltip')).toBeInTheDocument();
 
-    fireEvent.blur(hitTarget!);
+    // Expanding data table hides chart subtree and suppresses tooltip
+    const toggleButtons = screen.getAllByRole('button', { name: 'Xem bảng dữ liệu' });
+    fireEvent.click(toggleButtons[0]);
+    expect(trafficChart).toHaveAttribute('aria-hidden', 'true');
     expect(screen.queryByTestId('traffic-chart-tooltip')).not.toBeInTheDocument();
   });
 
-  it('shows accessible tooltips on tenant status donut slices with label, count, and share percentage', async () => {
+  it('shows accessible tooltips and semantic data table for tenant status donut slices', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(makeOverviewResponse());
 
     renderOverview();
@@ -306,31 +314,26 @@ describe('PlatformOverviewScreen', () => {
       expect(screen.getByText('1250')).toBeInTheDocument();
     });
 
+    const donutTable = screen.getByRole('table', {
+      name: 'Bảng dữ liệu: Biểu đồ trạng thái cơ sở',
+    });
+    expect(donutTable).toHaveTextContent('Hoạt động');
+    expect(donutTable).toHaveTextContent('62.5%');
+    expect(donutTable).toHaveTextContent('Chờ phê duyệt');
+    expect(donutTable).toHaveTextContent('25%');
+
     const activeSlice = document.querySelector('[data-donut-slice="ACTIVE"]');
     expect(activeSlice).not.toBeNull();
-    expect(activeSlice).toHaveAttribute('tabindex', '0');
 
     // Hover shows ACTIVE label, count (5), and share (5 / 8 = 62.5%)
-    fireEvent.mouseEnter(activeSlice!);
+    fireEvent.mouseOver(activeSlice!);
     const tooltip = screen.getByTestId('donut-chart-tooltip');
     expect(tooltip).toHaveAttribute('role', 'tooltip');
     expect(tooltip).toHaveTextContent('Hoạt động');
     expect(tooltip).toHaveTextContent('5 cơ sở (62.5%)');
-    expect(activeSlice).toHaveAttribute('aria-describedby', tooltip.id);
 
     // Escape dismisses tooltip
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByTestId('donut-chart-tooltip')).not.toBeInTheDocument();
-
-    // Keyboard focus on PENDING_APPROVAL slice shows 2 cơ sở (25%)
-    const pendingSlice = document.querySelector('[data-donut-slice="PENDING_APPROVAL"]');
-    expect(pendingSlice).not.toBeNull();
-    fireEvent.focus(pendingSlice!);
-    const pendingTooltip = screen.getByTestId('donut-chart-tooltip');
-    expect(pendingTooltip).toHaveTextContent('Chờ phê duyệt');
-    expect(pendingTooltip).toHaveTextContent('2 cơ sở (25%)');
-
-    fireEvent.blur(pendingSlice!);
     expect(screen.queryByTestId('donut-chart-tooltip')).not.toBeInTheDocument();
   });
 

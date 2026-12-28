@@ -1,7 +1,5 @@
 'use client';
 
-import { useId } from 'react';
-
 import { DataTable, DataTableCaption, DataTableHead } from '@/components/ui/data-table';
 import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { ScrollableRegion } from '@/components/ui/scrollable-region';
@@ -206,8 +204,6 @@ export function CancellationsTab({
   onRetry,
   isRetrying,
 }: CancellationsTabProps) {
-  const legendId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-
   if (errorMessage) {
     return (
       <QueryErrorBanner
@@ -250,82 +246,6 @@ export function CancellationsTab({
           <div className="mt-4">
             <HourlyTrafficChart points={hourlyPoints} />
           </div>
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-nt-ink-muted">
-            <li className="flex items-center gap-1.5">
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                <rect
-                  x="0.5"
-                  y="0.5"
-                  width="11"
-                  height="11"
-                  rx="2"
-                  className="fill-nt-brand stroke-nt-brand"
-                  strokeWidth="1"
-                />
-              </svg>
-              Hoàn thành
-            </li>
-            <li className="flex items-center gap-1.5">
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                <defs>
-                  <pattern
-                    id={`legend-noshow-${legendId}`}
-                    patternUnits="userSpaceOnUse"
-                    width="5"
-                    height="5"
-                    patternTransform="rotate(45)"
-                  >
-                    <rect width="5" height="5" className="fill-nt-crimson-ink" />
-                    <line
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="5"
-                      className="stroke-nt-surface"
-                      strokeWidth="1.8"
-                    />
-                  </pattern>
-                </defs>
-                <rect
-                  x="0.5"
-                  y="0.5"
-                  width="11"
-                  height="11"
-                  rx="2"
-                  fill={`url(#legend-noshow-${legendId})`}
-                  className="stroke-nt-crimson-ink"
-                  strokeWidth="1"
-                />
-              </svg>
-              Vắng mặt
-            </li>
-            <li className="flex items-center gap-1.5">
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                <defs>
-                  <pattern
-                    id={`legend-other-${legendId}`}
-                    patternUnits="userSpaceOnUse"
-                    width="5"
-                    height="5"
-                  >
-                    <rect width="5" height="5" className="fill-nt-ink-subtle" />
-                    <circle cx="2.5" cy="2.5" r="1" className="fill-nt-surface" />
-                  </pattern>
-                </defs>
-                <rect
-                  x="0.5"
-                  y="0.5"
-                  width="11"
-                  height="11"
-                  rx="2"
-                  fill={`url(#legend-other-${legendId})`}
-                  className="stroke-nt-ink-subtle"
-                  strokeWidth="1"
-                />
-              </svg>
-              Khác
-            </li>
-          </ul>
         </section>
 
         <section className="rounded-nt-pane border border-nt-rule bg-nt-surface p-5">

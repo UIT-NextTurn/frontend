@@ -43,8 +43,8 @@ describe('customer-ledger (nt.ledger.v1)', () => {
   });
 
   afterEach(() => {
-    window.localStorage.clear();
     jest.restoreAllMocks();
+    window.localStorage.clear();
   });
 
   it('stores entries under nt.ledger.v1 partitioned by ledgerScope with strictly 8 allowed fields', () => {
@@ -182,24 +182,31 @@ describe('customer-ledger (nt.ledger.v1)', () => {
     expect(readLedgerEntries('')).toEqual([]);
     expect(recordLedgerEntry('', makeEntry())).toEqual([]);
 
-    const throwingStorage: Storage = {
-      length: 0,
-      clear: () => {},
-      getItem: () => {
-        throw new Error('blocked');
-      },
-      key: () => null,
-      removeItem: () => {
-        throw new Error('blocked');
-      },
-      setItem: () => {
-        throw new Error('quota exceeded');
-      },
-    };
+    const getItemSpy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    const setItemSpy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    const removeItemSpy = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
 
-    expect(readLedgerEntries('scope-a', { storage: throwingStorage })).toEqual([]);
-    expect(recordLedgerEntry('scope-a', makeEntry(), { storage: throwingStorage })).toEqual([]);
-    expect(() => clearAllCustomerLedger({ storage: throwingStorage })).not.toThrow();
+    expect(readLedgerEntries('scope-a')).toEqual([]);
+    expect(recordLedgerEntry('scope-a', makeEntry())).toEqual([]);
+    expect(() => clearAllCustomerLedger()).not.toThrow();
+
+    getItemSpy.mockRestore();
+    setItemSpy.mockRestore();
+    removeItemSpy.mockRestore();
+
+    jest.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+
+    expect(readLedgerEntries('scope-a')).toEqual([]);
+    expect(recordLedgerEntry('scope-a', makeEntry())).toEqual([]);
+    expect(() => clearAllCustomerLedger()).not.toThrow();
   });
 
   describe('syncVerifiedAppointmentToLedger', () => {

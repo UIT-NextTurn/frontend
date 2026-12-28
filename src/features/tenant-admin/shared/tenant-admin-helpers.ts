@@ -6,6 +6,12 @@ import {
 } from '@/features/tenant-admin/tenant-admin-api';
 import type { PaginatedResult } from '@/lib/bff/pagination';
 
+export const NUQS_OPTIONS: Options = {
+  history: 'replace',
+  shallow: true,
+  clearOnDefault: true,
+};
+
 export interface TenantFilterOption {
   value: string;
   label: string;
@@ -18,12 +24,6 @@ export const SELECT_CLASSNAME = 'h-11 min-h-0 w-auto px-3 py-0';
 
 export const BADGE_CLASSNAME =
   'inline-flex items-center rounded-nt-control border px-2 py-0.5 text-xs font-semibold leading-[1.45] whitespace-nowrap';
-
-export const NUQS_OPTIONS: Options = {
-  history: 'replace',
-  shallow: true,
-  clearOnDefault: true,
-};
 
 export function clampPercentage(value: number): number {
   if (!Number.isFinite(value)) {
@@ -83,17 +83,4 @@ export async function fetchAllPaginatedOptions<T>(
  */
 export function formatFilterOptionLabel(label: string, status: string): string {
   return status === 'ACTIVE' ? label : `${label}${INACTIVE_OPTION_LABEL_SUFFIX}`;
-}
-
-export function buildUrlStatePatch<
-  TKeys extends string,
-  TState extends { [Key in TKeys]: string | null },
->(keys: ReadonlyArray<TKeys>, raw: TState, desired: TState): Partial<TState> {
-  const patch: Partial<TState> = {};
-  for (const key of keys) {
-    if ((raw[key] ?? null) !== desired[key]) {
-      patch[key] = desired[key];
-    }
-  }
-  return patch;
 }

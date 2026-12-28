@@ -2,7 +2,7 @@ import 'server-only';
 
 import { headers } from 'next/headers';
 
-import { resolveExpectedOriginFromHeaders } from '@/lib/bff/expected-origin';
+import { resolveOriginFromHeaders } from '@/lib/bff/request-origin';
 import { getWidgetTenantPublicConfig } from '@/lib/widget/widget-config';
 
 const DEFAULT_FALLBACK_ORIGIN = 'http://localhost:3000';
@@ -42,7 +42,7 @@ export function buildWidgetIframeSnippet(platformOrigin: string, tenantSlug: str
  */
 export async function loadTenantWidgetSetup(tenantSlug: string): Promise<TenantWidgetSetupData> {
   const headerStore = await headers();
-  const platformOrigin = resolveExpectedOriginFromHeaders(headerStore) ?? DEFAULT_FALLBACK_ORIGIN;
+  const platformOrigin = resolveOriginFromHeaders(headerStore) ?? DEFAULT_FALLBACK_ORIGIN;
   const publicConfig = getWidgetTenantPublicConfig(tenantSlug);
 
   return {

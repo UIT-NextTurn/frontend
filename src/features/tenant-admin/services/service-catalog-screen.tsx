@@ -3,8 +3,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { useEffect, useMemo, useState } from 'react';
+import { parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -34,37 +34,41 @@ import {
   type UpdateServicePayload,
   updateServiceSchema,
 } from '@/features/tenant-admin/services/service-catalog.schema';
+import { NUQS_OPTIONS } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
-import {
-  DEFAULT_PAGE_SIZE,
-  normalizePageNumber,
-  normalizePageSize,
-  type PageSize,
-  type PaginatedResult,
-} from '@/lib/bff/pagination';
-import { sanitizeSort, SERVICE_SORT_CONFIG, type SortDirection } from '@/lib/bff/sort';
+import type { PaginatedResult } from '@/lib/bff/pagination';
+import type { SortDirection } from '@/lib/bff/sort';
 import { formatVnd } from '@/lib/format/vnd';
+import {
+  SEARCH_DEBOUNCE_LIMIT,
+  parseAsPage,
+  parseAsPageSize,
+  parseAsSortDirection,
+  parseAsTrimmedString,
+  useCanonicalizeQueryState,
+} from '@/lib/nuqs/admin-parsers';
 
 const SERVICE_STATUS_FILTER = ['ACTIVE', 'INACTIVE'] as const;
-type ServiceSortField =
-  'serviceCode' | 'serviceName' | 'standardDuration' | 'price' | 'status' | 'createdAt';
+const SERVICE_SORT_FIELDS = [
+  'serviceCode',
+  'serviceName',
+  'standardDuration',
+  'price',
+  'status',
+  'createdAt',
+] as const;
+type ServiceSortField = (typeof SERVICE_SORT_FIELDS)[number];
 
 const serviceQueryParsers = {
-  keyword: parseAsString.withDefault(''),
+  keyword: parseAsTrimmedString.withDefault(''),
   status: parseAsStringLiteral(SERVICE_STATUS_FILTER),
-  page: parseAsString,
-  size: parseAsString,
-  sort: parseAsString,
-  dir: parseAsString,
-};
-
-const NUQS_OPTIONS = {
-  history: 'replace' as const,
-  shallow: true,
-  clearOnDefault: true,
+  page: parseAsPage,
+  size: parseAsPageSize,
+  sort: parseAsStringLiteral(SERVICE_SORT_FIELDS).withDefault('serviceCode'),
+  dir: parseAsSortDirection.withDefault('asc'),
 };
 
 export interface ServiceCatalogScreenProps {
@@ -77,80 +81,40 @@ export interface ServiceCatalogScreenProps {
 export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) {
   const queryClient = useQueryClient();
   const [urlState, setUrlState] = useQueryStates(serviceQueryParsers, NUQS_OPTIONS);
+  const [settledKeyword, setSettledKeyword] = useState(urlState.keyword);
 
-  const normalizedPage = normalizePageNumber(urlState.page);
-  const normalizedSize: PageSize = normalizePageSize(urlState.size);
-  const sanitizedSort = useMemo(
-    () =>
-      sanitizeSort({ sort: urlState.sort, dir: urlState.dir }, SERVICE_SORT_CONFIG) ?? {
-        sort: 'serviceCode',
-        direction: 'asc' as SortDirection,
-      },
-    [urlState.sort, urlState.dir]
+  const canonicalState = useMemo(
+    () => ({ ...urlState, keyword: settledKeyword }),
+    [urlState, settledKeyword]
   );
+  useCanonicalizeQueryState(serviceQueryParsers, canonicalState, setUrlState);
 
-  // Silent URL normalization when raw page/size/sort/dir params are invalid or out-of-range.
-  useEffect(() => {
-    const pageDirty = urlState.page !== null && urlState.page !== String(normalizedPage);
-    const sizeDirty = urlState.size !== null && urlState.size !== String(normalizedSize);
-    const sortDirty = urlState.sort !== null && urlState.sort !== sanitizedSort.sort;
-    const dirDirty = urlState.dir !== null && urlState.dir !== sanitizedSort.direction;
-    if (pageDirty || sizeDirty || sortDirty || dirDirty) {
-      void setUrlState({
-        page: normalizedPage === 1 ? null : String(normalizedPage),
-        size: normalizedSize === DEFAULT_PAGE_SIZE ? null : String(normalizedSize),
-        sort: sanitizedSort.sort === 'serviceCode' ? null : sanitizedSort.sort,
-        dir: sanitizedSort.direction === 'asc' ? null : sanitizedSort.direction,
+  const handleKeywordChange = useCallback(
+    (nextValue: string) => {
+      void setUrlState(
+        { keyword: nextValue, page: 1 },
+        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
+      ).then((searchParams) => {
+        setSettledKeyword(parseAsTrimmedString.parse(searchParams.get('keyword') ?? '') ?? '');
       });
-    }
-  }, [
-    urlState.page,
-    urlState.size,
-    urlState.sort,
-    urlState.dir,
-    normalizedPage,
-    normalizedSize,
-    sanitizedSort,
-    setUrlState,
-  ]);
-
-  const [searchInput, setSearchInput] = useState(urlState.keyword);
-
-  useEffect(() => {
-    setSearchInput(urlState.keyword);
-  }, [urlState.keyword]);
-
-  // 300ms debounced keyword synchronization; resets page=1 on change.
-  useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed === urlState.keyword) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      void setUrlState({
-        keyword: trimmed || null,
-        page: null,
-      });
-    }, 300);
-
-    return () => window.clearTimeout(timer);
-  }, [searchInput, urlState.keyword, setUrlState]);
+    },
+    [setUrlState]
+  );
 
   const queryParams = useMemo(() => {
     const params = new URLSearchParams();
-    params.set('page', String(normalizedPage));
-    params.set('size', String(normalizedSize));
-    params.set('sort', sanitizedSort.sort);
-    params.set('dir', sanitizedSort.direction);
-    if (urlState.keyword) {
-      params.set('keyword', urlState.keyword);
+    params.set('page', String(urlState.page));
+    params.set('size', String(urlState.size));
+    params.set('sort', urlState.sort);
+    params.set('dir', urlState.dir);
+    if (settledKeyword) {
+      params.set('keyword', settledKeyword);
     }
     if (urlState.status) {
       params.set('status', urlState.status);
     }
     return params.toString();
-  }, [normalizedPage, normalizedSize, sanitizedSort, urlState.keyword, urlState.status]);
+  }, [urlState.page, urlState.size, urlState.sort, urlState.dir, settledKeyword, urlState.status]);
 
   const servicesQuery = useQuery({
     queryKey: ['tenant-services', tenantSlug, queryParams],
@@ -164,12 +128,10 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
 
   // Clamp out-of-range page after load.
   useEffect(() => {
-    if (servicesQuery.data?.clamped && servicesQuery.data.page !== normalizedPage) {
-      void setUrlState({
-        page: servicesQuery.data.page === 1 ? null : String(servicesQuery.data.page),
-      });
+    if (servicesQuery.data?.clamped && servicesQuery.data.page !== urlState.page) {
+      void setUrlState({ page: servicesQuery.data.page });
     }
-  }, [servicesQuery.data, normalizedPage, setUrlState]);
+  }, [servicesQuery.data, urlState.page, setUrlState]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceItem | null>(null);
@@ -301,26 +263,26 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
 
   const handleSortToggle = (field: ServiceSortField) => {
     const nextDir: SortDirection =
-      sanitizedSort.sort === field && sanitizedSort.direction === 'asc' ? 'desc' : 'asc';
+      urlState.sort === field && urlState.dir === 'asc' ? 'desc' : 'asc';
     void setUrlState({
-      sort: field === 'serviceCode' && nextDir === 'asc' ? null : field,
-      dir: field === 'serviceCode' && nextDir === 'asc' ? null : nextDir,
-      page: null,
+      sort: field,
+      dir: nextDir,
+      page: 1,
     });
   };
 
   const getSortDirection = (field: ServiceSortField): DataTableSortDirection =>
-    sanitizedSort.sort === field ? sanitizedSort.direction : 'none';
+    urlState.sort === field ? urlState.dir : 'none';
 
   const items = servicesQuery.data?.items ?? [];
-  const hasActiveFilters = Boolean(urlState.keyword.trim() || urlState.status);
+  const hasActiveFilters = Boolean(settledKeyword || urlState.status);
 
   const handleResetFilters = () => {
-    setSearchInput('');
+    setSettledKeyword('');
     void setUrlState({
       keyword: null,
       status: null,
-      page: null,
+      page: 1,
     });
   };
 
@@ -354,8 +316,8 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
             <Input
               aria-label="Tìm kiếm dịch vụ"
               placeholder="Tìm theo mã hoặc tên dịch vụ…"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
+              value={urlState.keyword}
+              onChange={(event) => handleKeywordChange(event.target.value)}
               className="pl-9"
             />
           </div>
@@ -369,7 +331,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                 const value = event.target.value as ServiceStatus | '';
                 void setUrlState({
                   status: value === '' ? null : value,
-                  page: null,
+                  page: 1,
                 });
               }}
               className="h-11 min-h-0 w-auto px-3 py-0"
@@ -543,16 +505,14 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
           {servicesQuery.data && (
             <TablePagination
               page={servicesQuery.data.page}
-              size={normalizedSize}
+              size={urlState.size}
               totalElements={servicesQuery.data.totalElements}
               totalPages={servicesQuery.data.totalPages}
-              onPageChange={(nextPage) =>
-                void setUrlState({ page: nextPage === 1 ? null : String(nextPage) })
-              }
+              onPageChange={(nextPage) => void setUrlState({ page: nextPage })}
               onSizeChange={(nextSize) =>
                 void setUrlState({
-                  size: nextSize === DEFAULT_PAGE_SIZE ? null : String(nextSize),
-                  page: null,
+                  size: nextSize,
+                  page: 1,
                 })
               }
             />

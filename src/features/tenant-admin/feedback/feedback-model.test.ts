@@ -2,165 +2,27 @@ import {
   FEEDBACK_DATE_RANGE_ERROR_MESSAGE,
   buildFeedbackFilterQueryString,
   buildFeedbackListQueryString,
-  buildFeedbackUrlPatch,
   formatFeedbackComment,
   formatFeedbackTimestamp,
   getCriteriaTags,
   getFeedbackDateRangeError,
-  parseFeedbackFilterState,
   parseFeedbackQuery,
   type FeedbackFilterState,
-  type RawFeedbackUrlState,
 } from './feedback-model';
 
-const EMPTY_RAW: RawFeedbackUrlState = {
+const DEFAULT_FILTERS: FeedbackFilterState = {
   ratingScore: null,
-  negativeOnly: null,
+  negativeOnly: false,
   serviceId: null,
   providerId: null,
   fromDate: null,
   toDate: null,
-  page: null,
-  size: null,
+  page: 1,
+  size: 20,
 };
 
-describe('feedback URL state sanitization', () => {
-  it('defaults empty URL state to cleared filters, page 1, and size 20', () => {
-    expect(parseFeedbackFilterState(EMPTY_RAW)).toEqual({
-      ratingScore: null,
-      negativeOnly: false,
-      serviceId: null,
-      providerId: null,
-      fromDate: null,
-      toDate: null,
-      page: 1,
-      size: 20,
-    });
-  });
-
-  it('accepts canonical URL values and trims text filters', () => {
-    expect(
-      parseFeedbackFilterState({
-        ratingScore: ' 5 ',
-        negativeOnly: 'true',
-        serviceId: '  svc-1  ',
-        providerId: ' staff-1 ',
-        fromDate: ' 2026-12-01 ',
-        toDate: ' 2026-12-31 ',
-        page: '3',
-        size: '50',
-      })
-    ).toEqual({
-      ratingScore: 5,
-      negativeOnly: true,
-      serviceId: 'svc-1',
-      providerId: 'staff-1',
-      fromDate: '2026-12-01',
-      toDate: '2026-12-31',
-      page: 3,
-      size: 50,
-    });
-  });
-
-  it('rejects rating scores outside 1..5 and accepts only negativeOnly=true', () => {
-    for (const invalid of ['0', '6', '2.5', 'abc', '']) {
-      expect(
-        parseFeedbackFilterState({ ...EMPTY_RAW, ratingScore: invalid }).ratingScore
-      ).toBeNull();
-    }
-    expect(parseFeedbackFilterState({ ...EMPTY_RAW, negativeOnly: 'false' }).negativeOnly).toBe(
-      false
-    );
-    expect(parseFeedbackFilterState({ ...EMPTY_RAW, negativeOnly: 'TRUE' }).negativeOnly).toBe(
-      false
-    );
-    expect(parseFeedbackFilterState({ ...EMPTY_RAW, negativeOnly: 'true' }).negativeOnly).toBe(
-      true
-    );
-  });
-
-  it('normalizes page and size to the 1-based page and 20/50/100 allowlist', () => {
-    expect(parseFeedbackFilterState({ ...EMPTY_RAW, page: '0', size: '25' })).toMatchObject({
-      page: 1,
-      size: 20,
-    });
-    expect(parseFeedbackFilterState({ ...EMPTY_RAW, page: '2.9', size: '500' })).toMatchObject({
-      page: 2,
-      size: 100,
-    });
-    expect(parseFeedbackFilterState({ ...EMPTY_RAW, page: 'abc', size: '100' })).toMatchObject({
-      page: 1,
-      size: 100,
-    });
-  });
-
-  it('clears malformed dates and blank ids silently', () => {
-    expect(
-      parseFeedbackFilterState({
-        ...EMPTY_RAW,
-        serviceId: '   ',
-        providerId: '',
-        fromDate: '2026-02-30',
-        toDate: 'not-a-date',
-      })
-    ).toMatchObject({
-      serviceId: null,
-      providerId: null,
-      fromDate: null,
-      toDate: null,
-    });
-  });
-
-  it('builds a canonical URL patch that clears defaults and invalid values', () => {
-    const raw: RawFeedbackUrlState = {
-      ratingScore: ' 3 ',
-      negativeOnly: 'TRUE',
-      serviceId: ' svc-1 ',
-      providerId: ' ',
-      fromDate: '2026-12-01',
-      toDate: 'bad',
-      page: '1',
-      size: '20',
-    };
-    const state = parseFeedbackFilterState(raw);
-    expect(buildFeedbackUrlPatch(raw, state)).toEqual({
-      ratingScore: '3',
-      negativeOnly: null,
-      serviceId: 'svc-1',
-      providerId: null,
-      toDate: null,
-      page: null,
-      size: null,
-    });
-  });
-
-  it('returns an empty patch when URL state is already canonical', () => {
-    const raw: RawFeedbackUrlState = {
-      ratingScore: '3',
-      negativeOnly: 'true',
-      serviceId: 'svc-1',
-      providerId: 'staff-1',
-      fromDate: '2026-12-01',
-      toDate: '2026-12-31',
-      page: '2',
-      size: '50',
-    };
-    const state = parseFeedbackFilterState(raw);
-    expect(buildFeedbackUrlPatch(raw, state)).toEqual({});
-  });
-});
-
 describe('feedback date range validation', () => {
-  const base: FeedbackFilterState = {
-    ratingScore: null,
-    negativeOnly: false,
-    serviceId: null,
-    providerId: null,
-    fromDate: null,
-    toDate: null,
-    page: 1,
-    size: 20,
-  };
+  const base: FeedbackFilterState = DEFAULT_FILTERS;
 
   it('allows omitted dates and complete ordered ranges', () => {
     expect(getFeedbackDateRangeError(base)).toBeNull();
@@ -201,16 +63,14 @@ describe('feedback query string builders', () => {
     expect(buildFeedbackFilterQueryString(filters)).toBe(
       'ratingScore=4&negativeOnly=true&serviceId=svc-1&providerId=staff-1&fromDate=2026-12-01&toDate=2026-12-31'
     );
-    expect(buildFeedbackFilterQueryString(parseFeedbackFilterState(EMPTY_RAW))).toBe('');
+    expect(buildFeedbackFilterQueryString(DEFAULT_FILTERS)).toBe('');
   });
 
   it('adds the 1-based page and size to list queries only', () => {
     expect(buildFeedbackListQueryString(filters)).toBe(
       'ratingScore=4&negativeOnly=true&serviceId=svc-1&providerId=staff-1&fromDate=2026-12-01&toDate=2026-12-31&page=2&size=50'
     );
-    expect(buildFeedbackListQueryString(parseFeedbackFilterState(EMPTY_RAW))).toBe(
-      'page=1&size=20'
-    );
+    expect(buildFeedbackListQueryString(DEFAULT_FILTERS)).toBe('page=1&size=20');
   });
 });
 

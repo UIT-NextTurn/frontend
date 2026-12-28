@@ -6,7 +6,7 @@ import {
   clearSessionCookies,
   getServerAuthCookies,
 } from '@/lib/auth/session-cookies';
-import { resolveExpectedOrigin } from '@/lib/bff/expected-origin';
+import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 import { getServerEnv } from '@/lib/env';
 
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
   if (!refreshToken && backendReachable) {
     const loginUrlResult = await fetchPlatformAdminLoginUrl();
     if (loginUrlResult.ok) {
-      const postLogoutRedirectUri = `${resolveExpectedOrigin(request)}/login`;
+      const postLogoutRedirectUri = `${resolveRequestOrigin(request)}/login`;
       ssoLogoutUrl =
         buildKeycloakSsoLogoutUrl(loginUrlResult.loginUrl, postLogoutRedirectUri) ?? undefined;
     }

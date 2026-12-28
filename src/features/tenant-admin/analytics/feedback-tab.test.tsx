@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 
 import type { FeedbackTrendAnalytics } from './analytics.schema';
 import { FeedbackTab } from './feedback-tab';
@@ -81,14 +81,16 @@ describe('FeedbackTab', () => {
     expect(bars[4]).toHaveTextContent('5');
     expect(bars[4]).toHaveTextContent('55,6%');
 
-    expect(screen.getByTestId('weekly-csat-chart')).toBeInTheDocument();
+    const weeklyChart = screen.getByTestId('weekly-csat-chart');
+    expect(weeklyChart).toBeInTheDocument();
     expect(screen.getAllByTestId('weekly-csat-chart-point')).toHaveLength(2);
-    expect(screen.getByText('2026-W49')).toBeInTheDocument();
-    expect(screen.getByText('2026-W50')).toBeInTheDocument();
+    expect(within(weeklyChart).getByText('2026-W49')).toBeInTheDocument();
+    expect(within(weeklyChart).getByText('2026-W50')).toBeInTheDocument();
 
-    expect(screen.getByTestId('monthly-csat-chart')).toBeInTheDocument();
+    const monthlyChart = screen.getByTestId('monthly-csat-chart');
+    expect(monthlyChart).toBeInTheDocument();
     expect(screen.getAllByTestId('monthly-csat-chart-point')).toHaveLength(1);
-    expect(screen.getByText('2026-12')).toBeInTheDocument();
+    expect(within(monthlyChart).getByText('2026-12')).toBeInTheDocument();
   });
 
   it('normalizes missing ratingDistribution keys to zero and handles empty trends', () => {

@@ -5,7 +5,6 @@ import {
   REMINDER_CONFIRM_DESCRIPTION,
   REMINDER_CONFIRM_TITLE,
   buildNotificationLogsQueryString,
-  buildNotificationUrlPatch,
   findUnknownPlaceholders,
   formatNotificationTimestamp,
   getChannelLabel,
@@ -15,26 +14,25 @@ import {
   getTemplateDefaultContent,
   insertPlaceholder,
   isNotificationTemplateCode,
-  parseNotificationFilterState,
   parseNotificationLogsFilters,
   resolveTemplateName,
   supportsSubjectTemplate,
-  type RawNotificationUrlState,
+  type NotificationFilterState,
 } from './notifications-model';
 import {
   NOTIFICATION_TEMPLATE_CODES,
   notificationTemplateResponseSchema,
 } from './notifications.schema';
 
-const EMPTY_RAW: RawNotificationUrlState = {
+const DEFAULT_FILTERS: NotificationFilterState = {
   recipient: null,
   ticketCode: null,
   channel: null,
   status: null,
   templateCode: null,
-  page: null,
-  size: null,
-  template: null,
+  page: 1,
+  size: 20,
+  template: DEFAULT_TEMPLATE_CODE,
 };
 
 describe('notification model constants', () => {
@@ -51,123 +49,18 @@ describe('notification model constants', () => {
   });
 });
 
-describe('notification URL state sanitization', () => {
-  it('defaults empty URL state to cleared filters, page 1, and size 20', () => {
-    expect(parseNotificationFilterState(EMPTY_RAW)).toEqual({
-      recipient: null,
-      ticketCode: null,
-      channel: null,
-      status: null,
-      templateCode: null,
-      page: 1,
-      size: 20,
-      template: null,
-    });
-  });
-
-  it('accepts canonical URL values, trims text, and keeps a non-default template', () => {
-    expect(
-      parseNotificationFilterState({
-        recipient: '  an@example.com  ',
-        ticketCode: '  A-001  ',
-        channel: 'PUSH',
-        status: 'SUCCESS',
-        templateCode: ' FEEDBACK_SURVEY ',
-        page: '3',
-        size: '50',
-        template: 'FEEDBACK_SURVEY',
-      })
-    ).toEqual({
-      recipient: 'an@example.com',
-      ticketCode: 'A-001',
-      channel: 'PUSH',
-      status: 'SUCCESS',
-      templateCode: 'FEEDBACK_SURVEY',
-      page: 3,
-      size: 50,
-      template: 'FEEDBACK_SURVEY',
-    });
-  });
-
-  it('sanitizes invalid enum, template, page, and size values to defaults', () => {
-    expect(
-      parseNotificationFilterState({
-        ...EMPTY_RAW,
-        channel: 'FAX',
-        status: 'PENDING',
-        templateCode: '   ',
-        page: '0',
-        size: '25',
-        template: 'UNKNOWN_TEMPLATE',
-      })
-    ).toMatchObject({
-      channel: null,
-      status: null,
-      templateCode: null,
-      page: 1,
-      size: 20,
-      template: null,
-    });
-
-    expect(parseNotificationFilterState({ ...EMPTY_RAW, channel: 'email' }).channel).toBeNull();
-    expect(parseNotificationFilterState({ ...EMPTY_RAW, page: '2.9' }).page).toBe(2);
-    expect(parseNotificationFilterState({ ...EMPTY_RAW, size: '500' }).size).toBe(100);
-    expect(parseNotificationFilterState({ ...EMPTY_RAW, page: 'abc' }).page).toBe(1);
-    expect(
-      parseNotificationFilterState({ ...EMPTY_RAW, template: 'APT_CONFIRMATION' }).template
-    ).toBeNull();
-  });
-
-  it('builds a canonical URL patch that clears defaults and invalid values', () => {
-    const raw: RawNotificationUrlState = {
-      recipient: '  an@example.com ',
-      ticketCode: ' ',
-      channel: 'EMAIL',
-      status: 'FAILED',
-      templateCode: ' FEEDBACK_SURVEY ',
-      page: '1',
-      size: '20',
-      template: 'APT_CONFIRMATION',
-    };
-    const state = parseNotificationFilterState(raw);
-    expect(buildNotificationUrlPatch(raw, state)).toEqual({
-      recipient: 'an@example.com',
-      ticketCode: null,
-      templateCode: 'FEEDBACK_SURVEY',
-      page: null,
-      size: null,
-      template: null,
-    });
-  });
-
-  it('returns an empty patch when URL state is already canonical', () => {
-    const raw: RawNotificationUrlState = {
-      recipient: 'an@example.com',
-      ticketCode: 'A-001',
-      channel: 'PUSH',
-      status: 'SUCCESS',
-      templateCode: 'FEEDBACK_SURVEY',
-      page: '2',
-      size: '50',
-      template: 'FEEDBACK_SURVEY',
-    };
-    const state = parseNotificationFilterState(raw);
-    expect(buildNotificationUrlPatch(raw, state)).toEqual({});
-  });
-});
-
 describe('notification log query builders', () => {
   it('serializes active filters with 1-based page and size and never adds sort, dir, or dates', () => {
-    const state = parseNotificationFilterState({
-      recipient: ' an@example.com ',
+    const state: NotificationFilterState = {
+      recipient: 'an@example.com',
       ticketCode: 'A-001',
       channel: 'PUSH',
       status: 'SUCCESS',
       templateCode: 'TICKET_CALLED_ALERT',
-      page: '2',
-      size: '50',
-      template: null,
-    });
+      page: 2,
+      size: 50,
+      template: DEFAULT_TEMPLATE_CODE,
+    };
     const query = buildNotificationLogsQueryString(state);
     expect(query).toBe(
       'recipient=an%40example.com&ticketCode=A-001&channel=PUSH&status=SUCCESS&templateCode=TICKET_CALLED_ALERT&page=2&size=50'
@@ -175,9 +68,7 @@ describe('notification log query builders', () => {
     for (const forbidden of ['sort=', 'dir=', 'fromDate=', 'toDate=']) {
       expect(query).not.toContain(forbidden);
     }
-    expect(buildNotificationLogsQueryString(parseNotificationFilterState(EMPTY_RAW))).toBe(
-      'page=1&size=20'
-    );
+    expect(buildNotificationLogsQueryString(DEFAULT_FILTERS)).toBe('page=1&size=20');
   });
 
   it('parses BFF filters, trims text, drops invalid enums, and ignores sort, dir, and date params', () => {

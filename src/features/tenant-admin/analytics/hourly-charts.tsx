@@ -1,81 +1,146 @@
 'use client';
 
 import { useId } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  LineChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+  type BarShapeProps,
+  type TooltipContentProps,
+} from 'recharts';
 
 import { AccessibleChartFrame } from '@/components/ui/accessible-chart-frame';
+import {
+  ADMIN_CHART_GRID_STROKE,
+  ADMIN_CHART_TOOLTIP_WRAPPER_STYLE,
+  ADMIN_X_AXIS_PROPS,
+  ADMIN_Y_AXIS_PROPS,
+  AdminChartCanvas,
+  AdminChartLegend,
+  AdminChartTooltipCard,
+} from '@/features/shared/admin-chart-primitives';
 import type { HourlyTrafficPoint } from '@/features/tenant-admin/analytics/analytics.schema';
 import type { HourlyServeTrendPoint } from '@/features/tenant-admin/overview/overview.schema';
 
-const CHART_WIDTH = 960;
-const CHART_HEIGHT = 220;
-const PADDING_LEFT = 32;
-const PADDING_RIGHT = 12;
-const PADDING_TOP = 12;
-const PADDING_BOTTOM = 28;
+const hourLabel = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
+const shortHourLabel = (hour: number) => String(hour).padStart(2, '0');
 
-function hourLabel(hour: number): string {
-  return `${String(hour).padStart(2, '0')}:00`;
+interface TrafficChartDatum extends HourlyTrafficPoint {
+  hourTick: string;
+  otherTickets: number;
 }
 
-function sanitizeSvgId(rawId: string): string {
-  return rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+interface ServeChartDatum extends HourlyServeTrendPoint {
+  hourTick: string;
+}
+
+function SegmentBarShape({
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+  fill,
+  stroke,
+  segment,
+  barClassName,
+}: BarShapeProps & { segment: string; barClassName?: string }) {
+  if (height <= 0 || width <= 0) {
+    return null;
+  }
+  return (
+    <rect
+      data-segment={segment}
+      x={x}
+      y={y}
+      width={width}
+      height={height}
+      fill={fill}
+      stroke={stroke}
+      strokeWidth={0.75}
+      className={barClassName}
+    />
+  );
+}
+
+function renderTrafficTooltip({ active, payload }: TooltipContentProps) {
+  const point = active ? (payload?.[0]?.payload as TrafficChartDatum | undefined) : undefined;
+  if (!point) return null;
+  return (
+    <AdminChartTooltipCard
+      testId="hourly-traffic-tooltip"
+      title={hourLabel(point.hourSlot)}
+      rows={[
+        { label: 'Tổng vé', value: point.totalTickets },
+        { label: 'Hoàn thành', value: point.completedTickets },
+        { label: 'Vắng mặt', value: point.noShowTickets },
+        { label: 'Khác', value: point.otherTickets },
+        { label: 'Chờ TB', value: `${point.avgWaitMinutes} phút` },
+      ]}
+    />
+  );
+}
+
+function renderServeTooltip({ active, payload }: TooltipContentProps) {
+  const point = active ? (payload?.[0]?.payload as ServeChartDatum | undefined) : undefined;
+  if (!point) return null;
+  return (
+    <AdminChartTooltipCard
+      testId="hourly-serve-tooltip"
+      title={hourLabel(point.hourSlot)}
+      rows={[
+        { label: 'Vé hoàn thành', value: point.completedCount },
+        { label: 'Phục vụ TB', value: `${point.avgServeMinutes} phút` },
+        { label: 'Chờ TB', value: `${point.avgWaitMinutes} phút` },
+      ]}
+    />
+  );
+}
+
+function renderAvgWaitTooltip({ active, payload }: TooltipContentProps) {
+  const point = active ? (payload?.[0]?.payload as TrafficChartDatum | undefined) : undefined;
+  if (!point) return null;
+  return (
+    <AdminChartTooltipCard
+      testId="avg-wait-tooltip"
+      title={hourLabel(point.hourSlot)}
+      rows={[{ label: 'Chờ TB', value: `${point.avgWaitMinutes} phút` }]}
+    />
+  );
 }
 
 export interface HourlyTrafficChartProps {
   points: ReadonlyArray<HourlyTrafficPoint>;
 }
 
-/**
- * Zero-filled hourly stacked bar chart for total, completed, no-show, and
- * remaining ticket states across hours 0..23.
- */
+/** Zero-filled hourly stacked bar chart across hours 0..23. */
 export function HourlyTrafficChart({ points }: HourlyTrafficChartProps) {
-  const safeId = sanitizeSvgId(useId());
+  const safeId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const noShowPatternId = `hourly-traffic-noshow-${safeId}`;
   const otherPatternId = `hourly-traffic-other-${safeId}`;
 
-  const plotWidth = CHART_WIDTH - PADDING_LEFT - PADDING_RIGHT;
-  const plotHeight = CHART_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
-  const maxTotal = Math.max(
-    1,
-    ...points.map((point) =>
-      Math.max(point.totalTickets, point.completedTickets + point.noShowTickets)
-    )
-  );
-  const slotWidth = plotWidth / 24;
-  const barWidth = Math.max(4, slotWidth - 5);
-  const toY = (value: number) => PADDING_TOP + plotHeight - (value / maxTotal) * plotHeight;
+  const chartData: TrafficChartDatum[] = points.map((point) => ({
+    ...point,
+    hourTick: shortHourLabel(point.hourSlot),
+    otherTickets: Math.max(0, point.totalTickets - point.completedTickets - point.noShowTickets),
+  }));
 
-  const totalTickets = points.reduce((sum, point) => sum + point.totalTickets, 0);
-  const totalCompleted = points.reduce((sum, point) => sum + point.completedTickets, 0);
-  const totalNoShow = points.reduce((sum, point) => sum + point.noShowTickets, 0);
+  const totalTickets = points.reduce((sum, p) => sum + p.totalTickets, 0);
+  const totalCompleted = points.reduce((sum, p) => sum + p.completedTickets, 0);
+  const totalNoShow = points.reduce((sum, p) => sum + p.noShowTickets, 0);
   const peakPoint = points.reduce<HourlyTrafficPoint | null>(
-    (best, point) => (best === null || point.totalTickets > best.totalTickets ? point : best),
+    (best, p) => (best === null || p.totalTickets > best.totalTickets ? p : best),
     null
   );
-
   const summary =
     points.length === 0
       ? 'Chưa có dữ liệu lưu lượng vé theo giờ.'
       : `Tổng ${totalTickets} vé (${totalCompleted} hoàn thành, ${totalNoShow} vắng mặt) trên ${points.length} khung giờ; cao điểm lúc ${hourLabel(peakPoint!.hourSlot)} với ${peakPoint!.totalTickets} vé.`;
-
-  const tableRows = points.map((point) => {
-    const otherCount = Math.max(
-      0,
-      point.totalTickets - point.completedTickets - point.noShowTickets
-    );
-    return {
-      key: `traffic-hour-${point.hourSlot}`,
-      cells: [
-        hourLabel(point.hourSlot),
-        point.totalTickets,
-        point.completedTickets,
-        point.noShowTickets,
-        otherCount,
-        point.avgWaitMinutes,
-      ],
-    };
-  });
 
   return (
     <AccessibleChartFrame
@@ -89,116 +154,120 @@ export function HourlyTrafficChart({ points }: HourlyTrafficChartProps) {
         { key: 'other', label: 'Khác', align: 'right' },
         { key: 'avgWait', label: 'Chờ TB (phút)', align: 'right' },
       ]}
-      rows={tableRows}
+      rows={chartData.map((p) => ({
+        key: `traffic-hour-${p.hourSlot}`,
+        cells: [
+          hourLabel(p.hourSlot),
+          p.totalTickets,
+          p.completedTickets,
+          p.noShowTickets,
+          p.otherTickets,
+          p.avgWaitMinutes,
+        ],
+      }))}
       emptyMessage="Chưa có dữ liệu lưu lượng vé theo giờ."
     >
       {({ isTableExpanded, summaryId }) => (
-        <svg
-          data-testid="hourly-stacked-bar"
-          role="img"
-          aria-label="Biểu đồ cột chồng lưu lượng vé theo giờ"
-          aria-describedby={isTableExpanded ? undefined : summaryId}
-          aria-hidden={isTableExpanded || undefined}
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          className="h-56 w-full"
-        >
-          <defs>
-            <pattern
-              id={noShowPatternId}
-              patternUnits="userSpaceOnUse"
-              width="6"
-              height="6"
-              patternTransform="rotate(45)"
-            >
-              <rect width="6" height="6" className="fill-nt-crimson-ink" />
-              <line x1="0" y1="0" x2="0" y2="6" className="stroke-nt-surface" strokeWidth="2.2" />
-            </pattern>
-            <pattern id={otherPatternId} patternUnits="userSpaceOnUse" width="6" height="6">
-              <rect width="6" height="6" className="fill-nt-ink-subtle" />
-              <circle cx="3" cy="3" r="1.2" className="fill-nt-surface" />
-            </pattern>
-          </defs>
-          <line
-            x1={PADDING_LEFT}
-            y1={PADDING_TOP + plotHeight}
-            x2={CHART_WIDTH - PADDING_RIGHT}
-            y2={PADDING_TOP + plotHeight}
-            className="stroke-nt-rule"
+        <div className="space-y-2">
+          <AdminChartCanvas
+            testId="hourly-stacked-bar"
+            ariaLabel="Biểu đồ cột chồng lưu lượng vé theo giờ"
+            summaryId={summaryId}
+            isTableExpanded={isTableExpanded}
+          >
+            {(tooltipActive) => (
+              <BarChart
+                data={chartData}
+                accessibilityLayer={!isTableExpanded}
+                margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
+              >
+                <defs>
+                  <pattern
+                    id={noShowPatternId}
+                    patternUnits="userSpaceOnUse"
+                    width="6"
+                    height="6"
+                    patternTransform="rotate(45)"
+                  >
+                    <rect width="6" height="6" fill="var(--nt-crimson-ink)" />
+                    <line
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="6"
+                      stroke="var(--nt-surface)"
+                      strokeWidth="2.2"
+                    />
+                  </pattern>
+                  <pattern id={otherPatternId} patternUnits="userSpaceOnUse" width="6" height="6">
+                    <rect width="6" height="6" fill="var(--nt-ink-subtle)" />
+                    <circle cx="3" cy="3" r="1.2" fill="var(--nt-surface)" />
+                  </pattern>
+                </defs>
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke={ADMIN_CHART_GRID_STROKE}
+                />
+                <XAxis dataKey="hourTick" interval={2} {...ADMIN_X_AXIS_PROPS} />
+                <YAxis allowDecimals={false} width={36} {...ADMIN_Y_AXIS_PROPS} />
+                <Tooltip
+                  active={tooltipActive}
+                  wrapperStyle={ADMIN_CHART_TOOLTIP_WRAPPER_STYLE}
+                  content={renderTrafficTooltip}
+                />
+                <Bar
+                  stackId="traffic"
+                  dataKey="completedTickets"
+                  name="Hoàn thành"
+                  fill="var(--nt-brand)"
+                  stroke="var(--nt-brand)"
+                  isAnimationActive={false}
+                  shape={(props: BarShapeProps) => (
+                    <SegmentBarShape {...props} segment="completed" />
+                  )}
+                />
+                <Bar
+                  stackId="traffic"
+                  dataKey="noShowTickets"
+                  name="Vắng mặt"
+                  fill={`url(#${noShowPatternId})`}
+                  stroke="var(--nt-crimson-ink)"
+                  isAnimationActive={false}
+                  shape={(props: BarShapeProps) => <SegmentBarShape {...props} segment="no-show" />}
+                />
+                <Bar
+                  stackId="traffic"
+                  dataKey="otherTickets"
+                  name="Khác"
+                  fill={`url(#${otherPatternId})`}
+                  stroke="var(--nt-ink-subtle)"
+                  isAnimationActive={false}
+                  shape={(props: BarShapeProps) => <SegmentBarShape {...props} segment="other" />}
+                />
+              </BarChart>
+            )}
+          </AdminChartCanvas>
+          <AdminChartLegend
+            items={[
+              { key: 'completed', label: 'Hoàn thành', kind: 'box', stroke: 'var(--nt-brand)' },
+              {
+                key: 'no-show',
+                label: 'Vắng mặt',
+                kind: 'box',
+                stroke: 'var(--nt-crimson-ink)',
+                fill: `url(#${noShowPatternId})`,
+              },
+              {
+                key: 'other',
+                label: 'Khác',
+                kind: 'box',
+                stroke: 'var(--nt-ink-subtle)',
+                fill: `url(#${otherPatternId})`,
+              },
+            ]}
           />
-          {points.map((point) => {
-            const x = PADDING_LEFT + point.hourSlot * slotWidth + (slotWidth - barWidth) / 2;
-            const completedHeight = (point.completedTickets / maxTotal) * plotHeight;
-            const noShowHeight = (point.noShowTickets / maxTotal) * plotHeight;
-            const otherCount = Math.max(
-              0,
-              point.totalTickets - point.completedTickets - point.noShowTickets
-            );
-            const otherHeight = (otherCount / maxTotal) * plotHeight;
-            const completedY = toY(point.completedTickets);
-            const noShowY = toY(point.completedTickets + point.noShowTickets);
-            const otherY = toY(point.completedTickets + point.noShowTickets + otherCount);
-
-            return (
-              <g
-                key={point.hourSlot}
-                data-testid="hourly-bar-group"
-                data-hour-slot={point.hourSlot}
-              >
-                <title>
-                  {`${hourLabel(point.hourSlot)}: ${point.totalTickets} vé (${point.completedTickets} hoàn thành, ${point.noShowTickets} vắng mặt, ${point.avgWaitMinutes} phút chờ)`}
-                </title>
-                {completedHeight > 0 && (
-                  <rect
-                    data-segment="completed"
-                    x={x}
-                    y={completedY}
-                    width={barWidth}
-                    height={completedHeight}
-                    strokeWidth={0.75}
-                    className="fill-nt-brand stroke-nt-brand"
-                  />
-                )}
-                {noShowHeight > 0 && (
-                  <rect
-                    data-segment="no-show"
-                    x={x}
-                    y={noShowY}
-                    width={barWidth}
-                    height={noShowHeight}
-                    fill={`url(#${noShowPatternId})`}
-                    strokeWidth={0.75}
-                    className="stroke-nt-crimson-ink"
-                  />
-                )}
-                {otherHeight > 0 && (
-                  <rect
-                    data-segment="other"
-                    x={x}
-                    y={otherY}
-                    width={barWidth}
-                    height={otherHeight}
-                    fill={`url(#${otherPatternId})`}
-                    strokeWidth={0.75}
-                    className="stroke-nt-ink-subtle"
-                  />
-                )}
-              </g>
-            );
-          })}
-          {points
-            .filter((point) => point.hourSlot % 3 === 0)
-            .map((point) => (
-              <text
-                key={`label-${point.hourSlot}`}
-                x={PADDING_LEFT + point.hourSlot * slotWidth + slotWidth / 2}
-                y={CHART_HEIGHT - 8}
-                textAnchor="middle"
-                className="fill-nt-ink-muted text-[10px]"
-              >
-                {String(point.hourSlot).padStart(2, '0')}
-              </text>
-            ))}
-        </svg>
+        </div>
       )}
     </AccessibleChartFrame>
   );
@@ -208,46 +277,21 @@ export interface HourlyServeTrendChartProps {
   points: ReadonlyArray<HourlyServeTrendPoint>;
 }
 
-/**
- * Zero-filled 0..23 hourly serve trend chart: bars for completed tickets and a
- * line for average serve minutes.
- */
+/** Zero-filled 0..23 hourly serve trend chart: completed bars and average serve minutes line. */
 export function HourlyServeTrendChart({ points }: HourlyServeTrendChartProps) {
-  const plotWidth = CHART_WIDTH - PADDING_LEFT - PADDING_RIGHT;
-  const plotHeight = CHART_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
-  const maxCompleted = Math.max(1, ...points.map((point) => point.completedCount));
-  const maxServe = Math.max(1, ...points.map((point) => point.avgServeMinutes));
-  const slotWidth = plotWidth / 24;
-  const barWidth = Math.max(4, slotWidth - 5);
-  const baselineY = PADDING_TOP + plotHeight;
-
-  const lineCoordinates = points.map((point) => {
-    const x = PADDING_LEFT + point.hourSlot * slotWidth + slotWidth / 2;
-    const y = baselineY - (point.avgServeMinutes / maxServe) * plotHeight;
-    return { point, x, y };
-  });
-  const polyline = lineCoordinates.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-
-  const totalCompleted = points.reduce((sum, point) => sum + point.completedCount, 0);
+  const chartData: ServeChartDatum[] = points.map((p) => ({
+    ...p,
+    hourTick: shortHourLabel(p.hourSlot),
+  }));
+  const totalCompleted = points.reduce((sum, p) => sum + p.completedCount, 0);
   const peakPoint = points.reduce<HourlyServeTrendPoint | null>(
-    (best, point) => (best === null || point.completedCount > best.completedCount ? point : best),
+    (best, p) => (best === null || p.completedCount > best.completedCount ? p : best),
     null
   );
-
   const summary =
     points.length === 0
       ? 'Chưa có dữ liệu xu hướng phục vụ theo giờ.'
       : `Tổng ${totalCompleted} vé hoàn thành trên ${points.length} khung giờ; cao điểm lúc ${hourLabel(peakPoint!.hourSlot)} (${peakPoint!.completedCount} vé, phục vụ trung bình ${peakPoint!.avgServeMinutes} phút).`;
-
-  const tableRows = points.map((point) => ({
-    key: `serve-hour-${point.hourSlot}`,
-    cells: [
-      hourLabel(point.hourSlot),
-      point.completedCount,
-      point.avgServeMinutes,
-      point.avgWaitMinutes,
-    ],
-  }));
 
   return (
     <AccessibleChartFrame
@@ -259,88 +303,91 @@ export function HourlyServeTrendChart({ points }: HourlyServeTrendChartProps) {
         { key: 'avgServe', label: 'Phục vụ TB (phút)', align: 'right' },
         { key: 'avgWait', label: 'Chờ TB (phút)', align: 'right' },
       ]}
-      rows={tableRows}
+      rows={points.map((p) => ({
+        key: `serve-hour-${p.hourSlot}`,
+        cells: [hourLabel(p.hourSlot), p.completedCount, p.avgServeMinutes, p.avgWaitMinutes],
+      }))}
       emptyMessage="Chưa có dữ liệu xu hướng phục vụ theo giờ."
     >
       {({ isTableExpanded, summaryId }) => (
-        <svg
-          data-testid="hourly-serve-chart"
-          role="img"
-          aria-label="Biểu đồ xu hướng phục vụ theo giờ"
-          aria-describedby={isTableExpanded ? undefined : summaryId}
-          aria-hidden={isTableExpanded || undefined}
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          className="h-56 w-full"
+        <AdminChartCanvas
+          testId="hourly-serve-chart"
+          ariaLabel="Biểu đồ xu hướng phục vụ theo giờ"
+          summaryId={summaryId}
+          isTableExpanded={isTableExpanded}
         >
-          <line
-            x1={PADDING_LEFT}
-            y1={baselineY}
-            x2={CHART_WIDTH - PADDING_RIGHT}
-            y2={baselineY}
-            className="stroke-nt-rule"
-          />
-          {points.map((point) => {
-            const x = PADDING_LEFT + point.hourSlot * slotWidth + (slotWidth - barWidth) / 2;
-            const barHeight = (point.completedCount / maxCompleted) * plotHeight;
-            return (
-              <g
-                key={point.hourSlot}
-                data-testid="hourly-serve-bar-group"
-                data-hour-slot={point.hourSlot}
-              >
-                <title>
-                  {`${hourLabel(point.hourSlot)}: ${point.completedCount} vé hoàn thành, phục vụ TB ${point.avgServeMinutes} phút, chờ TB ${point.avgWaitMinutes} phút`}
-                </title>
-                {barHeight > 0 && (
-                  <rect
-                    data-segment="completed-count"
-                    x={x}
-                    y={baselineY - barHeight}
-                    width={barWidth}
-                    height={barHeight}
-                    strokeWidth={0.75}
-                    className="fill-nt-rule-strong stroke-nt-ink-muted"
+          {(tooltipActive) => (
+            <ComposedChart
+              data={chartData}
+              accessibilityLayer={!isTableExpanded}
+              margin={{ top: 8, right: 8, left: 0, bottom: 4 }}
+            >
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke={ADMIN_CHART_GRID_STROKE}
+              />
+              <XAxis dataKey="hourTick" interval={2} {...ADMIN_X_AXIS_PROPS} />
+              <YAxis yAxisId="tickets" allowDecimals={false} width={36} {...ADMIN_Y_AXIS_PROPS} />
+              <YAxis
+                yAxisId="minutes"
+                orientation="right"
+                width={40}
+                tickFormatter={(value: number) => `${value}p`}
+                {...ADMIN_Y_AXIS_PROPS}
+              />
+              <Tooltip
+                active={tooltipActive}
+                wrapperStyle={ADMIN_CHART_TOOLTIP_WRAPPER_STYLE}
+                content={renderServeTooltip}
+              />
+              <Bar
+                yAxisId="tickets"
+                dataKey="completedCount"
+                name="Vé hoàn thành"
+                fill="var(--nt-rule-strong)"
+                stroke="var(--nt-ink-muted)"
+                isAnimationActive={false}
+                shape={(props: BarShapeProps) => (
+                  <SegmentBarShape
+                    {...props}
+                    segment="completed-count"
+                    barClassName="fill-nt-rule-strong stroke-nt-ink-muted"
                   />
                 )}
-              </g>
-            );
-          })}
-          <polyline
-            data-testid="hourly-serve-avg-line"
-            points={polyline}
-            fill="none"
-            strokeWidth={2}
-            className="stroke-nt-brand"
-            vectorEffect="non-scaling-stroke"
-          />
-          {lineCoordinates.map(({ point, x, y }) => (
-            <circle
-              key={`serve-point-${point.hourSlot}`}
-              data-testid="hourly-serve-avg-point"
-              data-hour-slot={point.hourSlot}
-              cx={x}
-              cy={y}
-              r={2.5}
-              className="fill-nt-surface stroke-nt-brand"
-              strokeWidth={1.5}
-            >
-              <title>{`${hourLabel(point.hourSlot)}: ${point.avgServeMinutes} phút`}</title>
-            </circle>
-          ))}
-          {points
-            .filter((point) => point.hourSlot % 3 === 0)
-            .map((point) => (
-              <text
-                key={`serve-label-${point.hourSlot}`}
-                x={PADDING_LEFT + point.hourSlot * slotWidth + slotWidth / 2}
-                y={CHART_HEIGHT - 8}
-                textAnchor="middle"
-                className="fill-nt-ink-muted text-[10px]"
-              >
-                {String(point.hourSlot).padStart(2, '0')}
-              </text>
-            ))}
-        </svg>
+              />
+              <Line
+                yAxisId="minutes"
+                type="monotone"
+                dataKey="avgServeMinutes"
+                name="Phục vụ TB"
+                stroke="var(--nt-brand)"
+                strokeWidth={2}
+                isAnimationActive={false}
+                dot={(dotProps) => {
+                  const { cx, cy, payload, index } = dotProps;
+                  if (typeof cx !== 'number' || typeof cy !== 'number') {
+                    return <g key={`serve-empty-${index}`} />;
+                  }
+                  const hourSlot = (payload as ServeChartDatum | undefined)?.hourSlot ?? index;
+                  return (
+                    <circle
+                      key={`serve-point-${hourSlot}`}
+                      data-testid="hourly-serve-avg-point"
+                      data-hour-slot={hourSlot}
+                      cx={cx}
+                      cy={cy}
+                      r={2.5}
+                      fill="var(--nt-surface)"
+                      stroke="var(--nt-brand)"
+                      strokeWidth={1.5}
+                    />
+                  );
+                }}
+              />
+            </ComposedChart>
+          )}
+        </AdminChartCanvas>
       )}
     </AccessibleChartFrame>
   );
@@ -350,36 +397,21 @@ export interface AvgWaitChartProps {
   points: ReadonlyArray<HourlyTrafficPoint>;
 }
 
-/**
- * SVG line chart of average wait minutes by hour using the same zero-filled 0..23 buckets.
- */
+/** Recharts line chart of average wait minutes by hour across 0..23 buckets. */
 export function AvgWaitChart({ points }: AvgWaitChartProps) {
-  const plotWidth = CHART_WIDTH - PADDING_LEFT - PADDING_RIGHT;
-  const plotHeight = CHART_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
-  const maxWait = Math.max(1, ...points.map((point) => point.avgWaitMinutes));
-  const step = points.length > 1 ? plotWidth / (points.length - 1) : 0;
-
-  const coordinates = points.map((point, index) => {
-    const x = PADDING_LEFT + index * step;
-    const y = PADDING_TOP + plotHeight - (point.avgWaitMinutes / maxWait) * plotHeight;
-    return { point, x, y };
-  });
-  const polyline = coordinates.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-
+  const chartData: TrafficChartDatum[] = points.map((p) => ({
+    ...p,
+    hourTick: shortHourLabel(p.hourSlot),
+    otherTickets: Math.max(0, p.totalTickets - p.completedTickets - p.noShowTickets),
+  }));
   const peakWaitPoint = points.reduce<HourlyTrafficPoint | null>(
-    (best, point) => (best === null || point.avgWaitMinutes > best.avgWaitMinutes ? point : best),
+    (best, p) => (best === null || p.avgWaitMinutes > best.avgWaitMinutes ? p : best),
     null
   );
-
   const summary =
     points.length === 0
       ? 'Chưa có dữ liệu thời gian chờ trung bình theo giờ.'
       : `Thời gian chờ trung bình theo giờ trên ${points.length} khung giờ; cao nhất lúc ${hourLabel(peakWaitPoint!.hourSlot)} với ${peakWaitPoint!.avgWaitMinutes} phút.`;
-
-  const tableRows = points.map((point) => ({
-    key: `wait-hour-${point.hourSlot}`,
-    cells: [hourLabel(point.hourSlot), point.avgWaitMinutes],
-  }));
 
   return (
     <AccessibleChartFrame
@@ -389,61 +421,72 @@ export function AvgWaitChart({ points }: AvgWaitChartProps) {
         { key: 'hour', label: 'Giờ' },
         { key: 'avgWait', label: 'Thời gian chờ TB (phút)', align: 'right' },
       ]}
-      rows={tableRows}
+      rows={points.map((p) => ({
+        key: `wait-hour-${p.hourSlot}`,
+        cells: [hourLabel(p.hourSlot), p.avgWaitMinutes],
+      }))}
       emptyMessage="Chưa có dữ liệu thời gian chờ trung bình theo giờ."
     >
       {({ isTableExpanded, summaryId }) => (
-        <svg
-          data-testid="avg-wait-chart"
-          role="img"
-          aria-label="Biểu đồ thời gian chờ trung bình theo giờ"
-          aria-describedby={isTableExpanded ? undefined : summaryId}
-          aria-hidden={isTableExpanded || undefined}
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          className="h-56 w-full"
+        <AdminChartCanvas
+          testId="avg-wait-chart"
+          ariaLabel="Biểu đồ thời gian chờ trung bình theo giờ"
+          summaryId={summaryId}
+          isTableExpanded={isTableExpanded}
         >
-          <line
-            x1={PADDING_LEFT}
-            y1={PADDING_TOP + plotHeight}
-            x2={CHART_WIDTH - PADDING_RIGHT}
-            y2={PADDING_TOP + plotHeight}
-            className="stroke-nt-rule"
-          />
-          <polyline
-            points={polyline}
-            fill="none"
-            strokeWidth={2}
-            className="stroke-nt-brand"
-            vectorEffect="non-scaling-stroke"
-          />
-          {coordinates.map(({ point, x, y }) => (
-            <circle
-              key={point.hourSlot}
-              data-testid="avg-wait-point"
-              data-hour-slot={point.hourSlot}
-              cx={x}
-              cy={y}
-              r={2.5}
-              className="fill-nt-surface stroke-nt-brand"
-              strokeWidth={1.5}
+          {(tooltipActive) => (
+            <LineChart
+              data={chartData}
+              accessibilityLayer={!isTableExpanded}
+              margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
             >
-              <title>{`${hourLabel(point.hourSlot)}: ${point.avgWaitMinutes} phút`}</title>
-            </circle>
-          ))}
-          {coordinates
-            .filter(({ point }) => point.hourSlot % 3 === 0)
-            .map(({ point, x }) => (
-              <text
-                key={`wait-label-${point.hourSlot}`}
-                x={x}
-                y={CHART_HEIGHT - 8}
-                textAnchor="middle"
-                className="fill-nt-ink-muted text-[10px]"
-              >
-                {String(point.hourSlot).padStart(2, '0')}
-              </text>
-            ))}
-        </svg>
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke={ADMIN_CHART_GRID_STROKE}
+              />
+              <XAxis dataKey="hourTick" interval={2} {...ADMIN_X_AXIS_PROPS} />
+              <YAxis
+                width={40}
+                tickFormatter={(value: number) => `${value}p`}
+                {...ADMIN_Y_AXIS_PROPS}
+              />
+              <Tooltip
+                active={tooltipActive}
+                wrapperStyle={ADMIN_CHART_TOOLTIP_WRAPPER_STYLE}
+                content={renderAvgWaitTooltip}
+              />
+              <Line
+                type="monotone"
+                dataKey="avgWaitMinutes"
+                name="Chờ TB"
+                stroke="var(--nt-brand)"
+                strokeWidth={2}
+                isAnimationActive={false}
+                dot={(dotProps) => {
+                  const { cx, cy, payload, index } = dotProps;
+                  if (typeof cx !== 'number' || typeof cy !== 'number') {
+                    return <g key={`wait-empty-${index}`} />;
+                  }
+                  const hourSlot = (payload as TrafficChartDatum | undefined)?.hourSlot ?? index;
+                  return (
+                    <circle
+                      key={`wait-point-${hourSlot}`}
+                      data-testid="avg-wait-point"
+                      data-hour-slot={hourSlot}
+                      cx={cx}
+                      cy={cy}
+                      r={2.5}
+                      fill="var(--nt-surface)"
+                      stroke="var(--nt-brand)"
+                      strokeWidth={1.5}
+                    />
+                  );
+                }}
+              />
+            </LineChart>
+          )}
+        </AdminChartCanvas>
       )}
     </AccessibleChartFrame>
   );
