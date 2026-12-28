@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
-import { parseAsInteger, parseAsString, useQueryState } from 'nuqs';
+import { parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -15,17 +15,24 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import { formatQuotaLimit } from '@/features/platform/quota-preset';
 import type { TenantStatus } from '@/features/platform/tenant.types';
+import { clampPage, normalizePageSize, PAGE_SIZE_OPTIONS } from '@/lib/bff/pagination';
 import {
-  clampPage,
-  DEFAULT_PAGE_SIZE,
-  normalizePageNumber,
-  normalizePageSize,
-  PAGE_SIZE_OPTIONS,
-} from '@/lib/bff/pagination';
+  NUQS_OPTIONS,
+  parseAsPage,
+  parseAsPageSize,
+  useCanonicalizeQueryState,
+} from '@/lib/nuqs/admin-parsers';
 import { cn } from '@/lib/utils';
 
-export type QuotaWatchboardFilter = 'ALL' | 'TICKET_EXCEEDED' | 'STAFF_WARNING';
+const QUOTA_WATCHBOARD_FILTERS = ['ALL', 'TICKET_EXCEEDED', 'STAFF_WARNING'] as const;
+export type QuotaWatchboardFilter = (typeof QUOTA_WATCHBOARD_FILTERS)[number];
 export type QuotaAlertLevel = 'UNLIMITED' | 'NORMAL' | 'WARNING' | 'CRITICAL';
+
+const quotaWatchboardQueryParsers = {
+  filter: parseAsStringLiteral(QUOTA_WATCHBOARD_FILTERS).withDefault('ALL'),
+  page: parseAsPage,
+  size: parseAsPageSize,
+};
 
 export interface TenantQuotaUsageRow {
   tenantId: string;
@@ -60,13 +67,6 @@ const FILTER_TABS: ReadonlyArray<{ value: QuotaWatchboardFilter; label: string }
 ];
 
 type ClientSortKey = 'tenantName' | 'ticketUsagePercentage' | 'staffUsagePercentage';
-
-function normalizeFilter(raw: string): QuotaWatchboardFilter {
-  if (raw === 'TICKET_EXCEEDED' || raw === 'STAFF_WARNING') {
-    return raw;
-  }
-  return 'ALL';
-}
 
 function getBarColorClass(alertLevel: QuotaAlertLevel): string {
   if (alertLevel === 'CRITICAL') {
@@ -103,33 +103,10 @@ function getQuotaStatusMeta(alertLevel: QuotaAlertLevel): {
  * `/admin/tenants?tenant=<id>&drawer=quotas`.
  */
 export function QuotaWatchboardScreen() {
-  const [rawFilter, setRawFilter] = useQueryState(
-    'filter',
-    parseAsString.withDefault('ALL').withOptions({
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    })
-  );
-  const [rawPage, setPage] = useQueryState(
-    'page',
-    parseAsInteger.withDefault(1).withOptions({
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    })
-  );
-  const [rawSize, setSize] = useQueryState(
-    'size',
-    parseAsInteger.withDefault(DEFAULT_PAGE_SIZE).withOptions({
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    })
-  );
+  const [urlState, setUrlState] = useQueryStates(quotaWatchboardQueryParsers, NUQS_OPTIONS);
+  const { filter, page: rawPage, size } = urlState;
+  useCanonicalizeQueryState(quotaWatchboardQueryParsers, urlState, setUrlState);
 
-  const filter = normalizeFilter(rawFilter);
-  const size = normalizePageSize(rawSize);
   const [keyword, setKeyword] = useState('');
   const [sortKey, setSortKey] = useState<ClientSortKey>('ticketUsagePercentage');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -205,20 +182,13 @@ export function QuotaWatchboardScreen() {
 
   const totalElements = filteredAndSortedRows.length;
   const totalPages = Math.max(1, Math.ceil(totalElements / size));
-  const normalizedPage = normalizePageNumber(rawPage);
-  const page = clampPage(normalizedPage, totalPages);
-
-  useEffect(() => {
-    if (rawSize !== size) {
-      void setSize(size);
-    }
-  }, [rawSize, size, setSize]);
+  const page = clampPage(rawPage, totalPages);
 
   useEffect(() => {
     if (data && rawPage !== page) {
-      void setPage(page);
+      void setUrlState({ page });
     }
-  }, [data, rawPage, page, setPage]);
+  }, [data, rawPage, page, setUrlState]);
 
   const startIndex = (page - 1) * size;
   const paginatedRows = useMemo(
@@ -265,8 +235,10 @@ export function QuotaWatchboardScreen() {
         value={filter}
         activationMode="manual"
         onValueChange={(nextValue) => {
-          void setRawFilter(nextValue);
-          void setPage(1);
+          void setUrlState({
+            filter: nextValue as QuotaWatchboardFilter,
+            page: 1,
+          });
         }}
         className="space-y-5"
       >
@@ -294,7 +266,7 @@ export function QuotaWatchboardScreen() {
                 value={keyword}
                 onChange={(e) => {
                   setKeyword(e.target.value);
-                  void setPage(1);
+                  void setUrlState({ page: 1 });
                 }}
                 placeholder="Lọc nhanh tên hoặc mã cơ sở..."
                 aria-label="Lọc nhanh cơ sở"
@@ -307,7 +279,7 @@ export function QuotaWatchboardScreen() {
               value={sortKey}
               onChange={(e) => {
                 setSortKey(e.target.value as ClientSortKey);
-                void setPage(1);
+                void setUrlState({ page: 1 });
               }}
               className="h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold"
             >
@@ -322,7 +294,7 @@ export function QuotaWatchboardScreen() {
               size="sm"
               onClick={() => {
                 setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-                void setPage(1);
+                void setUrlState({ page: 1 });
               }}
               className="h-9 min-h-0 bg-nt-platform-surface text-xs"
             >
@@ -333,8 +305,10 @@ export function QuotaWatchboardScreen() {
               aria-label="Số dòng mỗi trang"
               value={size}
               onChange={(e) => {
-                void setSize(normalizePageSize(Number(e.target.value)));
-                void setPage(1);
+                void setUrlState({
+                  size: normalizePageSize(Number(e.target.value)),
+                  page: 1,
+                });
               }}
               className="font-tabular h-9 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold text-nt-ink"
             >
@@ -566,7 +540,7 @@ export function QuotaWatchboardScreen() {
                 variant="outline"
                 size="sm"
                 disabled={page <= 1}
-                onClick={() => void setPage(Math.max(1, page - 1))}
+                onClick={() => void setUrlState({ page: Math.max(1, page - 1) })}
                 className="bg-nt-platform-surface text-xs"
               >
                 Trang trước
@@ -576,7 +550,7 @@ export function QuotaWatchboardScreen() {
                 variant="outline"
                 size="sm"
                 disabled={page >= totalPages}
-                onClick={() => void setPage(Math.min(totalPages, page + 1))}
+                onClick={() => void setUrlState({ page: Math.min(totalPages, page + 1) })}
                 className="bg-nt-platform-surface text-xs"
               >
                 Trang sau

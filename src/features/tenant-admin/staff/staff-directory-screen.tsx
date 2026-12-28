@@ -4,8 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Briefcase, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
-import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -41,20 +41,24 @@ import {
   type StaffStatus,
   updateStaffSchema,
 } from '@/features/tenant-admin/staff/staff-directory.schema';
+import { NUQS_OPTIONS } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
+import type { PaginatedResult } from '@/lib/bff/pagination';
+import type { SortDirection } from '@/lib/bff/sort';
 import {
-  DEFAULT_PAGE_SIZE,
-  normalizePageNumber,
-  normalizePageSize,
-  type PageSize,
-  type PaginatedResult,
-} from '@/lib/bff/pagination';
-import { sanitizeSort, STAFF_SORT_CONFIG, type SortDirection } from '@/lib/bff/sort';
+  SEARCH_DEBOUNCE_LIMIT,
+  parseAsPage,
+  parseAsPageSize,
+  parseAsSortDirection,
+  parseAsTrimmedString,
+  useCanonicalizeQueryState,
+} from '@/lib/nuqs/admin-parsers';
 
-type StaffSortField = 'staffCode' | 'fullName' | 'role' | 'status' | 'createdAt';
+const STAFF_SORT_FIELDS = ['staffCode', 'fullName', 'role', 'status', 'createdAt'] as const;
+type StaffSortField = (typeof STAFF_SORT_FIELDS)[number];
 
 interface StaffFormValues {
   fullName: string;
@@ -66,19 +70,13 @@ interface StaffFormValues {
 }
 
 const staffQueryParsers = {
-  keyword: parseAsString.withDefault(''),
+  keyword: parseAsTrimmedString.withDefault(''),
   role: parseAsStringLiteral(STAFF_ROLES),
   status: parseAsStringLiteral(STAFF_STATUSES),
-  page: parseAsString,
-  size: parseAsString,
-  sort: parseAsString,
-  dir: parseAsString,
-};
-
-const NUQS_OPTIONS = {
-  history: 'replace' as const,
-  shallow: true,
-  clearOnDefault: true,
+  page: parseAsPage,
+  size: parseAsPageSize,
+  sort: parseAsStringLiteral(STAFF_SORT_FIELDS).withDefault('staffCode'),
+  dir: parseAsSortDirection.withDefault('asc'),
 };
 
 export interface StaffDirectoryScreenProps {
@@ -92,68 +90,34 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
   const queryClient = useQueryClient();
   const assignErrorId = useId();
   const [urlState, setUrlState] = useQueryStates(staffQueryParsers, NUQS_OPTIONS);
+  const [settledKeyword, setSettledKeyword] = useState(urlState.keyword);
 
-  const normalizedPage = normalizePageNumber(urlState.page);
-  const normalizedSize: PageSize = normalizePageSize(urlState.size);
-  const sanitizedSort = useMemo(
-    () =>
-      sanitizeSort({ sort: urlState.sort, dir: urlState.dir }, STAFF_SORT_CONFIG) ?? {
-        sort: 'staffCode',
-        direction: 'asc' as SortDirection,
-      },
-    [urlState.sort, urlState.dir]
+  const canonicalState = useMemo(
+    () => ({ ...urlState, keyword: settledKeyword }),
+    [urlState, settledKeyword]
   );
+  useCanonicalizeQueryState(staffQueryParsers, canonicalState, setUrlState);
 
-  // Silent URL normalization when raw page/size/sort/dir params are invalid or out-of-range.
-  useEffect(() => {
-    const pageDirty = urlState.page !== null && urlState.page !== String(normalizedPage);
-    const sizeDirty = urlState.size !== null && urlState.size !== String(normalizedSize);
-    const sortDirty = urlState.sort !== null && urlState.sort !== sanitizedSort.sort;
-    const dirDirty = urlState.dir !== null && urlState.dir !== sanitizedSort.direction;
-    if (pageDirty || sizeDirty || sortDirty || dirDirty) {
-      void setUrlState({
-        page: normalizedPage === 1 ? null : String(normalizedPage),
-        size: normalizedSize === DEFAULT_PAGE_SIZE ? null : String(normalizedSize),
-        sort: sanitizedSort.sort === 'staffCode' ? null : sanitizedSort.sort,
-        dir: sanitizedSort.direction === 'asc' ? null : sanitizedSort.direction,
+  const handleKeywordChange = useCallback(
+    (nextValue: string) => {
+      void setUrlState(
+        { keyword: nextValue, page: 1 },
+        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
+      ).then((searchParams) => {
+        setSettledKeyword(parseAsTrimmedString.parse(searchParams.get('keyword') ?? '') ?? '');
       });
-    }
-  }, [
-    urlState.page,
-    urlState.size,
-    urlState.sort,
-    urlState.dir,
-    normalizedPage,
-    normalizedSize,
-    sanitizedSort,
-    setUrlState,
-  ]);
-
-  const [searchInput, setSearchInput] = useState(urlState.keyword);
-
-  useEffect(() => {
-    setSearchInput(urlState.keyword);
-  }, [urlState.keyword]);
-
-  useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed === urlState.keyword) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      void setUrlState({ keyword: trimmed || null, page: null });
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [searchInput, urlState.keyword, setUrlState]);
+    },
+    [setUrlState]
+  );
 
   const queryParams = useMemo(() => {
     const params = new URLSearchParams();
-    params.set('page', String(normalizedPage));
-    params.set('size', String(normalizedSize));
-    params.set('sort', sanitizedSort.sort);
-    params.set('dir', sanitizedSort.direction);
-    if (urlState.keyword) {
-      params.set('keyword', urlState.keyword);
+    params.set('page', String(urlState.page));
+    params.set('size', String(urlState.size));
+    params.set('sort', urlState.sort);
+    params.set('dir', urlState.dir);
+    if (settledKeyword) {
+      params.set('keyword', settledKeyword);
     }
     if (urlState.role) {
       params.set('role', urlState.role);
@@ -163,10 +127,11 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
     }
     return params.toString();
   }, [
-    normalizedPage,
-    normalizedSize,
-    sanitizedSort,
-    urlState.keyword,
+    urlState.page,
+    urlState.size,
+    urlState.sort,
+    urlState.dir,
+    settledKeyword,
     urlState.role,
     urlState.status,
   ]);
@@ -180,12 +145,10 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
   });
 
   useEffect(() => {
-    if (staffQuery.data?.clamped && staffQuery.data.page !== normalizedPage) {
-      void setUrlState({
-        page: staffQuery.data.page === 1 ? null : String(staffQuery.data.page),
-      });
+    if (staffQuery.data?.clamped && staffQuery.data.page !== urlState.page) {
+      void setUrlState({ page: staffQuery.data.page });
     }
-  }, [staffQuery.data, normalizedPage, setUrlState]);
+  }, [staffQuery.data, urlState.page, setUrlState]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffItem | null>(null);
@@ -375,16 +338,16 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
 
   const handleSortToggle = (field: StaffSortField) => {
     const nextDir: SortDirection =
-      sanitizedSort.sort === field && sanitizedSort.direction === 'asc' ? 'desc' : 'asc';
+      urlState.sort === field && urlState.dir === 'asc' ? 'desc' : 'asc';
     void setUrlState({
-      sort: field === 'staffCode' && nextDir === 'asc' ? null : field,
-      dir: field === 'staffCode' && nextDir === 'asc' ? null : nextDir,
-      page: null,
+      sort: field,
+      dir: nextDir,
+      page: 1,
     });
   };
 
   const getSortDirection = (field: StaffSortField): DataTableSortDirection =>
-    sanitizedSort.sort === field ? sanitizedSort.direction : 'none';
+    urlState.sort === field ? urlState.dir : 'none';
 
   const items = staffQuery.data?.items ?? [];
   const activeServices = activeServicesQuery.data?.items ?? [];
@@ -442,8 +405,8 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
             <Input
               aria-label="Tìm kiếm nhân sự"
               placeholder="Tìm theo mã, họ tên hoặc email…"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
+              value={urlState.keyword}
+              onChange={(event) => handleKeywordChange(event.target.value)}
               className="pl-9"
             />
           </div>
@@ -455,7 +418,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               value={urlState.role ?? ''}
               onChange={(event) => {
                 const value = event.target.value as StaffRole | '';
-                void setUrlState({ role: value === '' ? null : value, page: null });
+                void setUrlState({ role: value === '' ? null : value, page: 1 });
               }}
               className="h-11 min-h-0 w-auto px-3 py-0"
             >
@@ -475,7 +438,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               value={urlState.status ?? ''}
               onChange={(event) => {
                 const value = event.target.value as StaffStatus | '';
-                void setUrlState({ status: value === '' ? null : value, page: null });
+                void setUrlState({ status: value === '' ? null : value, page: 1 });
               }}
               className="h-11 min-h-0 w-auto px-3 py-0"
             >
@@ -649,16 +612,14 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
           {staffQuery.data && (
             <TablePagination
               page={staffQuery.data.page}
-              size={normalizedSize}
+              size={urlState.size}
               totalElements={staffQuery.data.totalElements}
               totalPages={staffQuery.data.totalPages}
-              onPageChange={(nextPage) =>
-                void setUrlState({ page: nextPage === 1 ? null : String(nextPage) })
-              }
+              onPageChange={(nextPage) => void setUrlState({ page: nextPage })}
               onSizeChange={(nextSize) =>
                 void setUrlState({
-                  size: nextSize === DEFAULT_PAGE_SIZE ? null : String(nextSize),
-                  page: null,
+                  size: nextSize,
+                  page: 1,
                 })
               }
             />

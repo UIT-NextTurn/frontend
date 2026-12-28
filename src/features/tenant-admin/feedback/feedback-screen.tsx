@@ -1,8 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { parseAsString, useQueryStates } from 'nuqs';
-import { useEffect, useMemo, useRef } from 'react';
+import { parseAsBoolean, parseAsNumberLiteral, useQueryStates } from 'nuqs';
+import { useEffect, useMemo } from 'react';
 
 import type { ServiceItem } from '@/features/tenant-admin/services/service-catalog.schema';
 import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
@@ -13,12 +13,14 @@ import {
   readQueryErrorMessage,
 } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
+import { clampPage, type PageSize, type PaginatedResult } from '@/lib/bff/pagination';
 import {
-  DEFAULT_PAGE_SIZE,
-  clampPage,
-  type PageSize,
-  type PaginatedResult,
-} from '@/lib/bff/pagination';
+  parseAsIsoDateString,
+  parseAsPage,
+  parseAsPageSize,
+  parseAsTrimmedString,
+  useCanonicalizeQueryState,
+} from '@/lib/nuqs/admin-parsers';
 
 import { FeedbackFilterToolbar } from './feedback-filters';
 import {
@@ -26,24 +28,26 @@ import {
   FEEDBACK_SUMMARY_ERROR_FALLBACK,
   buildFeedbackFilterQueryString,
   buildFeedbackListQueryString,
-  buildFeedbackUrlPatch,
   getFeedbackDateRangeError,
-  parseFeedbackFilterState,
-  type RawFeedbackUrlState,
+  type FeedbackFilterState,
 } from './feedback-model';
 import { FeedbackSummaryStrip } from './feedback-summary-strip';
 import { FeedbackTable } from './feedback-table';
-import type { FeedbackItem, FeedbackSummaryResponse } from './feedback.schema';
+import {
+  FEEDBACK_RATING_SCORES,
+  type FeedbackItem,
+  type FeedbackSummaryResponse,
+} from './feedback.schema';
 
 const feedbackQueryParsers = {
-  ratingScore: parseAsString,
-  negativeOnly: parseAsString,
-  serviceId: parseAsString,
-  providerId: parseAsString,
-  fromDate: parseAsString,
-  toDate: parseAsString,
-  page: parseAsString,
-  size: parseAsString,
+  ratingScore: parseAsNumberLiteral(FEEDBACK_RATING_SCORES),
+  negativeOnly: parseAsBoolean.withDefault(false),
+  serviceId: parseAsTrimmedString,
+  providerId: parseAsTrimmedString,
+  fromDate: parseAsIsoDateString,
+  toDate: parseAsIsoDateString,
+  page: parseAsPage,
+  size: parseAsPageSize,
 };
 
 export interface TenantFeedbackScreenProps {
@@ -57,23 +61,8 @@ export interface TenantFeedbackScreenProps {
  * 1-based page to `[1, totalPages]` after load.
  */
 export function TenantFeedbackScreen({ tenantSlug }: TenantFeedbackScreenProps) {
-  const [rawState, setRawState] = useQueryStates(feedbackQueryParsers, NUQS_OPTIONS);
-  const filters = useMemo(() => parseFeedbackFilterState(rawState), [rawState]);
-  const urlPatch = useMemo(() => buildFeedbackUrlPatch(rawState, filters), [rawState, filters]);
-  const lastAppliedPatchKey = useRef('');
-
-  useEffect(() => {
-    const patchKey = JSON.stringify(urlPatch);
-    if (patchKey === '{}') {
-      lastAppliedPatchKey.current = '';
-      return;
-    }
-    if (lastAppliedPatchKey.current === patchKey) {
-      return;
-    }
-    lastAppliedPatchKey.current = patchKey;
-    void setRawState(urlPatch);
-  }, [urlPatch, setRawState]);
+  const [filters, setFilters] = useQueryStates(feedbackQueryParsers, NUQS_OPTIONS);
+  useCanonicalizeQueryState(feedbackQueryParsers, filters, setFilters);
 
   const dateError = getFeedbackDateRangeError(filters);
   const canQuery = dateError === null;
@@ -150,22 +139,22 @@ export function TenantFeedbackScreen({ tenantSlug }: TenantFeedbackScreenProps) 
     }
     const clampedPage = clampPage(filters.page, result.totalPages);
     if (clampedPage !== filters.page) {
-      void setRawState({ page: clampedPage <= 1 ? null : String(clampedPage) });
+      void setFilters({ page: clampedPage });
     }
-  }, [listQuery.data, filters.page, setRawState]);
+  }, [listQuery.data, filters.page, setFilters]);
 
-  const updateFilters = (patch: Partial<RawFeedbackUrlState>) => {
-    void setRawState({ ...patch, page: null });
+  const updateFilters = (patch: Partial<FeedbackFilterState>) => {
+    void setFilters({ ...patch, page: 1 });
   };
 
   const handlePageChange = (nextPage: number) => {
-    void setRawState({ page: nextPage <= 1 ? null : String(nextPage) });
+    void setFilters({ page: nextPage });
   };
 
   const handleSizeChange = (nextSize: PageSize) => {
-    void setRawState({
-      size: nextSize === DEFAULT_PAGE_SIZE ? null : String(nextSize),
-      page: null,
+    void setFilters({
+      size: nextSize,
+      page: 1,
     });
   };
 
@@ -182,12 +171,8 @@ export function TenantFeedbackScreen({ tenantSlug }: TenantFeedbackScreenProps) 
         dateError={dateError}
         services={serviceOptions}
         providers={providerOptions}
-        onRatingScoreChange={(value) =>
-          updateFilters({ ratingScore: value === null ? null : String(value) })
-        }
-        onNegativeOnlyToggle={() =>
-          updateFilters({ negativeOnly: filters.negativeOnly ? null : 'true' })
-        }
+        onRatingScoreChange={(value) => updateFilters({ ratingScore: value })}
+        onNegativeOnlyToggle={() => updateFilters({ negativeOnly: !filters.negativeOnly })}
         onServiceChange={(value) => updateFilters({ serviceId: value || null })}
         onProviderChange={(value) => updateFilters({ providerId: value || null })}
         onFromDateChange={(value) => updateFilters({ fromDate: value || null })}

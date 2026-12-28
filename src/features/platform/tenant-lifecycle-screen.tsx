@@ -2,8 +2,8 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Plus, RefreshCw, Search } from 'lucide-react';
-import { parseAsInteger, parseAsString, useQueryState, useQueryStates } from 'nuqs';
-import { useCallback, useEffect, useState } from 'react';
+import { parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -27,12 +27,38 @@ import {
 } from '@/features/platform/tenant-lifecycle-dialogs';
 import { TenantProvisioningModal } from '@/features/platform/tenant-provisioning-modal';
 import { TenantQuotaDrawer } from '@/features/platform/tenant-quota-drawer';
-import type { TenantMonitoringRow, TenantStatus } from '@/features/platform/tenant.types';
+import type { TenantMonitoringRow } from '@/features/platform/tenant.types';
 import { useTenantLifecycleMutations } from '@/features/platform/use-tenant-lifecycle-mutations';
-import { PAGE_SIZE_OPTIONS, type PaginatedResult } from '@/lib/bff/pagination';
+import { normalizePageSize, PAGE_SIZE_OPTIONS, type PaginatedResult } from '@/lib/bff/pagination';
+import {
+  NUQS_OPTIONS,
+  SEARCH_DEBOUNCE_LIMIT,
+  parseAsPage,
+  parseAsPageSize,
+  parseAsSortDirection,
+  parseAsTrimmedString,
+  useCanonicalizeQueryState,
+} from '@/lib/nuqs/admin-parsers';
 
-type StatusTabValue = '' | TenantStatus;
-type DrawerMode = '' | 'detail' | 'quotas' | 'provision' | 'reject' | 'delete';
+const STATUS_VALUES = ['', 'PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED', 'REJECTED'] as const;
+type StatusTabValue = (typeof STATUS_VALUES)[number];
+
+const DRAWER_MODES = ['', 'detail', 'quotas', 'provision', 'reject', 'delete'] as const;
+type DrawerMode = (typeof DRAWER_MODES)[number];
+
+const TENANT_SORT_FIELDS = ['createdAt', 'tenantName', 'tenantCode', 'status'] as const;
+type TenantSortField = (typeof TENANT_SORT_FIELDS)[number];
+
+const tenantLifecycleQueryParsers = {
+  keyword: parseAsTrimmedString.withDefault(''),
+  status: parseAsStringLiteral(STATUS_VALUES).withDefault(''),
+  page: parseAsPage,
+  size: parseAsPageSize,
+  sort: parseAsStringLiteral(TENANT_SORT_FIELDS).withDefault('createdAt'),
+  dir: parseAsSortDirection.withDefault('desc'),
+  tenant: parseAsTrimmedString.withDefault(''),
+  drawer: parseAsStringLiteral(DRAWER_MODES).withDefault(''),
+};
 
 const STATUS_TABS: ReadonlyArray<{ value: StatusTabValue; label: string }> = [
   { value: '', label: 'Tất cả' },
@@ -42,7 +68,7 @@ const STATUS_TABS: ReadonlyArray<{ value: StatusTabValue; label: string }> = [
   { value: 'REJECTED', label: 'Đã từ chối' },
 ];
 
-const SORT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+const SORT_OPTIONS: ReadonlyArray<{ value: TenantSortField; label: string }> = [
   { value: 'createdAt', label: 'Ngày tạo' },
   { value: 'tenantName', label: 'Tên cơ sở' },
   { value: 'tenantCode', label: 'Mã cơ sở' },
@@ -54,80 +80,27 @@ const SORT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
  * screen (`/admin/tenants`, Tickets 03–05).
  */
 export function TenantLifecycleScreen() {
-  const [keyword, setKeyword] = useQueryState(
-    'keyword',
-    parseAsString.withDefault('').withOptions({
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    })
+  const [urlState, setUrlState] = useQueryStates(tenantLifecycleQueryParsers, NUQS_OPTIONS);
+  const { keyword, status, page, size, sort, dir, tenant: selectedTenantId, drawer } = urlState;
+  const [settledKeyword, setSettledKeyword] = useState(keyword);
+
+  const canonicalState = useMemo(
+    () => ({ ...urlState, keyword: settledKeyword }),
+    [urlState, settledKeyword]
   );
-  const [status, setStatus] = useQueryState(
-    'status',
-    parseAsString.withDefault('').withOptions({
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    })
-  );
-  const [page, setPage] = useQueryState(
-    'page',
-    parseAsInteger.withDefault(1).withOptions({
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    })
-  );
-  const [size, setSize] = useQueryState(
-    'size',
-    parseAsInteger.withDefault(20).withOptions({
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    })
-  );
-  const [sort, setSort] = useQueryState(
-    'sort',
-    parseAsString.withDefault('createdAt').withOptions({
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    })
-  );
-  const [dir, setDir] = useQueryState(
-    'dir',
-    parseAsString.withDefault('desc').withOptions({
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    })
-  );
-  const [{ tenant: selectedTenantId, drawer }, setDrawerQuery] = useQueryStates(
-    {
-      tenant: parseAsString.withDefault(''),
-      drawer: parseAsString.withDefault(''),
+  useCanonicalizeQueryState(tenantLifecycleQueryParsers, canonicalState, setUrlState);
+
+  const handleKeywordChange = useCallback(
+    (nextValue: string) => {
+      void setUrlState(
+        { keyword: nextValue, page: 1 },
+        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
+      ).then((searchParams) => {
+        setSettledKeyword(parseAsTrimmedString.parse(searchParams.get('keyword') ?? '') ?? '');
+      });
     },
-    {
-      history: 'replace',
-      shallow: true,
-      clearOnDefault: true,
-    }
+    [setUrlState]
   );
-
-  const [searchInput, setSearchInput] = useState(keyword);
-
-  // 300ms debounce for keyword search -> resets page=1.
-  useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed === keyword) {
-      return;
-    }
-    const handle = window.setTimeout(() => {
-      void setKeyword(trimmed);
-      void setPage(1);
-    }, 300);
-    return () => window.clearTimeout(handle);
-  }, [searchInput, keyword, setKeyword, setPage]);
 
   const {
     data: listResult,
@@ -137,7 +110,7 @@ export function TenantLifecycleScreen() {
     isFetching: isListFetching,
     refetch: refetchList,
   } = useQuery<PaginatedResult<TenantMonitoringRow>>({
-    queryKey: ['platform', 'tenants', { keyword, status, page, size, sort, dir }],
+    queryKey: ['platform', 'tenants', { keyword: settledKeyword, status, page, size, sort, dir }],
     queryFn: async () => {
       const search = new URLSearchParams({
         page: String(page),
@@ -145,8 +118,8 @@ export function TenantLifecycleScreen() {
         sort,
         dir,
       });
-      if (keyword) {
-        search.set('keyword', keyword);
+      if (settledKeyword) {
+        search.set('keyword', settledKeyword);
       }
       if (status) {
         search.set('status', status);
@@ -171,9 +144,9 @@ export function TenantLifecycleScreen() {
   // Clamp page when backend reports out-of-range page.
   useEffect(() => {
     if (listResult?.clamped && listResult.page !== page) {
-      void setPage(listResult.page);
+      void setUrlState({ page: listResult.page });
     }
-  }, [listResult, page, setPage]);
+  }, [listResult, page, setUrlState]);
 
   // Pending badge count from limit=1 pagination total.
   const { data: pendingTotal = 0 } = useQuery<number>({
@@ -223,8 +196,8 @@ export function TenantLifecycleScreen() {
   const activeTenant = fetchedTenant ?? tenantFromList;
 
   const clearDrawerQuery = useCallback(() => {
-    void setDrawerQuery({ tenant: '', drawer: '' });
-  }, [setDrawerQuery]);
+    void setUrlState({ tenant: '', drawer: '' });
+  }, [setUrlState]);
 
   const { announce } = useLiveAnnouncer();
 
@@ -254,9 +227,9 @@ export function TenantLifecycleScreen() {
   const openTenantDrawer = useCallback(
     (tenant: TenantMonitoringRow, mode: DrawerMode) => {
       mutations.resetMutationErrors();
-      void setDrawerQuery({ tenant: tenant.id, drawer: mode });
+      void setUrlState({ tenant: tenant.id, drawer: mode });
     },
-    [mutations, setDrawerQuery]
+    [mutations, setUrlState]
   );
 
   const items = listResult?.items ?? [];
@@ -275,7 +248,7 @@ export function TenantLifecycleScreen() {
         <Button
           type="button"
           variant="platform"
-          onClick={() => void setDrawerQuery({ tenant: '', drawer: 'provision' })}
+          onClick={() => void setUrlState({ tenant: '', drawer: 'provision' })}
         >
           <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Tạo cơ sở mới</span>
@@ -321,7 +294,7 @@ export function TenantLifecycleScreen() {
                   if (!mutations.quotaWarningBanner) {
                     return;
                   }
-                  void setDrawerQuery({
+                  void setUrlState({
                     tenant: mutations.quotaWarningBanner.tenantId,
                     drawer: 'quotas',
                   });
@@ -364,8 +337,10 @@ export function TenantLifecycleScreen() {
         value={status || 'ALL'}
         activationMode="manual"
         onValueChange={(nextValue) => {
-          void setStatus(nextValue === 'ALL' ? '' : nextValue);
-          void setPage(1);
+          void setUrlState({
+            status: (nextValue === 'ALL' ? '' : nextValue) as StatusTabValue,
+            page: 1,
+          });
         }}
         className="space-y-5"
       >
@@ -405,8 +380,8 @@ export function TenantLifecycleScreen() {
               />
               <input
                 type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
+                value={keyword}
+                onChange={(e) => handleKeywordChange(e.target.value)}
                 placeholder="Tìm theo tên hoặc mã cơ sở..."
                 aria-label="Tìm kiếm cơ sở"
                 className="min-h-10 w-full rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface pr-3 pl-9 text-sm placeholder:text-nt-ink-subtle"
@@ -418,8 +393,10 @@ export function TenantLifecycleScreen() {
                 aria-label="Sắp xếp theo"
                 value={sort}
                 onChange={(e) => {
-                  void setSort(e.target.value);
-                  void setPage(1);
+                  void setUrlState({
+                    sort: e.target.value as TenantSortField,
+                    page: 1,
+                  });
                 }}
                 className="min-h-10 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-3 text-xs font-semibold text-nt-ink"
               >
@@ -434,7 +411,7 @@ export function TenantLifecycleScreen() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void setDir(dir === 'asc' ? 'desc' : 'asc')}
+                onClick={() => void setUrlState({ dir: dir === 'asc' ? 'desc' : 'asc' })}
                 className="bg-nt-platform-surface text-xs"
               >
                 {dir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
@@ -444,8 +421,10 @@ export function TenantLifecycleScreen() {
                 aria-label="Số dòng mỗi trang"
                 value={size}
                 onChange={(e) => {
-                  void setSize(Number(e.target.value));
-                  void setPage(1);
+                  void setUrlState({
+                    size: normalizePageSize(Number(e.target.value)),
+                    page: 1,
+                  });
                 }}
                 className="font-tabular min-h-10 rounded-nt-control border border-nt-rule-strong bg-nt-platform-surface px-2.5 text-xs font-semibold text-nt-ink"
               >
@@ -672,7 +651,7 @@ export function TenantLifecycleScreen() {
                 variant="outline"
                 size="sm"
                 disabled={page <= 1}
-                onClick={() => void setPage(Math.max(1, page - 1))}
+                onClick={() => void setUrlState({ page: Math.max(1, page - 1) })}
                 className="bg-nt-platform-surface text-xs"
               >
                 Trang trước
@@ -682,7 +661,7 @@ export function TenantLifecycleScreen() {
                 variant="outline"
                 size="sm"
                 disabled={page >= totalPages}
-                onClick={() => void setPage(Math.min(totalPages, page + 1))}
+                onClick={() => void setUrlState({ page: Math.min(totalPages, page + 1) })}
                 className="bg-nt-platform-surface text-xs"
               >
                 Trang sau
