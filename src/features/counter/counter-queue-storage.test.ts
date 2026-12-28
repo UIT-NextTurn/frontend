@@ -16,30 +16,15 @@ import {
   writeCounterLocalClaim,
   writeCounterShortcutsEnabled,
   writeRememberedCounterService,
-  type CounterKeyValueStorage,
 } from './counter-queue-storage';
-
-function createMemoryStorage(initial: Record<string, string> = {}): CounterKeyValueStorage & {
-  data: Record<string, string>;
-} {
-  const data: Record<string, string> = { ...initial };
-  return {
-    data,
-    getItem(key) {
-      return Object.prototype.hasOwnProperty.call(data, key) ? (data[key] ?? null) : null;
-    },
-    setItem(key, value) {
-      data[key] = value;
-    },
-    removeItem(key) {
-      delete data[key];
-    },
-  };
-}
 
 describe('counter queue localStorage utilities', () => {
   beforeEach(() => {
     window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('builds a strict tenantCode:userId storage scope', () => {
@@ -53,18 +38,16 @@ describe('counter queue localStorage utilities', () => {
   });
 
   it('persists the last five unique non-empty call labels per tenant and user', () => {
-    const storage = createMemoryStorage();
+    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 01');
+    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 02');
+    rememberRecentCallLabel('pk-alpha', 'user-1', '  ');
+    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 03');
+    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 04');
+    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 05');
+    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 06');
+    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 02');
 
-    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 01', storage);
-    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 02', storage);
-    rememberRecentCallLabel('pk-alpha', 'user-1', '  ', storage);
-    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 03', storage);
-    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 04', storage);
-    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 05', storage);
-    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 06', storage);
-    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 02', storage);
-
-    expect(readRecentCallLabels('pk-alpha', 'user-1', storage)).toEqual([
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual([
       'Quầy 02',
       'Quầy 06',
       'Quầy 05',
@@ -72,113 +55,80 @@ describe('counter queue localStorage utilities', () => {
       'Quầy 03',
     ]);
     expect(MAX_RECENT_CALL_LABELS).toBe(5);
-    expect(storage.data[COUNTER_CALL_LABELS_STORAGE_KEY]).toBeDefined();
+    expect(window.localStorage.getItem(COUNTER_CALL_LABELS_STORAGE_KEY)).not.toBeNull();
 
-    expect(rememberRecentCallLabel('pk-alpha', 'user-1', 'x'.repeat(60), storage)[0]).toHaveLength(
+    expect(rememberRecentCallLabel('pk-alpha', 'user-1', 'x'.repeat(60))[0]).toHaveLength(
       MAX_CALL_LABEL_LENGTH
     );
 
-    expect(readRecentCallLabels('pk-alpha', 'user-2', storage)).toEqual([]);
-    expect(readRecentCallLabels('pk-beta', 'user-1', storage)).toEqual([]);
+    expect(readRecentCallLabels('pk-alpha', 'user-2')).toEqual([]);
+    expect(readRecentCallLabels('pk-beta', 'user-1')).toEqual([]);
   });
 
   it('preserves other scoped entries when writing call labels, service memory, and claim', () => {
-    const storage = createMemoryStorage();
+    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 01');
+    rememberRecentCallLabel('pk-beta', 'user-2', 'Phòng 201');
+    writeRememberedCounterService('pk-alpha', 'user-1', 'svc-1');
+    writeRememberedCounterService('pk-beta', 'user-2', 'svc-2');
+    writeCounterLocalClaim('pk-alpha', 'user-1', { ticketId: 't-1', counterStaffId: 'cs-1' });
+    writeCounterLocalClaim('pk-beta', 'user-2', { ticketId: 't-2', counterStaffId: 'cs-2' });
 
-    rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 01', storage);
-    rememberRecentCallLabel('pk-beta', 'user-2', 'Phòng 201', storage);
-    writeRememberedCounterService('pk-alpha', 'user-1', 'svc-1', storage);
-    writeRememberedCounterService('pk-beta', 'user-2', 'svc-2', storage);
-    writeCounterLocalClaim(
-      'pk-alpha',
-      'user-1',
-      { ticketId: 't-1', counterStaffId: 'cs-1' },
-      storage
-    );
-    writeCounterLocalClaim(
-      'pk-beta',
-      'user-2',
-      { ticketId: 't-2', counterStaffId: 'cs-2' },
-      storage
-    );
-
-    expect(readRecentCallLabels('pk-alpha', 'user-1', storage)).toEqual(['Quầy 01']);
-    expect(readRecentCallLabels('pk-beta', 'user-2', storage)).toEqual(['Phòng 201']);
-    expect(readRememberedCounterService('pk-alpha', 'user-1', storage)).toBe('svc-1');
-    expect(readRememberedCounterService('pk-beta', 'user-2', storage)).toBe('svc-2');
-    expect(readCounterLocalClaim('pk-alpha', 'user-1', storage)).toEqual({
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Quầy 01']);
+    expect(readRecentCallLabels('pk-beta', 'user-2')).toEqual(['Phòng 201']);
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBe('svc-1');
+    expect(readRememberedCounterService('pk-beta', 'user-2')).toBe('svc-2');
+    expect(readCounterLocalClaim('pk-alpha', 'user-1')).toEqual({
       ticketId: 't-1',
       counterStaffId: 'cs-1',
     });
-    expect(readCounterLocalClaim('pk-beta', 'user-2', storage)).toEqual({
+    expect(readCounterLocalClaim('pk-beta', 'user-2')).toEqual({
       ticketId: 't-2',
       counterStaffId: 'cs-2',
     });
   });
 
   it('reads, trims, and clears remembered services explicitly', () => {
-    const storage = createMemoryStorage();
-
-    expect(readRememberedCounterService('pk-alpha', 'user-1', storage)).toBeNull();
-    writeRememberedCounterService('pk-alpha', 'user-1', '  svc-1  ', storage);
-    expect(readRememberedCounterService('pk-alpha', 'user-1', storage)).toBe('svc-1');
-    expect(storage.data[COUNTER_SERVICE_STORAGE_KEY]).toBe(
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBeNull();
+    writeRememberedCounterService('pk-alpha', 'user-1', '  svc-1  ');
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBe('svc-1');
+    expect(window.localStorage.getItem(COUNTER_SERVICE_STORAGE_KEY)).toBe(
       JSON.stringify({ 'pk-alpha:user-1': 'svc-1' })
     );
 
-    writeRememberedCounterService('pk-alpha', 'user-1', null, storage);
-    expect(readRememberedCounterService('pk-alpha', 'user-1', storage)).toBeNull();
+    writeRememberedCounterService('pk-alpha', 'user-1', null);
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBeNull();
   });
 
   it('validates and clears local claims', () => {
-    const storage = createMemoryStorage();
-
-    expect(readCounterLocalClaim('pk-alpha', 'user-1', storage)).toBeNull();
-    writeCounterLocalClaim(
-      'pk-alpha',
-      'user-1',
-      { ticketId: 't-1', counterStaffId: 'cs-1' },
-      storage
-    );
-    expect(readCounterLocalClaim('pk-alpha', 'user-1', storage)).toEqual({
+    expect(readCounterLocalClaim('pk-alpha', 'user-1')).toBeNull();
+    writeCounterLocalClaim('pk-alpha', 'user-1', { ticketId: 't-1', counterStaffId: 'cs-1' });
+    expect(readCounterLocalClaim('pk-alpha', 'user-1')).toEqual({
       ticketId: 't-1',
       counterStaffId: 'cs-1',
     });
-    expect(storage.data[COUNTER_CLAIM_STORAGE_KEY]).toBeDefined();
+    expect(window.localStorage.getItem(COUNTER_CLAIM_STORAGE_KEY)).not.toBeNull();
 
-    writeCounterLocalClaim(
-      'pk-alpha',
-      'user-1',
-      { ticketId: '  ', counterStaffId: 'cs-1' },
-      storage
-    );
-    expect(readCounterLocalClaim('pk-alpha', 'user-1', storage)).toBeNull();
+    writeCounterLocalClaim('pk-alpha', 'user-1', { ticketId: '  ', counterStaffId: 'cs-1' });
+    expect(readCounterLocalClaim('pk-alpha', 'user-1')).toBeNull();
 
-    writeCounterLocalClaim(
-      'pk-alpha',
-      'user-1',
-      { ticketId: 't-1', counterStaffId: 'cs-1' },
-      storage
-    );
-    clearCounterLocalClaim('pk-alpha', 'user-1', storage);
-    expect(readCounterLocalClaim('pk-alpha', 'user-1', storage)).toBeNull();
+    writeCounterLocalClaim('pk-alpha', 'user-1', { ticketId: 't-1', counterStaffId: 'cs-1' });
+    clearCounterLocalClaim('pk-alpha', 'user-1');
+    expect(readCounterLocalClaim('pk-alpha', 'user-1')).toBeNull();
   });
 
   it('persists shortcuts enabled preference per tenantCode:userId and defaults to true', () => {
-    const storage = createMemoryStorage();
+    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1')).toBe(true);
 
-    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1', storage)).toBe(true);
-
-    writeCounterShortcutsEnabled('pk-alpha', 'user-1', false, storage);
-    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1', storage)).toBe(false);
-    expect(readCounterShortcutsEnabled('pk-alpha', 'user-2', storage)).toBe(true);
-    expect(readCounterShortcutsEnabled('pk-beta', 'user-1', storage)).toBe(true);
-    expect(storage.data[COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY]).toBe(
+    writeCounterShortcutsEnabled('pk-alpha', 'user-1', false);
+    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1')).toBe(false);
+    expect(readCounterShortcutsEnabled('pk-alpha', 'user-2')).toBe(true);
+    expect(readCounterShortcutsEnabled('pk-beta', 'user-1')).toBe(true);
+    expect(window.localStorage.getItem(COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY)).toBe(
       JSON.stringify({ 'pk-alpha:user-1': false })
     );
 
-    writeCounterShortcutsEnabled('pk-alpha', 'user-1', true, storage);
-    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1', storage)).toBe(true);
+    writeCounterShortcutsEnabled('pk-alpha', 'user-1', true);
+    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1')).toBe(true);
   });
 
   it('returns safe defaults for corrupt, malformed, or non-object storage payloads', () => {
@@ -196,78 +146,63 @@ describe('counter queue localStorage utilities', () => {
     ];
 
     for (const [key, raw] of malformedValues) {
-      const storage = createMemoryStorage({
-        [COUNTER_CALL_LABELS_STORAGE_KEY]: raw,
-        [COUNTER_SERVICE_STORAGE_KEY]: raw,
-        [COUNTER_CLAIM_STORAGE_KEY]: raw,
-        [COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY]: raw,
-      });
+      window.localStorage.clear();
+      window.localStorage.setItem(COUNTER_CALL_LABELS_STORAGE_KEY, raw);
+      window.localStorage.setItem(COUNTER_SERVICE_STORAGE_KEY, raw);
+      window.localStorage.setItem(COUNTER_CLAIM_STORAGE_KEY, raw);
+      window.localStorage.setItem(COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY, raw);
 
-      expect(readRecentCallLabels('pk-alpha', 'user-1', storage)).toEqual(
+      expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(
         key === 'bad-labels' ? ['Quầy 02'] : []
       );
-      expect(readRememberedCounterService('pk-alpha', 'user-1', storage)).toBeNull();
-      expect(readCounterLocalClaim('pk-alpha', 'user-1', storage)).toBeNull();
-      expect(readCounterShortcutsEnabled('pk-alpha', 'user-1', storage)).toBe(true);
+      expect(readRememberedCounterService('pk-alpha', 'user-1')).toBeNull();
+      expect(readCounterLocalClaim('pk-alpha', 'user-1')).toBeNull();
+      expect(readCounterShortcutsEnabled('pk-alpha', 'user-1')).toBe(true);
     }
   });
 
-  it('falls back to the window localStorage by default and survives unavailable storage', () => {
+  it('uses window localStorage and survives storage errors and unavailable storage', () => {
     window.localStorage.setItem(
       COUNTER_CALL_LABELS_STORAGE_KEY,
       JSON.stringify({ 'pk-alpha:user-1': ['Quầy 01'] })
     );
     expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual(['Quầy 01']);
 
-    const throwingStorage: CounterKeyValueStorage = {
-      getItem() {
-        throw new Error('SecurityError');
-      },
-      setItem() {
-        throw new Error('SecurityError');
-      },
-      removeItem() {
-        throw new Error('SecurityError');
-      },
-    };
+    const getItemSpy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    const setItemSpy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
 
-    expect(readRecentCallLabels('pk-alpha', 'user-1', throwingStorage)).toEqual([]);
-    expect(rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 09', throwingStorage)).toEqual([
-      'Quầy 09',
-    ]);
-    expect(readRememberedCounterService('pk-alpha', 'user-1', throwingStorage)).toBeNull();
-    expect(readCounterLocalClaim('pk-alpha', 'user-1', throwingStorage)).toBeNull();
-    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1', throwingStorage)).toBe(true);
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual([]);
+    expect(rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 09')).toEqual(['Quầy 09']);
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBeNull();
+    expect(readCounterLocalClaim('pk-alpha', 'user-1')).toBeNull();
+    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1')).toBe(true);
+    expect(() => writeCounterShortcutsEnabled('pk-alpha', 'user-1', false)).not.toThrow();
+    expect(() => writeRememberedCounterService('pk-alpha', 'user-1', 'svc-1')).not.toThrow();
     expect(() =>
-      writeCounterShortcutsEnabled('pk-alpha', 'user-1', false, throwingStorage)
-    ).not.toThrow();
-    expect(() =>
-      writeRememberedCounterService('pk-alpha', 'user-1', 'svc-1', throwingStorage)
-    ).not.toThrow();
-    expect(() =>
-      writeCounterLocalClaim(
-        'pk-alpha',
-        'user-1',
-        { ticketId: 't-1', counterStaffId: 'cs-1' },
-        throwingStorage
-      )
+      writeCounterLocalClaim('pk-alpha', 'user-1', { ticketId: 't-1', counterStaffId: 'cs-1' })
     ).not.toThrow();
 
-    expect(readRecentCallLabels('pk-alpha', 'user-1', null)).toEqual([]);
-    expect(rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 10', null)).toEqual(['Quầy 10']);
-    expect(readRememberedCounterService('pk-alpha', 'user-1', null)).toBeNull();
-    expect(readCounterLocalClaim('pk-alpha', 'user-1', null)).toBeNull();
-    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1', null)).toBe(true);
-    expect(() => writeCounterShortcutsEnabled('pk-alpha', 'user-1', false, null)).not.toThrow();
-    expect(() => writeRememberedCounterService('pk-alpha', 'user-1', 'svc-1', null)).not.toThrow();
+    getItemSpy.mockRestore();
+    setItemSpy.mockRestore();
+
+    jest.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+
+    expect(readRecentCallLabels('pk-alpha', 'user-1')).toEqual([]);
+    expect(rememberRecentCallLabel('pk-alpha', 'user-1', 'Quầy 10')).toEqual(['Quầy 10']);
+    expect(readRememberedCounterService('pk-alpha', 'user-1')).toBeNull();
+    expect(readCounterLocalClaim('pk-alpha', 'user-1')).toBeNull();
+    expect(readCounterShortcutsEnabled('pk-alpha', 'user-1')).toBe(true);
+    expect(() => writeCounterShortcutsEnabled('pk-alpha', 'user-1', false)).not.toThrow();
+    expect(() => writeRememberedCounterService('pk-alpha', 'user-1', 'svc-1')).not.toThrow();
     expect(() =>
-      writeCounterLocalClaim(
-        'pk-alpha',
-        'user-1',
-        { ticketId: 't-1', counterStaffId: 'cs-1' },
-        null
-      )
+      writeCounterLocalClaim('pk-alpha', 'user-1', { ticketId: 't-1', counterStaffId: 'cs-1' })
     ).not.toThrow();
-    expect(() => clearCounterLocalClaim('pk-alpha', 'user-1', null)).not.toThrow();
+    expect(() => clearCounterLocalClaim('pk-alpha', 'user-1')).not.toThrow();
   });
 });

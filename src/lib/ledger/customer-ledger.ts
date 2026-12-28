@@ -44,23 +44,6 @@ type LedgerStore = z.infer<typeof ledgerStoreSchema>;
 
 export interface CustomerLedgerOptions {
   now?: Date;
-  storage?: Storage;
-}
-
-function resolveStorage(explicitStorage?: Storage): Storage | null {
-  if (explicitStorage) {
-    return explicitStorage;
-  }
-
-  if (typeof window === 'undefined') {
-    return null;
-  }
-
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 function createEmptyStore(): LedgerStore {
@@ -127,9 +110,13 @@ function pruneAndSortEntries(
     .slice(0, CUSTOMER_LEDGER_MAX_ENTRIES);
 }
 
-function readStore(storage: Storage): LedgerStore {
+function readStore(): LedgerStore {
+  if (typeof window === 'undefined') {
+    return createEmptyStore();
+  }
+
   try {
-    const raw = storage.getItem(CUSTOMER_LEDGER_STORAGE_KEY);
+    const raw = window.localStorage.getItem(CUSTOMER_LEDGER_STORAGE_KEY);
     if (!raw) {
       return createEmptyStore();
     }
@@ -146,9 +133,13 @@ function readStore(storage: Storage): LedgerStore {
   }
 }
 
-function writeStore(storage: Storage, store: LedgerStore): boolean {
+function writeStore(store: LedgerStore): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+
   try {
-    storage.setItem(CUSTOMER_LEDGER_STORAGE_KEY, JSON.stringify(store));
+    window.localStorage.setItem(CUSTOMER_LEDGER_STORAGE_KEY, JSON.stringify(store));
     return true;
   } catch {
     return false;
@@ -167,12 +158,7 @@ export function readLedgerEntries(
     return [];
   }
 
-  const storage = resolveStorage(options.storage);
-  if (!storage) {
-    return [];
-  }
-
-  const store = readStore(storage);
+  const store = readStore();
   const rawEntries = Object.prototype.hasOwnProperty.call(store.scopes, scope)
     ? store.scopes[scope]
     : [];
@@ -200,13 +186,8 @@ export function recordLedgerEntry(
     return readLedgerEntries(scope, options);
   }
 
-  const storage = resolveStorage(options.storage);
-  if (!storage) {
-    return [];
-  }
-
   const now = options.now ?? new Date();
-  const store = readStore(storage);
+  const store = readStore();
   const existing = Object.prototype.hasOwnProperty.call(store.scopes, scope)
     ? store.scopes[scope]
     : [];
@@ -220,21 +201,20 @@ export function recordLedgerEntry(
     },
   };
 
-  const wrote = writeStore(storage, nextStore);
+  const wrote = writeStore(nextStore);
   return wrote ? nextEntries : pruneAndSortEntries(existing, now);
 }
 
 /**
  * Removes the entire `nt.ledger.v1` store from `localStorage` (used by device-clear actions).
  */
-export function clearAllCustomerLedger(options: Pick<CustomerLedgerOptions, 'storage'> = {}): void {
-  const storage = resolveStorage(options.storage);
-  if (!storage) {
+export function clearAllCustomerLedger(): void {
+  if (typeof window === 'undefined') {
     return;
   }
 
   try {
-    storage.removeItem(CUSTOMER_LEDGER_STORAGE_KEY);
+    window.localStorage.removeItem(CUSTOMER_LEDGER_STORAGE_KEY);
   } catch {
     // Ignore storage access errors in restricted browser contexts.
   }

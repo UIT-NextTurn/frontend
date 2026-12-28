@@ -15,24 +15,6 @@ export const checkInDraftSchema = z.object({
 
 export type CheckInDraft = z.infer<typeof checkInDraftSchema>;
 
-export interface CheckInDraftStorageOptions {
-  storage?: Storage;
-}
-
-function resolveSessionStorage(explicit?: Storage): Storage | null {
-  if (explicit) {
-    return explicit;
-  }
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  try {
-    return window.sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
 function buildDraftKey(receptionPointId: string): string {
   return `${CHECK_IN_DRAFT_KEY_PREFIX}${receptionPointId.trim()}`;
 }
@@ -42,13 +24,9 @@ function buildDraftKey(receptionPointId: string): string {
  * resolved `receptionPointId` so a fresh dynamic QR scan restores entered
  * fields automatically (ISS-010 §C2).
  */
-export function saveCheckInDraft(
-  receptionPointId: string,
-  draft: CheckInDraft,
-  options: CheckInDraftStorageOptions = {}
-): boolean {
+export function saveCheckInDraft(receptionPointId: string, draft: CheckInDraft): boolean {
   const id = receptionPointId.trim();
-  if (!id) {
+  if (!id || typeof window === 'undefined') {
     return false;
   }
 
@@ -57,13 +35,8 @@ export function saveCheckInDraft(
     return false;
   }
 
-  const storage = resolveSessionStorage(options.storage);
-  if (!storage) {
-    return false;
-  }
-
   try {
-    storage.setItem(buildDraftKey(id), JSON.stringify(parsed.data));
+    window.sessionStorage.setItem(buildDraftKey(id), JSON.stringify(parsed.data));
     return true;
   } catch {
     return false;
@@ -74,22 +47,14 @@ export function saveCheckInDraft(
  * Restores a previously saved check-in form draft for the given
  * `receptionPointId`, or returns `null` when absent or malformed.
  */
-export function readCheckInDraft(
-  receptionPointId: string,
-  options: CheckInDraftStorageOptions = {}
-): CheckInDraft | null {
+export function readCheckInDraft(receptionPointId: string): CheckInDraft | null {
   const id = receptionPointId.trim();
-  if (!id) {
-    return null;
-  }
-
-  const storage = resolveSessionStorage(options.storage);
-  if (!storage) {
+  if (!id || typeof window === 'undefined') {
     return null;
   }
 
   try {
-    const raw = storage.getItem(buildDraftKey(id));
+    const raw = window.sessionStorage.getItem(buildDraftKey(id));
     if (!raw) {
       return null;
     }
@@ -105,22 +70,14 @@ export function readCheckInDraft(
  * Clears the saved check-in draft for `receptionPointId` after successful
  * Queue Ticket issuance.
  */
-export function clearCheckInDraft(
-  receptionPointId: string,
-  options: CheckInDraftStorageOptions = {}
-): void {
+export function clearCheckInDraft(receptionPointId: string): void {
   const id = receptionPointId.trim();
-  if (!id) {
-    return;
-  }
-
-  const storage = resolveSessionStorage(options.storage);
-  if (!storage) {
+  if (!id || typeof window === 'undefined') {
     return;
   }
 
   try {
-    storage.removeItem(buildDraftKey(id));
+    window.sessionStorage.removeItem(buildDraftKey(id));
   } catch {
     // Ignore storage access errors in restricted contexts.
   }

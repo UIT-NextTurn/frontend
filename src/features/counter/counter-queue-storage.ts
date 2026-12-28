@@ -8,12 +8,6 @@ export const MAX_CALL_LABEL_LENGTH = 50;
 export const MAX_RECENT_CALL_LABELS = 5;
 export const COUNTER_STORAGE_CHANGE_EVENT = 'nt-counter-storage-change';
 
-export interface CounterKeyValueStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
 export interface CounterLocalClaim {
   ticketId: string;
   counterStaffId: string;
@@ -35,25 +29,12 @@ export function normalizeCounterCallLabel(value: string): string {
   return value.trim().slice(0, MAX_CALL_LABEL_LENGTH);
 }
 
-export function resolveStorage(
-  storage?: CounterKeyValueStorage | null
-): CounterKeyValueStorage | null {
-  if (storage !== undefined) {
-    return storage;
+export function readStorageRecord(key: string): Record<string, unknown> {
+  if (typeof window === 'undefined') {
+    return {};
   }
   try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-export function readStorageRecord(
-  storage: CounterKeyValueStorage,
-  key: string
-): Record<string, unknown> {
-  try {
-    const raw = storage.getItem(key);
+    const raw = window.localStorage.getItem(key);
     if (!raw) {
       return {};
     }
@@ -64,13 +45,12 @@ export function readStorageRecord(
   }
 }
 
-export function writeStorageRecord(
-  storage: CounterKeyValueStorage,
-  key: string,
-  record: Record<string, unknown>
-): void {
+export function writeStorageRecord(key: string, record: Record<string, unknown>): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
   try {
-    storage.setItem(key, JSON.stringify(record));
+    window.localStorage.setItem(key, JSON.stringify(record));
   } catch {
     // Storage unavailable or quota exceeded; callers keep in-memory state.
     return;
@@ -86,16 +66,8 @@ export function writeStorageRecord(
  * Reads the most recent unique Call Labels for one Tenant Staff member,
  * sanitizing malformed entries without throwing.
  */
-export function readRecentCallLabels(
-  tenantCode: string,
-  userId: string,
-  storage?: CounterKeyValueStorage | null
-): string[] {
-  const resolved = resolveStorage(storage);
-  if (!resolved) {
-    return [];
-  }
-  const record = readStorageRecord(resolved, COUNTER_CALL_LABELS_STORAGE_KEY);
+export function readRecentCallLabels(tenantCode: string, userId: string): string[] {
+  const record = readStorageRecord(COUNTER_CALL_LABELS_STORAGE_KEY);
   const stored = record[buildCounterStorageScope(tenantCode, userId)];
   if (!Array.isArray(stored)) {
     return [];
@@ -125,12 +97,10 @@ export function readRecentCallLabels(
 export function rememberRecentCallLabel(
   tenantCode: string,
   userId: string,
-  value: string,
-  storage?: CounterKeyValueStorage | null
+  value: string
 ): string[] {
   const normalized = normalizeCounterCallLabel(value);
-  const resolved = resolveStorage(storage);
-  const existing = readRecentCallLabels(tenantCode, userId, resolved);
+  const existing = readRecentCallLabels(tenantCode, userId);
   if (!normalized) {
     return existing;
   }
@@ -139,29 +109,18 @@ export function rememberRecentCallLabel(
     0,
     MAX_RECENT_CALL_LABELS
   );
-  if (!resolved) {
-    return next;
-  }
 
-  const record = readStorageRecord(resolved, COUNTER_CALL_LABELS_STORAGE_KEY);
+  const record = readStorageRecord(COUNTER_CALL_LABELS_STORAGE_KEY);
   record[buildCounterStorageScope(tenantCode, userId)] = next;
-  writeStorageRecord(resolved, COUNTER_CALL_LABELS_STORAGE_KEY, record);
+  writeStorageRecord(COUNTER_CALL_LABELS_STORAGE_KEY, record);
   return next;
 }
 
 /**
  * Reads the remembered Service id for one Tenant Staff member.
  */
-export function readRememberedCounterService(
-  tenantCode: string,
-  userId: string,
-  storage?: CounterKeyValueStorage | null
-): string | null {
-  const resolved = resolveStorage(storage);
-  if (!resolved) {
-    return null;
-  }
-  const record = readStorageRecord(resolved, COUNTER_SERVICE_STORAGE_KEY);
+export function readRememberedCounterService(tenantCode: string, userId: string): string | null {
+  const record = readStorageRecord(COUNTER_SERVICE_STORAGE_KEY);
   const stored = record[buildCounterStorageScope(tenantCode, userId)];
   if (typeof stored !== 'string') {
     return null;
@@ -176,14 +135,9 @@ export function readRememberedCounterService(
 export function writeRememberedCounterService(
   tenantCode: string,
   userId: string,
-  serviceId: string | null,
-  storage?: CounterKeyValueStorage | null
+  serviceId: string | null
 ): void {
-  const resolved = resolveStorage(storage);
-  if (!resolved) {
-    return;
-  }
-  const record = readStorageRecord(resolved, COUNTER_SERVICE_STORAGE_KEY);
+  const record = readStorageRecord(COUNTER_SERVICE_STORAGE_KEY);
   const scope = buildCounterStorageScope(tenantCode, userId);
   const normalized = serviceId?.trim() ?? '';
   if (normalized.length > 0) {
@@ -191,7 +145,7 @@ export function writeRememberedCounterService(
   } else {
     delete record[scope];
   }
-  writeStorageRecord(resolved, COUNTER_SERVICE_STORAGE_KEY, record);
+  writeStorageRecord(COUNTER_SERVICE_STORAGE_KEY, record);
 }
 
 /**
@@ -199,14 +153,9 @@ export function writeRememberedCounterService(
  */
 export function readCounterLocalClaim(
   tenantCode: string,
-  userId: string,
-  storage?: CounterKeyValueStorage | null
+  userId: string
 ): CounterLocalClaim | null {
-  const resolved = resolveStorage(storage);
-  if (!resolved) {
-    return null;
-  }
-  const record = readStorageRecord(resolved, COUNTER_CLAIM_STORAGE_KEY);
+  const record = readStorageRecord(COUNTER_CLAIM_STORAGE_KEY);
   const stored = record[buildCounterStorageScope(tenantCode, userId)];
   if (!isRecord(stored)) {
     return null;
@@ -226,40 +175,27 @@ export function readCounterLocalClaim(
 export function writeCounterLocalClaim(
   tenantCode: string,
   userId: string,
-  claim: CounterLocalClaim,
-  storage?: CounterKeyValueStorage | null
+  claim: CounterLocalClaim
 ): void {
-  const resolved = resolveStorage(storage);
-  if (!resolved) {
-    return;
-  }
-  const record = readStorageRecord(resolved, COUNTER_CLAIM_STORAGE_KEY);
+  const record = readStorageRecord(COUNTER_CLAIM_STORAGE_KEY);
   const scope = buildCounterStorageScope(tenantCode, userId);
   const ticketId = claim.ticketId.trim();
   const counterStaffId = claim.counterStaffId.trim();
   if (!ticketId || !counterStaffId) {
-    clearCounterLocalClaim(tenantCode, userId, resolved);
+    clearCounterLocalClaim(tenantCode, userId);
     return;
   }
   record[scope] = { ticketId, counterStaffId };
-  writeStorageRecord(resolved, COUNTER_CLAIM_STORAGE_KEY, record);
+  writeStorageRecord(COUNTER_CLAIM_STORAGE_KEY, record);
 }
 
 /**
  * Clears the locally claimed CALLING ticket for one Tenant Staff member.
  */
-export function clearCounterLocalClaim(
-  tenantCode: string,
-  userId: string,
-  storage?: CounterKeyValueStorage | null
-): void {
-  const resolved = resolveStorage(storage);
-  if (!resolved) {
-    return;
-  }
-  const record = readStorageRecord(resolved, COUNTER_CLAIM_STORAGE_KEY);
+export function clearCounterLocalClaim(tenantCode: string, userId: string): void {
+  const record = readStorageRecord(COUNTER_CLAIM_STORAGE_KEY);
   delete record[buildCounterStorageScope(tenantCode, userId)];
-  writeStorageRecord(resolved, COUNTER_CLAIM_STORAGE_KEY, record);
+  writeStorageRecord(COUNTER_CLAIM_STORAGE_KEY, record);
 }
 
 /**
@@ -267,16 +203,8 @@ export function clearCounterLocalClaim(
  * member on this device, keyed strictly by `<tenantCode>:<userId>`. Defaults to
  * enabled when unset, malformed, or when browser storage is unavailable.
  */
-export function readCounterShortcutsEnabled(
-  tenantCode: string,
-  userId: string,
-  storage?: CounterKeyValueStorage | null
-): boolean {
-  const resolved = resolveStorage(storage);
-  if (!resolved) {
-    return true;
-  }
-  const record = readStorageRecord(resolved, COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY);
+export function readCounterShortcutsEnabled(tenantCode: string, userId: string): boolean {
+  const record = readStorageRecord(COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY);
   const stored = record[buildCounterStorageScope(tenantCode, userId)];
   return typeof stored === 'boolean' ? stored : true;
 }
@@ -288,25 +216,19 @@ export function readCounterShortcutsEnabled(
 export function writeCounterShortcutsEnabled(
   tenantCode: string,
   userId: string,
-  enabled: boolean,
-  storage?: CounterKeyValueStorage | null
+  enabled: boolean
 ): void {
-  const resolved = resolveStorage(storage);
-  if (!resolved) {
-    return;
-  }
-  const record = readStorageRecord(resolved, COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY);
+  const record = readStorageRecord(COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY);
   record[buildCounterStorageScope(tenantCode, userId)] = enabled;
-  writeStorageRecord(resolved, COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY, record);
+  writeStorageRecord(COUNTER_SHORTCUTS_ENABLED_STORAGE_KEY, record);
 }
 
 function readRawStorageValue(key: string): string | null {
-  const resolved = resolveStorage(undefined);
-  if (!resolved) {
+  if (typeof window === 'undefined') {
     return null;
   }
   try {
-    return resolved.getItem(key);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
