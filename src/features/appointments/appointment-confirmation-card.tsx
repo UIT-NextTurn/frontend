@@ -1,4 +1,4 @@
-import { CalendarDays, CheckCircle2, Clock, Mail, MapPin, Phone, X } from 'lucide-react';
+import { CalendarDays, CircleCheck, Clock, Mail, MapPin, Phone, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -124,7 +124,7 @@ export function AppointmentConfirmationCard({
           role="status"
           className="mt-4 flex items-start gap-3 rounded-nt-control border border-nt-moss-border bg-nt-moss-wash px-3 py-3 text-nt-moss-ink"
         >
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          <CircleCheck className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
           <div className="min-w-0 flex-1 space-y-1">
             <p className="text-sm font-bold">Đặt lịch thành công</p>
             <p className="text-sm">

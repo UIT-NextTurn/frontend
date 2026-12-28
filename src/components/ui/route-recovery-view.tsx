@@ -1,4 +1,4 @@
-import { AlertTriangle, FileQuestion, Home, RotateCcw } from 'lucide-react';
+import { TriangleExclamationPoint, FileQuestionMark, House, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -104,7 +104,7 @@ function renderActionLink(
 ) {
   const content = (
     <>
-      <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <House className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span>{action.label}</span>
     </>
   );
@@ -189,9 +189,9 @@ export function RouteRecoveryView({
         <CardContent className={cn('space-y-5', isWidget && 'px-5 pb-5')}>
           <Alert variant={isNotFound ? 'warning' : 'destructive'}>
             {isNotFound ? (
-              <FileQuestion className="h-4 w-4" aria-hidden="true" />
+              <FileQuestionMark className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
             )}
             <AlertTitle as={contained ? 'h3' : 'h2'}>{resolvedAlertTitle}</AlertTitle>
             <AlertDescription>{resolvedAlertMessage}</AlertDescription>

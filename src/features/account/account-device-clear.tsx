@@ -1,6 +1,6 @@
 'use client';
 
-import { Trash2 } from 'lucide-react';
+import { Trash } from 'lucide-react';
 import { useId } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -54,7 +54,7 @@ export function AccountDeviceClear({
         }}
         className="min-h-[44px] w-full"
       >
-        <Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+        <Trash className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         {isClearing ? 'Đang xóa...' : 'Xóa thiết bị này'}
       </Button>
 

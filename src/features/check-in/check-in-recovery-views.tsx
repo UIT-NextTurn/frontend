@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Camera, PauseCircle, QrCode, RefreshCw } from 'lucide-react';
+import { TriangleExclamationPoint, Camera, CirclePause, QrCode, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -109,7 +109,7 @@ export function CheckInRecoveryView({
       >
         <div className="flex items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-nt-control bg-nt-well text-nt-ink-muted">
-            <PauseCircle className="h-5 w-5" aria-hidden="true" />
+            <CirclePause className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
             <h2 className="text-xl font-bold leading-snug text-nt-ink">
@@ -192,7 +192,7 @@ export function CheckInRecoveryView({
     >
       <div className="flex items-start gap-3">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-nt-control bg-nt-crimson-wash text-nt-crimson-ink">
-          <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+          <TriangleExclamationPoint className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="space-y-1">
           <h2 className="text-xl font-bold leading-snug text-nt-ink">

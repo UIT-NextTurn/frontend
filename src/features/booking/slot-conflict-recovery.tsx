@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock } from 'lucide-react';
+import { TriangleExclamationPoint, Clock } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,7 @@ export function SlotConflictRecovery({
 }: SlotConflictRecoveryProps) {
   return (
     <Alert variant="warning" className="space-y-3">
-      <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+      <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
       <AlertTitle>Khung giờ vừa thay đổi</AlertTitle>
       <AlertDescription className="space-y-3">
         <p>{message}</p>

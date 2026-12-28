@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2, Megaphone } from 'lucide-react';
+import { LoaderCircle, Megaphone } from 'lucide-react';
 import { memo, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -86,7 +86,7 @@ export const CounterActionBar = memo(function CounterActionBar({
         >
           {isCallNextPending ? (
             <>
-              <Loader2
+              <LoaderCircle
                 className="h-4 w-4 animate-spin motion-reduce:animate-none"
                 strokeWidth={1.5}
                 aria-hidden="true"

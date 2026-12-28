@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck, Trash2 } from 'lucide-react';
+import { ShieldCheck, Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -313,7 +313,7 @@ export function IdpSettingsScreen({ tenantSlug }: IdpSettingsScreenProps) {
                     setDeleteDialogOpen(true);
                   }}
                 >
-                  <Trash2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                  <Trash className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                   <span>Gỡ nhà cung cấp danh tính</span>
                 </Button>
               </div>

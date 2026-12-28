@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { CircleExclamationPoint, LoaderCircle } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
 
 import {
@@ -90,7 +90,7 @@ export function ConfirmDialog({
               aria-hidden="true"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-nt-amber-border text-nt-on-brand"
             >
-              <AlertCircle className="h-5 w-5" strokeWidth={2} />
+              <CircleExclamationPoint className="h-5 w-5" strokeWidth={2} />
             </div>
           )}
 
@@ -142,7 +142,7 @@ export function ConfirmDialog({
           >
             {isPending ? (
               <>
-                <Loader2
+                <LoaderCircle
                   className="h-4 w-4 animate-spin motion-reduce:animate-none"
                   strokeWidth={1.5}
                   aria-hidden="true"

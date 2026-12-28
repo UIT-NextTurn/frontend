@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { TriangleExclamationPoint, RefreshCw, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 
@@ -211,7 +211,7 @@ export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
 
         {sessionState.kind === 'failed' ? (
           <Alert variant="destructive" className="space-y-3">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
             <AlertTitle>Không thể kiểm tra phiên đăng nhập</AlertTitle>
             <AlertDescription className="space-y-3">
               <p>{sessionState.message}</p>

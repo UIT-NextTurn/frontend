@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle } from 'lucide-react';
+import { CircleExclamationPoint } from 'lucide-react';
 import { type ComponentProps, useId } from 'react';
 import type { FieldErrors, FieldValues } from 'react-hook-form';
 
@@ -46,7 +46,7 @@ export function FormErrorSummary({
 
   return (
     <Alert variant="destructive" role={role} aria-labelledby={titleId} className={className}>
-      <AlertCircle className="h-4 w-4" aria-hidden="true" />
+      <CircleExclamationPoint className="h-4 w-4" aria-hidden="true" />
       <AlertTitle id={titleId}>{title ?? `Có ${messages.length} lỗi cần kiểm tra`}</AlertTitle>
       <AlertDescription>
         <p>{description}</p>
