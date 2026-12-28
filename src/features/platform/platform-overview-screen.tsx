@@ -5,10 +5,21 @@ import { ArrowRight, Pause, Play, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CartesianGrid,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+  type TooltipContentProps,
+} from 'recharts';
 
 import { AccessibleChartFrame } from '@/components/ui/accessible-chart-frame';
 import { Button } from '@/components/ui/button';
-import { ChartTooltip, useChartTooltip } from '@/components/ui/chart-tooltip';
 import { useLiveAnnouncer } from '@/components/ui/live-announcer';
 import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
@@ -20,7 +31,17 @@ import {
   type FilledTicketSeriesPoint,
   type OverviewRangeDays,
   type PlatformOverviewData,
+  type TenantStatusDonutSlice,
 } from '@/features/platform/overview-telemetry';
+import {
+  ADMIN_CHART_GRID_STROKE,
+  ADMIN_CHART_TOOLTIP_WRAPPER_STYLE,
+  ADMIN_X_AXIS_PROPS,
+  ADMIN_Y_AXIS_PROPS,
+  AdminChartCanvas,
+  AdminChartLegend,
+  AdminChartTooltipCard,
+} from '@/features/shared/admin-chart-primitives';
 import { cn } from '@/lib/utils';
 
 function normalizeDays(value: number | null): OverviewRangeDays {
@@ -28,36 +49,6 @@ function normalizeDays(value: number | null): OverviewRangeDays {
     return value;
   }
   return 7;
-}
-
-function buildSeriesCoordinates(
-  points: readonly FilledTicketSeriesPoint[],
-  accessor: (point: FilledTicketSeriesPoint) => number,
-  maxValue: number,
-  width: number,
-  height: number,
-  padding: number
-): Array<{ point: FilledTicketSeriesPoint; x: number; y: number; value: number }> {
-  if (points.length === 0) {
-    return [];
-  }
-  const innerWidth = width - padding * 2;
-  const innerHeight = height - padding * 2;
-  const safeMax = Math.max(1, maxValue);
-
-  return points.map((point, index) => {
-    const value = accessor(point);
-    const x =
-      points.length === 1
-        ? padding + innerWidth / 2
-        : padding + (index / (points.length - 1)) * innerWidth;
-    const y = padding + innerHeight - (value / safeMax) * innerHeight;
-    return { point, x, y, value };
-  });
-}
-
-function toPolylinePoints(coords: ReadonlyArray<{ x: number; y: number }>): string {
-  return coords.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 }
 
 function formatSharePercentage(count: number, total: number): string {
@@ -69,15 +60,13 @@ function formatSharePercentage(count: number, total: number): string {
   return `${formatted}%`;
 }
 
-const DONUT_STROKE_CLASSES: Record<
-  'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'REJECTED',
-  string
-> = {
-  ACTIVE: 'stroke-nt-brand',
-  PENDING_APPROVAL: 'stroke-nt-amber-ink',
-  SUSPENDED: 'stroke-nt-crimson-ink',
-  REJECTED: 'stroke-nt-ink-subtle',
-};
+const DONUT_FILL_TOKENS: Record<'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'REJECTED', string> =
+  {
+    ACTIVE: 'var(--nt-brand)',
+    PENDING_APPROVAL: 'var(--nt-amber-ink)',
+    SUSPENDED: 'var(--nt-crimson-ink)',
+    REJECTED: 'var(--nt-ink-subtle)',
+  };
 
 const DONUT_DOT_CLASSES: Record<'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'REJECTED', string> =
   {
@@ -86,6 +75,64 @@ const DONUT_DOT_CLASSES: Record<'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'R
     SUSPENDED: 'bg-nt-crimson-ink',
     REJECTED: 'bg-nt-ink-subtle',
   };
+
+const TRAFFIC_SERIES_LEGEND = [
+  {
+    key: 'issued',
+    label: 'Phát hành',
+    kind: 'line-circle' as const,
+    stroke: 'var(--nt-platform-accent)',
+    strokeWidth: 2.5,
+  },
+  {
+    key: 'completed',
+    label: 'Hoàn thành',
+    kind: 'line-square' as const,
+    stroke: 'var(--nt-brand)',
+    dashArray: '6 4',
+    strokeWidth: 2,
+  },
+  {
+    key: 'no-show',
+    label: 'Vắng mặt',
+    kind: 'line-diamond' as const,
+    stroke: 'var(--nt-crimson-ink)',
+    dashArray: '2 3',
+    strokeWidth: 2,
+  },
+];
+
+interface DonutChartDatum extends TenantStatusDonutSlice {
+  shareLabel: string;
+}
+
+function renderPlatformTrafficTooltip({ active, payload }: TooltipContentProps) {
+  const point = active ? (payload?.[0]?.payload as FilledTicketSeriesPoint | undefined) : undefined;
+  if (!point) return null;
+  return (
+    <AdminChartTooltipCard
+      testId="traffic-chart-tooltip"
+      title={point.reportDate}
+      rows={[
+        { label: 'Phát hành', value: point.ticketsIssued },
+        { label: 'Hoàn thành', value: point.ticketsCompleted },
+        { label: 'Vắng mặt', value: point.ticketsNoShow },
+      ]}
+    />
+  );
+}
+
+function renderDonutTooltip({ active, payload }: TooltipContentProps) {
+  const slice = active ? (payload?.[0]?.payload as DonutChartDatum | undefined) : undefined;
+  if (!slice?.status) return null;
+  return (
+    <AdminChartTooltipCard
+      testId="donut-chart-tooltip"
+      title={slice.label}
+      rows={[{ label: 'Số cơ sở', value: `${slice.count} cơ sở (${slice.shareLabel})` }]}
+    />
+  );
+}
 
 async function fetchPlatformOverview(
   targetDays: OverviewRangeDays,
@@ -160,13 +207,6 @@ export function PlatformOverviewScreen() {
   const [isAutoRefreshPaused, setIsAutoRefreshPaused] = useState(false);
   const [secondsRemaining, setSecondsRemaining] = useState(OVERVIEW_REFRESH_INTERVAL_SECONDS);
   const secondsRef = useRef(OVERVIEW_REFRESH_INTERVAL_SECONDS);
-  const lineTooltip = useChartTooltip<FilledTicketSeriesPoint>();
-  const donutTooltip = useChartTooltip<{
-    status: 'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'REJECTED';
-    label: string;
-    count: number;
-    shareLabel: string;
-  }>();
 
   const {
     data: overview = null,
@@ -226,7 +266,6 @@ export function PlatformOverviewScreen() {
     if (option === days) {
       return;
     }
-    lineTooltip.close();
     secondsRef.current = OVERVIEW_REFRESH_INTERVAL_SECONDS;
     setSecondsRemaining(OVERVIEW_REFRESH_INTERVAL_SECONDS);
     void setRawDays(option);
@@ -245,32 +284,6 @@ export function PlatformOverviewScreen() {
     }
     return buildTenantStatusDonutSlices(overview);
   }, [overview]);
-
-  const maxTicketValue = useMemo(() => {
-    let max = 1;
-    for (const point of filledSeries) {
-      max = Math.max(max, point.ticketsIssued, point.ticketsCompleted, point.ticketsNoShow);
-    }
-    return max;
-  }, [filledSeries]);
-
-  const issuedCoords = useMemo(
-    () =>
-      buildSeriesCoordinates(filledSeries, (p) => p.ticketsIssued, maxTicketValue, 640, 220, 24),
-    [filledSeries, maxTicketValue]
-  );
-
-  const completedCoords = useMemo(
-    () =>
-      buildSeriesCoordinates(filledSeries, (p) => p.ticketsCompleted, maxTicketValue, 640, 220, 24),
-    [filledSeries, maxTicketValue]
-  );
-
-  const noShowCoords = useMemo(
-    () =>
-      buildSeriesCoordinates(filledSeries, (p) => p.ticketsNoShow, maxTicketValue, 640, 220, 24),
-    [filledSeries, maxTicketValue]
-  );
 
   const trafficChartSummary = useMemo(() => {
     if (filledSeries.length === 0) {
@@ -296,42 +309,31 @@ export function PlatformOverviewScreen() {
     [donutSlices]
   );
 
-  const donutSegments = useMemo(() => {
-    const radius = 52;
-    const circumference = 2 * Math.PI * radius;
-    const safeTotal = Math.max(1, totalDonutCount);
-    const segments: Array<
-      (typeof donutSlices)[number] & {
-        dashArray: string;
-        dashOffset: number;
-        xPercent: number;
-        yPercent: number;
-        shareLabel: string;
-      }
-    > = [];
-    let runningOffset = 0;
-
-    for (const slice of donutSlices) {
-      const length = (slice.count / safeTotal) * circumference;
-      const startFraction = runningOffset / circumference;
-      const sliceFraction = length / circumference;
-      const midAngle = -Math.PI / 2 + (startFraction + sliceFraction / 2) * 2 * Math.PI;
-      const centroidX = 70 + radius * Math.cos(midAngle);
-      const centroidY = 70 + radius * Math.sin(midAngle);
-
-      segments.push({
+  const donutData = useMemo<DonutChartDatum[]>(
+    () =>
+      donutSlices.map((slice) => ({
         ...slice,
-        dashArray: `${length} ${Math.max(0, circumference - length)}`,
-        dashOffset: -runningOffset,
-        xPercent: (centroidX / 140) * 100,
-        yPercent: (centroidY / 140) * 100,
         shareLabel: formatSharePercentage(slice.count, totalDonutCount),
-      });
-      runningOffset += length;
-    }
+      })),
+    [donutSlices, totalDonutCount]
+  );
 
-    return segments;
-  }, [donutSlices, totalDonutCount]);
+  const donutChartSummary = useMemo(() => {
+    if (donutData.length === 0) {
+      return 'Chưa có dữ liệu phân bố trạng thái cơ sở.';
+    }
+    const parts = donutData.map((slice) => `${slice.label} ${slice.count} (${slice.shareLabel})`);
+    return `Tổng ${totalDonutCount} cơ sở: ${parts.join(', ')}.`;
+  }, [donutData, totalDonutCount]);
+
+  const donutTableRows = useMemo(
+    () =>
+      donutData.map((slice) => ({
+        key: slice.status,
+        cells: [slice.label, slice.count, slice.shareLabel],
+      })),
+    [donutData]
+  );
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -462,69 +464,7 @@ export function PlatformOverviewScreen() {
                 Số phiếu thứ tự phát hành, hoàn thành và vắng mặt theo từng ngày.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-nt-ink-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
-                  <line
-                    x1="1"
-                    y1="6"
-                    x2="23"
-                    y2="6"
-                    className="stroke-nt-platform-accent"
-                    strokeWidth="2.5"
-                  />
-                  <circle
-                    cx="12"
-                    cy="6"
-                    r="3"
-                    className="fill-nt-platform-surface stroke-nt-platform-accent"
-                    strokeWidth="1.75"
-                  />
-                </svg>
-                Phát hành
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
-                  <line
-                    x1="1"
-                    y1="6"
-                    x2="23"
-                    y2="6"
-                    className="stroke-nt-brand"
-                    strokeWidth="2"
-                    strokeDasharray="6 4"
-                  />
-                  <rect
-                    x="9"
-                    y="3"
-                    width="6"
-                    height="6"
-                    className="fill-nt-platform-surface stroke-nt-brand"
-                    strokeWidth="1.5"
-                  />
-                </svg>
-                Hoàn thành
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <svg width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
-                  <line
-                    x1="1"
-                    y1="6"
-                    x2="23"
-                    y2="6"
-                    className="stroke-nt-crimson-ink"
-                    strokeWidth="2"
-                    strokeDasharray="2 3"
-                  />
-                  <polygon
-                    points="12,2.5 15.5,6 12,9.5 8.5,6"
-                    className="fill-nt-platform-surface stroke-nt-crimson-ink"
-                    strokeWidth="1.5"
-                  />
-                </svg>
-                Vắng mặt
-              </span>
-            </div>
+            <AdminChartLegend items={TRAFFIC_SERIES_LEGEND} className="font-medium" />
           </div>
 
           <div className="mt-4">
@@ -541,199 +481,107 @@ export function PlatformOverviewScreen() {
               emptyMessage={`Chưa có dữ liệu lưu lượng phiếu thứ tự ${days} ngày.`}
             >
               {({ isTableExpanded, summaryId }) => (
-                <>
-                  <div className="relative">
-                    <svg
-                      viewBox="0 0 640 220"
-                      role="img"
-                      aria-label={`Biểu đồ lưu lượng phiếu thứ tự ${days} ngày`}
-                      aria-describedby={isTableExpanded ? undefined : summaryId}
-                      aria-hidden={isTableExpanded || undefined}
-                      data-series-days={filledSeries.length}
-                      className="h-56 w-full"
+                <AdminChartCanvas
+                  testId="platform-traffic-chart"
+                  ariaLabel={`Biểu đồ lưu lượng phiếu thứ tự ${days} ngày`}
+                  summaryId={summaryId}
+                  isTableExpanded={isTableExpanded}
+                  dataSeriesDays={filledSeries.length}
+                >
+                  {(tooltipActive) => (
+                    <LineChart
+                      data={filledSeries}
+                      accessibilityLayer={!isTableExpanded}
+                      margin={{ top: 8, right: 16, left: 0, bottom: 4 }}
                     >
-                      <line
-                        x1="24"
-                        y1="196"
-                        x2="616"
-                        y2="196"
-                        className="stroke-nt-rule"
-                        strokeWidth="1"
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        vertical={false}
+                        stroke={ADMIN_CHART_GRID_STROKE}
                       />
-                      <line
-                        x1="24"
-                        y1="110"
-                        x2="616"
-                        y2="110"
-                        className="stroke-nt-well"
-                        strokeWidth="1"
+                      <XAxis dataKey="reportDate" minTickGap={24} {...ADMIN_X_AXIS_PROPS} />
+                      <YAxis allowDecimals={false} width={40} {...ADMIN_Y_AXIS_PROPS} />
+                      <Tooltip
+                        active={tooltipActive}
+                        wrapperStyle={ADMIN_CHART_TOOLTIP_WRAPPER_STYLE}
+                        content={renderPlatformTrafficTooltip}
                       />
-                      <line
-                        x1="24"
-                        y1="24"
-                        x2="616"
-                        y2="24"
-                        className="stroke-nt-well"
-                        strokeWidth="1"
-                      />
-
-                      {filledSeries.length > 0 ? (
-                        <>
-                          {issuedCoords.map(({ point, x }) =>
-                            lineTooltip.activeItem?.id === point.reportDate ? (
-                              <line
-                                key={`guide-${point.reportDate}`}
-                                x1={x}
-                                y1="24"
-                                x2={x}
-                                y2="196"
-                                className="stroke-nt-rule-strong"
-                                strokeWidth="1"
-                                strokeDasharray="3 3"
-                                aria-hidden="true"
-                              />
-                            ) : null
-                          )}
-
-                          <polyline
-                            data-series-line="issued"
-                            fill="none"
-                            className="stroke-nt-platform-accent"
-                            strokeWidth="2.5"
-                            points={toPolylinePoints(issuedCoords)}
-                          />
-                          <polyline
-                            data-series-line="completed"
-                            fill="none"
-                            className="stroke-nt-brand"
-                            strokeWidth="2"
-                            strokeDasharray="6 4"
-                            points={toPolylinePoints(completedCoords)}
-                          />
-                          <polyline
-                            data-series-line="no-show"
-                            fill="none"
-                            className="stroke-nt-crimson-ink"
-                            strokeWidth="2"
-                            strokeDasharray="2 3"
-                            points={toPolylinePoints(noShowCoords)}
-                          />
-
-                          {issuedCoords.map(({ point, x, y }) => (
+                      <Line
+                        type="linear"
+                        dataKey="ticketsIssued"
+                        name="Phát hành"
+                        stroke="var(--nt-platform-accent)"
+                        strokeWidth={2.5}
+                        isAnimationActive={false}
+                        dot={({ cx, cy, index }) =>
+                          typeof cx === 'number' && typeof cy === 'number' ? (
                             <circle
-                              key={`issued-${point.reportDate}`}
+                              key={`issued-${index}`}
                               data-series-marker="issued"
-                              cx={x}
-                              cy={y}
-                              r="3"
-                              className="fill-nt-platform-surface stroke-nt-platform-accent"
-                              strokeWidth="1.75"
+                              cx={cx}
+                              cy={cy}
+                              r={3}
+                              fill="var(--nt-platform-surface)"
+                              stroke="var(--nt-platform-accent)"
+                              strokeWidth={1.75}
                             />
-                          ))}
-
-                          {completedCoords.map(({ point, x, y }) => (
+                          ) : (
+                            <g key={`issued-empty-${index}`} />
+                          )
+                        }
+                      />
+                      <Line
+                        type="linear"
+                        dataKey="ticketsCompleted"
+                        name="Hoàn thành"
+                        stroke="var(--nt-brand)"
+                        strokeWidth={2}
+                        strokeDasharray="6 4"
+                        isAnimationActive={false}
+                        dot={({ cx, cy, index }) =>
+                          typeof cx === 'number' && typeof cy === 'number' ? (
                             <rect
-                              key={`completed-${point.reportDate}`}
+                              key={`completed-${index}`}
                               data-series-marker="completed"
-                              x={x - 3}
-                              y={y - 3}
-                              width="6"
-                              height="6"
-                              className="fill-nt-platform-surface stroke-nt-brand"
-                              strokeWidth="1.5"
+                              x={cx - 3}
+                              y={cy - 3}
+                              width={6}
+                              height={6}
+                              fill="var(--nt-platform-surface)"
+                              stroke="var(--nt-brand)"
+                              strokeWidth={1.5}
                             />
-                          ))}
-
-                          {noShowCoords.map(({ point, x, y }) => (
+                          ) : (
+                            <g key={`completed-empty-${index}`} />
+                          )
+                        }
+                      />
+                      <Line
+                        type="linear"
+                        dataKey="ticketsNoShow"
+                        name="Vắng mặt"
+                        stroke="var(--nt-crimson-ink)"
+                        strokeWidth={2}
+                        strokeDasharray="2 3"
+                        isAnimationActive={false}
+                        dot={({ cx, cy, index }) =>
+                          typeof cx === 'number' && typeof cy === 'number' ? (
                             <polygon
-                              key={`no-show-${point.reportDate}`}
+                              key={`no-show-${index}`}
                               data-series-marker="no-show"
-                              points={`${x.toFixed(1)},${(y - 3.5).toFixed(1)} ${(x + 3.5).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + 3.5).toFixed(1)} ${(x - 3.5).toFixed(1)},${y.toFixed(1)}`}
-                              className="fill-nt-platform-surface stroke-nt-crimson-ink"
-                              strokeWidth="1.5"
+                              points={`${cx.toFixed(1)},${(cy - 3.5).toFixed(1)} ${(cx + 3.5).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + 3.5).toFixed(1)} ${(cx - 3.5).toFixed(1)},${cy.toFixed(1)}`}
+                              fill="var(--nt-platform-surface)"
+                              stroke="var(--nt-crimson-ink)"
+                              strokeWidth={1.5}
                             />
-                          ))}
-
-                          {filledSeries.map((point, index) => {
-                            const issuedCoord = issuedCoords[index];
-                            const completedCoord = completedCoords[index];
-                            const noShowCoord = noShowCoords[index];
-                            if (!issuedCoord || !completedCoord || !noShowCoord) {
-                              return null;
-                            }
-                            const x = issuedCoord.x;
-                            const topY = Math.min(issuedCoord.y, completedCoord.y, noShowCoord.y);
-                            const step =
-                              filledSeries.length === 1 ? 592 : 592 / (filledSeries.length - 1);
-                            const colX = filledSeries.length === 1 ? 24 : Math.max(0, x - step / 2);
-                            const colWidth =
-                              filledSeries.length === 1 ? 592 : Math.min(640 - colX, step);
-
-                            return (
-                              <rect
-                                key={`hit-${point.reportDate}`}
-                                data-series-hit-target={point.reportDate}
-                                x={colX}
-                                y={16}
-                                width={colWidth}
-                                height={188}
-                                fill="transparent"
-                                role="graphics-symbol"
-                                aria-label={`Ngày ${point.reportDate}: Phát hành ${point.ticketsIssued}, Hoàn thành ${point.ticketsCompleted}, Vắng mặt ${point.ticketsNoShow}`}
-                                className="cursor-pointer outline-none focus-visible:stroke-nt-focus-ring focus-visible:stroke-2"
-                                {...lineTooltip.getTriggerProps(
-                                  {
-                                    id: point.reportDate,
-                                    data: point,
-                                    xPercent: (x / 640) * 100,
-                                    yPercent: (topY / 220) * 100,
-                                  },
-                                  { disabled: isTableExpanded }
-                                )}
-                              />
-                            );
-                          })}
-                        </>
-                      ) : null}
-                    </svg>
-
-                    <ChartTooltip {...lineTooltip.tooltipProps} testId="traffic-chart-tooltip">
-                      {lineTooltip.activeItem ? (
-                        <div className="space-y-1">
-                          <p className="font-mono font-semibold text-nt-surface">
-                            {lineTooltip.activeItem.data.reportDate}
-                          </p>
-                          <dl className="space-y-0.5 text-xs">
-                            <div className="flex items-center justify-between gap-4">
-                              <dt className="text-nt-surface/80">Phát hành</dt>
-                              <dd className="font-tabular font-semibold">
-                                {lineTooltip.activeItem.data.ticketsIssued}
-                              </dd>
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                              <dt className="text-nt-surface/80">Hoàn thành</dt>
-                              <dd className="font-tabular font-semibold">
-                                {lineTooltip.activeItem.data.ticketsCompleted}
-                              </dd>
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                              <dt className="text-nt-surface/80">Vắng mặt</dt>
-                              <dd className="font-tabular font-semibold">
-                                {lineTooltip.activeItem.data.ticketsNoShow}
-                              </dd>
-                            </div>
-                          </dl>
-                        </div>
-                      ) : null}
-                    </ChartTooltip>
-                  </div>
-                  {filledSeries.length > 0 ? (
-                    <div className="flex items-center justify-between px-6 font-mono text-xs text-nt-ink-subtle">
-                      <span>{filledSeries[0]?.reportDate}</span>
-                      <span>{filledSeries[filledSeries.length - 1]?.reportDate}</span>
-                    </div>
-                  ) : null}
-                </>
+                          ) : (
+                            <g key={`noshow-empty-${index}`} />
+                          )
+                        }
+                      />
+                    </LineChart>
+                  )}
+                </AdminChartCanvas>
               )}
             </AccessibleChartFrame>
           </div>
@@ -746,75 +594,92 @@ export function PlatformOverviewScreen() {
             Tổng số cơ sở trên nền tảng: {overview ? overview.totalTenants : '—'}
           </p>
 
-          <div className="my-4 flex justify-center">
-            <div className="relative h-36 w-36">
-              <svg
-                viewBox="0 0 140 140"
-                className="h-36 w-36"
-                role="img"
-                aria-label="Biểu đồ trạng thái cơ sở"
-              >
-                <circle
-                  cx="70"
-                  cy="70"
-                  r="52"
-                  fill="none"
-                  strokeWidth="16"
-                  className="stroke-nt-well"
-                />
-                {donutSegments.map((segment) => (
-                  <circle
-                    key={segment.status}
-                    data-donut-slice={segment.status}
-                    cx="70"
-                    cy="70"
-                    r="52"
-                    fill="none"
-                    strokeWidth="16"
-                    strokeDasharray={segment.dashArray}
-                    strokeDashoffset={segment.dashOffset}
-                    transform="rotate(-90 70 70)"
-                    role="graphics-symbol"
-                    aria-label={`${segment.label}: ${segment.count} cơ sở (${segment.shareLabel})`}
-                    className={cn(
-                      DONUT_STROKE_CLASSES[segment.status],
-                      segment.count > 0 && 'cursor-pointer outline-none focus-visible:opacity-80'
-                    )}
-                    {...donutTooltip.getTriggerProps(
-                      {
-                        id: segment.status,
-                        data: {
-                          status: segment.status,
-                          label: segment.label,
-                          count: segment.count,
-                          shareLabel: segment.shareLabel,
-                        },
-                        xPercent: segment.xPercent,
-                        yPercent: segment.yPercent,
-                      },
-                      { disabled: segment.count === 0 }
-                    )}
-                  />
-                ))}
-                <text x="70" y="74" textAnchor="middle" className="fill-nt-ink text-lg font-bold">
-                  {overview ? overview.totalTenants : '—'}
-                </text>
-              </svg>
-
-              <ChartTooltip {...donutTooltip.tooltipProps} testId="donut-chart-tooltip">
-                {donutTooltip.activeItem ? (
-                  <div className="space-y-0.5">
-                    <p className="font-semibold text-nt-surface">
-                      {donutTooltip.activeItem.data.label}
-                    </p>
-                    <p className="font-tabular text-nt-surface/90">
-                      {donutTooltip.activeItem.data.count} cơ sở (
-                      {donutTooltip.activeItem.data.shareLabel})
-                    </p>
+          <div className="mt-3">
+            <AccessibleChartFrame
+              title="Biểu đồ trạng thái cơ sở"
+              summary={donutChartSummary}
+              columns={[
+                { key: 'status', label: 'Trạng thái' },
+                { key: 'count', label: 'Số cơ sở', align: 'right' },
+                { key: 'share', label: 'Tỷ lệ', align: 'right' },
+              ]}
+              rows={donutTableRows}
+              emptyMessage="Chưa có dữ liệu phân bố trạng thái cơ sở."
+            >
+              {({ isTableExpanded, summaryId }) => {
+                const activeSlices = donutData.filter((slice) => slice.count > 0);
+                return (
+                  <div className="my-2 flex justify-center">
+                    <div className="relative h-36 w-36">
+                      <AdminChartCanvas
+                        testId="platform-donut-chart"
+                        ariaLabel="Biểu đồ trạng thái cơ sở"
+                        summaryId={summaryId}
+                        isTableExpanded={isTableExpanded}
+                        className="h-36 w-36"
+                        initialWidth={144}
+                        initialHeight={144}
+                      >
+                        {(tooltipActive) => (
+                          <PieChart accessibilityLayer={!isTableExpanded}>
+                            {totalDonutCount > 0 ? (
+                              <Pie
+                                data={activeSlices}
+                                dataKey="count"
+                                nameKey="label"
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={44}
+                                outerRadius={60}
+                                startAngle={90}
+                                endAngle={-270}
+                                stroke="none"
+                                isAnimationActive={false}
+                              >
+                                {activeSlices.map((slice) => (
+                                  <Cell
+                                    key={slice.status}
+                                    data-donut-slice={slice.status}
+                                    fill={DONUT_FILL_TOKENS[slice.status]}
+                                  />
+                                ))}
+                              </Pie>
+                            ) : (
+                              <Pie
+                                data={[{ label: 'Trống', count: 1 }]}
+                                dataKey="count"
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={44}
+                                outerRadius={60}
+                                fill="var(--nt-well)"
+                                stroke="none"
+                                isAnimationActive={false}
+                              />
+                            )}
+                            {totalDonutCount > 0 && (
+                              <Tooltip
+                                active={tooltipActive}
+                                wrapperStyle={ADMIN_CHART_TOOLTIP_WRAPPER_STYLE}
+                                content={renderDonutTooltip}
+                              />
+                            )}
+                          </PieChart>
+                        )}
+                      </AdminChartCanvas>
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                      >
+                        <span className="font-tabular text-lg font-bold text-nt-ink">
+                          {overview ? overview.totalTenants : '—'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                ) : null}
-              </ChartTooltip>
-            </div>
+                );
+              }}
+            </AccessibleChartFrame>
           </div>
 
           <ul className="space-y-2 text-sm" data-donut-legend="true">
