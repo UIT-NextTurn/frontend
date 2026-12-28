@@ -17,8 +17,8 @@ import {
   isLiveE2eEnabled,
   readBackendErrorCode,
   type LiveGateCheck,
-} from './live-gates';
-import { parseProbeOutput, type LivePreflightResult } from './live-preflight';
+} from '../../live-e2e/support/live-gates';
+import { parseProbeOutput, type LivePreflightResult } from '../../live-e2e/support/live-preflight';
 
 const OPT_IN_ENV = { NEXTTURN_LIVE_E2E: '1' };
 

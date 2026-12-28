@@ -26,6 +26,7 @@ test-results
 e2e
 live-e2e
 acceptance
+test
 playwright.config.ts
 playwright.caddy.config.ts
 playwright.live.config.ts

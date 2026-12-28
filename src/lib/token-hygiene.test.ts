@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-import { readProjectSource } from '@/lib/testing/read-project-source';
+import { readProjectSource } from '@test-support/read-project-source';
 
 // Mirrors eslint-rules/literal-hex-pattern.mjs so the unit audit and the ESLint
 // guardrail share the same literal-hex detection shape.

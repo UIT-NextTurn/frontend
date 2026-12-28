@@ -4,11 +4,8 @@ import {
   isLiveE2eEnabled,
   readBackendErrorCode,
   type LiveGateCheck,
-} from '../../src/lib/acceptance/live-gates';
-import {
-  runLivePreflight,
-  type LivePreflightResult,
-} from '../../src/lib/acceptance/live-preflight';
+} from './live-gates';
+import { runLivePreflight, type LivePreflightResult } from './live-preflight';
 
 const CAPABILITY_PROBE_TIMEOUT_MS = 8_000;
 

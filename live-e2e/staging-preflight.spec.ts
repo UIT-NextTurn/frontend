@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { LIVE_E2E_OPT_IN_REASON, isLiveE2eEnabled } from '../src/lib/acceptance/live-gates';
-import { formatPreflightBlockers } from '../src/lib/acceptance/live-preflight';
+import { LIVE_E2E_OPT_IN_REASON, isLiveE2eEnabled } from './support/live-gates';
+import { formatPreflightBlockers } from './support/live-preflight';
 import { getBackendCapabilityGate, getLivePreflight } from './support/live-staging';
 
 /**

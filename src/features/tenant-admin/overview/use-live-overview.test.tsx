@@ -6,7 +6,7 @@ import {
   createMockEventSourceHarness,
   type MockEventSource,
   type MockEventSourceHarness,
-} from '@/lib/testing/mock-event-source';
+} from '@test-support/mock-event-source';
 
 import {
   TENANT_DASHBOARD_STREAM_PATH,

@@ -9,7 +9,7 @@ import {
   findProviderSlotPair,
   parseLiveTimeSlots,
   type LiveTimeSlot,
-} from '../src/lib/acceptance/live-booking';
+} from './support/live-booking';
 import {
   LIVE_E2E_OPT_IN_REASON,
   buildMissingServicePointContractReason,
@@ -18,7 +18,7 @@ import {
   evaluateCustomerVerifyGate,
   isLiveE2eEnabled,
   readBackendErrorCode,
-} from '../src/lib/acceptance/live-gates';
+} from './support/live-gates';
 import {
   fetchBackendJson,
   getLiveBackendOrigin,

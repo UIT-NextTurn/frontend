@@ -11,10 +11,11 @@ const customJestConfig: Config = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   // Regex discovery keeps tests visible when the checkout path contains dot segments
   // (for example .worktrees), which glob-based testMatch ignores by default.
-  testRegex: ['/src/.*\\.test\\.(ts|tsx)$'],
+  testRegex: ['/(src|test)/.*\\.test\\.(ts|tsx)$'],
   modulePathIgnorePatterns: ['<rootDir>/.next/'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    '^@test-support/(.*)$': '<rootDir>/test/support/$1',
   },
   collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/**/*.d.ts', '!src/**/*.test.{ts,tsx}'],
   coverageThreshold: {

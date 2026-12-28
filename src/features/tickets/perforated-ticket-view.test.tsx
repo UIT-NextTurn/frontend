@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
 import type { ProjectedPublicTicket } from '@/lib/bff/public-projections';
 import { TICKET_LEDGER_STORAGE_KEY } from '@/lib/ledger/ticket-ledger';
-import { createMockEventSourceHarness } from '@/lib/testing/mock-event-source';
+import { createMockEventSourceHarness } from '@test-support/mock-event-source';
 
 import { CALLING_PULSE_DURATION_MS, PerforatedTicketView } from './perforated-ticket-view';
 
