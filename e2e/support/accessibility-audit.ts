@@ -1211,11 +1211,17 @@ export async function collectFontAudit(page: Page): Promise<FontAuditResult> {
     const bodyLineHeight = Number.parseFloat(bodyStyle.lineHeight || '0') || bodyFontSize * 1.2;
 
     const beLoaded =
-      beFaces.some((face) => face.status === 'loaded') ||
-      beBoldFaces.some((face) => face.status === 'loaded') ||
+      beFaces.some(
+        (face) => face.status === 'loaded' && isBeVietnamPro(normalizedFamily(face.family))
+      ) ||
+      beBoldFaces.some(
+        (face) => face.status === 'loaded' && isBeVietnamPro(normalizedFamily(face.family))
+      ) ||
       beVietnamProFaceCount > 0;
     const monoLoaded =
-      monoFaces.some((face) => face.status === 'loaded') || jetBrainsMonoFaceCount > 0;
+      monoFaces.some(
+        (face) => face.status === 'loaded' && isJetBrainsMono(normalizedFamily(face.family))
+      ) || jetBrainsMonoFaceCount > 0;
 
     return {
       lang: document.documentElement.lang || null,
