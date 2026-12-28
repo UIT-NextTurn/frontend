@@ -1,16 +1,13 @@
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
 import {
   clearLookupAttestation,
-  isLookupAttestationForTenant,
   LOOKUP_ATTESTATION_COOKIE_NAME,
 } from '@/features/appointments/lookup-attestation';
 import { customerLogoutRequestSchema } from '@/features/customer-auth/customer-otp.schema';
 import {
   BOOKING_CONTACT_COOKIE_NAME,
   clearBookingContactAssertion,
-  isBookingContactAssertionForTenant,
 } from '@/lib/auth/booking-contact-assertion';
 import {
   clearAllCustomerSessionCookies,
@@ -115,49 +112,11 @@ export async function POST(request: Request) {
     try {
       const secretConfig = getCustomerSessionSecretConfig();
       const store = await getServerCustomerSessionStore(secretConfig);
-      const { remainingTenantCount } = await clearCustomerTenantSession(
-        response,
-        store,
-        tenantCode,
-        {
-          secretConfig,
-        }
-      );
-
-      if (remainingTenantCount === 0) {
-        const legacyTokens = await getServerCustomerTokens();
-        if (legacyTokens.accessToken || legacyTokens.refreshToken) {
-          await revokeBackendCustomerSessionBestEffort(
-            legacyTokens.accessToken,
-            legacyTokens.refreshToken
-          );
-        }
-        clearBookingContactAssertion(response);
-        clearLookupAttestation(response);
-      } else {
-        const cookieStore = await cookies();
-        const legacyBookingContact = cookieStore.get(BOOKING_CONTACT_COOKIE_NAME)?.value;
-        if (
-          await isBookingContactAssertionForTenant(legacyBookingContact, tenantCode, secretConfig)
-        ) {
-          clearBookingContactAssertion(response);
-        }
-        const legacyLookupAttestation = cookieStore.get(LOOKUP_ATTESTATION_COOKIE_NAME)?.value;
-        if (await isLookupAttestationForTenant(legacyLookupAttestation, tenantCode, secretConfig)) {
-          clearLookupAttestation(response);
-        }
-      }
+      await clearCustomerTenantSession(response, store, tenantCode, {
+        secretConfig,
+      });
     } catch {
-      const legacyTokens = await getServerCustomerTokens();
-      if (legacyTokens.accessToken || legacyTokens.refreshToken) {
-        await revokeBackendCustomerSessionBestEffort(
-          legacyTokens.accessToken,
-          legacyTokens.refreshToken
-        );
-      }
       clearAllCustomerSessionCookies(response, { tenantCodes: [tenantCode] });
-      clearBookingContactAssertion(response);
-      clearLookupAttestation(response);
     }
 
     return response;
@@ -171,7 +130,7 @@ export async function POST(request: Request) {
       knownTenantCodeSet.add(code);
     }
   } catch {
-    // Fall back to cookie-name discovery and legacy global cleanup when session metadata cannot be decoded.
+    // Fall back to cookie-name discovery when session metadata cannot be decoded.
   }
 
   const discoveredTenantCodes = await getServerCustomerCookieTenantCodes([
@@ -207,8 +166,6 @@ export async function POST(request: Request) {
     }
   );
   clearAllCustomerSessionCookies(response, { tenantCodes: knownTenantCodes });
-  clearBookingContactAssertion(response);
-  clearLookupAttestation(response);
   for (const code of knownTenantCodes) {
     clearBookingContactAssertion(response, code);
     clearLookupAttestation(response, code);

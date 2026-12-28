@@ -5,12 +5,10 @@ import { NextResponse } from 'next/server';
 import { parseCustomerSessionSecret } from '@/lib/env';
 
 import {
-  BOOKING_CONTACT_COOKIE_NAME,
   BOOKING_CONTACT_TTL_SECONDS,
   clearBookingContactAssertion,
   getBookingContactCookieName,
   getServerBookingContactAssertion,
-  isBookingContactAssertionForTenant,
   issueBookingContactAssertion,
   markBookingContactAssertionConsumed,
   resetConsumedBookingContactStore,
@@ -98,8 +96,6 @@ describe('booking-contact-assertion', () => {
     });
 
     expect(verified.ok).toBe(true);
-    expect(await isBookingContactAssertionForTenant(rawCookie, 'pk-alpha', configV2)).toBe(true);
-    expect(await isBookingContactAssertionForTenant(rawCookie, 'pk-beta', configV2)).toBe(false);
 
     // Tenant B does not read Tenant A's cookie
     const otherTenant = await getServerBookingContactAssertion({
@@ -220,13 +216,6 @@ describe('booking-contact-assertion', () => {
       response.headers
         .getSetCookie()
         .find((item) => item.startsWith(`${getBookingContactCookieName('pk-alpha')}=`))
-    ).toContain('Max-Age=0');
-
-    clearBookingContactAssertion(response);
-    expect(
-      response.headers
-        .getSetCookie()
-        .find((item) => item.startsWith(`${BOOKING_CONTACT_COOKIE_NAME}=`))
     ).toContain('Max-Age=0');
 
     expect(

@@ -1,7 +1,5 @@
 /** @jest-environment node */
 
-import { createHmac } from 'node:crypto';
-
 import { decodeProtectedHeader } from 'jose';
 import { NextResponse } from 'next/server';
 
@@ -148,64 +146,6 @@ describe('signCustomerSessionStore and verifyCustomerSessionStore', () => {
       )
     ).toBeNull();
   });
-
-  it('authenticates legacy kid.payload.sig cookies and upgrades them to JWS on slideCustomerTenantSession', async () => {
-    const issuedAtIso = '2026-12-01T00:00:00.000Z';
-    const expiresAtIso = '2028-01-05T00:00:00.000Z';
-    const legacyStore = {
-      v: 1,
-      sessionsByTenant: {
-        'pk-alpha': {
-          v: 1,
-          userId: 'user-legacy',
-          tenantCode: 'pk-alpha',
-          ledgerScope: computeLedgerScope('user-legacy', 'pk-alpha', configV1.activeSecret),
-          verifiedEmail: 'legacy@example.vn',
-          source: 'otp',
-          issuedAt: issuedAtIso,
-          expiresAt: expiresAtIso,
-        },
-      },
-    };
-    const payloadB64 = Buffer.from(JSON.stringify(legacyStore), 'utf8').toString('base64url');
-    const legacySig = createHmac('sha256', configV1.activeSecret)
-      .update(`v1.${payloadB64}`, 'utf8')
-      .digest('base64url');
-    const legacyCookie = `v1.${payloadB64}.${legacySig}`;
-
-    stubCookies({ nt_customer_session_meta: legacyCookie });
-    const now = new Date('2026-12-15T12:00:00.000Z');
-    const lookup = await getServerCustomerSessionForTenant('pk-alpha', {
-      now,
-      secretConfig: configV2,
-    });
-    expect(lookup.status).toBe('authenticated');
-    expect(lookup.session?.issuedAt).toBe(Math.floor(Date.parse(issuedAtIso) / 1000));
-    expect(lookup.session?.expiresAt).toBe(Math.floor(Date.parse(expiresAtIso) / 1000));
-
-    const slideRes = NextResponse.json({ ok: true });
-    const slid = await slideCustomerTenantSession(slideRes, lookup.store, 'pk-alpha', {
-      now,
-      secretConfig: configV2,
-    });
-    expect(slid).not.toBeNull();
-
-    const upgradedHeader = findSetCookie(
-      slideRes.headers.getSetCookie(),
-      CUSTOMER_COOKIE_NAMES.sessionMeta
-    );
-    expect(upgradedHeader).toBeDefined();
-    const upgradedCookieValue = extractCookieValue(upgradedHeader ?? '');
-    expect(upgradedCookieValue.startsWith('v2.')).toBe(false);
-    expect(decodeProtectedHeader(upgradedCookieValue)).toEqual({
-      alg: 'HS256',
-      kid: 'v2',
-      typ: 'nt.customer.v1',
-    });
-
-    const verifiedUpgraded = await verifyCustomerSessionStore(upgradedCookieValue, configV2, now);
-    expect(verifiedUpgraded?.sessionsByTenant['pk-alpha']?.verifiedEmail).toBe('legacy@example.vn');
-  });
 });
 
 describe('multi-Tenant Customer session partitioning and cookie isolation', () => {
@@ -326,7 +266,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     );
   });
 
-  it('distinguishes authenticated, expired, and unauthenticated Tenant sessions and reads tenant-scoped and legacy tokens safely', async () => {
+  it('distinguishes authenticated, expired, and unauthenticated Tenant sessions and reads tenant-scoped tokens safely', async () => {
     const response = NextResponse.json({ ok: true });
     const issuedAt = new Date('2026-01-01T00:00:00.000Z');
     const created = await upsertCustomerTenantSession(response, {
@@ -351,8 +291,6 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
       [alphaNames.accessToken]: 'eyJhbGciOiJSUzI1NiJ9.access',
       [alphaNames.refreshToken]: 'refresh-xyz',
       [betaNames.accessToken]: 'eyJhbGciOiJSUzI1NiJ9.betaAccess',
-      nt_customer_access_token: 'eyJhbGciOiJSUzI1NiJ9.legacyAccess',
-      nt_customer_refresh_token: 'legacy-refresh',
       nt_access_token: 'staff-token-ignored',
     });
 
@@ -363,10 +301,6 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     expect(await getServerCustomerTokens('pk-beta')).toEqual({
       accessToken: 'eyJhbGciOiJSUzI1NiJ9.betaAccess',
       refreshToken: null,
-    });
-    expect(await getServerCustomerTokens()).toEqual({
-      accessToken: 'eyJhbGciOiJSUzI1NiJ9.legacyAccess',
-      refreshToken: 'legacy-refresh',
     });
     expect(await getServerCustomerCookieTenantCodes()).toEqual(['pk-alpha', 'pk-beta']);
     expect(await getAllServerCustomerTokens(['pk-alpha'])).toEqual([
@@ -379,11 +313,6 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
         tenantCode: 'pk-beta',
         accessToken: 'eyJhbGciOiJSUzI1NiJ9.betaAccess',
         refreshToken: null,
-      },
-      {
-        tenantCode: null,
-        accessToken: 'eyJhbGciOiJSUzI1NiJ9.legacyAccess',
-        refreshToken: 'legacy-refresh',
       },
     ]);
 
@@ -508,7 +437,7 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     const storeAfterLogoutA = await verifyCustomerSessionStore(metaAfterLogoutA, config);
     expect(Object.keys(storeAfterLogoutA?.sessionsByTenant ?? {})).toEqual(['pk-beta']);
 
-    // Clear last remaining Tenant -> expires pk-beta token cookies and all legacy global Customer cookies
+    // Clear last remaining Tenant -> expires pk-beta token cookies and session metadata
     const logoutBRes = NextResponse.json({ ok: true });
     const clearedB = await clearCustomerTenantSession(
       logoutBRes,
@@ -521,22 +450,26 @@ describe('multi-Tenant Customer session partitioning and cookie isolation', () =
     expect(clearedB.remainingTenantCount).toBe(0);
     const logoutBCookies = logoutBRes.headers.getSetCookie();
     for (const cookieName of [
-      ...Object.values(CUSTOMER_COOKIE_NAMES),
+      CUSTOMER_COOKIE_NAMES.sessionMeta,
       betaNames.accessToken,
       betaNames.refreshToken,
     ]) {
       expect(findSetCookie(logoutBCookies, cookieName)).toContain('Max-Age=0');
     }
+    expect(findSetCookie(logoutBCookies, CUSTOMER_COOKIE_NAMES.accessToken)).toBeUndefined();
+    expect(findSetCookie(logoutBCookies, CUSTOMER_COOKIE_NAMES.refreshToken)).toBeUndefined();
 
-    // Explicit clearAllCustomerSessionCookies expires tenant-scoped + legacy cookies and leaves Staff cookies untouched
+    // Explicit clearAllCustomerSessionCookies expires session metadata and tenant-scoped cookies and leaves Staff cookies untouched
     const clearAllRes = NextResponse.json({ ok: true });
     clearAllCustomerSessionCookies(clearAllRes, { tenantCodes: ['pk-alpha', 'pk-beta'] });
     const clearAllCookies = clearAllRes.headers.getSetCookie();
-    expect(findSetCookie(clearAllCookies, alphaNames.accessToken)).toContain('Max-Age=0');
-    expect(findSetCookie(clearAllCookies, betaNames.refreshToken)).toContain('Max-Age=0');
-    expect(findSetCookie(clearAllCookies, CUSTOMER_COOKIE_NAMES.accessToken)).toContain(
+    expect(findSetCookie(clearAllCookies, CUSTOMER_COOKIE_NAMES.sessionMeta)).toContain(
       'Max-Age=0'
     );
+    expect(findSetCookie(clearAllCookies, alphaNames.accessToken)).toContain('Max-Age=0');
+    expect(findSetCookie(clearAllCookies, betaNames.refreshToken)).toContain('Max-Age=0');
+    expect(findSetCookie(clearAllCookies, CUSTOMER_COOKIE_NAMES.accessToken)).toBeUndefined();
+    expect(findSetCookie(clearAllCookies, CUSTOMER_COOKIE_NAMES.refreshToken)).toBeUndefined();
     expect(findSetCookie(clearAllCookies, 'nt_access_token')).toBeUndefined();
     expect(findSetCookie(clearAllCookies, 'nt_refresh_token')).toBeUndefined();
     expect(findSetCookie(clearAllCookies, 'nt_session_meta')).toBeUndefined();

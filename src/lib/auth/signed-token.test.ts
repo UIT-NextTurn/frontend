@@ -149,11 +149,11 @@ describe('signed-token', () => {
     });
   });
 
-  it('supports isolated dual-read fallback for legacy kid.payload.sig tokens only when allowLegacy is true', async () => {
+  it('rejects legacy kid.payload.sig HMAC tokens as invalid', async () => {
     const payload = { v: 1, tenantCode: 'pk-alpha' };
     const legacyToken = buildLegacyToken(payload, 'v1', configV1.activeSecret);
+    const prefixedLegacy = buildLegacyToken(payload, 'v1', configV1.activeSecret, 'nt.widget.v1');
 
-    // Rejected when allowLegacy is omitted/false
     expect(
       await verifySignedToken(legacyToken, {
         secretConfig: configV1,
@@ -161,53 +161,17 @@ describe('signed-token', () => {
       })
     ).toEqual({ ok: false, reason: 'invalid' });
 
-    // Accepted when allowLegacy is true (including across key rotation)
     expect(
       await verifySignedToken(legacyToken, {
         secretConfig: configV2,
         domain: 'nt.customer.v1',
-        allowLegacy: true,
       })
-    ).toEqual({
-      ok: true,
-      payload,
-      keyId: 'v1',
-      format: 'legacy',
-    });
+    ).toEqual({ ok: false, reason: 'invalid' });
 
-    // Legacy domainPrefix isolation
-    const prefixedLegacy = buildLegacyToken(payload, 'v1', configV1.activeSecret, 'nt.widget.v1');
     expect(
       await verifySignedToken(prefixedLegacy, {
         secretConfig: configV1,
         domain: 'nt.widget.v1',
-        allowLegacy: true,
-        legacyDomainPrefix: 'nt.widget.v1',
-      })
-    ).toEqual({
-      ok: true,
-      payload,
-      keyId: 'v1',
-      format: 'legacy',
-    });
-    expect(
-      await verifySignedToken(prefixedLegacy, {
-        secretConfig: configV1,
-        domain: 'nt.customer.v1',
-        allowLegacy: true,
-      })
-    ).toEqual({ ok: false, reason: 'invalid' });
-
-    // Legacy invalid JSON payload rejected
-    const invalidJsonB64 = Buffer.from('{not-json', 'utf8').toString('base64url');
-    const badJsonSig = createHmac('sha256', configV1.activeSecret)
-      .update(`v1.${invalidJsonB64}`, 'utf8')
-      .digest('base64url');
-    expect(
-      await verifySignedToken(`v1.${invalidJsonB64}.${badJsonSig}`, {
-        secretConfig: configV1,
-        domain: 'nt.customer.v1',
-        allowLegacy: true,
       })
     ).toEqual({ ok: false, reason: 'invalid' });
   });
@@ -248,7 +212,6 @@ describe('signed-token', () => {
         await verifySignedToken(malformed, {
           secretConfig: configV1,
           domain: 'nt.customer.v1',
-          allowLegacy: true,
         })
       ).toEqual({ ok: false, reason: 'invalid' });
     }
@@ -258,7 +221,6 @@ describe('signed-token', () => {
         await verifySignedToken(`${badKid}.${payloadB64}.${sig}`, {
           secretConfig: configV1,
           domain: 'nt.customer.v1',
-          allowLegacy: true,
         })
       ).toEqual({ ok: false, reason: 'invalid' });
     }
