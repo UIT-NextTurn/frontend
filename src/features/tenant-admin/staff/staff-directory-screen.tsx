@@ -4,8 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Briefcase, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
-import { parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { parseAsStringLiteral } from 'nuqs';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -15,7 +15,6 @@ import {
   DataTableCaption,
   DataTableHead,
   DataTableSortableHead,
-  type DataTableSortDirection,
 } from '@/components/ui/data-table';
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
@@ -41,24 +40,20 @@ import {
   type StaffStatus,
   updateStaffSchema,
 } from '@/features/tenant-admin/staff/staff-directory.schema';
-import { NUQS_OPTIONS } from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import {
+  type DirectorySortConfig,
+  useTenantDirectoryQueryState,
+} from '@/features/tenant-admin/shared/use-tenant-directory-query-state';
 import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
 import type { PaginatedResult } from '@/lib/bff/pagination';
-import type { SortDirection } from '@/lib/bff/sort';
-import {
-  SEARCH_DEBOUNCE_LIMIT,
-  parseAsPage,
-  parseAsPageSize,
-  parseAsSortDirection,
-  parseAsTrimmedString,
-  useCanonicalizeQueryState,
-} from '@/lib/nuqs/admin-parsers';
+import { STAFF_SORT_CONFIG } from '@/lib/bff/sort';
 
-const STAFF_SORT_FIELDS = ['staffCode', 'fullName', 'role', 'status', 'createdAt'] as const;
-type StaffSortField = (typeof STAFF_SORT_FIELDS)[number];
+type StaffSortField = 'staffCode' | 'fullName' | 'role' | 'status' | 'createdAt';
+
+const STAFF_DIRECTORY_SORT_CONFIG = STAFF_SORT_CONFIG as DirectorySortConfig<StaffSortField>;
 
 interface StaffFormValues {
   fullName: string;
@@ -69,14 +64,9 @@ interface StaffFormValues {
   initialPassword?: string;
 }
 
-const staffQueryParsers = {
-  keyword: parseAsTrimmedString.withDefault(''),
+const STAFF_FILTER_PARSERS = {
   role: parseAsStringLiteral(STAFF_ROLES),
   status: parseAsStringLiteral(STAFF_STATUSES),
-  page: parseAsPage,
-  size: parseAsPageSize,
-  sort: parseAsStringLiteral(STAFF_SORT_FIELDS).withDefault('staffCode'),
-  dir: parseAsSortDirection.withDefault('asc'),
 };
 
 export interface StaffDirectoryScreenProps {
@@ -89,52 +79,20 @@ export interface StaffDirectoryScreenProps {
 export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) {
   const queryClient = useQueryClient();
   const assignErrorId = useId();
-  const [urlState, setUrlState] = useQueryStates(staffQueryParsers, NUQS_OPTIONS);
-  const [settledKeyword, setSettledKeyword] = useState(urlState.keyword);
-
-  const canonicalState = useMemo(
-    () => ({ ...urlState, keyword: settledKeyword }),
-    [urlState, settledKeyword]
-  );
-  useCanonicalizeQueryState(staffQueryParsers, canonicalState, setUrlState);
-
-  const handleKeywordChange = useCallback(
-    (nextValue: string) => {
-      void setUrlState(
-        { keyword: nextValue, page: 1 },
-        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
-      ).then((searchParams) => {
-        setSettledKeyword(parseAsTrimmedString.parse(searchParams.get('keyword') ?? '') ?? '');
-      });
-    },
-    [setUrlState]
-  );
-
-  const queryParams = useMemo(() => {
-    const params = new URLSearchParams();
-    params.set('page', String(urlState.page));
-    params.set('size', String(urlState.size));
-    params.set('sort', urlState.sort);
-    params.set('dir', urlState.dir);
-    if (settledKeyword) {
-      params.set('keyword', settledKeyword);
-    }
-    if (urlState.role) {
-      params.set('role', urlState.role);
-    }
-    if (urlState.status) {
-      params.set('status', urlState.status);
-    }
-    return params.toString();
-  }, [
-    urlState.page,
-    urlState.size,
-    urlState.sort,
-    urlState.dir,
-    settledKeyword,
-    urlState.role,
-    urlState.status,
-  ]);
+  const {
+    urlState,
+    setUrlState,
+    queryParams,
+    handleKeywordChange,
+    handleSortToggle,
+    getSortDirection,
+    handlePageChange,
+    handleSizeChange,
+    syncClampedPage,
+  } = useTenantDirectoryQueryState({
+    filterParsers: STAFF_FILTER_PARSERS,
+    sortConfig: STAFF_DIRECTORY_SORT_CONFIG,
+  });
 
   const staffQuery = useQuery({
     queryKey: ['tenant-staff', tenantSlug, queryParams],
@@ -145,10 +103,8 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
   });
 
   useEffect(() => {
-    if (staffQuery.data?.clamped && staffQuery.data.page !== urlState.page) {
-      void setUrlState({ page: staffQuery.data.page });
-    }
-  }, [staffQuery.data, urlState.page, setUrlState]);
+    syncClampedPage(staffQuery.data);
+  }, [staffQuery.data, syncClampedPage]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffItem | null>(null);
@@ -335,19 +291,6 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       );
     },
   });
-
-  const handleSortToggle = (field: StaffSortField) => {
-    const nextDir: SortDirection =
-      urlState.sort === field && urlState.dir === 'asc' ? 'desc' : 'asc';
-    void setUrlState({
-      sort: field,
-      dir: nextDir,
-      page: 1,
-    });
-  };
-
-  const getSortDirection = (field: StaffSortField): DataTableSortDirection =>
-    urlState.sort === field ? urlState.dir : 'none';
 
   const items = staffQuery.data?.items ?? [];
   const activeServices = activeServicesQuery.data?.items ?? [];
@@ -615,13 +558,8 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
               size={urlState.size}
               totalElements={staffQuery.data.totalElements}
               totalPages={staffQuery.data.totalPages}
-              onPageChange={(nextPage) => void setUrlState({ page: nextPage })}
-              onSizeChange={(nextSize) =>
-                void setUrlState({
-                  size: nextSize,
-                  page: 1,
-                })
-              }
+              onPageChange={handlePageChange}
+              onSizeChange={handleSizeChange}
             />
           )}
         </section>
