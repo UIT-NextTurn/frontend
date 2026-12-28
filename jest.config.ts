@@ -29,12 +29,22 @@ const customJestConfig: Config = {
 
 const getNextJestConfig = createJestConfig(customJestConfig);
 
+const ESM_TRANSFORM_PACKAGES = ['jose', 'nuqs'].join('|');
+
+function allowEsmPackages(pattern: string): string {
+  if (!pattern.includes('node_modules')) {
+    return pattern;
+  }
+  return pattern
+    .replace('(?!.pnpm)(?!(', `(?!.pnpm)(?!(${ESM_TRANSFORM_PACKAGES}|`)
+    .replace('\\.pnpm[\\\\/](?!(', `\\.pnpm[\\\\/](?!(${ESM_TRANSFORM_PACKAGES}|`)
+    .replace('node_modules[\\\\/](', `node_modules[\\\\/](${ESM_TRANSFORM_PACKAGES}|`);
+}
+
 export default async function jestConfig(): Promise<Config> {
   const resolved = await getNextJestConfig();
   return {
     ...resolved,
-    transformIgnorePatterns: (resolved.transformIgnorePatterns ?? []).map((pattern) =>
-      pattern.replace('(nuqs|', '(jose|nuqs|')
-    ),
+    transformIgnorePatterns: (resolved.transformIgnorePatterns ?? []).map(allowEsmPackages),
   };
 }

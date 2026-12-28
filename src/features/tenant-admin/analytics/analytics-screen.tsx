@@ -1,8 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { parseAsString, useQueryStates } from 'nuqs';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { useCallback, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -12,10 +12,8 @@ import {
   FEEDBACK_TRENDS_ERROR_FALLBACK,
   PERFORMANCE_ERROR_FALLBACK,
   buildAnalyticsQueryString,
-  buildAnalyticsUrlPatch,
   getCustomDateRangeError,
   mapExportError,
-  parseAnalyticsFilterState,
   readExportErrorCode,
   resolveAnalyticsDateRange,
   resolveReportFilename,
@@ -45,18 +43,24 @@ import {
 } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
 import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.schema';
-import type {
-  DashboardPreset,
-  ServicePerformanceAnalytics,
+import {
+  DASHBOARD_PRESETS,
+  type DashboardPreset,
+  type ServicePerformanceAnalytics,
 } from '@/features/tenant-admin/overview/overview.schema';
+import {
+  parseAsIsoDateString,
+  parseAsTrimmedString,
+  useCanonicalizeQueryState,
+} from '@/lib/nuqs/admin-parsers';
 
 const analyticsQueryParsers = {
-  tab: parseAsString,
-  preset: parseAsString,
-  fromDate: parseAsString,
-  toDate: parseAsString,
-  serviceId: parseAsString,
-  staffId: parseAsString,
+  tab: parseAsStringLiteral(ANALYTICS_TABS).withDefault('cancellations'),
+  preset: parseAsStringLiteral(DASHBOARD_PRESETS).withDefault('TODAY'),
+  fromDate: parseAsIsoDateString,
+  toDate: parseAsIsoDateString,
+  serviceId: parseAsTrimmedString,
+  staffId: parseAsTrimmedString,
 };
 
 const CANCELLATIONS_ERROR_FALLBACK =
@@ -144,8 +148,7 @@ export interface TenantAnalyticsScreenProps {
  * Owns the shared `nuqs` filter toolbar, sanitized export triggers, and tab mount points.
  */
 export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps) {
-  const [rawState, setRawState] = useQueryStates(analyticsQueryParsers, NUQS_OPTIONS);
-  const filters = useMemo(() => parseAnalyticsFilterState(rawState), [rawState]);
+  const [filters, setFilters] = useQueryStates(analyticsQueryParsers, NUQS_OPTIONS);
 
   const servicesQuery = useQuery({
     queryKey: ['tenant-analytics-service-options', tenantSlug],
@@ -160,28 +163,17 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
   });
 
   const effectiveFilters = useMemo<AnalyticsFilterState>(() => {
+    const isCustom = filters.preset === 'CUSTOM';
+    const fromDate = isCustom ? filters.fromDate : null;
+    const toDate = isCustom ? filters.toDate : null;
     const staffId = sanitizeStaffIdForAnalyticsTab(filters.staffId, filters.tab, staffQuery.data);
-    return staffId === filters.staffId ? filters : { ...filters, staffId };
+    if (fromDate === filters.fromDate && toDate === filters.toDate && staffId === filters.staffId) {
+      return filters;
+    }
+    return { ...filters, fromDate, toDate, staffId };
   }, [filters, staffQuery.data]);
 
-  const urlPatch = useMemo(
-    () => buildAnalyticsUrlPatch(rawState, effectiveFilters),
-    [rawState, effectiveFilters]
-  );
-  const lastAppliedPatchKey = useRef('');
-
-  useEffect(() => {
-    const patchKey = JSON.stringify(urlPatch);
-    if (patchKey === '{}') {
-      lastAppliedPatchKey.current = '';
-      return;
-    }
-    if (lastAppliedPatchKey.current === patchKey) {
-      return;
-    }
-    lastAppliedPatchKey.current = patchKey;
-    void setRawState(urlPatch);
-  }, [urlPatch, setRawState]);
+  useCanonicalizeQueryState(analyticsQueryParsers, effectiveFilters, setFilters);
 
   const customDateError = getCustomDateRangeError(effectiveFilters);
   const canQuery = customDateError === null;
@@ -272,41 +264,41 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
       staffQuery.data
     );
     if (nextStaffId !== filters.staffId) {
-      void setRawState({
-        tab: tab === 'cancellations' ? null : tab,
+      void setFilters({
+        tab,
         staffId: nextStaffId,
       });
       return;
     }
-    void setRawState({ tab: tab === 'cancellations' ? null : tab });
+    void setFilters({ tab });
   };
 
   const handlePresetChange = (preset: DashboardPreset) => {
     if (preset === 'CUSTOM') {
-      void setRawState({ preset: 'CUSTOM' });
+      void setFilters({ preset: 'CUSTOM' });
       return;
     }
-    void setRawState({
-      preset: preset === 'TODAY' ? null : preset,
+    void setFilters({
+      preset,
       fromDate: null,
       toDate: null,
     });
   };
 
   const handleFromDateChange = (value: string) => {
-    void setRawState({ fromDate: value || null });
+    void setFilters({ fromDate: value || null });
   };
 
   const handleToDateChange = (value: string) => {
-    void setRawState({ toDate: value || null });
+    void setFilters({ toDate: value || null });
   };
 
   const handleServiceChange = (value: string) => {
-    void setRawState({ serviceId: value || null });
+    void setFilters({ serviceId: value || null });
   };
 
   const handleStaffChange = (value: string) => {
-    void setRawState({ staffId: value || null });
+    void setFilters({ staffId: value || null });
   };
 
   const handleExport = useCallback(

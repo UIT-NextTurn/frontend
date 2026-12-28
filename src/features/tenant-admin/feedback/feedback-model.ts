@@ -1,14 +1,6 @@
 import { isValidIsoDate } from '@/features/tenant-admin/overview/overview-model';
-import {
-  buildUrlStatePatch,
-  normalizeOptionalText,
-} from '@/features/tenant-admin/shared/tenant-admin-helpers';
-import {
-  DEFAULT_PAGE_SIZE,
-  normalizePageNumber,
-  normalizePageSize,
-  type PageSize,
-} from '@/lib/bff/pagination';
+import { normalizeOptionalText } from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import type { PageSize } from '@/lib/bff/pagination';
 import { formatBackendTimestamp, type FormatBackendTimestampOptions } from '@/lib/bff/timestamp';
 
 import { FEEDBACK_RATING_SCORES, type FeedbackRatingScore } from './feedback.schema';
@@ -20,17 +12,6 @@ export const FEEDBACK_SUMMARY_ERROR_FALLBACK =
 export const FEEDBACK_LIST_ERROR_FALLBACK =
   'Không thể tải danh sách đánh giá trải nghiệm. Vui lòng thử lại.';
 export const FEEDBACK_EMPTY_MESSAGE = 'Chưa có đánh giá trải nghiệm phù hợp với bộ lọc hiện tại.';
-
-export interface RawFeedbackUrlState {
-  ratingScore: string | null;
-  negativeOnly: string | null;
-  serviceId: string | null;
-  providerId: string | null;
-  fromDate: string | null;
-  toDate: string | null;
-  page: string | null;
-  size: string | null;
-}
 
 export interface FeedbackFilterState {
   ratingScore: FeedbackRatingScore | null;
@@ -55,68 +36,12 @@ export type FeedbackQuery = {
 export type FeedbackQueryParseResult =
   { ok: true; query: FeedbackQuery } | { ok: false; errorCode: 'SYS_006'; message: string };
 
-const URL_KEYS: ReadonlyArray<keyof RawFeedbackUrlState> = [
-  'ratingScore',
-  'negativeOnly',
-  'serviceId',
-  'providerId',
-  'fromDate',
-  'toDate',
-  'page',
-  'size',
-];
-
-function normalizeOptionalDate(value: string | null | undefined): string | null {
-  const normalized = normalizeOptionalText(value);
-  return normalized && isValidIsoDate(normalized) ? normalized : null;
-}
-
 function parseRatingScore(value: string | null | undefined): FeedbackRatingScore | null {
   const normalized = normalizeOptionalText(value);
   if (!normalized) {
     return null;
   }
   return FEEDBACK_RATING_SCORES.find((score) => String(score) === normalized) ?? null;
-}
-
-/**
- * Sanitizes raw `nuqs` URL values into the canonical feedback filter state.
- * Invalid rating scores, non-true negative flags, malformed dates, out-of-range
- * pages, and non-allowlisted page sizes fall back to defaults silently.
- */
-export function parseFeedbackFilterState(raw: RawFeedbackUrlState): FeedbackFilterState {
-  return {
-    ratingScore: parseRatingScore(raw.ratingScore),
-    negativeOnly: normalizeOptionalText(raw.negativeOnly) === 'true',
-    serviceId: normalizeOptionalText(raw.serviceId),
-    providerId: normalizeOptionalText(raw.providerId),
-    fromDate: normalizeOptionalDate(raw.fromDate),
-    toDate: normalizeOptionalDate(raw.toDate),
-    page: normalizePageNumber(raw.page),
-    size: normalizePageSize(raw.size),
-  };
-}
-
-/**
- * Computes the partial `nuqs` update that clears defaults and replaces invalid
- * URL parameters with canonical values.
- */
-export function buildFeedbackUrlPatch(
-  raw: RawFeedbackUrlState,
-  state: FeedbackFilterState
-): Partial<RawFeedbackUrlState> {
-  const desired: RawFeedbackUrlState = {
-    ratingScore: state.ratingScore === null ? null : String(state.ratingScore),
-    negativeOnly: state.negativeOnly ? 'true' : null,
-    serviceId: state.serviceId,
-    providerId: state.providerId,
-    fromDate: state.fromDate,
-    toDate: state.toDate,
-    page: state.page === 1 ? null : String(state.page),
-    size: state.size === DEFAULT_PAGE_SIZE ? null : String(state.size),
-  };
-
-  return buildUrlStatePatch(URL_KEYS, raw, desired);
 }
 
 /**

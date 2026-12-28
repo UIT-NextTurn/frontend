@@ -1,13 +1,8 @@
 import {
   ANALYTICS_INVALID_DATE_RANGE_MESSAGE,
-  DASHBOARD_PRESETS,
   type DashboardPreset,
 } from '@/features/tenant-admin/overview/overview.schema';
-import { isValidIsoDate } from '@/features/tenant-admin/overview/overview-model';
-import {
-  buildUrlStatePatch,
-  normalizeOptionalText,
-} from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import { normalizeOptionalText } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 
 import type {
   HourlyServeTrendPoint,
@@ -15,21 +10,7 @@ import type {
 } from '@/features/tenant-admin/overview/overview.schema';
 import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
 
-import {
-  ANALYTICS_TABS,
-  type AnalyticsExportFormat,
-  type AnalyticsTab,
-  type HourlyTrafficPoint,
-} from './analytics.schema';
-
-export interface RawAnalyticsUrlState {
-  tab: string | null;
-  preset: string | null;
-  fromDate: string | null;
-  toDate: string | null;
-  serviceId: string | null;
-  staffId: string | null;
-}
+import type { AnalyticsExportFormat, AnalyticsTab, HourlyTrafficPoint } from './analytics.schema';
 
 export interface AnalyticsFilterState {
   tab: AnalyticsTab;
@@ -73,72 +54,6 @@ export const STAFF_FILTER_FEEDBACK_HELPER = 'Lọc theo Điểm phục vụ đư
 
 const MAX_FILENAME_LENGTH = 120;
 const DEFAULT_FILENAME_EXTENSION_LIMIT = 10;
-const URL_KEYS: ReadonlyArray<keyof RawAnalyticsUrlState> = [
-  'tab',
-  'preset',
-  'fromDate',
-  'toDate',
-  'serviceId',
-  'staffId',
-];
-
-export function isAnalyticsTab(value: string | null | undefined): value is AnalyticsTab {
-  return typeof value === 'string' && ANALYTICS_TABS.some((tab) => tab === value);
-}
-
-export function isAnalyticsPreset(value: string | null | undefined): value is DashboardPreset {
-  return typeof value === 'string' && DASHBOARD_PRESETS.some((preset) => preset === value);
-}
-
-function normalizeOptionalDate(value: string | null | undefined): string | null {
-  const normalized = normalizeOptionalText(value);
-  return normalized && isValidIsoDate(normalized) ? normalized : null;
-}
-
-/**
- * Sanitizes raw `nuqs` URL values into the canonical analytics filter state.
- * Invalid enums and malformed dates silently fall back to defaults/cleared values.
- */
-export function parseAnalyticsFilterState(raw: RawAnalyticsUrlState): AnalyticsFilterState {
-  const tabValue = raw.tab?.trim();
-  const tab: AnalyticsTab = isAnalyticsTab(tabValue) ? tabValue : 'cancellations';
-
-  const presetValue = raw.preset?.trim();
-  const preset: DashboardPreset = isAnalyticsPreset(presetValue) ? presetValue : 'TODAY';
-
-  const parsedFromDate = normalizeOptionalDate(raw.fromDate);
-  const parsedToDate = normalizeOptionalDate(raw.toDate);
-  const isCustom = preset === 'CUSTOM';
-
-  return {
-    tab,
-    preset,
-    fromDate: isCustom ? parsedFromDate : null,
-    toDate: isCustom ? parsedToDate : null,
-    serviceId: normalizeOptionalText(raw.serviceId),
-    staffId: normalizeOptionalText(raw.staffId),
-  };
-}
-
-/**
- * Computes the partial `nuqs` update needed to replace the URL with canonical
- * values, clearing defaults and silently dropping invalid parameters.
- */
-export function buildAnalyticsUrlPatch(
-  raw: RawAnalyticsUrlState,
-  state: AnalyticsFilterState
-): Partial<RawAnalyticsUrlState> {
-  const desired: RawAnalyticsUrlState = {
-    tab: state.tab === 'cancellations' ? null : state.tab,
-    preset: state.preset === 'TODAY' ? null : state.preset,
-    fromDate: state.fromDate,
-    toDate: state.toDate,
-    serviceId: state.serviceId,
-    staffId: state.staffId,
-  };
-
-  return buildUrlStatePatch(URL_KEYS, raw, desired);
-}
 
 /**
  * Returns the staff filter ID when compatible with the active analytics tab,

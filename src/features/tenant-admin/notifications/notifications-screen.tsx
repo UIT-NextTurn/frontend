@@ -1,8 +1,9 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { parseAsString, useQueryStates } from 'nuqs';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/features/tenant-admin/components/confirm-dialog';
@@ -14,12 +15,14 @@ import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
+import { clampPage, type PageSize, type PaginatedResult } from '@/lib/bff/pagination';
 import {
-  DEFAULT_PAGE_SIZE,
-  clampPage,
-  type PageSize,
-  type PaginatedResult,
-} from '@/lib/bff/pagination';
+  SEARCH_DEBOUNCE_LIMIT,
+  parseAsPage,
+  parseAsPageSize,
+  parseAsTrimmedString,
+  useCanonicalizeQueryState,
+} from '@/lib/nuqs/admin-parsers';
 
 import { DeliveryLogsTable } from './delivery-logs-table';
 import { NotificationsFilterToolbar } from './notifications-filters';
@@ -32,27 +35,28 @@ import {
   REMINDER_SWEEP_ERROR_FALLBACK,
   TEMPLATE_LIST_ERROR_FALLBACK,
   buildNotificationLogsQueryString,
-  buildNotificationUrlPatch,
-  parseNotificationFilterState,
-  type RawNotificationUrlState,
+  type NotificationFilterState,
 } from './notifications-model';
-import type {
-  NotificationLogItem,
-  NotificationTemplateCode,
-  NotificationTemplateItem,
-  ReminderDispatchSummary,
+import {
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_DELIVERY_STATUSES,
+  NOTIFICATION_TEMPLATE_CODES,
+  type NotificationLogItem,
+  type NotificationTemplateCode,
+  type NotificationTemplateItem,
+  type ReminderDispatchSummary,
 } from './notifications.schema';
 import { TemplatePane } from './template-pane';
 
 const notificationQueryParsers = {
-  recipient: parseAsString,
-  ticketCode: parseAsString,
-  channel: parseAsString,
-  status: parseAsString,
-  templateCode: parseAsString,
-  page: parseAsString,
-  size: parseAsString,
-  template: parseAsString,
+  recipient: parseAsTrimmedString,
+  ticketCode: parseAsTrimmedString,
+  channel: parseAsStringLiteral(NOTIFICATION_CHANNELS),
+  status: parseAsStringLiteral(NOTIFICATION_DELIVERY_STATUSES),
+  templateCode: parseAsTrimmedString,
+  page: parseAsPage,
+  size: parseAsPageSize,
+  template: parseAsStringLiteral(NOTIFICATION_TEMPLATE_CODES).withDefault(DEFAULT_TEMPLATE_CODE),
 };
 
 export interface NotificationsScreenProps {
@@ -67,62 +71,54 @@ export interface NotificationsScreenProps {
  */
 export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
   const queryClient = useQueryClient();
-  const [rawState, setRawState] = useQueryStates(notificationQueryParsers, NUQS_OPTIONS);
-  const filters = useMemo(() => parseNotificationFilterState(rawState), [rawState]);
-  const urlPatch = useMemo(() => buildNotificationUrlPatch(rawState, filters), [rawState, filters]);
-  const lastAppliedPatchKey = useRef('');
+  const [filters, setFilters] = useQueryStates(notificationQueryParsers, NUQS_OPTIONS);
 
-  const [recipientInput, setRecipientInput] = useState(filters.recipient ?? '');
-  const [syncedRecipient, setSyncedRecipient] = useState(filters.recipient);
-  const [ticketCodeInput, setTicketCodeInput] = useState(filters.ticketCode ?? '');
-  const [syncedTicketCode, setSyncedTicketCode] = useState(filters.ticketCode);
+  const [settledRecipient, setSettledRecipient] = useState(filters.recipient);
+  const [settledTicketCode, setSettledTicketCode] = useState(filters.ticketCode);
   const [reminderOpen, setReminderOpen] = useState(false);
   const [reminderSummary, setReminderSummary] = useState<ReminderDispatchSummary | null>(null);
   const [reminderError, setReminderError] = useState<string | null>(null);
 
-  if (syncedRecipient !== filters.recipient) {
-    setSyncedRecipient(filters.recipient);
-    setRecipientInput(filters.recipient ?? '');
-  }
-  if (syncedTicketCode !== filters.ticketCode) {
-    setSyncedTicketCode(filters.ticketCode);
-    setTicketCodeInput(filters.ticketCode ?? '');
-  }
+  const settledFilters = useMemo<NotificationFilterState>(
+    () => ({
+      ...filters,
+      recipient: settledRecipient,
+      ticketCode: settledTicketCode,
+    }),
+    [filters, settledRecipient, settledTicketCode]
+  );
 
-  useEffect(() => {
-    const patchKey = JSON.stringify(urlPatch);
-    if (patchKey === '{}') {
-      lastAppliedPatchKey.current = '';
-      return;
-    }
-    if (lastAppliedPatchKey.current === patchKey) {
-      return;
-    }
-    lastAppliedPatchKey.current = patchKey;
-    void setRawState(urlPatch);
-  }, [urlPatch, setRawState]);
+  useCanonicalizeQueryState(notificationQueryParsers, settledFilters, setFilters);
 
-  useEffect(() => {
-    const next = recipientInput.trim() || null;
-    if (next === (filters.recipient ?? null)) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      void setRawState({ recipient: next, page: null });
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [recipientInput, filters.recipient, setRawState]);
+  const handleRecipientInputChange = useCallback(
+    (nextValue: string) => {
+      const nextRecipient = nextValue.trim() ? nextValue : null;
+      void setFilters(
+        { recipient: nextRecipient, page: 1 },
+        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
+      ).then((searchParams) => {
+        flushSync(() => {
+          setSettledRecipient(parseAsTrimmedString.parse(searchParams.get('recipient') ?? ''));
+        });
+      });
+    },
+    [setFilters]
+  );
 
-  useEffect(() => {
-    const next = ticketCodeInput.trim() || null;
-    if (next === (filters.ticketCode ?? null)) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      void setRawState({ ticketCode: next, page: null });
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [ticketCodeInput, filters.ticketCode, setRawState]);
+  const handleTicketCodeInputChange = useCallback(
+    (nextValue: string) => {
+      const nextTicketCode = nextValue.trim() ? nextValue : null;
+      void setFilters(
+        { ticketCode: nextTicketCode, page: 1 },
+        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
+      ).then((searchParams) => {
+        flushSync(() => {
+          setSettledTicketCode(parseAsTrimmedString.parse(searchParams.get('ticketCode') ?? ''));
+        });
+      });
+    },
+    [setFilters]
+  );
 
   const templatesQuery = useQuery({
     queryKey: ['tenant-notification-templates', tenantSlug],
@@ -136,7 +132,10 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
     retry: false,
   });
 
-  const listQueryString = useMemo(() => buildNotificationLogsQueryString(filters), [filters]);
+  const listQueryString = useMemo(
+    () => buildNotificationLogsQueryString(settledFilters),
+    [settledFilters]
+  );
 
   const logsQuery = useQuery({
     queryKey: ['tenant-notification-logs', tenantSlug, listQueryString],
@@ -182,30 +181,30 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
     }
     const clampedPage = clampPage(filters.page, result.totalPages);
     if (clampedPage !== filters.page) {
-      void setRawState({ page: clampedPage <= 1 ? null : String(clampedPage) });
+      void setFilters({ page: clampedPage });
     }
-  }, [logsQuery.data, filters.page, setRawState]);
+  }, [logsQuery.data, filters.page, setFilters]);
 
   const updateFilters = useCallback(
-    (patch: Partial<RawNotificationUrlState>) => {
-      void setRawState({ ...patch, page: null });
+    (patch: Partial<NotificationFilterState>) => {
+      void setFilters({ ...patch, page: 1 });
     },
-    [setRawState]
+    [setFilters]
   );
 
   const handlePageChange = (nextPage: number) => {
-    void setRawState({ page: nextPage <= 1 ? null : String(nextPage) });
+    void setFilters({ page: nextPage });
   };
 
   const handleSizeChange = (nextSize: PageSize) => {
-    void setRawState({
-      size: nextSize === DEFAULT_PAGE_SIZE ? null : String(nextSize),
-      page: null,
+    void setFilters({
+      size: nextSize,
+      page: 1,
     });
   };
 
   const handleSelectTemplate = (code: NotificationTemplateCode) => {
-    void setRawState({ template: code === DEFAULT_TEMPLATE_CODE ? null : code });
+    void setFilters({ template: code });
   };
 
   const handleTemplateSaved = (saved: NotificationTemplateItem) => {
@@ -237,7 +236,7 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
   };
 
   const templates = templatesQuery.data ?? [];
-  const selectedTemplateCode = filters.template ?? DEFAULT_TEMPLATE_CODE;
+  const selectedTemplateCode = filters.template;
   const templateErrorMessage = readQueryErrorMessage(
     templatesQuery.error,
     TEMPLATE_LIST_ERROR_FALLBACK
@@ -247,14 +246,14 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
   return (
     <div className="space-y-6">
       <NotificationsFilterToolbar
-        recipientInput={recipientInput}
-        ticketCodeInput={ticketCodeInput}
+        recipientInput={filters.recipient ?? ''}
+        ticketCodeInput={filters.ticketCode ?? ''}
         channel={filters.channel}
         status={filters.status}
         templateCode={filters.templateCode}
         templates={templates}
-        onRecipientInputChange={setRecipientInput}
-        onTicketCodeInputChange={setTicketCodeInput}
+        onRecipientInputChange={handleRecipientInputChange}
+        onTicketCodeInputChange={handleTicketCodeInputChange}
         onChannelChange={(value) => updateFilters({ channel: value })}
         onStatusChange={(value) => updateFilters({ status: value })}
         onTemplateCodeChange={(value) => updateFilters({ templateCode: value })}

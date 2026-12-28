@@ -4,19 +4,12 @@ import {
   BADGE_CLASSNAME,
   NUQS_OPTIONS,
   SELECT_CLASSNAME,
-  buildUrlStatePatch,
   clampPercentage,
   fetchAllPaginatedOptions,
   formatFilterOptionLabel,
   normalizeOptionalText,
   readQueryErrorMessage,
 } from './tenant-admin-helpers';
-
-type PatchState = {
-  a: string | null;
-  b: string | null;
-  c: string | null;
-};
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -54,13 +47,7 @@ describe('tenant-admin shared helpers', () => {
     expect(normalizeOptionalText(undefined)).toBeNull();
   });
 
-  it('builds a URL patch containing only changed keys', () => {
-    const keys: ReadonlyArray<keyof PatchState> = ['a', 'b', 'c'];
-    const raw: PatchState = { a: null, b: 'x', c: null };
-    const desired: PatchState = { a: 'y', b: 'x', c: null };
-
-    expect(buildUrlStatePatch(keys, raw, desired)).toEqual({ a: 'y' });
-    expect(buildUrlStatePatch(keys, raw, { ...raw })).toEqual({});
+  it('exports shared UI class names and NUQS_OPTIONS', () => {
     expect(typeof SELECT_CLASSNAME).toBe('string');
     expect(typeof BADGE_CLASSNAME).toBe('string');
     expect(NUQS_OPTIONS).toEqual({

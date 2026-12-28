@@ -5,13 +5,11 @@ import {
   FEEDBACK_TRENDS_ERROR_FALLBACK,
   PERFORMANCE_ERROR_FALLBACK,
   buildAnalyticsQueryString,
-  buildAnalyticsUrlPatch,
   extractContentDispositionFilename,
   getCustomDateRangeError,
   mapExportError,
   normalizeRatingDistribution,
   parseAnalyticsExportFormat,
-  parseAnalyticsFilterState,
   readExportErrorCode,
   resolveAnalyticsDateRange,
   resolveReportFilename,
@@ -21,135 +19,21 @@ import {
   zeroFillHourlyBreakdown,
   zeroFillHourlyServeTrend,
   zeroFillHours,
-  type RawAnalyticsUrlState,
+  type AnalyticsFilterState,
 } from './analytics-model';
 
-const EMPTY_RAW: RawAnalyticsUrlState = {
-  tab: null,
-  preset: null,
+const DEFAULT_FILTERS: AnalyticsFilterState = {
+  tab: 'cancellations',
+  preset: 'TODAY',
   fromDate: null,
   toDate: null,
   serviceId: null,
   staffId: null,
 };
 
-describe('analytics URL state sanitization', () => {
-  it('defaults empty URL state to cancellations and TODAY with cleared filters', () => {
-    expect(parseAnalyticsFilterState(EMPTY_RAW)).toEqual({
-      tab: 'cancellations',
-      preset: 'TODAY',
-      fromDate: null,
-      toDate: null,
-      serviceId: null,
-      staffId: null,
-    });
-  });
-
-  it('sanitizes invalid tabs, presets, and dates silently while trimming filters', () => {
-    expect(
-      parseAnalyticsFilterState({
-        tab: 'bogus',
-        preset: 'YESTERDAY',
-        fromDate: '2026-12-01',
-        toDate: '2026-12-31',
-        serviceId: '  svc-1  ',
-        staffId: '   ',
-      })
-    ).toEqual({
-      tab: 'cancellations',
-      preset: 'TODAY',
-      fromDate: null,
-      toDate: null,
-      serviceId: 'svc-1',
-      staffId: null,
-    });
-  });
-
-  it('keeps a complete valid CUSTOM range and all supported tabs', () => {
-    expect(
-      parseAnalyticsFilterState({
-        tab: 'feedback',
-        preset: 'CUSTOM',
-        fromDate: ' 2026-12-01 ',
-        toDate: ' 2026-12-31 ',
-        serviceId: 'svc-1',
-        staffId: 'staff-2',
-      })
-    ).toEqual({
-      tab: 'feedback',
-      preset: 'CUSTOM',
-      fromDate: '2026-12-01',
-      toDate: '2026-12-31',
-      serviceId: 'svc-1',
-      staffId: 'staff-2',
-    });
-  });
-
-  it('drops fromDate and toDate outside CUSTOM and clears malformed calendar dates', () => {
-    expect(
-      parseAnalyticsFilterState({
-        ...EMPTY_RAW,
-        preset: 'LAST_7_DAYS',
-        fromDate: '2026-12-01',
-        toDate: '2026-12-07',
-      })
-    ).toMatchObject({ preset: 'LAST_7_DAYS', fromDate: null, toDate: null });
-
-    expect(
-      parseAnalyticsFilterState({
-        ...EMPTY_RAW,
-        preset: 'CUSTOM',
-        fromDate: '2026-02-30',
-        toDate: '2026-13-01',
-      })
-    ).toMatchObject({ preset: 'CUSTOM', fromDate: null, toDate: null });
-  });
-
-  it('builds a canonical URL patch that clears defaults and invalid values', () => {
-    const raw: RawAnalyticsUrlState = {
-      tab: 'bogus',
-      preset: 'BOGUS',
-      fromDate: '2026-12-01',
-      toDate: null,
-      serviceId: ' svc-1 ',
-      staffId: null,
-    };
-    const state = parseAnalyticsFilterState(raw);
-    expect(buildAnalyticsUrlPatch(raw, state)).toEqual({
-      tab: null,
-      preset: null,
-      fromDate: null,
-      serviceId: 'svc-1',
-    });
-
-    const canonical: RawAnalyticsUrlState = {
-      tab: 'performance',
-      preset: 'LAST_30_DAYS',
-      fromDate: null,
-      toDate: null,
-      serviceId: 'svc-1',
-      staffId: 'staff-2',
-    };
-    expect(buildAnalyticsUrlPatch(canonical, parseAnalyticsFilterState(canonical))).toEqual({});
-
-    const explicitDefaults: RawAnalyticsUrlState = {
-      tab: 'cancellations',
-      preset: 'TODAY',
-      fromDate: null,
-      toDate: null,
-      serviceId: null,
-      staffId: null,
-    };
-    expect(
-      buildAnalyticsUrlPatch(explicitDefaults, parseAnalyticsFilterState(explicitDefaults))
-    ).toEqual({
-      tab: null,
-      preset: null,
-    });
-  });
-
+describe('analytics filter validation', () => {
   it('validates CUSTOM ranges for missing dates and inverted ranges', () => {
-    const base = parseAnalyticsFilterState(EMPTY_RAW);
+    const base = DEFAULT_FILTERS;
 
     expect(getCustomDateRangeError(base)).toBeNull();
     expect(
@@ -214,7 +98,7 @@ describe('analytics URL state sanitization', () => {
 });
 
 describe('analytics query serialization', () => {
-  const base = parseAnalyticsFilterState(EMPTY_RAW);
+  const base = DEFAULT_FILTERS;
 
   it('serializes preset and filters without dates outside CUSTOM', () => {
     expect(

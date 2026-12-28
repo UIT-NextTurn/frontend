@@ -1,13 +1,5 @@
-import {
-  buildUrlStatePatch,
-  normalizeOptionalText,
-} from '@/features/tenant-admin/shared/tenant-admin-helpers';
-import {
-  DEFAULT_PAGE_SIZE,
-  normalizePageNumber,
-  normalizePageSize,
-  type PageSize,
-} from '@/lib/bff/pagination';
+import { normalizeOptionalText } from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import type { PageSize } from '@/lib/bff/pagination';
 import { formatBackendTimestamp, type FormatBackendTimestampOptions } from '@/lib/bff/timestamp';
 
 import {
@@ -40,17 +32,6 @@ export const NOTIFICATION_LOGS_EMPTY_MESSAGE =
   'Chưa có nhật ký gửi thông báo phù hợp với bộ lọc hiện tại.';
 export const REMINDER_SWEEP_ERROR_FALLBACK = 'Không thể quét nhắc lịch hẹn. Vui lòng thử lại.';
 
-export interface RawNotificationUrlState {
-  recipient: string | null;
-  ticketCode: string | null;
-  channel: string | null;
-  status: string | null;
-  templateCode: string | null;
-  page: string | null;
-  size: string | null;
-  template: string | null;
-}
-
 export interface NotificationFilterState {
   recipient: string | null;
   ticketCode: string | null;
@@ -59,7 +40,7 @@ export interface NotificationFilterState {
   templateCode: string | null;
   page: number;
   size: PageSize;
-  template: NotificationTemplateCode | null;
+  template: NotificationTemplateCode;
 }
 
 export type NotificationLogsQuery = {
@@ -69,17 +50,6 @@ export type NotificationLogsQuery = {
   status?: NotificationDeliveryStatus;
   templateCode?: string;
 };
-
-const URL_KEYS: ReadonlyArray<keyof RawNotificationUrlState> = [
-  'recipient',
-  'ticketCode',
-  'channel',
-  'status',
-  'templateCode',
-  'page',
-  'size',
-  'template',
-];
 
 const PLACEHOLDER_CHIPS: Record<NotificationTemplateCode, readonly string[]> = {
   APT_CONFIRMATION: [],
@@ -205,56 +175,6 @@ function parseEnumValue<T extends string>(
     return null;
   }
   return options.find((option) => option === normalized) ?? null;
-}
-
-function parseTemplateCode(value: string | null | undefined): NotificationTemplateCode | null {
-  const normalized = normalizeOptionalText(value);
-  if (!normalized || normalized === DEFAULT_TEMPLATE_CODE) {
-    return null;
-  }
-  return isNotificationTemplateCode(normalized) ? normalized : null;
-}
-
-/**
- * Sanitizes raw `nuqs` URL values into the canonical notification screen state.
- * Invalid channels, statuses, template codes, and malformed paging fall back
- * to defaults silently; the default selected template is cleared from the URL.
- */
-export function parseNotificationFilterState(
-  raw: RawNotificationUrlState
-): NotificationFilterState {
-  return {
-    recipient: normalizeOptionalText(raw.recipient),
-    ticketCode: normalizeOptionalText(raw.ticketCode),
-    channel: parseEnumValue(NOTIFICATION_CHANNELS, raw.channel),
-    status: parseEnumValue(NOTIFICATION_DELIVERY_STATUSES, raw.status),
-    templateCode: normalizeOptionalText(raw.templateCode),
-    page: normalizePageNumber(raw.page),
-    size: normalizePageSize(raw.size),
-    template: parseTemplateCode(raw.template),
-  };
-}
-
-/**
- * Computes the partial `nuqs` update that clears defaults and replaces invalid
- * URL parameters with canonical values.
- */
-export function buildNotificationUrlPatch(
-  raw: RawNotificationUrlState,
-  state: NotificationFilterState
-): Partial<RawNotificationUrlState> {
-  const desired: RawNotificationUrlState = {
-    recipient: state.recipient,
-    ticketCode: state.ticketCode,
-    channel: state.channel,
-    status: state.status,
-    templateCode: state.templateCode,
-    page: state.page === 1 ? null : String(state.page),
-    size: state.size === DEFAULT_PAGE_SIZE ? null : String(state.size),
-    template: state.template,
-  };
-
-  return buildUrlStatePatch(URL_KEYS, raw, desired);
 }
 
 /**
