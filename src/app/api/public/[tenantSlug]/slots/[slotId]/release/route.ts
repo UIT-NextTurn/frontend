@@ -1,12 +1,15 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildMappedBookingErrorResponse } from '@/features/booking/booking-bff-errors';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
+import {
+  buildPublicJsonResponse,
+  buildPublicProxyErrorResponse,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
 import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
-import { getServerEnv } from '@/lib/env';
 
 const releaseBodySchema = z.strictObject({
   holdingToken: z.string().trim().min(1, 'Mã giữ chỗ không hợp lệ.'),
@@ -63,70 +66,20 @@ export async function POST(
     });
   }
 
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.'
-    );
-  }
-
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${backendUrl}/api/v1/public/calendar/slots/${encodeURIComponent(cleanSlotId)}/release`,
-      {
-        method: 'POST',
-        cache: 'no-store',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'X-Tenant-Code': parsedTenant.data,
-        },
-        credentials: 'omit',
-        body: JSON.stringify({ holdingToken: parsedBody.data.holdingToken }),
-      }
-    );
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối để hủy giữ chỗ. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi hủy giữ chỗ không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBookingErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-  }
-
-  return NextResponse.json(
-    {
-      success: true,
-      data: { released: true },
+  const proxied = await proxyPublicBackend({
+    path: `/api/v1/public/calendar/slots/${encodeURIComponent(cleanSlotId)}/release`,
+    method: 'POST',
+    tenantCode: parsedTenant.data,
+    body: { holdingToken: parsedBody.data.holdingToken },
+    messages: {
+      configError: 'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối để hủy giữ chỗ. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi hủy giữ chỗ không hợp lệ. Vui lòng thử lại sau.',
     },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied, buildMappedBookingErrorResponse);
+  }
+
+  return buildPublicJsonResponse({ released: true });
 }

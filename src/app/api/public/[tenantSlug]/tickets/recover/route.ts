@@ -1,17 +1,20 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
+import { getCustomerTokenCookieNames } from '@/lib/auth/customer-session';
 import {
   buildBffErrorResponse,
   buildMappedBackendErrorResponse,
   mapBackendErrorEnvelope,
   parseBackendSuccessEnvelope,
 } from '@/lib/bff/envelope';
+import {
+  buildPublicJsonResponse,
+  buildPublicProxyErrorResponse,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
 import { projectPublicTicketListResponse } from '@/lib/bff/public-projections';
 import { CUSTOMER_RATE_LIMIT_POLICIES, enforceCustomerRateLimits } from '@/lib/bff/rate-limit';
-import { getCustomerTokenCookieNames } from '@/lib/auth/customer-session';
-import { getServerEnv } from '@/lib/env';
 
 const phoneSchema = z
   .string()
@@ -78,105 +81,51 @@ export async function GET(
     return rateLimited;
   }
 
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng tra cứu phiếu chưa sẵn sàng. Vui lòng thử lại sau.'
-    );
-  }
-
   const rawVerificationToken =
     request.headers.get('x-phone-verification-token') ??
     requestUrl.searchParams.get('verificationToken');
   const verificationToken =
     rawVerificationToken && rawVerificationToken.trim().length > 0
       ? rawVerificationToken.trim()
-      : null;
+      : undefined;
   const customerCookieNames = getCustomerTokenCookieNames(parsedTenantCode.data);
   const customerAccessToken = readCookieFromHeader(
     request.headers.get('cookie'),
     customerCookieNames.accessToken
   );
 
-  const upstreamHeaders: Record<string, string> = {
-    Accept: 'application/json',
-    'X-Tenant-Code': parsedTenantCode.data,
-  };
-  if (verificationToken) {
-    upstreamHeaders['X-Phone-Verification-Token'] = verificationToken;
-  }
-  if (customerAccessToken) {
-    upstreamHeaders.Authorization = `Bearer ${customerAccessToken}`;
-  }
+  const proxied = await proxyPublicBackend({
+    path: '/api/v1/public/tickets/recover',
+    query: { customerPhone: parsedPhone.data },
+    tenantCode: parsedTenantCode.data,
+    headers: {
+      'X-Phone-Verification-Token': verificationToken,
+      Authorization: customerAccessToken ? `Bearer ${customerAccessToken}` : undefined,
+    },
+    messages: {
+      configError: 'Nền tảng tra cứu phiếu chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi tra cứu phiếu không hợp lệ. Vui lòng thử lại sau.',
+    },
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied, (upstream) => {
+      const mapped = mapBackendErrorEnvelope(upstream);
+      if (mapped.errorCode === 'TICKET_009') {
+        return buildBffErrorResponse(
+          404,
+          'TICKET_009',
+          'Hiện chưa có phiếu thứ tự nào đang hoạt động cho số điện thoại này hôm nay.'
+        );
+      }
 
-  const search = new URLSearchParams({ customerPhone: parsedPhone.data });
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${backendUrl}/api/v1/public/tickets/recover?${search.toString()}`, {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: upstreamHeaders,
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi tra cứu phiếu không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    const mapped = mapBackendErrorEnvelope({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-
-    if (mapped.errorCode === 'TICKET_009') {
-      return buildBffErrorResponse(
-        404,
-        'TICKET_009',
-        'Hiện chưa có phiếu thứ tự nào đang hoạt động cho số điện thoại này hôm nay.'
-      );
-    }
-
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
+      return buildMappedBackendErrorResponse(upstream);
     });
   }
 
-  const envelope = parseBackendSuccessEnvelope(payload);
-  const rawList = envelope ? envelope.data : payload;
+  const envelope = parseBackendSuccessEnvelope(proxied.payload);
+  const rawList = envelope ? envelope.data : proxied.payload;
   const tickets = projectPublicTicketListResponse(rawList);
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: tickets,
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPublicJsonResponse(tickets);
 }

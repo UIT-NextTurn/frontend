@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import { PUBLIC_CHECKIN_ERROR_MESSAGES } from '@/lib/bff/public-check-in';
 import { MISSING_RECEPTION_POINT_MESSAGE } from '@/lib/bff/reception-guard';
 
 import { POST } from './route';
@@ -160,5 +161,42 @@ describe('POST /api/public/[tenantSlug]/check-in/appointment', () => {
     expect(json.message).toContain('hạn ngạch');
     expect(json.message).not.toContain('5 giây');
     expect(json.message).not.toContain('TICKET_017');
+  });
+
+  it('enforces Reception Point token guard before Zod body validation', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch');
+    const response = await POST(
+      makeRequest({ appointmentId: 12345 }),
+      routeContext('clinic-sai-gon')
+    );
+
+    expect(response.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const json = (await response.json()) as { errorCode: string; message: string };
+    expect(json.errorCode).toBe('CHECKIN_004');
+    expect(json.message).toBe(MISSING_RECEPTION_POINT_MESSAGE);
+  });
+
+  it.each([
+    ['CHECKIN_005', 400, PUBLIC_CHECKIN_ERROR_MESSAGES.CHECKIN_005],
+    ['CHECKIN_003', 400, PUBLIC_CHECKIN_ERROR_MESSAGES.CHECKIN_003],
+    ['CHECKIN_004', 400, PUBLIC_CHECKIN_ERROR_MESSAGES.CHECKIN_004],
+    ['CHECKIN_001', 404, PUBLIC_CHECKIN_ERROR_MESSAGES.CHECKIN_001],
+  ] as const)('maps %s to canonical Vietnamese copy', async (code, status, expectedMessage) => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: false, errorCode: code, message: 'raw' }), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+
+    const res = await POST(
+      makeRequest({ appointmentId: 'APT-20261217-0001', receptionQrToken: 'rp-tok-1' }),
+      routeContext('clinic-sai-gon')
+    );
+    expect(res.status).toBe(status);
+    const json = (await res.json()) as { errorCode: string; message: string };
+    expect(json.errorCode).toBe(code);
+    expect(json.message).toBe(expectedMessage);
   });
 });
