@@ -1,14 +1,13 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
+import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
+  buildPublicJsonResponse,
+  buildPublicProxyErrorResponse,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
 import { projectPublicTicketResponse } from '@/lib/bff/public-projections';
-import { getServerEnv } from '@/lib/env';
 
 const ticketCodeSchema = z.string().trim().min(1);
 
@@ -39,67 +38,26 @@ export async function GET(
     request.headers.get('x-ticket-access-token') ??
     requestUrl.searchParams.get('ticketAccessToken');
   const ticketAccessToken =
-    rawAccessToken && rawAccessToken.trim().length > 0 ? rawAccessToken.trim() : null;
+    rawAccessToken && rawAccessToken.trim().length > 0 ? rawAccessToken.trim() : undefined;
 
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng tra cứu phiếu chưa sẵn sàng. Vui lòng thử lại sau.'
-    );
+  const proxied = await proxyPublicBackend({
+    path: `/api/v1/public/tickets/${encodeURIComponent(parsedTicketCode.data)}`,
+    query: { tenantCode: parsedTenantCode.data },
+    headers: {
+      'X-Ticket-Access-Token': ticketAccessToken,
+    },
+    messages: {
+      configError: 'Nền tảng tra cứu phiếu chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi tra cứu phiếu không hợp lệ. Vui lòng thử lại sau.',
+    },
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied);
   }
 
-  const search = new URLSearchParams({ tenantCode: parsedTenantCode.data });
-  const upstreamHeaders: Record<string, string> = {
-    Accept: 'application/json',
-  };
-  if (ticketAccessToken) {
-    upstreamHeaders['X-Ticket-Access-Token'] = ticketAccessToken;
-  }
-
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${backendUrl}/api/v1/public/tickets/${encodeURIComponent(parsedTicketCode.data)}?${search.toString()}`,
-      {
-        method: 'GET',
-        cache: 'no-store',
-        headers: upstreamHeaders,
-        credentials: 'omit',
-      }
-    );
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng tra cứu phiếu. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi tra cứu phiếu không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-  }
-
-  const envelope = parseBackendSuccessEnvelope(payload);
-  const projected = projectPublicTicketResponse(envelope ? envelope.data : payload);
+  const envelope = parseBackendSuccessEnvelope(proxied.payload);
+  const projected = projectPublicTicketResponse(envelope ? envelope.data : proxied.payload);
   if (!projected) {
     return buildBffErrorResponse(
       502,
@@ -108,16 +66,5 @@ export async function GET(
     );
   }
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: projected,
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPublicJsonResponse(projected);
 }

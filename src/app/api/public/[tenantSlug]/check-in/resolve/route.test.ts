@@ -1,5 +1,7 @@
 /** @jest-environment node */
 
+import { PUBLIC_CHECKIN_ERROR_MESSAGES } from '@/lib/bff/public-check-in';
+
 import { GET } from './route';
 
 const BACKEND_ORIGIN = 'http://backend.internal:8080';
@@ -93,26 +95,29 @@ describe('GET /api/public/[tenantSlug]/check-in/resolve', () => {
   });
 
   it.each([
-    ['CHECKIN_005', 400, 'hết hạn'],
-    ['CHECKIN_003', 400, 'tạm ngưng'],
-    ['CHECKIN_004', 400, 'không hợp lệ'],
-    ['CHECKIN_001', 404, 'không hợp lệ'],
-  ])('maps %s to plain Vietnamese without raw error codes', async (code, status, expectedText) => {
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ success: false, errorCode: code, message: 'raw msg' }), {
-        status,
-        headers: { 'content-type': 'application/json' },
-      })
-    );
+    ['CHECKIN_005', 400, PUBLIC_CHECKIN_ERROR_MESSAGES.CHECKIN_005],
+    ['CHECKIN_003', 400, PUBLIC_CHECKIN_ERROR_MESSAGES.CHECKIN_003],
+    ['CHECKIN_004', 400, PUBLIC_CHECKIN_ERROR_MESSAGES.CHECKIN_004],
+    ['CHECKIN_001', 404, PUBLIC_CHECKIN_ERROR_MESSAGES.CHECKIN_001],
+  ] as const)(
+    'maps %s to canonical Vietnamese copy without raw error codes',
+    async (code, status, expectedMessage) => {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: code, message: 'raw msg' }), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
 
-    const response = await GET(
-      new Request('http://localhost:3000/api/public/clinic-sai-gon/check-in/resolve?token=tok'),
-      routeContext('clinic-sai-gon')
-    );
+      const response = await GET(
+        new Request('http://localhost:3000/api/public/clinic-sai-gon/check-in/resolve?token=tok'),
+        routeContext('clinic-sai-gon')
+      );
 
-    const json = (await response.json()) as { errorCode: string; message: string };
-    expect(json.errorCode).toBe(code);
-    expect(json.message.toLowerCase()).toContain(expectedText);
-    expect(json.message).not.toContain(code);
-  });
+      const json = (await response.json()) as { errorCode: string; message: string };
+      expect(json.errorCode).toBe(code);
+      expect(json.message).toBe(expectedMessage);
+      expect(json.message).not.toContain(code);
+    }
+  );
 });

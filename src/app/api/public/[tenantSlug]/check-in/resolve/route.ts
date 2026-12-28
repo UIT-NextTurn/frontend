@@ -1,13 +1,11 @@
-import { NextResponse } from 'next/server';
-
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
+import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  mapBackendErrorEnvelope,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
-import { getServerEnv } from '@/lib/env';
+  buildPublicJsonResponse,
+  buildPublicProxyErrorResponse,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
+import { mapPublicCheckInErrorResponse } from '@/lib/bff/public-check-in';
 import { isRecord, readBoolean, readNumber, readString } from '@/lib/sse/projection';
 
 interface ProjectedCheckInService {
@@ -104,86 +102,22 @@ export async function GET(
     );
   }
 
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng tiếp đón chưa sẵn sàng. Vui lòng thử lại sau.'
-    );
+  const proxied = await proxyPublicBackend({
+    path: '/api/v1/public/check-in/resolve',
+    query: { token },
+    tenantCode: parsedTenantCode.data,
+    messages: {
+      configError: 'Nền tảng tiếp đón chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối đến nền tảng tiếp đón. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi xác thực mã QR không hợp lệ. Vui lòng thử lại sau.',
+    },
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied, mapPublicCheckInErrorResponse);
   }
 
-  const search = new URLSearchParams({ token });
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${backendUrl}/api/v1/public/check-in/resolve?${search.toString()}`, {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: {
-        Accept: 'application/json',
-        'X-Tenant-Code': parsedTenantCode.data,
-      },
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng tiếp đón. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi xác thực mã QR không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    const mapped = mapBackendErrorEnvelope({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-
-    if (mapped.errorCode === 'CHECKIN_005') {
-      return buildBffErrorResponse(
-        400,
-        'CHECKIN_005',
-        'Mã QR điểm tiếp đón đã hết hạn. Vui lòng quét lại mã mới nhất tại quầy.'
-      );
-    }
-    if (mapped.errorCode === 'CHECKIN_003') {
-      return buildBffErrorResponse(
-        400,
-        'CHECKIN_003',
-        'Điểm tiếp đón hiện đang tạm ngưng. Vui lòng thử lại sau hoặc nhờ nhân viên quầy hỗ trợ.'
-      );
-    }
-    if (mapped.errorCode === 'CHECKIN_004' || mapped.errorCode === 'CHECKIN_001') {
-      return buildBffErrorResponse(
-        mapped.status,
-        mapped.errorCode,
-        'Mã QR không hợp lệ. Vui lòng quét lại mã QR tại điểm tiếp đón.'
-      );
-    }
-
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-  }
-
-  const envelope = parseBackendSuccessEnvelope(payload);
-  const projected = projectResolveResponse(envelope ? envelope.data : payload);
+  const envelope = parseBackendSuccessEnvelope(proxied.payload);
+  const projected = projectResolveResponse(envelope ? envelope.data : proxied.payload);
   if (!projected) {
     return buildBffErrorResponse(
       502,
@@ -192,16 +126,5 @@ export async function GET(
     );
   }
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: projected,
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPublicJsonResponse(projected);
 }

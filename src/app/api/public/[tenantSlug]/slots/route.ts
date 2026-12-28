@@ -1,11 +1,14 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildMappedBookingErrorResponse } from '@/features/booking/booking-bff-errors';
 import { timeSlotSchema } from '@/features/booking/booking.schema';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
-import { getServerEnv } from '@/lib/env';
+import {
+  buildPublicJsonResponse,
+  buildPublicProxyErrorResponse,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
 
 const appointmentDateSchema = z
   .string()
@@ -50,61 +53,24 @@ export async function GET(
     });
   }
 
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.'
-    );
+  const proxied = await proxyPublicBackend({
+    path: '/api/v1/public/appointments/slots',
+    query: {
+      serviceId,
+      appointmentDate: parsedDate.data,
+    },
+    tenantCode: parsedTenant.data,
+    messages: {
+      configError: 'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi danh sách khung giờ không hợp lệ. Vui lòng thử lại sau.',
+    },
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied, buildMappedBookingErrorResponse);
   }
 
-  const query = new URLSearchParams({
-    serviceId,
-    appointmentDate: parsedDate.data,
-  }).toString();
-
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${backendUrl}/api/v1/public/appointments/slots?${query}`, {
-      method: 'GET',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'X-Tenant-Code': parsedTenant.data,
-      },
-      credentials: 'omit',
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi danh sách khung giờ không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBookingErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-  }
-
-  const parsedSlots = slotsEnvelopeSchema.safeParse(payload);
+  const parsedSlots = slotsEnvelopeSchema.safeParse(proxied.payload);
   if (!parsedSlots.success) {
     return buildBffErrorResponse(
       502,
@@ -113,16 +79,5 @@ export async function GET(
     );
   }
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: parsedSlots.data.data,
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPublicJsonResponse(parsedSlots.data.data);
 }

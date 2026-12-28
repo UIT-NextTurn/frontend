@@ -1,11 +1,14 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildMappedBookingErrorResponse } from '@/features/booking/booking-bff-errors';
 import { loadMonthSlotAvailability } from '@/features/booking/slot-availability-service';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
-import { getServerEnv } from '@/lib/env';
+import {
+  buildPublicJsonResponse,
+  buildPublicProxyErrorResponse,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
 
 const monthSchema = z
   .string()
@@ -53,56 +56,20 @@ export async function GET(
     });
   }
 
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.'
-    );
+  const proxied = await proxyPublicBackend({
+    path: '/api/v1/public/calendar/settings',
+    tenantCode: parsedTenant.data,
+    messages: {
+      configError: 'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi cấu hình lịch hẹn không hợp lệ. Vui lòng thử lại sau.',
+    },
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied, buildMappedBookingErrorResponse);
   }
 
-  let settingsUpstream: Response;
-  try {
-    settingsUpstream = await fetch(`${backendUrl}/api/v1/public/calendar/settings`, {
-      method: 'GET',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        'X-Tenant-Code': parsedTenant.data,
-      },
-      credentials: 'omit',
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.'
-    );
-  }
-
-  let settingsPayload: unknown;
-  try {
-    settingsPayload = await settingsUpstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      502,
-      'SYS_001',
-      'Phản hồi cấu hình lịch hẹn không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!settingsUpstream.ok) {
-    return buildMappedBookingErrorResponse({
-      upstreamStatus: settingsUpstream.status,
-      payload: settingsPayload,
-      retryAfterHeader: settingsUpstream.headers.get('retry-after'),
-    });
-  }
-
-  const parsedSettings = calendarSettingsEnvelopeSchema.safeParse(settingsPayload);
+  const parsedSettings = calendarSettingsEnvelopeSchema.safeParse(proxied.payload);
   if (!parsedSettings.success) {
     return buildBffErrorResponse(
       502,
@@ -112,7 +79,7 @@ export async function GET(
   }
 
   const data = await loadMonthSlotAvailability({
-    backendUrl,
+    backendUrl: proxied.backendUrl,
     tenantCode: parsedTenant.data,
     serviceId,
     month: parsedMonth.data,
@@ -120,16 +87,5 @@ export async function GET(
     maxAdvanceBookingDays: parsedSettings.data.data.maxAdvanceBookingDays,
   });
 
-  return NextResponse.json(
-    {
-      success: true,
-      data,
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPublicJsonResponse(data);
 }

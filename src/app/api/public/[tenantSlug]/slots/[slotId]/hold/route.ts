@@ -1,4 +1,3 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
@@ -8,8 +7,13 @@ import { getServerBookingContactAssertion } from '@/lib/auth/booking-contact-ass
 import { getServerCustomerSessionForTenant } from '@/lib/auth/customer-session';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
+import {
+  buildPublicJsonResponse,
+  buildPublicProxyErrorResponse,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
 import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
-import { getCustomerSessionSecretConfig, getServerEnv } from '@/lib/env';
+import { getCustomerSessionSecretConfig } from '@/lib/env';
 import {
   buildWidgetSessionExpiredResponse,
   resolveServerWidgetSessionForTenant,
@@ -63,10 +67,8 @@ export async function POST(
     return rateLimitFailure;
   }
 
-  let backendUrl: string;
   let secretConfig: ReturnType<typeof getCustomerSessionSecretConfig>;
   try {
-    backendUrl = getServerEnv().backendUrl;
     secretConfig = getCustomerSessionSecretConfig();
   } catch {
     return buildBffErrorResponse(
@@ -129,50 +131,22 @@ export async function POST(
     }
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${backendUrl}/api/v1/public/appointments/slots/${encodeURIComponent(cleanSlotId)}/hold`,
-      {
-        method: 'POST',
-        cache: 'no-store',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'X-Tenant-Code': parsedTenant.data,
-        },
-        credentials: 'omit',
-        body: JSON.stringify({ holdingMinutes: DEFAULT_HOLDING_MINUTES }),
-      }
-    );
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối để giữ chỗ khung giờ. Vui lòng thử lại sau.'
-    );
+  const proxied = await proxyPublicBackend({
+    path: `/api/v1/public/appointments/slots/${encodeURIComponent(cleanSlotId)}/hold`,
+    method: 'POST',
+    tenantCode: parsedTenant.data,
+    body: { holdingMinutes: DEFAULT_HOLDING_MINUTES },
+    messages: {
+      configError: 'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối để giữ chỗ khung giờ. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi giữ chỗ khung giờ không hợp lệ. Vui lòng thử lại sau.',
+    },
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied, buildMappedBookingErrorResponse);
   }
 
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi giữ chỗ khung giờ không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBookingErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-  }
-
-  const parsedHold = holdEnvelopeSchema.safeParse(payload);
+  const parsedHold = holdEnvelopeSchema.safeParse(proxied.payload);
   if (!parsedHold.success) {
     return buildBffErrorResponse(
       502,
@@ -181,16 +155,5 @@ export async function POST(
     );
   }
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: parsedHold.data.data,
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPublicJsonResponse(parsedHold.data.data);
 }

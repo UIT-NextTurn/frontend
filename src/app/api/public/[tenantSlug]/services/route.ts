@@ -1,10 +1,12 @@
-import { NextResponse } from 'next/server';
-
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { publicServiceListEnvelopeSchema } from '@/features/discovery/discovery.schemas';
 import { filterActiveServices } from '@/features/discovery/service-catalog';
-import { buildBffErrorResponse, buildMappedBackendErrorResponse } from '@/lib/bff/envelope';
-import { getServerEnv } from '@/lib/env';
+import { buildBffErrorResponse } from '@/lib/bff/envelope';
+import {
+  buildPublicJsonResponse,
+  buildPublicProxyErrorResponse,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
 
 const PUBLIC_SERVICE_PAGE_SIZE = 100;
 
@@ -19,65 +21,27 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ tenantSlug: string }> }
 ) {
+  void request;
   const { tenantSlug } = await params;
   const parsedTenantCode = tenantCodeSchema.safeParse(tenantSlug);
   if (!parsedTenantCode.success) {
     return buildBffErrorResponse(400, 'SYS_002', 'Mã cơ sở không hợp lệ.');
   }
 
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.'
-    );
+  const proxied = await proxyPublicBackend({
+    path: `/api/v1/public/services?page=0&size=${PUBLIC_SERVICE_PAGE_SIZE}&sort=serviceCode,asc`,
+    tenantCode: parsedTenantCode.data,
+    messages: {
+      configError: 'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi danh mục dịch vụ không hợp lệ. Vui lòng thử lại sau.',
+    },
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied);
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${backendUrl}/api/v1/public/services?page=0&size=${PUBLIC_SERVICE_PAGE_SIZE}&sort=serviceCode,asc`,
-      {
-        method: 'GET',
-        cache: 'no-store',
-        headers: {
-          Accept: 'application/json',
-          'X-Tenant-Code': parsedTenantCode.data,
-        },
-        credentials: 'omit',
-      }
-    );
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng đặt lịch. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi danh mục dịch vụ không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-  }
-
-  const parsedCatalog = publicServiceListEnvelopeSchema.safeParse(payload);
+  const parsedCatalog = publicServiceListEnvelopeSchema.safeParse(proxied.payload);
   if (!parsedCatalog.success) {
     return buildBffErrorResponse(
       502,
@@ -86,16 +50,5 @@ export async function GET(
     );
   }
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: filterActiveServices(parsedCatalog.data.data),
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
+  return buildPublicJsonResponse(filterActiveServices(parsedCatalog.data.data));
 }

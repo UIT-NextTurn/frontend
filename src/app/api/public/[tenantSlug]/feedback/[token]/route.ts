@@ -10,8 +10,12 @@ import {
   buildBffErrorResponse,
   buildMappedBackendErrorResponse,
 } from '@/lib/bff/envelope';
+import {
+  buildPublicProxyErrorResponse,
+  type PublicBackendUpstreamFailure,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
 import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
-import { getServerEnv } from '@/lib/env';
 
 const feedbackTokenSchema = z
   .string()
@@ -21,6 +25,12 @@ const feedbackTokenSchema = z
   .regex(/^[A-Za-z0-9_-]+$/);
 
 const invalidLinkMessage = 'Liên kết đánh giá không hợp lệ.';
+
+const FEEDBACK_PROXY_MESSAGES = {
+  configError: 'Nền tảng đánh giá chưa sẵn sàng. Vui lòng thử lại sau.',
+  networkError: 'Không thể kết nối đến nền tảng đánh giá. Vui lòng thử lại sau.',
+  invalidJson: 'Phản hồi đánh giá không hợp lệ. Vui lòng thử lại sau.',
+} as const;
 
 interface FeedbackRouteContext {
   params: Promise<{ tenantSlug: string; token: string }>;
@@ -68,45 +78,18 @@ function isErrorResponse<T>(value: T | NextResponse): value is NextResponse {
   return value instanceof NextResponse;
 }
 
-function readBackendUrl(): string | NextResponse {
-  try {
-    return getServerEnv().backendUrl;
-  } catch {
-    return errorResponse(503, 'SYS_001', 'Nền tảng đánh giá chưa sẵn sàng. Vui lòng thử lại sau.');
-  }
-}
-
-async function readUpstreamPayload(upstream: Response): Promise<unknown | NextResponse> {
-  try {
-    return await upstream.json();
-  } catch {
-    return errorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi đánh giá không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-}
-
 /**
  * Maps an upstream feedback failure onto a Vietnamese BFF envelope. The
  * machine error code stays in the envelope for the UI state machine, while the
  * message never contains the raw code or the token.
  */
-function mapFeedbackFailure(upstream: Response, payload: unknown): NextResponse {
-  const envelope = backendErrorEnvelopeSchema.safeParse(payload);
+function mapFeedbackFailure(failure: PublicBackendUpstreamFailure): NextResponse {
+  const envelope = backendErrorEnvelopeSchema.safeParse(failure.payload);
   const errorCode = envelope.success ? envelope.data.errorCode : undefined;
 
-  return withFeedbackHeaders(
-    buildMappedBackendErrorResponse(
-      {
-        upstreamStatus: upstream.status,
-        payload,
-        retryAfterHeader: upstream.headers.get('retry-after'),
-      },
-      { message: feedbackErrorMessage(errorCode, upstream.status) }
-    )
-  );
+  return buildMappedBackendErrorResponse(failure, {
+    message: feedbackErrorMessage(errorCode, failure.upstreamStatus),
+  });
 }
 
 /**
@@ -121,43 +104,16 @@ export async function GET(request: Request, context: FeedbackRouteContext): Prom
     return route;
   }
 
-  const backendUrl = readBackendUrl();
-  if (isErrorResponse(backendUrl)) {
-    return backendUrl;
+  const proxied = await proxyPublicBackend({
+    path: `/api/v1/public/feedback/${encodeURIComponent(route.token)}`,
+    tenantCode: route.tenantSlug,
+    messages: FEEDBACK_PROXY_MESSAGES,
+  });
+  if (!proxied.ok) {
+    return withFeedbackHeaders(buildPublicProxyErrorResponse(proxied, mapFeedbackFailure));
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${backendUrl}/api/v1/public/feedback/${encodeURIComponent(route.token)}`,
-      {
-        method: 'GET',
-        cache: 'no-store',
-        headers: {
-          Accept: 'application/json',
-          'X-Tenant-Code': route.tenantSlug,
-        },
-        credentials: 'omit',
-      }
-    );
-  } catch {
-    return errorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng đánh giá. Vui lòng thử lại sau.'
-    );
-  }
-
-  const payload = await readUpstreamPayload(upstream);
-  if (isErrorResponse(payload)) {
-    return payload;
-  }
-
-  if (!upstream.ok) {
-    return mapFeedbackFailure(upstream, payload);
-  }
-
-  return withFeedbackHeaders(NextResponse.json(payload, { status: 200 }));
+  return withFeedbackHeaders(NextResponse.json(proxied.payload, { status: 200 }));
 }
 
 /**
@@ -200,43 +156,16 @@ export async function POST(request: Request, context: FeedbackRouteContext): Pro
     return errorResponse(400, 'SYS_002', 'Dữ liệu đánh giá không hợp lệ.');
   }
 
-  const backendUrl = readBackendUrl();
-  if (isErrorResponse(backendUrl)) {
-    return backendUrl;
+  const proxied = await proxyPublicBackend({
+    path: `/api/v1/public/feedback/${encodeURIComponent(route.token)}`,
+    method: 'POST',
+    tenantCode: route.tenantSlug,
+    body: body.data,
+    messages: FEEDBACK_PROXY_MESSAGES,
+  });
+  if (!proxied.ok) {
+    return withFeedbackHeaders(buildPublicProxyErrorResponse(proxied, mapFeedbackFailure));
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      `${backendUrl}/api/v1/public/feedback/${encodeURIComponent(route.token)}`,
-      {
-        method: 'POST',
-        cache: 'no-store',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-Tenant-Code': route.tenantSlug,
-        },
-        body: JSON.stringify(body.data),
-        credentials: 'omit',
-      }
-    );
-  } catch {
-    return errorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng đánh giá. Vui lòng thử lại sau.'
-    );
-  }
-
-  const payload = await readUpstreamPayload(upstream);
-  if (isErrorResponse(payload)) {
-    return payload;
-  }
-
-  if (!upstream.ok) {
-    return mapFeedbackFailure(upstream, payload);
-  }
-
-  return withFeedbackHeaders(NextResponse.json(payload, { status: upstream.status }));
+  return withFeedbackHeaders(NextResponse.json(proxied.payload, { status: proxied.status }));
 }

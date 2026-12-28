@@ -26,8 +26,13 @@ import {
 } from '@/lib/auth/customer-session';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
+import {
+  buildPublicJsonResponse,
+  buildPublicProxyErrorResponse,
+  proxyPublicBackend,
+} from '@/lib/bff/public-backend-proxy';
 import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
-import { getCustomerSessionSecretConfig, getServerEnv } from '@/lib/env';
+import { getCustomerSessionSecretConfig } from '@/lib/env';
 import {
   buildWidgetSessionExpiredResponse,
   resolveServerWidgetSessionForTenant,
@@ -103,10 +108,8 @@ export async function POST(
     return rateLimitFailure;
   }
 
-  let backendUrl: string;
   let secretConfig: ReturnType<typeof getCustomerSessionSecretConfig>;
   try {
-    backendUrl = getServerEnv().backendUrl;
     secretConfig = getCustomerSessionSecretConfig();
   } catch {
     return buildBffErrorResponse(
@@ -239,47 +242,22 @@ export async function POST(
     upstreamBody.requestedProviderId = input.requestedProviderId;
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${backendUrl}/api/v1/public/appointments`, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'X-Tenant-Code': tenantCode,
-      },
-      credentials: 'omit',
-      body: JSON.stringify(upstreamBody),
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối để xác nhận đặt lịch. Vui lòng thử lại sau.'
-    );
+  const proxied = await proxyPublicBackend({
+    path: '/api/v1/public/appointments',
+    method: 'POST',
+    tenantCode,
+    body: upstreamBody,
+    messages: {
+      configError: 'Nền tảng đặt lịch chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối để xác nhận đặt lịch. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi tạo lịch hẹn không hợp lệ. Vui lòng thử lại sau.',
+    },
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied, buildMappedBookingErrorResponse);
   }
 
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi tạo lịch hẹn không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    return buildMappedBookingErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-  }
-
-  const parsedCreated = upstreamCreateEnvelopeSchema.safeParse(payload);
+  const parsedCreated = upstreamCreateEnvelopeSchema.safeParse(proxied.payload);
   if (!parsedCreated.success) {
     return buildBffErrorResponse(
       502,
@@ -339,21 +317,13 @@ export async function POST(
     secretConfig,
   });
 
-  const response = NextResponse.json(
+  const response = buildPublicJsonResponse(
     {
-      success: true,
-      data: {
-        appointment: summary,
-        session: responseSession,
-        ...(lookupAttestationToken ? { lookupAttestationToken } : {}),
-      },
+      appointment: summary,
+      session: responseSession,
+      ...(lookupAttestationToken ? { lookupAttestationToken } : {}),
     },
-    {
-      status: 201,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
+    201
   );
 
   for (const setCookieHeader of cookieStaging.headers.getSetCookie()) {

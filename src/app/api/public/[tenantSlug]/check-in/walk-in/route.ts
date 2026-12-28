@@ -1,20 +1,14 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
+import { buildBffErrorResponse } from '@/lib/bff/envelope';
+import { buildPublicProxyErrorResponse, proxyPublicBackend } from '@/lib/bff/public-backend-proxy';
 import {
-  buildBffErrorResponse,
-  buildMappedBackendErrorResponse,
-  mapBackendErrorEnvelope,
-  parseBackendSuccessEnvelope,
-} from '@/lib/bff/envelope';
-import { projectPublicTicketResponse } from '@/lib/bff/public-projections';
-import {
-  assertIssuedTicketReceptionPoint,
-  enforceReceptionPointToken,
-} from '@/lib/bff/reception-guard';
-import { getServerEnv } from '@/lib/env';
+  buildIssuedPublicTicketResponse,
+  enforceReceptionPointTokenFromBody,
+  mapPublicCheckInErrorResponse,
+} from '@/lib/bff/public-check-in';
 
 const walkInCheckInBodySchema = z.object({
   serviceId: z.string().trim().min(1).optional(),
@@ -59,11 +53,7 @@ export async function POST(
   }
 
   // Enforce Ticket 01 Reception Point guard before any other validation or backend call.
-  const rawToken =
-    typeof rawBody === 'object' && rawBody !== null
-      ? (rawBody as Record<string, unknown>).receptionQrToken
-      : undefined;
-  const guard = enforceReceptionPointToken(rawToken);
+  const guard = enforceReceptionPointTokenFromBody(rawBody);
   if (!guard.ok) {
     return guard.response;
   }
@@ -85,136 +75,48 @@ export async function POST(
     );
   }
 
-  let backendUrl: string;
-  try {
-    backendUrl = getServerEnv().backendUrl;
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Nền tảng lấy số trực tiếp chưa sẵn sàng. Vui lòng thử lại sau.'
+  const proxied = await proxyPublicBackend({
+    path: '/api/v1/public/check-in/walk-in',
+    method: 'POST',
+    tenantCode: parsedTenantCode.data,
+    body: {
+      ...(parsedBody.data.serviceId ? { serviceId: parsedBody.data.serviceId } : {}),
+      customerPhone: parsedBody.data.customerPhone,
+      ...(parsedBody.data.customerName ? { customerName: parsedBody.data.customerName } : {}),
+      receptionQrToken: guard.receptionQrToken,
+    },
+    messages: {
+      configError: 'Nền tảng lấy số trực tiếp chưa sẵn sàng. Vui lòng thử lại sau.',
+      networkError: 'Không thể kết nối đến nền tảng lấy số trực tiếp. Vui lòng thử lại sau.',
+      invalidJson: 'Phản hồi phát hành phiếu không hợp lệ. Vui lòng thử lại sau.',
+    },
+  });
+  if (!proxied.ok) {
+    return buildPublicProxyErrorResponse(proxied, (upstream) =>
+      mapPublicCheckInErrorResponse(upstream, (mapped) => {
+        if (mapped.errorCode === 'TICKET_015') {
+          return buildBffErrorResponse(
+            409,
+            'TICKET_015',
+            'Số điện thoại này hiện đã có phiếu thứ tự đang hoạt động cho dịch vụ đã chọn.'
+          );
+        }
+
+        if (mapped.errorCode === 'TICKET_011') {
+          return buildBffErrorResponse(
+            400,
+            'TICKET_011',
+            'Hiện chưa thể lấy số trực tiếp cho dịch vụ này.'
+          );
+        }
+
+        return null;
+      })
     );
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${backendUrl}/api/v1/public/check-in/walk-in`, {
-      method: 'POST',
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'X-Tenant-Code': parsedTenantCode.data,
-      },
-      body: JSON.stringify({
-        ...(parsedBody.data.serviceId ? { serviceId: parsedBody.data.serviceId } : {}),
-        customerPhone: parsedBody.data.customerPhone,
-        ...(parsedBody.data.customerName ? { customerName: parsedBody.data.customerName } : {}),
-        receptionQrToken: guard.receptionQrToken,
-      }),
-    });
-  } catch {
-    return buildBffErrorResponse(
-      503,
-      'SYS_001',
-      'Không thể kết nối đến nền tảng lấy số trực tiếp. Vui lòng thử lại sau.'
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await upstream.json();
-  } catch {
-    return buildBffErrorResponse(
-      upstream.status === 503 ? 503 : 502,
-      'SYS_001',
-      'Phản hồi phát hành phiếu không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  if (!upstream.ok) {
-    const mapped = mapBackendErrorEnvelope({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-
-    if (mapped.errorCode === 'CHECKIN_005') {
-      return buildBffErrorResponse(
-        400,
-        'CHECKIN_005',
-        'Mã QR điểm tiếp đón đã hết hạn. Vui lòng quét lại mã mới nhất tại quầy.'
-      );
-    }
-
-    if (mapped.errorCode === 'TICKET_015') {
-      return buildBffErrorResponse(
-        409,
-        'TICKET_015',
-        'Số điện thoại này hiện đã có phiếu thứ tự đang hoạt động cho dịch vụ đã chọn.'
-      );
-    }
-
-    if (mapped.errorCode === 'TICKET_011') {
-      return buildBffErrorResponse(
-        400,
-        'TICKET_011',
-        'Hiện chưa thể lấy số trực tiếp cho dịch vụ này.'
-      );
-    }
-
-    if (mapped.errorCode === 'CHECKIN_003') {
-      return buildBffErrorResponse(
-        400,
-        'CHECKIN_003',
-        'Điểm tiếp đón hiện đang tạm ngưng. Vui lòng thử lại sau hoặc nhờ nhân viên quầy hỗ trợ.'
-      );
-    }
-
-    if (mapped.errorCode === 'CHECKIN_004' || mapped.errorCode === 'CHECKIN_001') {
-      return buildBffErrorResponse(
-        mapped.status,
-        mapped.errorCode,
-        'Mã QR điểm tiếp đón không hợp lệ. Vui lòng quét lại mã tại quầy.'
-      );
-    }
-
-    return buildMappedBackendErrorResponse({
-      upstreamStatus: upstream.status,
-      payload,
-      retryAfterHeader: upstream.headers.get('retry-after'),
-    });
-  }
-
-  const envelope = parseBackendSuccessEnvelope(payload);
-  const rawTicket = envelope ? envelope.data : payload;
-
-  // Ticket 01 post-issuance telemetry assertion (non-blocking).
-  assertIssuedTicketReceptionPoint(rawTicket, {
+  return buildIssuedPublicTicketResponse(proxied.payload, {
     path: 'POST /api/v1/public/check-in/walk-in',
     tenantCode: parsedTenantCode.data,
   });
-
-  const projected = projectPublicTicketResponse(rawTicket);
-  if (!projected) {
-    return buildBffErrorResponse(
-      502,
-      'SYS_001',
-      'Phản hồi phát hành phiếu không hợp lệ. Vui lòng thử lại sau.'
-    );
-  }
-
-  return NextResponse.json(
-    {
-      success: true,
-      data: projected,
-    },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store',
-      },
-    }
-  );
 }
