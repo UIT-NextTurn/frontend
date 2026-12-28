@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Ban, Clock, Link2Off, RefreshCw, WifiOff } from 'lucide-react';
+import { TriangleExclamationPoint, Ban, Clock, Link2Off, RefreshCw, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -17,11 +17,11 @@ function stateIcon(state: FeedbackErrorState): ReactNode {
     case 'already-submitted':
       return <Ban className="h-6 w-6" aria-hidden="true" />;
     case 'incomplete-service':
-      return <AlertTriangle className="h-6 w-6" aria-hidden="true" />;
+      return <TriangleExclamationPoint className="h-6 w-6" aria-hidden="true" />;
     case 'invalid-link':
       return <Link2Off className="h-6 w-6" aria-hidden="true" />;
     case 'invalid-input':
-      return <AlertTriangle className="h-6 w-6" aria-hidden="true" />;
+      return <TriangleExclamationPoint className="h-6 w-6" aria-hidden="true" />;
     case 'unavailable':
       return <WifiOff className="h-6 w-6" aria-hidden="true" />;
   }

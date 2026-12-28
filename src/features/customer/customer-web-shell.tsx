@@ -2,7 +2,7 @@
 
 import {
   ArrowLeft,
-  Building2,
+  BuildingComplex,
   CalendarPlus,
   LayoutGrid,
   Ticket,
@@ -156,7 +156,7 @@ export function CustomerWebShell({
                     aria-hidden="true"
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-nt-instrument bg-nt-tenant-brand text-nt-tenant-brand-contrast"
                   >
-                    <Building2 className="h-4 w-4" strokeWidth={1.75} />
+                    <BuildingComplex className="h-4 w-4" strokeWidth={1.75} />
                   </span>
                 )}
                 <span className="truncate text-sm font-bold text-nt-ink sm:text-base">

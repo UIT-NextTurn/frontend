@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Search, Trash } from 'lucide-react';
 import { parseAsStringLiteral } from 'nuqs';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -425,11 +425,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
                                 setDeletingService(service);
                               }}
                             >
-                              <Trash2
-                                className="h-3.5 w-3.5"
-                                strokeWidth={1.5}
-                                aria-hidden="true"
-                              />
+                              <Trash className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                               <span>Xóa</span>
                             </Button>
                           )}

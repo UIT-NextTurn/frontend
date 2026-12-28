@@ -2,15 +2,15 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  AlertTriangle,
+  TriangleExclamationPoint,
   ArrowRight,
   Ban,
   Clock,
   CornerDownRight,
-  Loader2,
+  LoaderCircle,
   RefreshCw,
   SearchX,
-  XCircle,
+  CircleX,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -114,11 +114,11 @@ function renderAlertIcon(icon: AlertBannerState['icon']) {
     case 'ban':
       return <Ban className="h-4 w-4" aria-hidden="true" />;
     case 'x':
-      return <XCircle className="h-4 w-4" aria-hidden="true" />;
+      return <CircleX className="h-4 w-4" aria-hidden="true" />;
     case 'search':
       return <SearchX className="h-4 w-4" aria-hidden="true" />;
     case 'warning':
-      return <AlertTriangle className="h-4 w-4" aria-hidden="true" />;
+      return <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />;
   }
 }
 
@@ -229,7 +229,7 @@ export function TenantSelectionForm({
       <CardContent className="space-y-4">
         {reason === 'expired' && !bannerAlert ? (
           <Alert variant="destructive" data-testid="session-expired-banner">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
             <AlertTitle as="h2">Phiên làm việc đã hết hạn</AlertTitle>
             <AlertDescription>
               Phiên đăng nhập trước đó đã hết hạn. Vui lòng đăng nhập lại để tiếp tục công việc.
@@ -306,7 +306,7 @@ export function TenantSelectionForm({
           <Button type="submit" size="lg" className="w-full" disabled={isPending}>
             {isPending ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
                 Đang xác minh...
               </>
             ) : (

@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Briefcase, Pencil, Plus, Search, Trash } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsStringLiteral } from 'nuqs';
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -535,11 +535,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
                                 setDeletingStaff(staff);
                               }}
                             >
-                              <Trash2
-                                className="h-3.5 w-3.5"
-                                strokeWidth={1.5}
-                                aria-hidden="true"
-                              />
+                              <Trash className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                               <span>Xóa</span>
                             </Button>
                           )}

@@ -1,4 +1,9 @@
-import { AlertCircle, AlertTriangle, CornerDownRight, ShieldCheck } from 'lucide-react';
+import {
+  CircleExclamationPoint,
+  TriangleExclamationPoint,
+  CornerDownRight,
+  ShieldCheck,
+} from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -96,7 +101,7 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
         <CardContent className="space-y-5">
           {isSessionExpired && !hasOutage ? (
             <Alert variant="platformError" data-testid="admin-session-expired-banner">
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
               <AlertTitle as="h2">Phiên làm việc đã hết hạn</AlertTitle>
               <AlertDescription>
                 Phiên đăng nhập trước đó đã hết hạn. Vui lòng đăng nhập lại để tiếp tục công việc.
@@ -139,7 +144,7 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
 
           {hasOutage ? (
             <Alert variant="platformError">
-              <AlertCircle className="h-4 w-4" aria-hidden="true" />
+              <CircleExclamationPoint className="h-4 w-4" aria-hidden="true" />
               <AlertTitle as="h2">Không thể khởi tạo phiên đăng nhập</AlertTitle>
               <AlertDescription>
                 Nền tảng đăng nhập đang tạm thời gián đoạn. Vui lòng thử lại.

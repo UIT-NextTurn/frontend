@@ -1,10 +1,10 @@
 'use client';
 
 import {
-  AlertTriangle,
+  TriangleExclamationPoint,
   Check,
-  CheckCircle2,
-  Code2,
+  CircleCheck,
+  CodeXml,
   Copy,
   Globe,
   Info,
@@ -84,9 +84,9 @@ export function TenantWidgetSetupScreen({ setup }: TenantWidgetSetupScreenProps)
 
       <Alert variant={setup.configured ? 'success' : 'warning'}>
         {setup.configured ? (
-          <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          <CircleCheck className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         ) : (
-          <AlertTriangle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          <TriangleExclamationPoint className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         )}
         <AlertTitle>
           {setup.configured ? 'Đã kích hoạt bởi hỗ trợ nền tảng' : 'Chưa cấu hình tích hợp nhúng'}
@@ -111,7 +111,7 @@ export function TenantWidgetSetupScreen({ setup }: TenantWidgetSetupScreenProps)
         ) : null}
         {copyFeedback.status === 'error' ? (
           <span className="inline-flex items-center gap-1.5 rounded-nt-control border border-nt-crimson-border bg-nt-crimson-wash px-3 py-1.5 text-nt-crimson-ink">
-            <AlertTriangle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            <TriangleExclamationPoint className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             {copyFeedback.message}
           </span>
         ) : null}
@@ -224,7 +224,7 @@ export function TenantWidgetSetupScreen({ setup }: TenantWidgetSetupScreenProps)
                       </td>
                       <td className="px-5 py-3">
                         <span className="inline-flex items-center gap-1.5 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-2 py-0.5 text-xs font-semibold text-nt-brand">
-                          <CheckCircle2
+                          <CircleCheck
                             className="h-3.5 w-3.5 shrink-0"
                             strokeWidth={1.5}
                             aria-hidden="true"
@@ -250,7 +250,7 @@ export function TenantWidgetSetupScreen({ setup }: TenantWidgetSetupScreenProps)
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <Code2 className="h-4 w-4 text-nt-brand" strokeWidth={1.5} aria-hidden="true" />
+                <CodeXml className="h-4 w-4 text-nt-brand" strokeWidth={1.5} aria-hidden="true" />
                 <ArchitecturalPaneTitle>Mã nhúng trang web</ArchitecturalPaneTitle>
               </div>
               <ArchitecturalPaneDescription>

@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2 } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
@@ -191,7 +191,7 @@ export function CallingTicketCard({
             >
               {isRecallPending ? (
                 <>
-                  <Loader2
+                  <LoaderCircle
                     className="h-4 w-4 animate-spin motion-reduce:animate-none"
                     strokeWidth={1.5}
                     aria-hidden="true"
@@ -212,7 +212,7 @@ export function CallingTicketCard({
             >
               {isServePending ? (
                 <>
-                  <Loader2
+                  <LoaderCircle
                     className="h-4 w-4 animate-spin motion-reduce:animate-none"
                     strokeWidth={1.5}
                     aria-hidden="true"
@@ -246,7 +246,7 @@ export function CallingTicketCard({
             >
               {isNoShowPending ? (
                 <>
-                  <Loader2
+                  <LoaderCircle
                     className="h-4 w-4 animate-spin motion-reduce:animate-none"
                     strokeWidth={1.5}
                     aria-hidden="true"
@@ -388,7 +388,7 @@ export function ServingTicketCard({
           >
             {isCompletePending ? (
               <>
-                <Loader2
+                <LoaderCircle
                   className="h-4 w-4 animate-spin motion-reduce:animate-none"
                   strokeWidth={1.5}
                   aria-hidden="true"

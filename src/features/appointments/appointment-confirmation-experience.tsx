@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { TriangleExclamationPoint, CircleCheck, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useMemo, useState } from 'react';
 
@@ -206,7 +206,7 @@ export function AppointmentConfirmationExperience({
     return (
       <Shell presentation={presentation}>
         <Alert variant="destructive" className="space-y-3">
-          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
           <AlertTitle as="h1">Không thể tải thông tin lịch hẹn</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>{view.message}</p>
@@ -284,7 +284,7 @@ export function AppointmentConfirmationExperience({
     <Shell presentation={presentation}>
       {mutationNotice ? (
         <Alert variant="success" role="status" className="mb-4">
-          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          <CircleCheck className="h-4 w-4" aria-hidden="true" />
           <AlertDescription>
             {mutationNotice === 'cancelled'
               ? 'Đã hủy lịch hẹn thành công.'

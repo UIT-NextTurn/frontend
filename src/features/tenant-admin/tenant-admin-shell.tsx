@@ -2,11 +2,11 @@
 
 import {
   Activity,
-  BarChart3,
+  ChartColumn,
   Bell,
   Briefcase,
   Calendar,
-  Code2,
+  CodeXml,
   MessageSquare,
   QrCode,
   ShieldCheck,
@@ -37,14 +37,14 @@ const SESSION_REFRESH_INTERVAL_MS = 210_000;
 
 const NAV_ICON_MAP: Record<TenantAdminNavIcon, LucideIcon> = {
   activity: Activity,
-  barChart: BarChart3,
+  barChart: ChartColumn,
   briefcase: Briefcase,
   users: Users,
   calendar: Calendar,
   qrCode: QrCode,
   messageSquare: MessageSquare,
   bell: Bell,
-  code: Code2,
+  code: CodeXml,
   shieldCheck: ShieldCheck,
 };
 

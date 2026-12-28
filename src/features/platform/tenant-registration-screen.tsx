@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Building2, CheckCircle2, Clock, ShieldCheck, UserCheck } from 'lucide-react';
+import { BuildingComplex, CircleCheck, Clock, ShieldCheck, UserCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -117,7 +117,7 @@ export function TenantRegistrationScreen() {
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-nt-control bg-nt-amber-wash text-nt-amber-ink">
-                <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+                <CircleCheck className="h-6 w-6" aria-hidden="true" />
               </div>
               <div>
                 <h1 className="text-xl font-bold leading-snug text-nt-ink">
@@ -187,7 +187,7 @@ export function TenantRegistrationScreen() {
             <ol className="space-y-5 text-sm">
               <li className="flex items-start gap-3">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-nt-control bg-nt-brand text-nt-on-brand">
-                  <Building2 className="h-4 w-4" aria-hidden="true" />
+                  <BuildingComplex className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <div>
                   <p className="font-semibold">1. Điền thông tin cơ sở và quản trị viên</p>
@@ -254,7 +254,7 @@ export function TenantRegistrationScreen() {
               {/* Group 1: Facility Identity */}
               <fieldset className="space-y-4">
                 <legend className="flex items-center gap-2 text-sm font-semibold text-nt-ink">
-                  <Building2 className="h-4 w-4 text-nt-brand" aria-hidden="true" />
+                  <BuildingComplex className="h-4 w-4 text-nt-brand" aria-hidden="true" />
                   <span>Thông tin định danh cơ sở</span>
                 </legend>
 
