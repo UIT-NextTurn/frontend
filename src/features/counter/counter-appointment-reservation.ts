@@ -1,3 +1,6 @@
+import { tz } from '@date-fns/tz';
+import { format, isValid, parse } from 'date-fns';
+
 import { toTenantWorkDate } from '@/lib/bff/server-clock';
 
 import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
@@ -6,8 +9,9 @@ export const DEFAULT_SERVICE_STANDARD_DURATION_MINUTES = 15;
 export const MIN_RESERVATION_LEAD_MINUTES = 15;
 export const RESERVATION_GRACE_MINUTES = 10;
 
+const UTC = tz('UTC');
 const MILLISECONDS_PER_MINUTE = 60_000;
-const WORK_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const WORK_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const SLOT_TIME_PATTERN = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
 
 const RELEASE_TICKET_STATUSES: ReadonlySet<CounterTicket['status']> = new Set([
@@ -65,44 +69,28 @@ export function parseAppointmentSlotStartMs(
     return null;
   }
 
-  const dateMatch = WORK_DATE_PATTERN.exec(workDate.trim());
+  const trimmedDate = workDate.trim();
   const timeMatch = SLOT_TIME_PATTERN.exec(slotStart.trim());
-  if (!dateMatch || !timeMatch) {
+  if (!WORK_DATE_PATTERN.test(trimmedDate) || !timeMatch) {
     return null;
   }
 
-  const year = Number(dateMatch[1]);
-  const month = Number(dateMatch[2]);
-  const day = Number(dateMatch[3]);
-  const hour = Number(timeMatch[1]);
-  const minute = Number(timeMatch[2]);
-  const second = timeMatch[3] ? Number(timeMatch[3]) : 0;
+  const [, rawHour, rawMinute, rawSecond = '00'] = timeMatch;
+  const parsed = parse(
+    `${trimmedDate} ${rawHour}:${rawMinute}:${rawSecond}`,
+    'yyyy-MM-dd H:mm:ss',
+    new Date(0),
+    { in: UTC }
+  );
 
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
-    return null;
-  }
-
-  const slotStartMs = Date.UTC(year, month - 1, day, hour, minute, second);
-  const resolved = new Date(slotStartMs);
-  const isSameWallClock =
-    resolved.getUTCFullYear() === year &&
-    resolved.getUTCMonth() === month - 1 &&
-    resolved.getUTCDate() === day &&
-    resolved.getUTCHours() === hour &&
-    resolved.getUTCMinutes() === minute &&
-    resolved.getUTCSeconds() === second;
-
-  return isSameWallClock ? slotStartMs : null;
+  return isValid(parsed) ? parsed.getTime() : null;
 }
 
 /**
  * Formats a UTC wall-clock reservation instant as `HH:mm` for the dock badge.
  */
 export function formatReservationSlotLabel(slotStartMs: number): string {
-  const value = new Date(slotStartMs);
-  const hours = String(value.getUTCHours()).padStart(2, '0');
-  const minutes = String(value.getUTCMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
+  return format(slotStartMs, 'HH:mm', { in: UTC });
 }
 
 /**

@@ -17,6 +17,7 @@
     "smoke:lobby": "playwright test --config=playwright.caddy.config.ts"
   },
   "dependencies": {
+    "@date-fns/tz": "^1.5.0",
     "@hookform/resolvers": "^7.0.6",
     "@radix-ui/react-alert-dialog": "^1.2.6",
     "@radix-ui/react-dialog": "^1.3.6",
@@ -28,6 +29,7 @@
     "@tanstack/react-query": "^5.107.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
     "jose": "^6.3.1",
     "lru-cache": "^11.6.6",
     "lucide-react": "^1.73.0",
