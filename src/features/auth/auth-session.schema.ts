@@ -28,8 +28,6 @@ export const tokenExchangeRequestSchema = z.object({
     .optional(),
 });
 
-export type TokenExchangeRequest = z.infer<typeof tokenExchangeRequestSchema>;
-
 export const backendAuthTokenDataSchema = z.object({
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),

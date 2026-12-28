@@ -1,10 +1,8 @@
 import { z } from 'zod';
 
 export const QR_MODES = ['DYNAMIC', 'STATIC'] as const;
-export type QrMode = (typeof QR_MODES)[number];
 
 export const RECEPTION_POINT_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
-export type ReceptionPointStatus = (typeof RECEPTION_POINT_STATUSES)[number];
 
 export const POINT_CODE_PATTERN = /^[A-Za-z0-9_-]+$/;
 

@@ -14,8 +14,6 @@ export const tenantQuotaResponseSchema = z.object({
   updatedAt: z.string().nullable().optional(),
 });
 
-export type TenantQuotaResponse = z.infer<typeof tenantQuotaResponseSchema>;
-
 export const tenantMonitoringRowSchema = z.object({
   id: z.string(),
   tenantCode: z.string(),

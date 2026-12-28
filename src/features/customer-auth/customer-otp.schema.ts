@@ -25,22 +25,16 @@ export const customerOtpSendRequestSchema = z.strictObject({
   email: customerEmailSchema,
 });
 
-export type CustomerOtpSendRequest = z.infer<typeof customerOtpSendRequestSchema>;
-
 export const customerOtpVerifyRequestSchema = z.strictObject({
   tenantCode: tenantCodeSchema,
   email: customerEmailSchema,
   otp: customerOtpCodeSchema,
 });
 
-export type CustomerOtpVerifyRequest = z.infer<typeof customerOtpVerifyRequestSchema>;
-
 export const customerLogoutRequestSchema = z.strictObject({
   tenantCode: tenantCodeSchema.optional(),
   clearAll: z.boolean().optional(),
 });
-
-export type CustomerLogoutRequest = z.infer<typeof customerLogoutRequestSchema>;
 
 export const backendCustomerOtpSendDataSchema = z.object({
   email: z.string().optional(),

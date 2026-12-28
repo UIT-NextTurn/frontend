@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 export const SHIFT_STATUSES = ['SCHEDULED', 'COMPLETED', 'CANCELLED'] as const;
-export type ShiftStatus = (typeof SHIFT_STATUSES)[number];
 
 export const DAYS_OF_WEEK = [
   'MONDAY',

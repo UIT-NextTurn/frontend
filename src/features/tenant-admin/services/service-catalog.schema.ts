@@ -32,8 +32,6 @@ export const createServiceSchema = z.object({
   price: z.number({ error: 'Vui lòng nhập đơn giá hợp lệ.' }).min(0, 'Đơn giá không được âm.'),
 });
 
-export type CreateServicePayload = z.infer<typeof createServiceSchema>;
-
 export const updateServiceSchema = createServiceSchema.extend({
   status: serviceStatusSchema,
 });

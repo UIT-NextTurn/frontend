@@ -57,5 +57,3 @@ export const tenantVerifyResponseDataSchema = z.object({
     .optional(),
   allowedRoles: z.array(z.string()),
 });
-
-export type TenantVerifyResponseData = z.infer<typeof tenantVerifyResponseDataSchema>;

@@ -62,6 +62,5 @@ export const tenantRegistrationSchema = tenantIdentityFieldsSchema.extend({
 });
 
 export type TenantRegistrationInput = z.input<typeof tenantRegistrationSchema>;
-export type TenantRegistrationPayload = z.output<typeof tenantRegistrationSchema>;
 
 export const TENANT_DUPLICATE_ERROR_MESSAGE = 'Mã cơ sở hoặc email quản trị đã được đăng ký.';

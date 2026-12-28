@@ -123,8 +123,6 @@ export const upsertNotificationTemplateSchema = z.object({
     .min(1, 'Nội dung không được để trống.'),
 });
 
-export type UpsertNotificationTemplatePayload = z.infer<typeof upsertNotificationTemplateSchema>;
-
 /**
  * Vietnamese recovery copy for active tenant notification domain errors. Raw
  * backend codes are logged only and never rendered into user-facing messages.
