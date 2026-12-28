@@ -1,10 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
-import { QUOTA_ELEVATION_WARNING_MESSAGE } from './tenant.types';
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
+
+import {
+  QUOTA_ELEVATION_RETRY_FAILED_MESSAGE,
+  QUOTA_ELEVATION_WARNING_MESSAGE,
+} from './tenant.types';
 import { TenantLifecycleScreen } from './tenant-lifecycle-screen';
+
+jest.mock('@/features/auth/portal-session-guard', () => {
+  const actual = jest.requireActual('@/features/auth/portal-session-guard');
+  return {
+    ...actual,
+    notifyPortalSessionExpired: jest.fn(),
+  };
+});
 
 function makeTenantsListPayload() {
   return {
@@ -69,12 +82,12 @@ function makeTenantsListPayload() {
   };
 }
 
-function renderScreen() {
+function renderScreen(searchParams?: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <NuqsTestingAdapter hasMemory>
+    <NuqsTestingAdapter searchParams={searchParams} hasMemory>
       <QueryClientProvider client={queryClient}>
         <TenantLifecycleScreen />
       </QueryClientProvider>
@@ -85,6 +98,7 @@ function renderScreen() {
 describe('TenantLifecycleScreen', () => {
   afterEach(() => {
     jest.restoreAllMocks();
+    jest.mocked(notifyPortalSessionExpired).mockClear();
   });
 
   it('renders status-gated actions, dashes for PENDING_APPROVAL/REJECTED, and handles approve partial quota warning + retry', async () => {
@@ -324,5 +338,135 @@ describe('TenantLifecycleScreen', () => {
 
     await user.click(screen.getByRole('button', { name: 'Đóng' }));
     expect(screen.queryByTestId('tenant-action-error')).not.toBeInTheDocument();
+  });
+
+  it('notifies PortalSessionGuard on HTTP 401 with empty body across approve, reject, delete, status transition, and quota retry mutations', async () => {
+    const user = userEvent.setup();
+    const notifySpy = jest.mocked(notifyPortalSessionExpired);
+
+    let approveAttempts = 0;
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/approve')) {
+        approveAttempts += 1;
+        if (approveAttempts === 1) {
+          return new Response(null, { status: 401 });
+        }
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: { id: 't-pending', status: 'ACTIVE' },
+            warning: {
+              code: 'QUOTA_ELEVATION_FAILED',
+              message: QUOTA_ELEVATION_WARNING_MESSAGE,
+              retryable: true,
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/quotas') && init?.method === 'PUT') {
+        return new Response(null, { status: 401 });
+      }
+      if (url.includes('/reject')) {
+        return new Response(null, { status: 401 });
+      }
+      if (url.includes('/api/admin/tenants/t-active') && init?.method === 'DELETE') {
+        return new Response(null, { status: 401 });
+      }
+      if (url.includes('/suspend')) {
+        return new Response(null, { status: 401 });
+      }
+      if (url.includes('/api/admin/tenants/t-') && (!init?.method || init.method === 'GET')) {
+        const tenantId = url.split('/').pop();
+        const matched = makeTenantsListPayload().data.items.find((item) => item.id === tenantId);
+        return new Response(JSON.stringify({ success: true, data: matched }), { status: 200 });
+      }
+      if (url.includes('limit=1')) {
+        return new Response(
+          JSON.stringify({ success: true, data: { totalElements: 1, items: [] } }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify(makeTenantsListPayload()), { status: 200 });
+    });
+
+    renderScreen();
+
+    // 1. Approve -> 401 with empty body
+    await user.click(await screen.findByRole('button', { name: 'Phê duyệt' }));
+    await waitFor(() => {
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByTestId('tenant-action-error')).not.toBeInTheDocument();
+
+    // 2. Approve returns quota warning, then Retry Standard Quota -> 401 with empty body
+    await user.click(screen.getByRole('button', { name: 'Phê duyệt' }));
+    expect(await screen.findByText(QUOTA_ELEVATION_WARNING_MESSAGE)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Áp dụng hạn ngạch chuẩn' }));
+    await waitFor(() => {
+      expect(notifySpy).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByText(QUOTA_ELEVATION_RETRY_FAILED_MESSAGE)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mở ngăn hạn ngạch' })).not.toBeInTheDocument();
+
+    // 3. Reject -> 401 with empty body
+    await user.click(screen.getByRole('button', { name: 'Từ chối' }));
+    await user.type(
+      await screen.findByLabelText('Lý do từ chối (tối đa 500 ký tự) *'),
+      'Hồ sơ không hợp lệ'
+    );
+    await user.click(screen.getByRole('button', { name: 'Xác nhận từ chối' }));
+    await waitFor(() => {
+      expect(notifySpy).toHaveBeenCalledTimes(3);
+    });
+    expect(screen.queryByText(/Không thể từ chối hồ sơ/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Không thể kết nối/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hủy' }));
+
+    // 4. Delete -> 401 with empty body
+    const deleteButtons = screen.getAllByRole('button', { name: 'Xóa' });
+    await user.click(deleteButtons[0]!);
+    await user.click(await screen.findByRole('button', { name: 'Xóa cơ sở' }));
+    await waitFor(() => {
+      expect(notifySpy).toHaveBeenCalledTimes(4);
+    });
+    expect(screen.queryByText(/Không thể xóa cơ sở/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Không thể kết nối/)).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Đóng' }));
+
+    // 5. Status transition (suspend) -> 401 with empty body
+    await user.click(screen.getByRole('button', { name: 'Tạm ngưng' }));
+    await user.click(await screen.findByRole('button', { name: 'Tạm ngưng cơ sở' }));
+    await waitFor(() => {
+      expect(notifySpy).toHaveBeenCalledTimes(5);
+    });
+    expect(screen.queryByText(/Không thể cập nhật trạng thái cơ sở/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Không thể kết nối/)).not.toBeInTheDocument();
+  });
+
+  it('notifies PortalSessionGuard on HTTP 401 with empty body for deep-linked tenant fetch', async () => {
+    const notifySpy = jest.mocked(notifyPortalSessionExpired);
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/admin/tenants/t-deep-linked') {
+        return new Response(null, { status: 401 });
+      }
+      if (url.includes('limit=1')) {
+        return new Response(
+          JSON.stringify({ success: true, data: { totalElements: 1, items: [] } }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify(makeTenantsListPayload()), { status: 200 });
+    });
+
+    renderScreen('tenant=t-deep-linked&drawer=detail');
+
+    await waitFor(() => {
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+    });
   });
 });

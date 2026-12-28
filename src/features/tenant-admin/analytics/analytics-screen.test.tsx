@@ -3,9 +3,18 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import { ANALYTICS_INVALID_DATE_RANGE_MESSAGE } from '@/features/tenant-admin/overview/overview.schema';
 
 import { TenantAnalyticsScreen } from './analytics-screen';
+
+jest.mock('@/features/auth/portal-session-guard', () => {
+  const actual = jest.requireActual('@/features/auth/portal-session-guard');
+  return {
+    ...actual,
+    notifyPortalSessionExpired: jest.fn(),
+  };
+});
 
 jest.mock('@/features/tenant-admin/schedule/schedule.schema', () => {
   const actual = jest.requireActual('@/features/tenant-admin/schedule/schedule.schema');
@@ -292,6 +301,7 @@ describe('TenantAnalyticsScreen', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    jest.mocked(notifyPortalSessionExpired).mockClear();
   });
 
   it('renders the shared toolbar, dual-match Nhân sự filter copy, export buttons, and cancellations tab charts/table', async () => {
@@ -1377,5 +1387,29 @@ describe('TenantAnalyticsScreen', () => {
     await user.click(within(feedbackError).getByRole('button', { name: 'Thử lại' }));
     expect(await screen.findByTestId('weekly-csat-chart')).toBeInTheDocument();
     expect(feedbackAttempts).toBe(2);
+  });
+
+  it('notifies PortalSessionGuard on HTTP 401 with empty body during export and resets loading state without showing an error alert', async () => {
+    const user = userEvent.setup();
+    const notifySpy = jest.mocked(notifyPortalSessionExpired);
+
+    installFetchMock({
+      exportResponse: () => new Response(null, { status: 401 }),
+    });
+
+    renderScreen();
+    expect(await screen.findByTestId('hourly-stacked-bar')).toBeInTheDocument();
+
+    const exportCsvButton = screen.getByRole('button', { name: 'Xuất CSV' });
+    await user.click(exportCsvButton);
+
+    await waitFor(() => {
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+    });
+
+    expect(screen.queryByTestId('export-retry-alert')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('export-xlsx-alert')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('export-date-error')).not.toBeInTheDocument();
+    expect(exportCsvButton).toBeEnabled();
   });
 });

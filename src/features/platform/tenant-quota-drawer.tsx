@@ -19,6 +19,7 @@ import {
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { SemanticStatusBadge } from '@/components/ui/semantic-status-badge';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import { QuotaLimitField } from '@/features/platform/quota-limit-field';
 import {
   ENTERPRISE_QUOTA_PRESET,
@@ -127,6 +128,11 @@ export function TenantQuotaDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(values),
       });
+
+      if (response.status === 401) {
+        notifyPortalSessionExpired();
+        return;
+      }
 
       const payload = (await response.json()) as { success?: boolean } | QuotaErrorPayload;
 

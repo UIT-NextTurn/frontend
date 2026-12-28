@@ -18,6 +18,7 @@ import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import { QuotaLimitField } from '@/features/platform/quota-limit-field';
 import { ENTERPRISE_QUOTA_PRESET, normalizeTenantQuotas } from '@/features/platform/quota-preset';
 import { tenantIdentityFieldsSchema } from '@/features/platform/registration.schema';
@@ -111,6 +112,11 @@ export function TenantProvisioningModal({ onClose, onSuccess }: TenantProvisioni
           quotas,
         }),
       });
+
+      if (response.status === 401) {
+        notifyPortalSessionExpired();
+        return;
+      }
 
       const payload = (await response.json()) as
         { success: true; data?: { tenantCode?: string } } | ProvisionErrorPayload;

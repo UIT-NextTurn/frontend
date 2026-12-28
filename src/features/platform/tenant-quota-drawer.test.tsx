@@ -1,9 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 
 import type { TenantMonitoringRow } from './tenant.types';
 import { TenantQuotaDrawer } from './tenant-quota-drawer';
+
+jest.mock('@/features/auth/portal-session-guard', () => {
+  const actual = jest.requireActual('@/features/auth/portal-session-guard');
+  return {
+    ...actual,
+    notifyPortalSessionExpired: jest.fn(),
+  };
+});
 
 function makeTenant(overrides: Partial<TenantMonitoringRow> = {}): TenantMonitoringRow {
   return {
@@ -26,6 +35,7 @@ function makeTenant(overrides: Partial<TenantMonitoringRow> = {}): TenantMonitor
 describe('TenantQuotaDrawer', () => {
   afterEach(() => {
     jest.restoreAllMocks();
+    jest.mocked(notifyPortalSessionExpired).mockClear();
   });
 
   it('toggles unlimited (-1) and restores last finite value or Standard Quota when loaded as -1', () => {
@@ -164,5 +174,31 @@ describe('TenantQuotaDrawer', () => {
     const errorId = maxStaffsInput.getAttribute('aria-describedby');
     expect(errorId).toBeTruthy();
     expect(document.getElementById(errorId!)).not.toHaveAttribute('role');
+  });
+
+  it('notifies PortalSessionGuard on HTTP 401 with empty body without rendering an error alert', async () => {
+    const notifySpy = jest.mocked(notifyPortalSessionExpired);
+    const onUpdated = jest.fn();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response(null, { status: 401 }));
+
+    render(
+      <TenantQuotaDrawer
+        tenant={makeTenant()}
+        onClose={jest.fn()}
+        onUpdated={onUpdated}
+        onRefetchTenant={jest.fn(async () => null)}
+      />
+    );
+
+    const submitButton = screen.getByRole('button', { name: 'Lưu hạn ngạch' });
+    fireEvent.click(submitButton);
+
+    await waitFor(() => {
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+    });
+
+    expect(onUpdated).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(submitButton).toBeEnabled();
   });
 });

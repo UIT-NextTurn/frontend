@@ -208,6 +208,10 @@ export function TenantLifecycleScreen() {
         const response = await fetch(`/api/admin/tenants/${encodeURIComponent(selectedTenantId)}`, {
           cache: 'no-store',
         });
+        if (response.status === 401) {
+          notifyPortalSessionExpired();
+          return null;
+        }
         if (!response.ok) {
           return null;
         }
