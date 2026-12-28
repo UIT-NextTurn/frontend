@@ -24,7 +24,7 @@ export const tokenExchangeRequestSchema = z.object({
   redirectUri: z
     .string()
     .trim()
-    .refine(isSafeHttpUrl, { message: 'Đường dẫn chuyển hướng không hợp lệ.' })
+    .refine(isSafeHttpUrl, { error: 'Đường dẫn chuyển hướng không hợp lệ.' })
     .optional(),
 });
 

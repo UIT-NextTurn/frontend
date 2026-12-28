@@ -9,7 +9,7 @@ const platformAdminLoginUrlSchema = z.object({
   success: z.literal(true),
   data: z.object({
     loginUrl: z.string().refine(isSafeHttpUrl, {
-      message: 'Đường dẫn đăng nhập không hợp lệ.',
+      error: 'Đường dẫn đăng nhập không hợp lệ.',
     }),
   }),
 });

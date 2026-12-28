@@ -85,15 +85,15 @@ export const backendCalendarSettingsResponseSchema = z
 
 export const updateCalendarSettingsSchema = z.object({
   minLeadTimeHours: z
-    .number({ message: 'Vui lòng nhập số giờ hợp lệ.' })
+    .number({ error: 'Vui lòng nhập số giờ hợp lệ.' })
     .int('Phải là số nguyên.')
     .min(0, 'Thời gian đặt trước tối thiểu không được âm.'),
   maxAdvanceBookingDays: z
-    .number({ message: 'Vui lòng nhập số ngày hợp lệ.' })
+    .number({ error: 'Vui lòng nhập số ngày hợp lệ.' })
     .int('Phải là số nguyên.')
     .min(1, 'Số ngày đặt trước tối đa phải từ 1 ngày trở lên.'),
   cancellationDeadlineHours: z
-    .number({ message: 'Vui lòng nhập số giờ hợp lệ.' })
+    .number({ error: 'Vui lòng nhập số giờ hợp lệ.' })
     .int('Phải là số nguyên.')
     .min(0, 'Thời hạn hủy lịch không được âm.'),
   servicePointSelectionMode: z.enum(SERVICE_POINT_SELECTION_MODES),

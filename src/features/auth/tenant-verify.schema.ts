@@ -48,7 +48,7 @@ export const tenantVerifyResponseDataSchema = z.object({
   status: z.literal('ACTIVE'),
   organisationId: z.string().nullable().optional(),
   loginUrl: z.string().refine(isSafeHttpUrl, {
-    message: 'Đường dẫn đăng nhập không hợp lệ.',
+    error: 'Đường dẫn đăng nhập không hợp lệ.',
   }),
   logoUrl: z
     .string()

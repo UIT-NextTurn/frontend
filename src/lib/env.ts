@@ -10,7 +10,7 @@ const serverEnvSchema = z.object({
     .trim()
     .min(1, 'NEXTTURN_BACKEND_URL is required')
     .refine(isSafeHttpUrl, {
-      message: 'NEXTTURN_BACKEND_URL must be an http or https URL',
+      error: 'NEXTTURN_BACKEND_URL must be an http or https URL',
     })
     .transform((value) => value.replace(/\/+$/, '')),
 });

@@ -26,10 +26,10 @@ export const createServiceSchema = z.object({
     .max(150, 'Tên dịch vụ không được vượt quá 150 ký tự.')
     .regex(SERVICE_NAME_PATTERN, 'Tên dịch vụ không được chứa ký tự đặc biệt (< > " \' % ; &).'),
   standardDuration: z
-    .number({ message: 'Vui lòng nhập thời lượng chuẩn hợp lệ.' })
+    .number({ error: 'Vui lòng nhập thời lượng chuẩn hợp lệ.' })
     .int('Thời lượng chuẩn phải là số nguyên dương.')
     .min(1, 'Thời lượng chuẩn phải từ 1 phút trở lên.'),
-  price: z.number({ message: 'Vui lòng nhập đơn giá hợp lệ.' }).min(0, 'Đơn giá không được âm.'),
+  price: z.number({ error: 'Vui lòng nhập đơn giá hợp lệ.' }).min(0, 'Đơn giá không được âm.'),
 });
 
 export type CreateServicePayload = z.infer<typeof createServiceSchema>;
