@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import {
@@ -225,6 +227,19 @@ test.describe('End-user Customer Discovery, OTP Booking, Delegated Isolation, an
 
     await page.getByRole('button', { name: 'Xác minh để hiện mã' }).click();
     await expect(page.getByTestId('appointment-qr-token')).toHaveText('qr-e2e-0001');
+
+    // Download the revealed booking QR code as a standalone SVG file.
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Tải mã QR (SVG)' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('nextturn-qr-apt-20261220-0001.svg');
+    const downloadedPath = await download.path();
+    expect(downloadedPath).toBeTruthy();
+    const downloadedSvg = await readFile(downloadedPath!, 'utf8');
+    expect(downloadedSvg).toContain('xmlns="http://www.w3.org/2000/svg"');
+    expect(downloadedSvg).toContain('viewBox="');
+    expect(downloadedSvg).toContain('<path');
+    expect(downloadedSvg).not.toContain('var(--');
 
     // Assert QR token and raw phone never leak to storage, cookies, or URL, and ledger stays 8-field clean.
     const clientStorageAudit = await page.evaluate(() => {
