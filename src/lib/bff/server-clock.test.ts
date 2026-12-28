@@ -7,7 +7,6 @@ import {
   parseServerTimeUtc,
   resolveServerAdjustedNowMs,
   toTenantWorkDate,
-  toUtcWorkDate,
 } from './server-clock';
 
 describe('server clock utilities', () => {
@@ -58,16 +57,13 @@ describe('server clock utilities', () => {
     expect(resolveServerAdjustedNowMs(null, clientNow)).toBe(clientNow);
   });
 
-  it('formats the shared UTC workDate', () => {
-    expect(toUtcWorkDate(Date.parse('2026-12-20T23:59:59Z'))).toBe('2026-12-20');
-    expect(toUtcWorkDate(Date.parse('2026-12-21T00:00:00Z'))).toBe('2026-12-21');
-  });
-
-  it('formats the Tenant operational timezone workDate across UTC midnight', () => {
+  it('formats the Tenant operational timezone workDate across UTC midnight and month boundaries', () => {
     expect(DEFAULT_TENANT_TIMEZONE).toBe('Asia/Ho_Chi_Minh');
     expect(toTenantWorkDate(Date.parse('2026-12-24T16:59:59Z'))).toBe('2026-12-24');
     expect(toTenantWorkDate(Date.parse('2026-12-24T17:00:00Z'))).toBe('2026-12-25');
     expect(toTenantWorkDate(Date.parse('2026-12-24T18:36:00Z'))).toBe('2026-12-25');
+    expect(toTenantWorkDate(Date.parse('2026-11-30T17:00:00Z'))).toBe('2026-12-01');
+    expect(toTenantWorkDate(Date.parse('2026-12-31T23:59:59Z'))).toBe('2027-01-01');
   });
 
   it('falls back to local wall-clock YYYY-MM-DD when Intl timeZone formatting fails', () => {

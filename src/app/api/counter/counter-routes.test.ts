@@ -5,7 +5,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { toUtcWorkDate } from '@/lib/bff/server-clock';
+import { toTenantWorkDate } from '@/lib/bff/server-clock';
 
 import { GET as getSnapshot } from './snapshot/route';
 import { GET as getServices } from './services/route';
@@ -312,7 +312,7 @@ describe('/api/counter BFF routes', () => {
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(fetchSpy).toHaveBeenCalledTimes(3);
 
-      const workDate = toUtcWorkDate();
+      const workDate = toTenantWorkDate();
       const calls = fetchSpy.mock.calls;
       expect(calls[0]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/queue/board?serviceId=svc-1`);
       expect(calls[1]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/appointments`);
@@ -337,6 +337,28 @@ describe('/api/counter BFF routes', () => {
           serverTimeUtc: '2026-12-20T10:00:00.000Z',
         },
       });
+    });
+
+    it('queries /api/v1/tickets with the Asia/Ho_Chi_Minh workDate during 00:00-06:59 ICT across month boundaries', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-11-30T17:30:00Z'));
+
+      try {
+        const fetchSpy = jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValueOnce(backendOk({ ...boardData, workDate: '2026-12-01' }))
+          .mockResolvedValueOnce(backendOk([]))
+          .mockResolvedValueOnce(backendOk([]));
+
+        const response = await getSnapshot(new Request(`${LOCAL_ORIGIN}/api/counter/snapshot`));
+
+        expect(response.status).toBe(200);
+        expect(fetchSpy.mock.calls[2]?.[0]).toBe(
+          `${BACKEND_ORIGIN}/api/v1/tickets?workDate=2026-12-01`
+        );
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('maps upstream board.specialists to board.servicePoints', async () => {

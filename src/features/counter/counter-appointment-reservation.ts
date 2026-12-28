@@ -1,4 +1,4 @@
-import { toUtcWorkDate } from '@/lib/bff/server-clock';
+import { toTenantWorkDate } from '@/lib/bff/server-clock';
 
 import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
 
@@ -169,7 +169,7 @@ function isNewerReservationCandidate(
 export function evaluateCounterReservations(
   input: CounterReservationEvaluationInput
 ): CounterReservationEvaluation {
-  const todayWorkDate = input.todayWorkDate ?? toUtcWorkDate(input.nowMs);
+  const todayWorkDate = input.todayWorkDate ?? toTenantWorkDate(input.nowMs);
   const servicesById = new Map<string, CounterService>();
   for (const service of input.services) {
     if (!servicesById.has(service.id)) {

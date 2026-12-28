@@ -64,14 +64,6 @@ export function resolveServerAdjustedNowMs(
 export const DEFAULT_TENANT_TIMEZONE = 'Asia/Ho_Chi_Minh';
 
 /**
- * Formats the shared UTC `workDate` query value (`YYYY-MM-DD`) for today's
- * tickets fetch.
- */
-export function toUtcWorkDate(nowMs: number = Date.now()): string {
-  return new Date(nowMs).toISOString().slice(0, 10);
-}
-
-/**
  * Formats `workDate` (`YYYY-MM-DD`) in the Tenant operational timezone
  * (`Asia/Ho_Chi_Minh` by default), falling back to local wall-clock parts if
  * `Intl` timezone data is unavailable.
