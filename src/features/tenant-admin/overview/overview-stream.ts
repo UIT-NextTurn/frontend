@@ -1,3 +1,4 @@
+import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import type { SseRecoveryDecision, SseRecoveryPolicy, SseTimerHandle } from '@/lib/sse/lifecycle';
 
 /** Same-origin BFF route that runs the Tenant Dashboard SSE bootstrap. */
@@ -5,9 +6,6 @@ export const TENANT_DASHBOARD_BOOTSTRAP_PATH = '/api/dashboard/overview/bootstra
 
 /** Same-origin authenticated Tenant Dashboard stream path (ADR-0002). */
 export const TENANT_DASHBOARD_STREAM_PATH = '/api/v1/dashboard/overview/stream';
-
-/** Where a `401` bootstrap response sends the browser when no override is supplied. */
-export const DEFAULT_TENANT_DASHBOARD_LOGIN_PATH = '/login';
 
 /** Lower clamp for a backend `Retry-After` hint on a rate-limited bootstrap. */
 const TENANT_DASHBOARD_MIN_RETRY_AFTER_MS = 5_000;
@@ -42,7 +40,7 @@ export type TenantDashboardBootstrapResult =
 
 export type TenantDashboardBootstrap = () => Promise<TenantDashboardBootstrapResult>;
 
-export type TenantDashboardNavigate = (path: string) => void;
+export type TenantDashboardUnauthorizedHandler = () => void;
 
 /**
  * Parses the backend `Retry-After` header (delta-seconds or HTTP date) and
@@ -76,13 +74,6 @@ export function clampTenantDashboardRetryAfter(
     TENANT_DASHBOARD_MAX_RETRY_AFTER_MS,
     Math.max(TENANT_DASHBOARD_MIN_RETRY_AFTER_MS, delayMs)
   );
-}
-
-/** Default browser navigation used by the overview hook and the recovery policy. */
-export function defaultTenantDashboardNavigate(path: string): void {
-  if (typeof window !== 'undefined') {
-    window.location.assign(path);
-  }
 }
 
 /**
@@ -128,9 +119,8 @@ export async function bootstrapTenantDashboardStream(
 }
 
 export interface TenantDashboardRecoveryOptions {
-  loginPath?: string;
   bootstrap?: TenantDashboardBootstrap;
-  navigate?: TenantDashboardNavigate;
+  onUnauthorized?: TenantDashboardUnauthorizedHandler;
   /**
    * Called after a delayed automatic cycle succeeds. The caller must open or
    * refresh its `EventSource`; stale in-flight cycles never call it.
@@ -177,7 +167,8 @@ interface PendingDashboardDelay {
  * Tenant Dashboard recovery from ISS-005 §2 and §5:
  *
  * - A `CLOSED` transport or `SESSION_REVOKED` frame runs a bootstrap cycle.
- * - `2XX` reconnects a cold-start source; `401` routes to `loginPath`; `403`
+ * - `2XX` reconnects a cold-start source; `401` notifies `PortalSessionGuard`
+ *   (or the injected `onUnauthorized` override) and halts recovery; `403`
  *   and every other non-`429` `4XX` stops automatic recovery.
  * - `429` honours a clamped `Retry-After` and retries once per cycle.
  * - Network and `5XX` failures run an initial attempt plus `1 s`, `2 s`, and
@@ -189,9 +180,8 @@ interface PendingDashboardDelay {
  *   advance the epoch so stale bootstrap completions cannot mutate state.
  */
 export function createTenantDashboardRecoveryPolicy({
-  loginPath = DEFAULT_TENANT_DASHBOARD_LOGIN_PATH,
   bootstrap = bootstrapTenantDashboardStream,
-  navigate = defaultTenantDashboardNavigate,
+  onUnauthorized = notifyPortalSessionExpired,
   onReconnectReady,
 }: TenantDashboardRecoveryOptions = {}): TenantDashboardRecoveryPolicy {
   let epoch = 0;
@@ -270,7 +260,7 @@ export function createTenantDashboardRecoveryPolicy({
         return;
       case 'unauthorized':
         halted = true;
-        navigate(loginPath);
+        onUnauthorized();
         return;
       case 'rejected':
         halted = true;

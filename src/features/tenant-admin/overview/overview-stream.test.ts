@@ -1,5 +1,10 @@
+const mockNotifyPortalSessionExpired = jest.fn();
+
+jest.mock('@/features/auth/portal-session-guard', () => ({
+  notifyPortalSessionExpired: () => mockNotifyPortalSessionExpired(),
+}));
+
 import {
-  DEFAULT_TENANT_DASHBOARD_LOGIN_PATH,
   TENANT_DASHBOARD_BOOTSTRAP_PATH,
   TENANT_DASHBOARD_STREAM_EVENT_NAMES,
   TENANT_DASHBOARD_STREAM_PATH,
@@ -30,9 +35,8 @@ describe('bootstrapTenantDashboardStream', () => {
 });
 
 describe('tenant dashboard stream constants', () => {
-  it('targets the same-origin Tenant Dashboard stream and defaults login to /login', () => {
+  it('targets the same-origin Tenant Dashboard stream and includes INITIAL_SNAPSHOT', () => {
     expect(TENANT_DASHBOARD_STREAM_PATH).toBe('/api/v1/dashboard/overview/stream');
-    expect(DEFAULT_TENANT_DASHBOARD_LOGIN_PATH).toBe('/login');
     expect(TENANT_DASHBOARD_STREAM_EVENT_NAMES).toContain('INITIAL_SNAPSHOT');
   });
 });
@@ -132,17 +136,16 @@ describe('createTenantDashboardRecoveryPolicy', () => {
     url: TENANT_DASHBOARD_STREAM_PATH,
   };
 
-  function createHarness(bootstrap: jest.Mock, options: { loginPath?: string } = {}) {
-    const navigate = jest.fn();
+  function createHarness(bootstrap: jest.Mock, options: { onUnauthorized?: () => void } = {}) {
+    const onUnauthorized = options.onUnauthorized ?? jest.fn();
     const onReconnectReady = jest.fn();
     const policy = createTenantDashboardRecoveryPolicy({
       bootstrap,
-      navigate,
+      onUnauthorized,
       onReconnectReady,
-      ...options,
     });
 
-    return { bootstrap, navigate, onReconnectReady, policy };
+    return { bootstrap, onUnauthorized, onReconnectReady, policy };
   }
 
   function createDeferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
@@ -167,45 +170,44 @@ describe('createTenantDashboardRecoveryPolicy', () => {
 
   it('reopens a cold-start stream after a successful bootstrap', async () => {
     const bootstrap = jest.fn().mockResolvedValue({ outcome: 'ready' });
-    const { navigate, policy } = createHarness(bootstrap);
+    const { onUnauthorized, policy } = createHarness(bootstrap);
 
     await expect(policy.onClosed(CLOSED_CONTEXT)).resolves.toEqual({
       action: 'reconnect',
       delayMs: 0,
     });
     expect(bootstrap).toHaveBeenCalledTimes(1);
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
-  it('routes 401 to the default /login without retrying', async () => {
+  it('invokes onUnauthorized on 401 and halts without retrying', async () => {
     const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unauthorized' });
-    const { navigate, policy } = createHarness(bootstrap);
+    const { onUnauthorized, policy } = createHarness(bootstrap);
 
     await expect(policy.onClosed(CLOSED_CONTEXT)).resolves.toEqual({ action: 'lost' });
-    expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith('/login');
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
     expect(bootstrap).toHaveBeenCalledTimes(1);
 
     await jest.advanceTimersByTimeAsync(60_000);
     expect(bootstrap).toHaveBeenCalledTimes(1);
   });
 
-  it('honours a configured loginPath', async () => {
+  it('notifies PortalSessionGuard by default on 401 when no override is supplied', async () => {
+    mockNotifyPortalSessionExpired.mockClear();
     const bootstrap = jest.fn().mockResolvedValue({ outcome: 'unauthorized' });
-    const { navigate, policy } = createHarness(bootstrap, { loginPath: '/pk-alpha/login' });
+    const policy = createTenantDashboardRecoveryPolicy({ bootstrap });
 
-    await policy.onClosed(CLOSED_CONTEXT);
-
-    expect(navigate).toHaveBeenCalledWith('/pk-alpha/login');
+    await expect(policy.onClosed(CLOSED_CONTEXT)).resolves.toEqual({ action: 'lost' });
+    expect(mockNotifyPortalSessionExpired).toHaveBeenCalledTimes(1);
   });
 
   it('settles 403 and other non-429 4XX to lost without automatic recovery', async () => {
     const bootstrap = jest.fn().mockResolvedValue({ outcome: 'rejected' });
-    const { navigate, policy } = createHarness(bootstrap);
+    const { onUnauthorized, policy } = createHarness(bootstrap);
 
     await expect(policy.onClosed(CLOSED_CONTEXT)).resolves.toEqual({ action: 'lost' });
     expect(bootstrap).toHaveBeenCalledTimes(1);
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
 
     await jest.advanceTimersByTimeAsync(60_000);
     expect(bootstrap).toHaveBeenCalledTimes(1);
@@ -219,7 +221,7 @@ describe('createTenantDashboardRecoveryPolicy', () => {
       .fn()
       .mockResolvedValueOnce({ outcome: 'rate-limited', retryAfterMs: 7_000 })
       .mockResolvedValueOnce({ outcome: 'ready' });
-    const { navigate, policy } = createHarness(bootstrap);
+    const { onUnauthorized, policy } = createHarness(bootstrap);
 
     const decision = policy.onClosed(CLOSED_CONTEXT);
     await jest.advanceTimersByTimeAsync(6_999);
@@ -228,7 +230,7 @@ describe('createTenantDashboardRecoveryPolicy', () => {
     await jest.advanceTimersByTimeAsync(1);
     await expect(decision).resolves.toEqual({ action: 'reconnect', delayMs: 0 });
     expect(bootstrap).toHaveBeenCalledTimes(2);
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
   it('uses the five-second minimum when a 429 carries no Retry-After hint', async () => {
@@ -393,21 +395,21 @@ describe('createTenantDashboardRecoveryPolicy', () => {
       .fn()
       .mockReturnValueOnce(stale.promise)
       .mockReturnValueOnce(fresh.promise);
-    const { navigate, policy } = createHarness(bootstrap);
+    const { onUnauthorized, policy } = createHarness(bootstrap);
 
     const staleRecovery = policy.onClosed(CLOSED_CONTEXT);
     const refresh = policy.refresh();
 
     stale.resolve({ outcome: 'unauthorized' });
     await expect(staleRecovery).resolves.toEqual({ action: 'lost' });
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
 
     fresh.resolve({ outcome: 'ready' });
     await expect(refresh).resolves.toEqual({ outcome: 'ready' });
 
     await jest.advanceTimersByTimeAsync(60_000);
     expect(bootstrap).toHaveBeenCalledTimes(2);
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
   it('ignores a stale automatic-cycle completion after a newer open', async () => {
@@ -419,7 +421,7 @@ describe('createTenantDashboardRecoveryPolicy', () => {
       .mockResolvedValueOnce({ outcome: 'unavailable' })
       .mockResolvedValueOnce({ outcome: 'unavailable' })
       .mockReturnValueOnce(auto.promise);
-    const { navigate, policy } = createHarness(bootstrap);
+    const { onUnauthorized, policy } = createHarness(bootstrap);
 
     const start = policy.start();
     await jest.advanceTimersByTimeAsync(7_000);
@@ -432,7 +434,7 @@ describe('createTenantDashboardRecoveryPolicy', () => {
     auto.resolve({ outcome: 'unauthorized' });
     await jest.advanceTimersByTimeAsync(0);
 
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
   it('settles to lost and waits 60 s when a rebootstrapped source closes before opening', async () => {
@@ -450,16 +452,16 @@ describe('createTenantDashboardRecoveryPolicy', () => {
   });
 
   it.each([
-    { outcome: 'unauthorized' as const, expectsNavigate: true },
-    { outcome: 'rejected' as const, expectsNavigate: false },
+    { outcome: 'unauthorized' as const, expectsUnauthorized: true },
+    { outcome: 'rejected' as const, expectsUnauthorized: false },
   ])(
     'settles a first-cycle $outcome without scheduling automatic recovery',
-    async ({ outcome, expectsNavigate }) => {
+    async ({ outcome, expectsUnauthorized }) => {
       const bootstrap = jest.fn().mockResolvedValue({ outcome });
-      const { navigate, policy } = createHarness(bootstrap);
+      const { onUnauthorized, policy } = createHarness(bootstrap);
 
       await expect(policy.start()).resolves.toEqual({ outcome });
-      expect(navigate).toHaveBeenCalledTimes(expectsNavigate ? 1 : 0);
+      expect(onUnauthorized).toHaveBeenCalledTimes(expectsUnauthorized ? 1 : 0);
 
       await jest.advanceTimersByTimeAsync(120_000);
       expect(bootstrap).toHaveBeenCalledTimes(1);
@@ -495,14 +497,14 @@ describe('createTenantDashboardRecoveryPolicy', () => {
   it('returns cancelled when reset invalidates an in-flight start', async () => {
     const pending = createDeferred<TenantDashboardBootstrapResult>();
     const bootstrap = jest.fn().mockReturnValue(pending.promise);
-    const { navigate, policy } = createHarness(bootstrap);
+    const { onUnauthorized, policy } = createHarness(bootstrap);
 
     const start = policy.start();
     policy.reset();
     pending.resolve({ outcome: 'unauthorized' });
 
     await expect(start).resolves.toEqual({ outcome: 'cancelled' });
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
   it('refuses to start after destroy', async () => {
@@ -515,7 +517,7 @@ describe('createTenantDashboardRecoveryPolicy', () => {
     expect(bootstrap).not.toHaveBeenCalled();
   });
 
-  it('routes a 401 from an automatic cycle to login and stops', async () => {
+  it('notifies unauthorized on a 401 from an automatic cycle and stops', async () => {
     const bootstrap = jest
       .fn()
       .mockResolvedValueOnce({ outcome: 'unavailable' })
@@ -523,15 +525,15 @@ describe('createTenantDashboardRecoveryPolicy', () => {
       .mockResolvedValueOnce({ outcome: 'unavailable' })
       .mockResolvedValueOnce({ outcome: 'unavailable' })
       .mockResolvedValueOnce({ outcome: 'unauthorized' });
-    const { navigate, policy } = createHarness(bootstrap);
+    const { onUnauthorized, policy } = createHarness(bootstrap);
 
     const start = policy.start();
     await jest.advanceTimersByTimeAsync(7_000);
     await start;
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
 
     await jest.advanceTimersByTimeAsync(60_000);
-    expect(navigate).toHaveBeenCalledWith('/login');
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
 
     await jest.advanceTimersByTimeAsync(120_000);
     expect(bootstrap).toHaveBeenCalledTimes(5);
@@ -546,7 +548,7 @@ describe('createTenantDashboardRecoveryPolicy', () => {
       .mockResolvedValueOnce({ outcome: 'unavailable' })
       .mockResolvedValueOnce({ outcome: 'unavailable' })
       .mockReturnValueOnce(auto.promise);
-    const { navigate, policy } = createHarness(bootstrap);
+    const { onUnauthorized, policy } = createHarness(bootstrap);
 
     const start = policy.start();
     await jest.advanceTimersByTimeAsync(7_000);
@@ -559,7 +561,7 @@ describe('createTenantDashboardRecoveryPolicy', () => {
     auto.resolve({ outcome: 'unauthorized' });
     await jest.advanceTimersByTimeAsync(0);
 
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
   it('halts after three cycles that never open a source', async () => {

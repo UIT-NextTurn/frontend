@@ -313,8 +313,16 @@ test.describe('Authentication & Entry Flows E2E', () => {
     page,
     context,
   }) => {
+    const bootstrapRequests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/dashboard/overview/bootstrap') {
+        bootstrapRequests.push(request.url());
+      }
+    });
+
     await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
     await page.waitForURL(`**/pk-alpha/tenant`);
+    await page.waitForLoadState('networkidle');
 
     const refreshSuccess = await page.evaluate(async () => {
       const response = await fetch('/api/auth/refresh', { method: 'POST' });
@@ -383,9 +391,104 @@ test.describe('Authentication & Entry Flows E2E', () => {
       expect(cookiesAfterFailure.find((cookie) => cookie.name === cookieName)).toBeUndefined();
     }
 
+    expect(bootstrapRequests).toEqual([]);
     await page.goto(`${servers.baseUrl}/login`);
     await page.waitForURL(`**/login`);
     await expect(page.getByLabel('Mã cơ sở')).toBeVisible();
+  });
+
+  test('dashboard SSE bootstrap 401 clears leftover cookies and redirects once via PortalSessionGuard without looping', async ({
+    page,
+    context,
+  }) => {
+    const expiredJwt = [
+      Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url'),
+      Buffer.from(JSON.stringify({ exp: 1 })).toString('base64url'),
+      'sig',
+    ].join('.');
+
+    await page.route('**/api/tenant/dashboard/overview', async (route) => {
+      const existingCookies = await context.cookies();
+      const sessionMetaCookie = existingCookies.find((cookie) => cookie.name === 'nt_session_meta');
+      if (sessionMetaCookie) {
+        await context.clearCookies();
+        await context.addCookies([
+          {
+            name: 'nt_access_token',
+            value: expiredJwt,
+            url: servers.baseUrl,
+            httpOnly: true,
+            sameSite: 'Lax',
+          },
+          {
+            name: 'nt_session_meta',
+            value: sessionMetaCookie.value,
+            url: servers.baseUrl,
+            httpOnly: true,
+            sameSite: 'Lax',
+          },
+        ]);
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            workDate: '2026-12-20',
+            generatedAt: '2026-12-20T08:00:00',
+            totalTickets: 12,
+            appointmentTickets: 5,
+            walkInTickets: 7,
+            completedTickets: 6,
+            waitingTickets: 4,
+            servingTickets: 1,
+            noShowTickets: 1,
+            totalAppointments: 8,
+            cancelledAppointments: 1,
+            noShowRate: 8.3,
+            cancellationRate: 12.5,
+            noShowSeverity: 'GREEN',
+            avgServeMinutes: 14,
+            avgCsatRating: 4.8,
+            totalFeedbacksToday: 5,
+          },
+        }),
+      });
+    });
+
+    await page.route('**/api/tenant/analytics/service-performance?preset=TODAY', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            fromDate: '2026-12-20',
+            toDate: '2026-12-20',
+            serviceId: null,
+            staffId: null,
+            totalCompletedServed: 6,
+            overallAvgServeMinutes: 14,
+            hourlyServeTrend: [],
+            serviceVariances: [],
+            staffLeaderboard: [],
+            counterOvertimeAlerts: [],
+          },
+        }),
+      });
+    });
+
+    await page.goto(`${servers.baseUrl}/auth/callback?code=code-tenant-admin`);
+    await page.waitForURL(`**/login?reason=expired&tenantCode=pk-alpha&next=%2Fpk-alpha%2Ftenant`);
+    await expect(page.locator('main [role="alert"]')).toContainText('Phiên làm việc đã hết hạn');
+    await expect(page.getByLabel('Mã cơ sở')).toHaveValue('pk-alpha');
+
+    const cookiesAfterBootstrap401 = await context.cookies();
+    for (const cookieName of ['nt_access_token', 'nt_refresh_token', 'nt_session_meta']) {
+      expect(cookiesAfterBootstrap401.find((cookie) => cookie.name === cookieName)).toBeUndefined();
+    }
   });
 
   test('preserves deep route and tenantCode across expiry redirect, /login prefill, and /auth/callback return', async ({

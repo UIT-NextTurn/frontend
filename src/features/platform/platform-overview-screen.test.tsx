@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+import { PortalSessionGuard, portalSessionNavigator } from '@/features/auth/portal-session-guard';
 import { PlatformOverviewScreen } from './platform-overview-screen';
 
 let chartCanvasRenderCount = 0;
@@ -404,4 +405,38 @@ describe('PlatformOverviewScreen', () => {
     });
     expect(attempts).toBe(2);
   });
+
+  it.each([
+    { label: 'empty body', response: () => new Response(null, { status: 401 }) },
+    {
+      label: 'non-JSON body',
+      response: () => new Response('<html>401 Unauthorized</html>', { status: 401 }),
+    },
+  ])(
+    'notifies PortalSessionGuard and redirects to /admin/login?reason=expired on HTTP 401 with $label',
+    async ({ response }) => {
+      const assignSpy = jest.spyOn(portalSessionNavigator, 'assign').mockImplementation(() => {});
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(response());
+
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      render(
+        <NuqsTestingAdapter hasMemory>
+          <QueryClientProvider client={queryClient}>
+            <PortalSessionGuard portal="admin">
+              <PlatformOverviewScreen />
+            </PortalSessionGuard>
+          </QueryClientProvider>
+        </NuqsTestingAdapter>
+      );
+
+      await waitFor(() => {
+        expect(assignSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(assignSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/admin/login?reason=expired')
+      );
+    }
+  );
 });

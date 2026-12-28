@@ -242,6 +242,59 @@ describe('auth-token-proxy shared refresh helpers', () => {
     );
   });
 
+  it('resolveBffSessionCookies clears leftover session cookies on 401 when refreshToken is absent', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_access_token') {
+        // Expired JWT (exp = 1)
+        const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString(
+          'base64url'
+        );
+        const payload = Buffer.from(JSON.stringify({ exp: 1 })).toString('base64url');
+        return { name, value: `${header}.${payload}.sig` };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'u-1',
+            email: 'admin@pk-alpha.vn',
+            fullName: 'Nguyễn Văn An',
+            roles: ['TENANT_ADMIN'],
+            primaryRole: 'TENANT_ADMIN',
+            tenantCode: 'pk-alpha',
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    const resolved = await resolveBffSessionCookies();
+    expect(resolved.ok).toBe(false);
+    if (!resolved.ok) {
+      expect(resolved.response.status).toBe(401);
+      const setCookies = resolved.response.headers.getSetCookie();
+      for (const cookieName of ['nt_access_token', 'nt_refresh_token', 'nt_session_meta']) {
+        expect(setCookies.find((c) => c.startsWith(`${cookieName}=`))).toContain('Max-Age=0');
+      }
+    }
+
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_access_token',
+      '',
+      expect.objectContaining({ maxAge: 0 })
+    );
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_refresh_token',
+      '',
+      expect.objectContaining({ maxAge: 0 })
+    );
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_session_meta',
+      '',
+      expect.objectContaining({ maxAge: 0 })
+    );
+  });
+
   it('expires recently refreshed access tokens after 5,000 ms and evicts oldest entries at the 10,000-entry bound', () => {
     const t0 = 1_700_000_000_000;
 

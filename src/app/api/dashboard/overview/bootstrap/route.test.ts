@@ -1,12 +1,16 @@
 /** @jest-environment node */
 
+import { resetRecentlyRefreshedAccessTokens } from '@/lib/bff/auth-token-proxy';
+
 import { POST } from './route';
 
 const mockCookieGet = jest.fn();
+const mockCookieSet = jest.fn();
 
 jest.mock('next/headers', () => ({
   cookies: jest.fn(async () => ({
     get: mockCookieGet,
+    set: mockCookieSet,
   })),
 }));
 
@@ -54,11 +58,14 @@ describe('POST /api/dashboard/overview/bootstrap', () => {
   beforeEach(() => {
     process.env = { ...originalEnv, NEXTTURN_BACKEND_URL: BACKEND_ORIGIN };
     mockCookieGet.mockReset();
+    mockCookieSet.mockReset();
+    resetRecentlyRefreshedAccessTokens();
     stubStaffSession();
   });
 
   afterEach(() => {
     process.env = originalEnv;
+    resetRecentlyRefreshedAccessTokens();
     jest.restoreAllMocks();
   });
 
@@ -229,6 +236,12 @@ describe('POST /api/dashboard/overview/bootstrap', () => {
     );
     expect(anonymousResponse.status).toBe(401);
     expect((await anonymousResponse.json()).errorCode).toBe('SYS_008');
+    const anonymousSetCookies = readSetCookieHeaders(anonymousResponse);
+    for (const cookieName of ['nt_access_token', 'nt_refresh_token', 'nt_session_meta']) {
+      expect(anonymousSetCookies.find((c) => c.startsWith(`${cookieName}=`))).toContain(
+        'Max-Age=0'
+      );
+    }
 
     stubStaffSession({ tenantCode: null, primaryRole: 'SUPERADMIN' });
     const superadminResponse = await POST(
@@ -287,6 +300,12 @@ describe('POST /api/dashboard/overview/bootstrap', () => {
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(response.status).toBe(status);
+      if (status === 401) {
+        const setCookies = readSetCookieHeaders(response);
+        for (const cookieName of ['nt_access_token', 'nt_refresh_token', 'nt_session_meta']) {
+          expect(setCookies.find((c) => c.startsWith(`${cookieName}=`))).toContain('Max-Age=0');
+        }
+      }
       if (status === 429) {
         expect(response.headers.get('retry-after')).toBe('5');
       }
@@ -529,14 +548,22 @@ describe('POST /api/dashboard/overview/bootstrap', () => {
     expect(response.status).toBe(204);
 
     const setCookies = readSetCookieHeaders(response);
-    expect(setCookies).toContain(STREAM_SESSION_COOKIE);
-    expect(setCookies.find((c) => c.startsWith('nt_access_token='))).toContain(
-      'refreshed-bootstrap-jwt'
+    expect(setCookies).toEqual([STREAM_SESSION_COOKIE]);
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_access_token',
+      'refreshed-bootstrap-jwt',
+      expect.objectContaining({ maxAge: 300 })
     );
-    expect(setCookies.find((c) => c.startsWith('nt_refresh_token='))).toContain(
-      'rotated-bootstrap-rt'
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_refresh_token',
+      'rotated-bootstrap-rt',
+      expect.objectContaining({ maxAge: 1800 })
     );
-    expect(setCookies.find((c) => c.startsWith('nt_session_meta='))).toContain('Max-Age=1800');
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_session_meta',
+      expect.stringContaining('"tenantCode":"pk-alpha"'),
+      expect.objectContaining({ maxAge: 1800 })
+    );
   });
 
   it('refreshes once and retries stream-token transparently when upstream returns 401 for an in-flight token', async () => {
@@ -614,9 +641,119 @@ describe('POST /api/dashboard/overview/bootstrap', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(4);
     expect(response.status).toBe(204);
     const setCookies = readSetCookieHeaders(response);
-    expect(setCookies).toContain(STREAM_SESSION_COOKIE);
-    expect(setCookies.find((c) => c.startsWith('nt_access_token='))).toContain(
-      'retried-bootstrap-jwt'
+    expect(setCookies).toEqual([STREAM_SESSION_COOKIE]);
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_access_token',
+      'retried-bootstrap-jwt',
+      expect.objectContaining({ maxAge: 300 })
+    );
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'nt_refresh_token',
+      'retried-bootstrap-rt',
+      expect.objectContaining({ maxAge: 1800 })
+    );
+  });
+
+  it('clears session cookies and never sets active cookies when stream-token or stream-session returns terminal 401 after refresh', async () => {
+    mockCookieGet.mockImplementation((name: string) =>
+      name === 'nt_refresh_token' ? { name, value: 'terminal-401-rt' } : undefined
+    );
+
+    const refreshPayload = {
+      success: true,
+      data: {
+        accessToken: 'fresh-but-rejected-jwt',
+        refreshToken: 'rotated-but-rejected-rt',
+        expiresIn: 300,
+        refreshExpiresIn: 1800,
+        userId: 'user-1',
+        email: 'admin@pk-alpha.vn',
+        fullName: 'Nguyễn Văn An',
+        roles: ['TENANT_ADMIN'],
+        primaryRole: 'TENANT_ADMIN',
+        tenantCode: 'pk-alpha',
+      },
+    };
+
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(refreshPayload), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: 'SYS_008' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
+
+    const streamToken401 = await POST(
+      new Request(`${LOCAL_ORIGIN}/api/dashboard/overview/bootstrap`, {
+        method: 'POST',
+        headers: { origin: LOCAL_ORIGIN },
+      })
+    );
+
+    expect(streamToken401.status).toBe(401);
+    const token401Cookies = readSetCookieHeaders(streamToken401);
+    for (const cookieName of ['nt_access_token', 'nt_refresh_token', 'nt_session_meta']) {
+      const header = token401Cookies.find((c) => c.startsWith(`${cookieName}=`));
+      expect(header).toContain('Max-Age=0');
+      expect(header).not.toContain('fresh-but-rejected-jwt');
+      expect(header).not.toContain('rotated-but-rejected-rt');
+    }
+    expect(mockCookieSet).toHaveBeenLastCalledWith(
+      'nt_session_meta',
+      '',
+      expect.objectContaining({ maxAge: 0 })
+    );
+
+    // Also verify terminal 401 from stream-session clears cookies after a successful stream-token
+    mockCookieSet.mockClear();
+    resetRecentlyRefreshedAccessTokens();
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(refreshPayload), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { streamToken: STREAM_TOKEN } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: 'SYS_008' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
+
+    const streamSession401 = await POST(
+      new Request(`${LOCAL_ORIGIN}/api/dashboard/overview/bootstrap`, {
+        method: 'POST',
+        headers: { origin: LOCAL_ORIGIN },
+      })
+    );
+
+    expect(streamSession401.status).toBe(401);
+    const session401Cookies = readSetCookieHeaders(streamSession401);
+    for (const cookieName of ['nt_access_token', 'nt_refresh_token', 'nt_session_meta']) {
+      const header = session401Cookies.find((c) => c.startsWith(`${cookieName}=`));
+      expect(header).toContain('Max-Age=0');
+      expect(header).not.toContain('fresh-but-rejected-jwt');
+      expect(header).not.toContain('rotated-but-rejected-rt');
+    }
+    expect(mockCookieSet).toHaveBeenLastCalledWith(
+      'nt_session_meta',
+      '',
+      expect.objectContaining({ maxAge: 0 })
     );
   });
 
