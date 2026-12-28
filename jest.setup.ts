@@ -80,3 +80,33 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
     writable: true,
   });
 }
+
+if (typeof HTMLElement !== 'undefined') {
+  const originalClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  const originalClientHeight = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    'clientHeight'
+  );
+
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      const measured = originalClientWidth?.get?.call(this) ?? 0;
+      if (measured === 0 && this.classList?.contains('recharts-responsive-container')) {
+        return 640;
+      }
+      return measured;
+    },
+  });
+
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    get() {
+      const measured = originalClientHeight?.get?.call(this) ?? 0;
+      if (measured === 0 && this.classList?.contains('recharts-responsive-container')) {
+        return 224;
+      }
+      return measured;
+    },
+  });
+}

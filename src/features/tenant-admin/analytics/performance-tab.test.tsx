@@ -120,11 +120,11 @@ describe('PerformanceTab', () => {
     expect(screen.getByTestId('performance-total-served')).toHaveTextContent('30');
     expect(screen.getByTestId('performance-avg-serve')).toHaveTextContent('18 phút');
     expect(screen.getByTestId('hourly-serve-chart')).toBeInTheDocument();
-    const groups = screen.getAllByTestId('hourly-serve-bar-group');
-    expect(groups).toHaveLength(24);
-    expect(groups[9]).toHaveAttribute('data-hour-slot', '9');
-    expect(groups[0]).toHaveAttribute('data-hour-slot', '0');
-    expect(groups[23]).toHaveAttribute('data-hour-slot', '23');
+    const points = screen.getAllByTestId('hourly-serve-avg-point');
+    expect(points).toHaveLength(24);
+    expect(points[9]).toHaveAttribute('data-hour-slot', '9');
+    expect(points[0]).toHaveAttribute('data-hour-slot', '0');
+    expect(points[23]).toHaveAttribute('data-hour-slot', '23');
 
     expect(screen.getByTestId('service-variance-row')).toHaveTextContent('SVC-001');
     expect(screen.getByTestId('service-variance-row')).toHaveTextContent('Khám tổng quát');

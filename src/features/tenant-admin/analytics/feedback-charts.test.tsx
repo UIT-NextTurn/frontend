@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { CsatTrendPoint } from './analytics.schema';
 import { CsatTrendChart } from './feedback-charts';
@@ -26,7 +26,7 @@ describe('CsatTrendChart', () => {
     expect(screen.queryByTestId('weekly-csat-chart')).not.toBeInTheDocument();
   });
 
-  it('renders a single-point chart without dividing by zero', () => {
+  it('renders a single-point chart with 0-100% Y-axis and 100% reference line without dividing by zero', () => {
     render(
       <CsatTrendChart
         points={[point]}
@@ -36,12 +36,15 @@ describe('CsatTrendChart', () => {
       />
     );
 
-    expect(screen.getByTestId('monthly-csat-chart')).toBeInTheDocument();
+    const chart = screen.getByTestId('monthly-csat-chart');
+    expect(chart).toBeInTheDocument();
     expect(screen.getAllByTestId('monthly-csat-chart-point')).toHaveLength(1);
-    expect(screen.getByText('2026-W50')).toBeInTheDocument();
+    expect(within(chart).getByText('2026-W50')).toBeInTheDocument();
+    expect(within(chart).getByText('100%')).toBeInTheDocument();
+    expect(chart.querySelector('.recharts-reference-line')).not.toBeNull();
   });
 
-  it('renders multiple points and clamps out-of-range CSAT percentages', () => {
+  it('renders multiple points, clamps out-of-range CSAT percentages, and supports keyboard tooltip with Escape dismissal', () => {
     render(
       <CsatTrendChart
         points={[
@@ -60,9 +63,20 @@ describe('CsatTrendChart', () => {
       />
     );
 
+    const chart = screen.getByTestId('weekly-csat-chart');
     expect(screen.getAllByTestId('weekly-csat-chart-point')).toHaveLength(3);
-    expect(screen.getByText('2026-W49')).toBeInTheDocument();
-    expect(screen.getByText('2026-W50')).toBeInTheDocument();
-    expect(screen.getByText('2026-W51')).toBeInTheDocument();
+    expect(within(chart).getByText('2026-W49')).toBeInTheDocument();
+    expect(within(chart).getByText('2026-W50')).toBeInTheDocument();
+    expect(within(chart).getByText('2026-W51')).toBeInTheDocument();
+
+    const wrapper = chart.querySelector('.recharts-surface[tabindex="0"]');
+    expect(wrapper).not.toBeNull();
+    fireEvent.focus(wrapper!);
+    expect(screen.getByTestId('csat-trend-tooltip')).toHaveTextContent('2026-W49');
+    fireEvent.keyDown(wrapper!, { key: 'ArrowRight' });
+    expect(screen.getByTestId('csat-trend-tooltip')).toHaveTextContent('2026-W50');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('csat-trend-tooltip')).not.toBeInTheDocument();
   });
 });

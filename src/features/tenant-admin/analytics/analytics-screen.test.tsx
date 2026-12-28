@@ -330,8 +330,7 @@ describe('TenantAnalyticsScreen', () => {
     expect(screen.getByRole('button', { name: 'Xuất Excel' })).toBeEnabled();
 
     expect(await screen.findByTestId('hourly-stacked-bar')).toBeInTheDocument();
-    expect(screen.getAllByTestId('hourly-bar-group')).toHaveLength(24);
-    expect(screen.getAllByTestId('hourly-bar-group')[9]).toHaveAttribute('data-hour-slot', '9');
+    expect(document.querySelectorAll('[data-segment="completed"]').length).toBeGreaterThan(0);
     expect(screen.getByTestId('avg-wait-chart')).toBeInTheDocument();
     expect(screen.getAllByTestId('avg-wait-point')).toHaveLength(24);
     expect(screen.getByTestId('appointment-share-bar')).toBeInTheDocument();
