@@ -14,11 +14,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useEffect, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect } from 'react';
 
-import { TenantSurfaceSwitcher } from '@/components/tenant-surface-switcher';
-import { PortalShell, type PortalNavGroup } from '@/components/ui/portal-shell';
-import { LogoutButton } from '@/features/auth/logout-button';
+import { OperationalPortalShell } from '@/components/operational-portal-shell';
+import type { PortalNavGroup } from '@/components/ui/portal-shell';
+import { usePersistedRailCollapse } from '@/components/use-persisted-rail-collapse';
 import {
   PortalSessionGuardContent,
   PortalSessionGuardProvider,
@@ -30,12 +30,10 @@ import {
   type TenantAdminNavIcon,
 } from '@/features/tenant-admin/tenant-admin-nav';
 import { refreshClientSession } from '@/lib/auth/client-session-refresh';
-import { cn } from '@/lib/utils';
 
 const RAIL_STORAGE_KEY = 'nt_tenant_admin_rail_collapsed';
 const RAIL_CHANGE_EVENT = 'nt-tenant-admin-rail-change';
 const SESSION_REFRESH_INTERVAL_MS = 210_000;
-let memoryCollapsed: boolean | null = null;
 
 const NAV_ICON_MAP: Record<TenantAdminNavIcon, LucideIcon> = {
   activity: Activity,
@@ -58,42 +56,6 @@ export interface TenantAdminShellProps {
   children: ReactNode;
 }
 
-function readPersistedCollapse(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  try {
-    const raw = window.localStorage.getItem(RAIL_STORAGE_KEY);
-    if (raw === 'true' || raw === 'false') {
-      return raw === 'true';
-    }
-    return memoryCollapsed ?? false;
-  } catch {
-    return memoryCollapsed ?? false;
-  }
-}
-
-function subscribeCollapse(onStoreChange: () => void): () => void {
-  if (typeof window === 'undefined') {
-    return () => {};
-  }
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === RAIL_STORAGE_KEY) {
-      onStoreChange();
-    }
-  };
-  window.addEventListener('storage', handleStorage);
-  window.addEventListener(RAIL_CHANGE_EVENT, onStoreChange);
-  return () => {
-    window.removeEventListener('storage', handleStorage);
-    window.removeEventListener(RAIL_CHANGE_EVENT, onStoreChange);
-  };
-}
-
-function getServerCollapseSnapshot(): boolean {
-  return false;
-}
-
 /**
  * Persistent Operational layout shell for Tenant Administrator routes under `/<tenantSlug>/tenant/*`.
  * Renders the 220px/56px Deep Pine navigation rail alongside the Alabaster Mist main workspace.
@@ -107,10 +69,9 @@ function TenantAdminShellInner({
 }: TenantAdminShellProps) {
   const pathname = usePathname() ?? '';
   const { isSessionExpired, markSessionExpired } = usePortalSessionGuard();
-  const collapsed = useSyncExternalStore(
-    subscribeCollapse,
-    readPersistedCollapse,
-    getServerCollapseSnapshot
+  const { collapsed, toggleCollapse } = usePersistedRailCollapse(
+    RAIL_STORAGE_KEY,
+    RAIL_CHANGE_EVENT
   );
 
   useEffect(() => {
@@ -152,17 +113,6 @@ function TenantAdminShellInner({
     };
   }, [isSessionExpired, markSessionExpired]);
 
-  const handleToggleCollapse = () => {
-    const next = !collapsed;
-    memoryCollapsed = next;
-    try {
-      window.localStorage.setItem(RAIL_STORAGE_KEY, String(next));
-    } catch {
-      // Storage unavailable (private browsing); keep in-memory state.
-    }
-    window.dispatchEvent(new Event(RAIL_CHANGE_EVENT));
-  };
-
   const navGroups: PortalNavGroup[] = buildTenantAdminNavGroups(tenantSlug).map((group) => ({
     id: group.id,
     label: group.label,
@@ -177,59 +127,24 @@ function TenantAdminShellInner({
   }));
 
   return (
-    <PortalShell
-      dataMode="operational"
+    <OperationalPortalShell
       asideLabel="Điều hướng quản trị cơ sở"
       navLabel="Phân hệ quản trị cơ sở"
       navGroups={navGroups}
-      variant="operational"
-      collapsible
       collapsed={collapsed}
-      onToggleCollapse={handleToggleCollapse}
-      railHeader={({ collapsed: isCollapsed }) =>
-        !isCollapsed ? (
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold tracking-tight text-nt-on-brand">
-              NextTurn
-            </p>
-            <p className="truncate text-[11px] text-nt-on-brand/70">Quản trị viên cơ sở</p>
-          </div>
-        ) : null
-      }
-      railSubHeader={({ collapsed: isCollapsed }) => (
-        <TenantSurfaceSwitcher
-          tenantSlug={tenantSlug}
-          tenantCode={tenantCode}
-          currentSurface="tenant-admin"
-          primaryRole="TENANT_ADMIN"
-          collapsed={isCollapsed}
-        />
-      )}
-      railFooter={({ collapsed: isCollapsed }) => (
-        <div className={isCollapsed ? 'p-1.5' : 'p-2.5'}>
-          {!isCollapsed && (
-            <div className="mb-2.5 min-w-0 px-1">
-              <p className="truncate text-xs font-semibold text-nt-on-brand">{fullName}</p>
-              <p className="truncate font-mono text-[11px] text-nt-on-brand/70">{email}</p>
-            </div>
-          )}
-          <LogoutButton
-            variant="ghost"
-            focusTone="inverse"
-            className={cn(
-              'min-h-[44px] text-nt-on-brand/90 hover:bg-nt-on-brand/10 hover:text-nt-on-brand',
-              isCollapsed
-                ? 'mx-auto h-11 w-11 px-0 [&_span]:sr-only'
-                : 'w-full justify-start border border-nt-on-brand/50'
-            )}
-          />
-        </div>
-      )}
+      onToggleCollapse={toggleCollapse}
+      roleSubtitle="Quản trị viên cơ sở"
+      tenantSlug={tenantSlug}
+      tenantCode={tenantCode}
+      currentSurface="tenant-admin"
+      primaryRole="TENANT_ADMIN"
+      fullName={fullName}
+      email={email}
     >
       <PortalSessionGuardContent portal="tenant" tenantCode={tenantCode} allowRetry>
         {children}
       </PortalSessionGuardContent>
-    </PortalShell>
+    </OperationalPortalShell>
   );
 }
 

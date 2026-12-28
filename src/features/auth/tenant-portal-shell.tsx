@@ -1,19 +1,9 @@
 import 'server-only';
 
-import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import {
-  type AuthUserSummary,
-  computePortalDestination,
-} from '@/features/auth/auth-session.schema';
-import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
-import { buildLoginRedirectUrl } from '@/lib/auth/login-redirect';
-import {
-  getServerSession,
-  resolveCurrentRequestPath,
-  resolveResumeRedirectIfRefreshable,
-} from '@/lib/auth/session-cookies';
+import type { AuthUserSummary } from '@/features/auth/auth-session.schema';
+import { authorizeOperationalPortal } from '@/features/auth/operational-portal-guard';
 
 export interface TenantPortalOptions {
   tenantSlug: string;
@@ -32,39 +22,15 @@ export async function authorizeTenantPortal({
   tenantSlug,
   requiredRole,
 }: TenantPortalOptions): Promise<TenantPortalAuthorizationResult> {
-  const session = await getServerSession();
-  if (!session) {
-    const currentPath = await resolveCurrentRequestPath(`/${tenantSlug}/tenant`);
-    const resumeUrl = await resolveResumeRedirectIfRefreshable(currentPath);
-    redirect(
-      resumeUrl ??
-        buildLoginRedirectUrl({
-          portal: 'tenant',
-          reason: 'expired',
-          tenantCode: tenantSlug,
-          nextPath: currentPath,
-        })
-    );
+  const result = await authorizeOperationalPortal({
+    tenantSlug,
+    fallbackPath: `/${tenantSlug}/tenant`,
+    allowedRoles: new Set([requiredRole]),
+  });
+
+  if (!result.authorized) {
+    return result;
   }
 
-  if (session.primaryRole !== requiredRole || session.tenantCode !== tenantSlug) {
-    const authorizedPortal = computePortalDestination(session.primaryRole, session.tenantCode);
-    const denialMessage =
-      session.primaryRole !== 'SUPERADMIN' && session.tenantCode !== tenantSlug
-        ? 'Tài khoản này thuộc cơ sở khác và không có quyền truy cập mã cơ sở đang chọn.'
-        : 'Vai trò hiện tại không có quyền mở cổng làm việc này.';
-
-    return {
-      authorized: false,
-      deniedView: (
-        <PortalAccessDenied
-          authorizedPortal={authorizedPortal}
-          message={denialMessage}
-          theme="operational"
-        />
-      ),
-    };
-  }
-
-  return { authorized: true, session };
+  return { authorized: true, session: result.session };
 }

@@ -1,21 +1,11 @@
 import 'server-only';
 
-import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import {
-  type AuthUserSummary,
-  computePortalDestination,
-} from '@/features/auth/auth-session.schema';
-import { PortalAccessDenied } from '@/features/auth/portal-guard-view';
-import { buildLoginRedirectUrl } from '@/lib/auth/login-redirect';
-import {
-  getServerSession,
-  resolveCurrentRequestPath,
-  resolveResumeRedirectIfRefreshable,
-} from '@/lib/auth/session-cookies';
+import type { AuthUserSummary, StaffRole } from '@/features/auth/auth-session.schema';
+import { authorizeOperationalPortal } from '@/features/auth/operational-portal-guard';
 
-const COUNTER_ACCESS_ROLES = new Set(['COUNTER_STAFF', 'TENANT_ADMIN']);
+const COUNTER_ACCESS_ROLES: ReadonlySet<StaffRole> = new Set(['COUNTER_STAFF', 'TENANT_ADMIN']);
 
 export type CounterPortalAuthorizationResult =
   | { authorized: true; session: AuthUserSummary; tenantCode: string }
@@ -32,43 +22,9 @@ export async function authorizeCounterPortal({
 }: {
   tenantSlug: string;
 }): Promise<CounterPortalAuthorizationResult> {
-  const session = await getServerSession();
-  if (!session) {
-    const currentPath = await resolveCurrentRequestPath(`/${tenantSlug}/counter`);
-    const resumeUrl = await resolveResumeRedirectIfRefreshable(currentPath);
-    redirect(
-      resumeUrl ??
-        buildLoginRedirectUrl({
-          portal: 'tenant',
-          reason: 'expired',
-          tenantCode: tenantSlug,
-          nextPath: currentPath,
-        })
-    );
-  }
-
-  if (
-    !COUNTER_ACCESS_ROLES.has(session.primaryRole) ||
-    !session.tenantCode ||
-    session.tenantCode !== tenantSlug
-  ) {
-    const authorizedPortal = computePortalDestination(session.primaryRole, session.tenantCode);
-    const denialMessage =
-      session.primaryRole !== 'SUPERADMIN' && session.tenantCode !== tenantSlug
-        ? 'Tài khoản này thuộc cơ sở khác và không có quyền truy cập mã cơ sở đang chọn.'
-        : 'Vai trò hiện tại không có quyền mở cổng làm việc này.';
-
-    return {
-      authorized: false,
-      deniedView: (
-        <PortalAccessDenied
-          authorizedPortal={authorizedPortal}
-          message={denialMessage}
-          theme="operational"
-        />
-      ),
-    };
-  }
-
-  return { authorized: true, session, tenantCode: session.tenantCode };
+  return authorizeOperationalPortal({
+    tenantSlug,
+    fallbackPath: `/${tenantSlug}/counter`,
+    allowedRoles: COUNTER_ACCESS_ROLES,
+  });
 }
