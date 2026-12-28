@@ -3,8 +3,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { parseAsStringLiteral } from 'nuqs';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -14,7 +14,6 @@ import {
   DataTableCaption,
   DataTableHead,
   DataTableSortableHead,
-  type DataTableSortDirection,
 } from '@/components/ui/data-table';
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { FormField } from '@/components/ui/form-field';
@@ -34,41 +33,26 @@ import {
   type UpdateServicePayload,
   updateServiceSchema,
 } from '@/features/tenant-admin/services/service-catalog.schema';
-import { NUQS_OPTIONS } from '@/features/tenant-admin/shared/tenant-admin-helpers';
+import {
+  type DirectorySortConfig,
+  useTenantDirectoryQueryState,
+} from '@/features/tenant-admin/shared/use-tenant-directory-query-state';
 import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
 import type { PaginatedResult } from '@/lib/bff/pagination';
-import type { SortDirection } from '@/lib/bff/sort';
+import { SERVICE_SORT_CONFIG } from '@/lib/bff/sort';
 import { formatVnd } from '@/lib/format/vnd';
-import {
-  SEARCH_DEBOUNCE_LIMIT,
-  parseAsPage,
-  parseAsPageSize,
-  parseAsSortDirection,
-  parseAsTrimmedString,
-  useCanonicalizeQueryState,
-} from '@/lib/nuqs/admin-parsers';
 
 const SERVICE_STATUS_FILTER = ['ACTIVE', 'INACTIVE'] as const;
-const SERVICE_SORT_FIELDS = [
-  'serviceCode',
-  'serviceName',
-  'standardDuration',
-  'price',
-  'status',
-  'createdAt',
-] as const;
-type ServiceSortField = (typeof SERVICE_SORT_FIELDS)[number];
+type ServiceSortField =
+  'serviceCode' | 'serviceName' | 'standardDuration' | 'price' | 'status' | 'createdAt';
 
-const serviceQueryParsers = {
-  keyword: parseAsTrimmedString.withDefault(''),
+const SERVICE_DIRECTORY_SORT_CONFIG = SERVICE_SORT_CONFIG as DirectorySortConfig<ServiceSortField>;
+
+const SERVICE_FILTER_PARSERS = {
   status: parseAsStringLiteral(SERVICE_STATUS_FILTER),
-  page: parseAsPage,
-  size: parseAsPageSize,
-  sort: parseAsStringLiteral(SERVICE_SORT_FIELDS).withDefault('serviceCode'),
-  dir: parseAsSortDirection.withDefault('asc'),
 };
 
 export interface ServiceCatalogScreenProps {
@@ -80,41 +64,22 @@ export interface ServiceCatalogScreenProps {
  */
 export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) {
   const queryClient = useQueryClient();
-  const [urlState, setUrlState] = useQueryStates(serviceQueryParsers, NUQS_OPTIONS);
-  const [settledKeyword, setSettledKeyword] = useState(urlState.keyword);
-
-  const canonicalState = useMemo(
-    () => ({ ...urlState, keyword: settledKeyword }),
-    [urlState, settledKeyword]
-  );
-  useCanonicalizeQueryState(serviceQueryParsers, canonicalState, setUrlState);
-
-  const handleKeywordChange = useCallback(
-    (nextValue: string) => {
-      void setUrlState(
-        { keyword: nextValue, page: 1 },
-        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
-      ).then((searchParams) => {
-        setSettledKeyword(parseAsTrimmedString.parse(searchParams.get('keyword') ?? '') ?? '');
-      });
-    },
-    [setUrlState]
-  );
-
-  const queryParams = useMemo(() => {
-    const params = new URLSearchParams();
-    params.set('page', String(urlState.page));
-    params.set('size', String(urlState.size));
-    params.set('sort', urlState.sort);
-    params.set('dir', urlState.dir);
-    if (settledKeyword) {
-      params.set('keyword', settledKeyword);
-    }
-    if (urlState.status) {
-      params.set('status', urlState.status);
-    }
-    return params.toString();
-  }, [urlState.page, urlState.size, urlState.sort, urlState.dir, settledKeyword, urlState.status]);
+  const {
+    urlState,
+    setUrlState,
+    queryParams,
+    hasActiveFilters,
+    handleKeywordChange,
+    handleResetFilters,
+    handleSortToggle,
+    getSortDirection,
+    handlePageChange,
+    handleSizeChange,
+    syncClampedPage,
+  } = useTenantDirectoryQueryState({
+    filterParsers: SERVICE_FILTER_PARSERS,
+    sortConfig: SERVICE_DIRECTORY_SORT_CONFIG,
+  });
 
   const servicesQuery = useQuery({
     queryKey: ['tenant-services', tenantSlug, queryParams],
@@ -128,10 +93,8 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
 
   // Clamp out-of-range page after load.
   useEffect(() => {
-    if (servicesQuery.data?.clamped && servicesQuery.data.page !== urlState.page) {
-      void setUrlState({ page: servicesQuery.data.page });
-    }
-  }, [servicesQuery.data, urlState.page, setUrlState]);
+    syncClampedPage(servicesQuery.data);
+  }, [servicesQuery.data, syncClampedPage]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceItem | null>(null);
@@ -261,30 +224,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
     },
   });
 
-  const handleSortToggle = (field: ServiceSortField) => {
-    const nextDir: SortDirection =
-      urlState.sort === field && urlState.dir === 'asc' ? 'desc' : 'asc';
-    void setUrlState({
-      sort: field,
-      dir: nextDir,
-      page: 1,
-    });
-  };
-
-  const getSortDirection = (field: ServiceSortField): DataTableSortDirection =>
-    urlState.sort === field ? urlState.dir : 'none';
-
   const items = servicesQuery.data?.items ?? [];
-  const hasActiveFilters = Boolean(settledKeyword || urlState.status);
-
-  const handleResetFilters = () => {
-    setSettledKeyword('');
-    void setUrlState({
-      keyword: null,
-      status: null,
-      page: 1,
-    });
-  };
 
   return (
     <div data-mode="operational" className="flex-1 bg-nt-paper px-4 py-6 text-nt-ink sm:px-6">
@@ -508,13 +448,8 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
               size={urlState.size}
               totalElements={servicesQuery.data.totalElements}
               totalPages={servicesQuery.data.totalPages}
-              onPageChange={(nextPage) => void setUrlState({ page: nextPage })}
-              onSizeChange={(nextSize) =>
-                void setUrlState({
-                  size: nextSize,
-                  page: 1,
-                })
-              }
+              onPageChange={handlePageChange}
+              onSizeChange={handleSizeChange}
             />
           )}
         </section>
