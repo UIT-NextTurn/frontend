@@ -1,3 +1,13 @@
+import { tz } from '@date-fns/tz';
+import {
+  addDays,
+  differenceInCalendarDays,
+  eachDayOfInterval,
+  format,
+  getISODay,
+  parseISO,
+  startOfWeek,
+} from 'date-fns';
 import { z } from 'zod';
 
 const SHIFT_STATUSES = ['SCHEDULED', 'COMPLETED', 'CANCELLED'] as const;
@@ -202,16 +212,14 @@ export const updateShiftSchema = z
 
 export type UpdateShiftPayload = z.infer<typeof updateShiftSchema>;
 
+const UTC = tz('UTC');
+
 function parseIsoUtcDate(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
+  return parseISO(iso, { in: UTC });
 }
 
 function formatUtcDateIso(date: Date): string {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return format(date, 'yyyy-MM-dd', { in: UTC });
 }
 
 const DEFAULT_TENANT_TIMEZONE = 'Asia/Ho_Chi_Minh';
@@ -225,25 +233,11 @@ export function getTenantTodayIso(
   now: Date = new Date()
 ): string {
   try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(now);
-    const year = parts.find((part) => part.type === 'year')?.value;
-    const month = parts.find((part) => part.type === 'month')?.value;
-    const day = parts.find((part) => part.type === 'day')?.value;
-    if (year && month && day) {
-      return `${year}-${month}-${day}`;
-    }
+    return format(now, 'yyyy-MM-dd', { in: tz(timeZone) });
   } catch {
     // Fall back to local wall-clock date when Intl timeZone data is unavailable.
   }
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return format(now, 'yyyy-MM-dd');
 }
 
 export function getTodayIso(now: Date = new Date()): string {
@@ -257,43 +251,28 @@ export function getMondayIso(isoDate: string): string {
   const parsed = ISO_DATE_PATTERN.test(isoDate)
     ? parseIsoUtcDate(isoDate)
     : parseIsoUtcDate(getTodayIso());
-  const day = parsed.getUTCDay(); // 0=Sun, 1=Mon...6=Sat
-  const offsetToMonday = day === 0 ? -6 : 1 - day;
-  parsed.setUTCDate(parsed.getUTCDate() + offsetToMonday);
-  return formatUtcDateIso(parsed);
+  return formatUtcDateIso(startOfWeek(parsed, { weekStartsOn: 1, in: UTC }));
 }
 
 export function addIsoDays(isoDate: string, deltaDays: number): string {
-  const date = parseIsoUtcDate(isoDate);
-  date.setUTCDate(date.getUTCDate() + deltaDays);
-  return formatUtcDateIso(date);
+  return formatUtcDateIso(addDays(parseIsoUtcDate(isoDate), deltaDays, { in: UTC }));
 }
 
 export function diffIsoDays(startIso: string, endIso: string): number {
-  const start = parseIsoUtcDate(startIso).getTime();
-  const end = parseIsoUtcDate(endIso).getTime();
-  return Math.round((end - start) / 86_400_000);
-}
-
-export function getWeekDates(mondayIso: string): string[] {
-  return Array.from({ length: 7 }, (item, index) => {
-    void item;
-    return addIsoDays(mondayIso, index);
+  return differenceInCalendarDays(parseIsoUtcDate(endIso), parseIsoUtcDate(startIso), {
+    in: UTC,
   });
 }
 
-function getDayOfWeekEnum(isoDate: string): DayOfWeek {
-  const day = parseIsoUtcDate(isoDate).getUTCDay();
-  const map: Record<number, DayOfWeek> = {
-    1: 'MONDAY',
-    2: 'TUESDAY',
-    3: 'WEDNESDAY',
-    4: 'THURSDAY',
-    5: 'FRIDAY',
-    6: 'SATURDAY',
-    0: 'SUNDAY',
-  };
-  return map[day];
+export function getWeekDates(mondayIso: string): string[] {
+  const start = parseIsoUtcDate(mondayIso);
+  return eachDayOfInterval({ start, end: addDays(start, 6, { in: UTC }) }, { in: UTC }).map(
+    formatUtcDateIso
+  );
+}
+
+function getDayOfWeekEnum(date: Date): DayOfWeek {
+  return DAYS_OF_WEEK[getISODay(date, { in: UTC }) - 1];
 }
 
 /**
@@ -324,16 +303,13 @@ export function resolveRecurrenceDates(input: {
 
   const filterDays =
     input.repeatDays && input.repeatDays.length > 0 ? new Set(input.repeatDays) : null;
-  const dates: string[] = [];
 
-  for (let offset = 0; offset <= totalSpan; offset += 1) {
-    const candidate = addIsoDays(input.workDate, offset);
-    if (!filterDays || filterDays.has(getDayOfWeekEnum(candidate))) {
-      dates.push(candidate);
-    }
-  }
-
-  return dates;
+  return eachDayOfInterval(
+    { start: parseIsoUtcDate(input.workDate), end: parseIsoUtcDate(input.repeatUntil) },
+    { in: UTC }
+  )
+    .filter((date) => !filterDays || filterDays.has(getDayOfWeekEnum(date)))
+    .map(formatUtcDateIso);
 }
 
 /**

@@ -1,3 +1,6 @@
+import { tz } from '@date-fns/tz';
+import { addDays, format, parseISO } from 'date-fns';
+
 import {
   ANALYTICS_INVALID_DATE_RANGE_MESSAGE,
   type DashboardPreset,
@@ -251,13 +254,12 @@ export function normalizeRatingDistribution(
   return normalized;
 }
 
+const UTC = tz('UTC');
+
 function shiftIsoDate(isoDate: string, deltaDays: number): string {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  date.setUTCDate(date.getUTCDate() + deltaDays);
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(
-    date.getUTCDate()
-  ).padStart(2, '0')}`;
+  return format(addDays(parseISO(isoDate, { in: UTC }), deltaDays, { in: UTC }), 'yyyy-MM-dd', {
+    in: UTC,
+  });
 }
 
 /**

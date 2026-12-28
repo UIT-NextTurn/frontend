@@ -1,3 +1,5 @@
+import { tz } from '@date-fns/tz';
+import { format, isValid, parse } from 'date-fns';
 import { Calendar as CalendarIcon } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Labels } from 'react-day-picker';
@@ -20,79 +22,54 @@ interface MonthPage {
   dates: string[];
 }
 
+const LOCAL_REFERENCE_DATE = new Date(2000, 0, 1);
+const UTC = tz('UTC');
+
 function formatMonthKey(date: Date): string {
-  const year = String(date.getFullYear()).padStart(4, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  return `${year}-${month}`;
+  return format(date, 'yyyy-MM');
 }
 
 function parseMonthKey(monthKey: string): Date | null {
-  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
-  if (!match) {
+  if (!/^\d{4}-\d{2}$/.test(monthKey)) {
     return null;
   }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  if (month < 1 || month > 12) {
-    return null;
-  }
-  return new Date(year, month - 1, 1);
+  const parsed = parse(monthKey, 'yyyy-MM', LOCAL_REFERENCE_DATE);
+  return isValid(parsed) ? parsed : null;
 }
 
 function formatIsoDate(date: Date): string {
-  const year = String(date.getFullYear()).padStart(4, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return format(date, 'yyyy-MM-dd');
 }
 
 function parseIsoDate(dateIso: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso);
-  if (!match) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
     return null;
   }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-    return null;
-  }
-  return date;
+  const parsed = parse(dateIso, 'yyyy-MM-dd', LOCAL_REFERENCE_DATE);
+  return isValid(parsed) ? parsed : null;
 }
 
 function groupDatesByMonth(windowDates: readonly string[]): MonthPage[] {
-  const pages: MonthPage[] = [];
-  const byMonth = new Map<string, MonthPage>();
-
-  for (const dateIso of [...windowDates].sort()) {
-    const month = dateIso.slice(0, 7);
-    let page = byMonth.get(month);
-    if (!page) {
-      page = {
-        month,
-        dates: [],
-      };
-      byMonth.set(month, page);
-      pages.push(page);
-    }
-    page.dates.push(dateIso);
-  }
-
-  return pages;
+  const grouped = Object.groupBy([...windowDates].sort(), (dateIso) => dateIso.slice(0, 7));
+  return Object.entries(grouped).map(([month, dates]) => ({
+    month,
+    dates: dates ?? [],
+  }));
 }
 
 function formatDateOptionLabel(dateIso: string): { weekday: string; dayMonth: string } {
-  const parts = dateIso.split('-');
-  if (parts.length !== 3) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
     return { weekday: '', dayMonth: dateIso };
   }
-  const date = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+  const date = parse(dateIso, 'yyyy-MM-dd', new Date(0), { in: UTC });
+  if (!isValid(date)) {
+    return { weekday: '', dayMonth: dateIso };
+  }
   const weekday = new Intl.DateTimeFormat('vi-VN', {
     weekday: 'short',
     timeZone: 'UTC',
   }).format(date);
-  const dayMonth = `${parts[2]}/${parts[1]}`;
+  const dayMonth = format(date, 'dd/MM', { in: UTC });
   return { weekday, dayMonth };
 }
 

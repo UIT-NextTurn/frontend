@@ -1,5 +1,8 @@
-const BACKEND_TIMESTAMP_PATTERN =
-  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z?$/;
+import { tz } from '@date-fns/tz';
+import { isValid, parse } from 'date-fns';
+
+const BACKEND_TIMESTAMP_PATTERN = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z?$/;
+const UTC = tz('UTC');
 
 export interface FormatBackendTimestampOptions extends Intl.DateTimeFormatOptions {
   locale?: string;
@@ -17,32 +20,16 @@ export function parseBackendTimestamp(value: string): Date | null {
     return null;
   }
 
-  const [, rawYear, rawMonth, rawDay, rawHour, rawMinute, rawSecond, rawFraction] = match;
-  const year = Number(rawYear);
-  const month = Number(rawMonth);
-  const day = Number(rawDay);
-  const hour = Number(rawHour);
-  const minute = Number(rawMinute);
-  const second = Number(rawSecond);
+  const [, datePart, timePart, rawFraction] = match;
+  const milliseconds = rawFraction ? rawFraction.padEnd(3, '0').slice(0, 3) : '000';
+  const parsed = parse(
+    `${datePart} ${timePart}.${milliseconds}`,
+    'yyyy-MM-dd HH:mm:ss.SSS',
+    new Date(0),
+    { in: UTC }
+  );
 
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
-    return null;
-  }
-
-  const milliseconds = rawFraction ? Number(rawFraction.padEnd(3, '0').slice(0, 3)) : 0;
-  const parsed = new Date(0);
-  parsed.setUTCFullYear(year, month - 1, day);
-  parsed.setUTCHours(hour, minute, second, milliseconds);
-
-  const isSameWallClock =
-    parsed.getUTCFullYear() === year &&
-    parsed.getUTCMonth() === month - 1 &&
-    parsed.getUTCDate() === day &&
-    parsed.getUTCHours() === hour &&
-    parsed.getUTCMinutes() === minute &&
-    parsed.getUTCSeconds() === second;
-
-  return isSameWallClock ? parsed : null;
+  return isValid(parsed) ? new Date(parsed.getTime()) : null;
 }
 
 /**

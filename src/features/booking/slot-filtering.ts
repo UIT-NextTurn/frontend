@@ -1,8 +1,12 @@
+import { tz } from '@date-fns/tz';
+import { addDays, eachDayOfInterval, format, isValid, parse } from 'date-fns';
+
 import { parseBackendTimestamp } from '@/lib/bff/timestamp';
 
 import type { TimeSlot } from './booking.schema';
 
 const DEFAULT_BOOKING_WINDOW_CAP_DAYS = 60;
+const UTC = tz('UTC');
 
 export interface SlotFilterOptions {
   selectedServicePointId: string | null;
@@ -140,29 +144,25 @@ export function buildBookingWindowDates(
   startDateIso: string,
   maxAdvanceBookingDays: number
 ): string[] {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startDateIso.trim());
-  if (!match) {
+  const trimmed = startDateIso.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
     return [];
   }
 
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
+  const start = parse(trimmed, 'yyyy-MM-dd', new Date(0), { in: UTC });
+  if (!isValid(start)) {
+    return [];
+  }
+
   const totalDays = Math.min(
     Math.max(0, maxAdvanceBookingDays) + 1,
     DEFAULT_BOOKING_WINDOW_CAP_DAYS
   );
-  const dates: string[] = [];
+  const end = addDays(start, totalDays - 1, { in: UTC });
 
-  for (let offset = 0; offset < totalDays; offset += 1) {
-    const cursor = new Date(Date.UTC(year, month - 1, day + offset));
-    const yyyy = String(cursor.getUTCFullYear()).padStart(4, '0');
-    const mm = String(cursor.getUTCMonth() + 1).padStart(2, '0');
-    const dd = String(cursor.getUTCDate()).padStart(2, '0');
-    dates.push(`${yyyy}-${mm}-${dd}`);
-  }
-
-  return dates;
+  return eachDayOfInterval({ start, end }, { in: UTC }).map((date) =>
+    format(date, 'yyyy-MM-dd', { in: UTC })
+  );
 }
 
 /**

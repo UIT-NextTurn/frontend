@@ -1,3 +1,5 @@
+import { format, startOfDay, subDays } from 'date-fns';
+
 import { parseBackendTimestamp } from '@/lib/bff/timestamp';
 
 export type OverviewRangeDays = 7 | 30 | 90;
@@ -41,13 +43,6 @@ export interface TenantStatusDonutSlice {
   count: number;
 }
 
-function formatLocalDateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 /**
  * Zero-fills missing calendar days in the exact window ending at the
  * browser-local date of `generatedAt` backwards `days` days (ISS-009 §7).
@@ -61,7 +56,7 @@ export function fillPlatformTrafficSeries(
 ): FilledTicketSeriesPoint[] {
   const parsedEnd = parseBackendTimestamp(generatedAt) ?? new Date(generatedAt);
   const anchor = Number.isNaN(parsedEnd.getTime()) ? new Date() : parsedEnd;
-  const endLocal = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+  const endLocal = startOfDay(anchor);
 
   const byDate = new Map<string, PlatformTrafficPoint>();
   for (const point of series) {
@@ -72,9 +67,7 @@ export function fillPlatformTrafficSeries(
 
   const filled: FilledTicketSeriesPoint[] = [];
   for (let offset = days - 1; offset >= 0; offset -= 1) {
-    const dayDate = new Date(endLocal);
-    dayDate.setDate(endLocal.getDate() - offset);
-    const key = formatLocalDateKey(dayDate);
+    const key = format(subDays(endLocal, offset), 'yyyy-MM-dd');
     const existing = byDate.get(key);
     filled.push({
       reportDate: key,
