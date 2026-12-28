@@ -10,7 +10,7 @@ const SCROLL_BOUNDARY_EPSILON = 0.5;
  * Normalizes a `WheelEvent` delta into CSS pixels based on `deltaMode`
  * (`DOM_DELTA_PIXEL`, `DOM_DELTA_LINE`, or `DOM_DELTA_PAGE`).
  */
-export function normalizeWheelDelta(delta: number, deltaMode: number, pageSize: number): number {
+function normalizeWheelDelta(delta: number, deltaMode: number, pageSize: number): number {
   if (deltaMode === DOM_DELTA_LINE) {
     return delta * WHEEL_LINE_HEIGHT_PX;
   }
@@ -29,7 +29,7 @@ export function normalizeWheelDelta(delta: number, deltaMode: number, pageSize: 
  * native horizontal trackpad gestures, no horizontal overflow, or already at
  * the start/end horizontal boundary so vertical scroll chains to the viewport).
  */
-export function handleHorizontalWheelEvent(element: HTMLElement, event: WheelEvent): boolean {
+function handleHorizontalWheelEvent(element: HTMLElement, event: WheelEvent): boolean {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey) {
     return false;
   }

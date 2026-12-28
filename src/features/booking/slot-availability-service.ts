@@ -10,7 +10,7 @@ const slotsEnvelopeSchema = z.object({
   data: z.array(timeSlotSchema),
 });
 
-export const SLOT_AVAILABILITY_CONCURRENCY = 6;
+const SLOT_AVAILABILITY_CONCURRENCY = 6;
 const SLOT_AVAILABILITY_CACHE_TTL_MS = 30_000;
 
 interface AvailabilityCacheEntry {

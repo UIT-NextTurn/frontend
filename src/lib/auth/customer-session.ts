@@ -20,9 +20,9 @@ export const CUSTOMER_COOKIE_NAMES = {
   sessionMeta: 'nt_customer_session_meta',
 } as const;
 
-export const CUSTOMER_SESSION_DOMAIN = 'nt.customer.v1' as const;
-export const CUSTOMER_SESSION_VERSION = 1 as const;
-export const CUSTOMER_SESSION_TTL_DAYS = 400;
+const CUSTOMER_SESSION_DOMAIN = 'nt.customer.v1' as const;
+const CUSTOMER_SESSION_VERSION = 1 as const;
+const CUSTOMER_SESSION_TTL_DAYS = 400;
 export const CUSTOMER_SESSION_TTL_SECONDS = CUSTOMER_SESSION_TTL_DAYS * 24 * 60 * 60;
 export const MAX_TENANT_SESSIONS = 8;
 export const MAX_SESSION_COOKIE_BYTES = 3_800;
@@ -259,7 +259,7 @@ export function isDevMockOtpTokenAllowed(
 /**
  * Extracts a safe non-PII prefix for server-side fail-closed diagnostics.
  */
-export function extractSafeTokenPrefix(token: string | null | undefined): string {
+function extractSafeTokenPrefix(token: string | null | undefined): string {
   const trimmed = token?.trim();
   if (!trimmed) {
     return 'none';
@@ -359,7 +359,7 @@ export function toPublicCustomerSession(session: CustomerTenantSession): Custome
  * Reads and verifies a Customer session store from a raw cookie string, returning
  * an empty store if missing or invalid.
  */
-export async function readCustomerSessionStoreFromCookieValue(
+async function readCustomerSessionStoreFromCookieValue(
   rawCookie: string | undefined,
   secretConfig?: CustomerSessionSecretConfig,
   now?: Date

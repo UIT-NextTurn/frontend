@@ -14,7 +14,7 @@ import { buildBookingWindowDates } from '@/features/booking/slot-filtering';
 import type { MapBackendErrorInput } from '@/lib/bff/envelope';
 import { toTenantWorkDate } from '@/lib/bff/server-clock';
 
-export const SERVICE_POINT_DIRECTORY_CONCURRENCY = 4;
+const SERVICE_POINT_DIRECTORY_CONCURRENCY = 4;
 const CACHE_TTL_MS = 60_000;
 const MAX_CACHE_ENTRIES = 2_000;
 

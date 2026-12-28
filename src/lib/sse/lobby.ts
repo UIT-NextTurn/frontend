@@ -4,7 +4,7 @@ import type { SseRecoveryPolicy } from './lifecycle';
 import { publicTicketStatusSchema } from './public-ticket';
 
 /** Same-origin public Lobby Display stream path (ADR-0002). */
-export const LOBBY_STREAM_PATH = '/api/v1/public/queue/display/stream';
+const LOBBY_STREAM_PATH = '/api/v1/public/queue/display/stream';
 
 /** Named frames the Lobby stream can deliver, including the fallback name. */
 export const LOBBY_STREAM_EVENT_NAMES = [
@@ -28,7 +28,7 @@ const nullableStringSchema = z.string().nullable().catch(null);
 const nullableNumberSchema = z.number().nullable().catch(null);
 
 /** Allowlist schema for a Lobby card carrying only the fields the board may render or order by. */
-export const lobbyTicketSchema = z.object({
+const lobbyTicketSchema = z.object({
   ticketCode: z.string().min(1),
   serviceName: z.string().min(1),
   counterLabel: nullableStringSchema,
@@ -52,7 +52,7 @@ const lobbyTicketListSchema = z
   .catch([]);
 
 /** Allowlist schema for the projected Lobby board state; customer identity is never carried. */
-export const lobbyDisplaySchema = z.object({
+const lobbyDisplaySchema = z.object({
   tenantCode: nullableStringSchema,
   workDate: nullableStringSchema,
   callingTickets: lobbyTicketListSchema,

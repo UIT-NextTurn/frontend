@@ -10,7 +10,7 @@ import { useStickyHeightToken } from '@/lib/a11y/use-sticky-height-token';
 import { parseBackendTimestamp } from '@/lib/bff/timestamp';
 import { cn } from '@/lib/utils';
 
-export const DEFAULT_HOLD_WARNING_SECONDS = 60;
+const DEFAULT_HOLD_WARNING_SECONDS = 60;
 
 export interface HoldCountdownBannerProps {
   holdingExpiresAt: string;

@@ -66,8 +66,8 @@ type WidgetViewState =
   | { kind: 'booking'; serviceId: string }
   | { kind: 'confirmation'; appointmentCode: string };
 
-export const WIDGET_READY_RETRY_MS = 2500;
-export const WIDGET_HANDSHAKE_TIMEOUT_MS = 8000;
+const WIDGET_READY_RETRY_MS = 2500;
+const WIDGET_HANDSHAKE_TIMEOUT_MS = 8000;
 
 const UNTRUSTED_ORIGIN_COPY =
   'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.';

@@ -41,7 +41,7 @@ type FeedbackView =
 type FeedbackTerminalView =
   { kind: 'error'; state: FeedbackErrorState } | { kind: 'confirmed'; ratingScore: number };
 
-export const feedbackQueryKeys = {
+const feedbackQueryKeys = {
   form: (tenantSlug: string, token: string) => ['feedback', 'form', tenantSlug, token] as const,
 };
 
