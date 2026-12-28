@@ -236,4 +236,216 @@ describe('/api/tenant/calendar BFF routes', () => {
     );
     expect(invalidPolicyResp.status).toBe(400);
   });
+
+  it('maps CAL_001 through CAL_007 and CAL_011 to accurate Vietnamese copy without raw codes', async () => {
+    const shiftPayload = {
+      staffId: 'stf-1',
+      serviceId: 'svc-1',
+      workDate: '2026-12-21',
+      shiftStart: '08:00',
+      shiftEnd: '12:00',
+    };
+
+    const postShift = () =>
+      POST_SHIFTS(
+        new Request('http://localhost:3000/api/tenant/calendar/shifts', {
+          method: 'POST',
+          headers: {
+            origin: 'http://localhost:3000',
+            'sec-fetch-site': 'same-origin',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(shiftPayload),
+        })
+      );
+
+    const cases: Array<{
+      errorCode: string;
+      status: number;
+      rawMessage: string;
+      expectedSubstrings: string[];
+      invoke: () => Promise<Response>;
+    }> = [
+      {
+        errorCode: 'CAL_001',
+        status: 404,
+        rawMessage: 'Nhân viên không tồn tại trong hệ thống hoặc đã bị xóa.',
+        expectedSubstrings: ['Không tìm thấy', 'Điểm phục vụ'],
+        invoke: postShift,
+      },
+      {
+        errorCode: 'CAL_002',
+        status: 400,
+        rawMessage: 'Nhân viên không ở trạng thái hoạt động.',
+        expectedSubstrings: ['Điểm phục vụ', 'ngừng hoạt động'],
+        invoke: postShift,
+      },
+      {
+        errorCode: 'CAL_003',
+        status: 400,
+        rawMessage: 'Nhân viên chưa được phân công dịch vụ nào.',
+        expectedSubstrings: ['Điểm phục vụ', 'chưa được phân công dịch vụ nào'],
+        invoke: postShift,
+      },
+      {
+        errorCode: 'CAL_004',
+        status: 404,
+        rawMessage: 'Dịch vụ không tồn tại hoặc đã bị vô hiệu hóa.',
+        expectedSubstrings: ['Dịch vụ', 'không tồn tại'],
+        invoke: postShift,
+      },
+      {
+        errorCode: 'CAL_005',
+        status: 400,
+        rawMessage: 'Nhân viên không được phân công phụ trách dịch vụ này.',
+        expectedSubstrings: ['Điểm phục vụ', 'chưa được phân công phụ trách dịch vụ này'],
+        invoke: postShift,
+      },
+      {
+        errorCode: 'CAL_006',
+        status: 400,
+        rawMessage:
+          'Nhân viên phụ trách nhiều dịch vụ. Vui lòng chỉ định cụ thể dịch vụ cho ca làm việc.',
+        expectedSubstrings: ['Điểm phục vụ', 'nhiều dịch vụ'],
+        invoke: postShift,
+      },
+      {
+        errorCode: 'CAL_007',
+        status: 400,
+        rawMessage: 'Ngày làm việc phải lớn hơn hoặc bằng ngày hiện tại.',
+        expectedSubstrings: ['quá khứ'],
+        invoke: postShift,
+      },
+      {
+        errorCode: 'CAL_011',
+        status: 404,
+        rawMessage: 'Ca làm việc không tồn tại trong hệ thống.',
+        expectedSubstrings: ['Không tìm thấy ca làm việc'],
+        invoke: () =>
+          PUT_CANCEL(
+            new Request('http://localhost:3000/api/tenant/calendar/shifts/sh-missing/cancel', {
+              method: 'PUT',
+              headers: {
+                origin: 'http://localhost:3000',
+                'sec-fetch-site': 'same-origin',
+              },
+            }),
+            { params: Promise.resolve({ shiftId: 'sh-missing' }) }
+          ),
+      },
+    ];
+
+    for (const testCase of cases) {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: testCase.errorCode,
+            message: testCase.rawMessage,
+          }),
+          { status: testCase.status, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+      const response = await testCase.invoke();
+      expect(response.status).toBe(testCase.status);
+      const json = await response.json();
+      expect(json.errorCode).toBe(testCase.errorCode);
+      for (const expected of testCase.expectedSubstrings) {
+        expect(json.message).toContain(expected);
+      }
+      expect(json.message).not.toMatch(/CAL_\d+/);
+      expect(json.message).not.toContain('SPECIALIST');
+    }
+  });
+
+  it('maps 409 CAL_017 on PUT /shifts/[shiftId]/cancel with and without confirmed appointment count', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'CAL_017',
+          message:
+            'Ca trực hiện có 3 lịch hẹn của khách hàng đã được xác nhận. Vui lòng hủy lịch hẹn hoặc điều chuyển nhân viên thay thế trước khi hủy ca trực này.',
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const withCountResp = await PUT_CANCEL(
+      new Request('http://localhost:3000/api/tenant/calendar/shifts/sh-1/cancel', {
+        method: 'PUT',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+        },
+      }),
+      { params: Promise.resolve({ shiftId: 'sh-1' }) }
+    );
+
+    expect(withCountResp.status).toBe(409);
+    const withCountJson = await withCountResp.json();
+    expect(withCountJson.errorCode).toBe('CAL_017');
+    expect(withCountJson.message).toContain('3 lịch hẹn đã xác nhận');
+    expect(withCountJson.message).toContain('Điểm phục vụ');
+    expect(withCountJson.message).not.toContain('CAL_017');
+    expect(withCountJson.message).not.toContain('undefined');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'CAL_017',
+          message: 'Shift has booked slots',
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const withoutCountResp = await PUT_CANCEL(
+      new Request('http://localhost:3000/api/tenant/calendar/shifts/sh-1/cancel', {
+        method: 'PUT',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+        },
+      }),
+      { params: Promise.resolve({ shiftId: 'sh-1' }) }
+    );
+
+    expect(withoutCountResp.status).toBe(409);
+    const withoutCountJson = await withoutCountResp.json();
+    expect(withoutCountJson.errorCode).toBe('CAL_017');
+    expect(withoutCountJson.message).toContain('vẫn còn lịch hẹn đã xác nhận');
+    expect(withoutCountJson.message).toContain('Điểm phục vụ');
+    expect(withoutCountJson.message).not.toContain('CAL_017');
+    expect(withoutCountJson.message).not.toContain('undefined');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'CAL_017',
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const missingMsgResp = await PUT_CANCEL(
+      new Request('http://localhost:3000/api/tenant/calendar/shifts/sh-1/cancel', {
+        method: 'PUT',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+        },
+      }),
+      { params: Promise.resolve({ shiftId: 'sh-1' }) }
+    );
+
+    expect(missingMsgResp.status).toBe(409);
+    const missingMsgJson = await missingMsgResp.json();
+    expect(missingMsgJson.errorCode).toBe('CAL_017');
+    expect(missingMsgJson.message).toContain('vẫn còn lịch hẹn đã xác nhận');
+    expect(missingMsgJson.message).not.toContain('undefined');
+  });
 });

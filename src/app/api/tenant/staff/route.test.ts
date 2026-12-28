@@ -380,4 +380,107 @@ describe('/api/tenant/staff BFF routes', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ serviceIds: ['svc-1', 'svc-2'] });
     expect((await okResp.json()).data.role).toBe('SERVICE_POINT');
   });
+
+  it('maps STF_002, STF_003, STF_005, and STF_007 to accurate Vietnamese copy without raw codes or provider names', async () => {
+    const cases: Array<{
+      errorCode: string;
+      status: number;
+      rawMessage: string;
+      expectedSubstring: string;
+      invoke: () => Promise<Response>;
+    }> = [
+      {
+        errorCode: 'STF_002',
+        status: 404,
+        rawMessage: 'Nhân viên không tồn tại trong hệ thống hoặc đã bị xóa.',
+        expectedSubstring: 'Không tìm thấy nhân sự',
+        invoke: () =>
+          GET_STAFF(new Request('http://localhost:3000/api/tenant/staff/stf-missing'), {
+            params: Promise.resolve({ staffId: 'stf-missing' }),
+          }),
+      },
+      {
+        errorCode: 'STF_003',
+        status: 400,
+        rawMessage: 'Nhân viên không ở trạng thái hoạt động.',
+        expectedSubstring: 'ngừng hoạt động',
+        invoke: () =>
+          PUT_SERVICES(
+            new Request('http://localhost:3000/api/tenant/staff/stf-inactive/services', {
+              method: 'PUT',
+              headers: {
+                origin: 'http://localhost:3000',
+                'sec-fetch-site': 'same-origin',
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({ serviceIds: ['svc-1'] }),
+            }),
+            { params: Promise.resolve({ staffId: 'stf-inactive' }) }
+          ),
+      },
+      {
+        errorCode: 'STF_005',
+        status: 500,
+        rawMessage: 'Lỗi đồng bộ tài khoản xác thực Keycloak.',
+        expectedSubstring: 'đồng bộ tài khoản',
+        invoke: () =>
+          POST(
+            new Request('http://localhost:3000/api/tenant/staff', {
+              method: 'POST',
+              headers: {
+                origin: 'http://localhost:3000',
+                'sec-fetch-site': 'same-origin',
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({
+                fullName: 'Nguyễn Văn C',
+                email: 'c@pk-alpha.vn',
+                phoneNumber: '0901234567',
+                role: 'COUNTER',
+              }),
+            })
+          ),
+      },
+      {
+        errorCode: 'STF_007',
+        status: 409,
+        rawMessage:
+          'Hệ thống tuyệt đối từ chối thao tác Xóa vật lý (Hard delete) bản ghi nhân sự nếu nhân viên đó đã từng có lịch sử.',
+        expectedSubstring: 'xóa vĩnh viễn',
+        invoke: () =>
+          DELETE(
+            new Request('http://localhost:3000/api/tenant/staff/stf-1', {
+              method: 'DELETE',
+              headers: {
+                origin: 'http://localhost:3000',
+                'sec-fetch-site': 'same-origin',
+              },
+            }),
+            { params: Promise.resolve({ staffId: 'stf-1' }) }
+          ),
+      },
+    ];
+
+    for (const testCase of cases) {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: testCase.errorCode,
+            message: testCase.rawMessage,
+          }),
+          { status: testCase.status, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+      const response = await testCase.invoke();
+      expect(response.status).toBe(testCase.status);
+      const json = await response.json();
+      expect(json.errorCode).toBe(testCase.errorCode);
+      expect(json.message).toContain(testCase.expectedSubstring);
+      expect(json.message).not.toMatch(/STF_\d+/);
+      expect(json.message).not.toMatch(/keycloak/i);
+      expect(json.message).not.toMatch(/hard delete/i);
+    }
+  });
 });

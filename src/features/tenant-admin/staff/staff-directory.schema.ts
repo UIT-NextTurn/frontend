@@ -125,9 +125,13 @@ export type AssignStaffServicesPayload = z.infer<typeof assignStaffServicesSchem
 
 export const STAFF_DOMAIN_ERROR_MESSAGES: Record<string, (rawMessage?: string) => string> = {
   STF_001: () => 'Email hoặc thông tin nhân sự đã tồn tại trong cơ sở này.',
-  STF_003: () => 'Không tìm thấy nhân sự yêu cầu.',
+  STF_002: () => 'Không tìm thấy nhân sự yêu cầu hoặc nhân sự đã bị xóa.',
+  STF_003: () => 'Nhân sự hiện đang ngừng hoạt động nên không thể thực hiện thao tác này.',
   STF_004: () => 'Vui lòng chọn ít nhất một dịch vụ đang hoạt động để phân công.',
+  STF_005: () => 'Không thể đồng bộ tài khoản đăng nhập cho nhân sự lúc này. Vui lòng thử lại sau.',
   STF_006: () =>
     'Không thể ngừng hoạt động nhân sự vì vẫn còn ca làm việc đã lên lịch hoặc lịch hẹn sắp tới.',
+  STF_007: () =>
+    'Không thể xóa vĩnh viễn nhân sự đã có lịch sử phục vụ hoặc đánh giá. Vui lòng chuyển nhân sự sang trạng thái ngừng hoạt động.',
   SVC_002: () => 'Một hoặc nhiều dịch vụ được chọn không tồn tại hoặc đã ngừng hoạt động.',
 };

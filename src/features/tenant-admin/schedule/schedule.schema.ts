@@ -365,9 +365,15 @@ export const SHIFT_CANCEL_SYS_005_MESSAGE =
 export const SHIFT_CANCEL_BOOKED_TOOLTIP = 'Ca đã có lịch hẹn nên tạm thời không thể hủy.';
 
 export const CALENDAR_DOMAIN_ERROR_MESSAGES: Record<string, (rawMessage?: string) => string> = {
-  CAL_003: () => 'Không tìm thấy Điểm phục vụ hoặc dịch vụ được chọn.',
-  CAL_005: () => 'Điểm phục vụ được chọn hiện đang ngừng hoạt động.',
-  CAL_006: () => 'Điểm phục vụ chưa được phân công dịch vụ này.',
+  CAL_001: () => 'Không tìm thấy Điểm phục vụ được chọn hoặc Điểm phục vụ đã bị xóa.',
+  CAL_002: () => 'Điểm phục vụ được chọn hiện đang ngừng hoạt động.',
+  CAL_003: () =>
+    'Điểm phục vụ chưa được phân công dịch vụ nào. Vui lòng phân công dịch vụ trước khi xếp ca.',
+  CAL_004: () => 'Dịch vụ được chọn không tồn tại hoặc đã ngừng hoạt động.',
+  CAL_005: () => 'Điểm phục vụ chưa được phân công phụ trách dịch vụ này.',
+  CAL_006: () =>
+    'Điểm phục vụ phụ trách nhiều dịch vụ. Vui lòng chọn cụ thể dịch vụ cho ca làm việc.',
+  CAL_007: () => 'Ngày làm việc không thể ở trong quá khứ. Vui lòng chọn từ hôm nay trở đi.',
   CAL_008: () => 'Giờ bắt đầu phải trước giờ kết thúc.',
   CAL_009: (rawMessage) => {
     const mins = rawMessage ? /\b(\d+)\b/.exec(rawMessage)?.[1] : undefined;
@@ -377,7 +383,14 @@ export const CALENDAR_DOMAIN_ERROR_MESSAGES: Record<string, (rawMessage?: string
   },
   CAL_010: () =>
     'Ca làm việc bị trùng khung giờ với một ca khác đã tồn tại. Không có ca nào được tạo trong lô này.',
+  CAL_011: () => 'Không tìm thấy ca làm việc yêu cầu. Vui lòng làm mới lịch.',
   CAL_012: () => 'Trạng thái ca làm việc đã thay đổi trước đó. Vui lòng làm mới lịch.',
+  CAL_017: (rawMessage) => {
+    const count = rawMessage ? /\b(\d+)\b/.exec(rawMessage)?.[1] : undefined;
+    return count
+      ? `Không thể hủy ca vì vẫn còn ${count} lịch hẹn đã xác nhận. Vui lòng hủy lịch hẹn hoặc điều chuyển Điểm phục vụ thay thế trước khi hủy ca.`
+      : 'Không thể hủy ca vì vẫn còn lịch hẹn đã xác nhận. Vui lòng hủy lịch hẹn hoặc điều chuyển Điểm phục vụ thay thế trước khi hủy ca.';
+  },
   CAL_018: (rawMessage) => {
     const count = rawMessage ? /\b(\d+)\b/.exec(rawMessage)?.[1] : undefined;
     return count
