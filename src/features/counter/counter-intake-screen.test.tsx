@@ -1371,4 +1371,46 @@ describe('CounterIntakeScreen', () => {
     });
     expect(mockedFetchServices).toHaveBeenCalledTimes(2);
   });
+
+  it('clears the selected slot and refetches Time Slots when counter reschedule fails with CAL_013', async () => {
+    const user = userEvent.setup();
+    const freshSlot = makeSlot({
+      id: 'slot-2',
+      slotStart: '11:00:00',
+      slotEnd: '11:30:00',
+    });
+    mockedFetchSlots.mockResolvedValueOnce([makeSlot()]).mockResolvedValueOnce([freshSlot]);
+    mockedReschedule.mockRejectedValueOnce(
+      new CounterApiError('Khung giờ này không còn khả dụng. Vui lòng chọn khung giờ khác.', 404, {
+        errorCode: 'CAL_013',
+      })
+    );
+
+    renderScreen();
+    await waitForRows();
+
+    const row = screen.getByTestId('appointment-row-APT-20261220-0001');
+    await user.click(within(row).getByRole('button', { name: 'Đổi khung giờ' }));
+
+    const slotSelect = await within(row).findByLabelText('Chọn khung giờ mới');
+    await user.selectOptions(slotSelect, 'slot-1');
+    expect(slotSelect).toHaveValue('slot-1');
+
+    await user.click(within(row).getByRole('button', { name: 'Xác nhận đổi khung giờ' }));
+
+    const feedback = await screen.findByTestId('row-feedback-apt-1');
+    expect(feedback).toHaveTextContent(
+      'Khung giờ này không còn khả dụng. Vui lòng chọn khung giờ khác.'
+    );
+    expect(feedback).toHaveAttribute('role', 'alert');
+
+    await waitFor(() => {
+      expect(mockedFetchSlots).toHaveBeenCalledTimes(2);
+    });
+    expect(within(row).getByLabelText('Chọn khung giờ mới')).toHaveValue('');
+    expect(within(row).getByRole('option', { name: /11:00:00 - 11:30:00/ })).toBeInTheDocument();
+    expect(
+      within(row).queryByRole('option', { name: /10:00:00 - 10:30:00/ })
+    ).not.toBeInTheDocument();
+  });
 });

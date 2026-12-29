@@ -49,6 +49,7 @@ import {
   verifyDelegatedBookingOtp,
 } from './booking-client';
 import { BookingDatePicker } from './booking-date-picker';
+import { isMissingOrInvalidHoldError, isSlotConflictError } from './booking-error-guards';
 import { type BookingStepNumber, BookingStepper } from './booking-stepper';
 import type {
   BookingConfirmationBannerState,
@@ -464,10 +465,7 @@ export function AppointmentBookingScreen({
         setActiveHold({ slot, holding });
         setCurrentStep(3);
       } catch (error) {
-        if (
-          error instanceof BookingApiError &&
-          (error.status === 409 || error.errorCode === 'APPT_002' || error.errorCode === 'CAL_014')
-        ) {
+        if (error instanceof BookingApiError && isSlotConflictError(error)) {
           await refreshSlotsForConflict(slot, error.message);
         } else if (error instanceof BookingApiError) {
           setStep2AlertMessage(error.message);
@@ -564,11 +562,21 @@ export function AppointmentBookingScreen({
       setCurrentStep(2);
       void slotsQuery.refetch();
     } catch (error) {
-      setSubmitErrorMessage(
-        error instanceof BookingApiError
-          ? error.message
-          : 'Không thể hủy giữ chỗ lúc này. Vui lòng thử lại.'
-      );
+      if (error instanceof BookingApiError && isMissingOrInvalidHoldError(error)) {
+        setActiveHold(null);
+        setAppt017Message(null);
+        setSubmitErrorMessage(null);
+        setSubmitFieldErrors(undefined);
+        setStep2AlertMessage(error.message);
+        setCurrentStep(2);
+        void slotsQuery.refetch();
+      } else {
+        setSubmitErrorMessage(
+          error instanceof BookingApiError
+            ? error.message
+            : 'Không thể hủy giữ chỗ lúc này. Vui lòng thử lại.'
+        );
+      }
     } finally {
       setIsReleasingHold(false);
     }
@@ -594,10 +602,7 @@ export function AppointmentBookingScreen({
       setActiveHold({ slot, holding: nextHolding });
       announce('Đã gia hạn thời gian giữ chỗ thành công.', 'polite');
     } catch (error) {
-      if (
-        error instanceof BookingApiError &&
-        (error.status === 409 || error.errorCode === 'APPT_002' || error.errorCode === 'CAL_014')
-      ) {
+      if (error instanceof BookingApiError && isSlotConflictError(error)) {
         setActiveHold(null);
         setCurrentStep(2);
         await refreshSlotsForConflict(slot, error.message);
@@ -730,7 +735,7 @@ export function AppointmentBookingScreen({
         return;
       }
 
-      if (error.status === 409 || error.errorCode === 'APPT_002' || error.errorCode === 'CAL_014') {
+      if (isSlotConflictError(error)) {
         const lostSlot = activeHold.slot;
         setActiveHold(null);
         setCurrentStep(2);
