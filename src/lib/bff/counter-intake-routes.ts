@@ -28,6 +28,7 @@ import {
 import { sanitizeCounterErrorText } from '@/lib/bff/counter-error-copy';
 import {
   COUNTER_INTAKE_ERROR_MESSAGES,
+  buildCounterAppointmentMutationErrorResponse,
   buildCounterIntakeErrorResponse,
   mapCounterIntakeErrorEnvelope,
 } from '@/lib/bff/counter-intake-errors';
@@ -36,6 +37,7 @@ import {
   backendErrorEnvelopeSchema,
   buildBffErrorResponse,
   parseBackendSuccessEnvelope,
+  type MapBackendErrorInput,
 } from '@/lib/bff/envelope';
 import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import {
@@ -68,7 +70,12 @@ export interface CounterRouteContext {
   params: Promise<{ id: string }>;
 }
 
-function buildIntakeProxyFailureResponse(failure: ProxyCounterFailure): NextResponse {
+type CounterErrorResponseBuilder = (input: MapBackendErrorInput) => NextResponse;
+
+function buildIntakeProxyFailureResponse(
+  failure: ProxyCounterFailure,
+  buildErrorResponse: CounterErrorResponseBuilder = buildCounterIntakeErrorResponse
+): NextResponse {
   if (failure.configError) {
     return buildBffErrorResponse(
       500,
@@ -83,7 +90,7 @@ function buildIntakeProxyFailureResponse(failure: ProxyCounterFailure): NextResp
       'Không thể kết nối tới máy chủ. Vui lòng thử lại sau.'
     );
   }
-  return buildCounterIntakeErrorResponse({
+  return buildErrorResponse({
     upstreamStatus: failure.status,
     payload: failure.payload,
     retryAfterHeader: failure.retryAfterHeader,
@@ -651,7 +658,7 @@ export async function handleCounterAppointmentCancelRequest(
     },
   });
   if (!result.ok) {
-    return buildIntakeProxyFailureResponse(result);
+    return buildIntakeProxyFailureResponse(result, buildCounterAppointmentMutationErrorResponse);
   }
 
   const envelope = parseBackendSuccessEnvelope(result.payload);
@@ -703,7 +710,7 @@ export async function handleCounterAppointmentRescheduleRequest(
     },
   });
   if (!result.ok) {
-    return buildIntakeProxyFailureResponse(result);
+    return buildIntakeProxyFailureResponse(result, buildCounterAppointmentMutationErrorResponse);
   }
 
   const envelope = parseBackendSuccessEnvelope(result.payload);
