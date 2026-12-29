@@ -6,7 +6,7 @@ import {
   type MappedBackendError,
 } from '@/lib/bff/envelope';
 
-const BOOKING_DOMAIN_ERROR_CATALOG: Record<string, { status: number; message: string }> = {
+export const BOOKING_DOMAIN_ERROR_CATALOG: Record<string, { status: number; message: string }> = {
   APPT_001: {
     status: 404,
     message: 'Không tìm thấy lịch hẹn phù hợp. Vui lòng kiểm tra lại mã lịch hẹn và số điện thoại.',
