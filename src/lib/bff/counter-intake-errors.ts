@@ -1,5 +1,6 @@
 import type { NextResponse } from 'next/server';
 
+import { BOOKING_DOMAIN_ERROR_CATALOG } from '@/features/booking/booking-bff-errors';
 import type { MapBackendErrorInput, MappedBackendError } from '@/lib/bff/envelope';
 
 import {
@@ -7,6 +8,10 @@ import {
   mapCounterDomainErrorEnvelope,
   type BuildCounterDomainErrorOptions,
 } from './counter-domain-errors';
+
+const BOOKING_DOMAIN_ERROR_MESSAGES: Record<string, string> = Object.fromEntries(
+  Object.entries(BOOKING_DOMAIN_ERROR_CATALOG).map(([code, entry]) => [code, entry.message])
+);
 
 /**
  * Plain Vietnamese recovery copy for Counter Staff desk intake, Appointment
@@ -55,11 +60,55 @@ export type BuildCounterIntakeErrorOptions = BuildCounterDomainErrorOptions;
 
 /**
  * Builds the BFF JSON error response for Counter intake and Appointment
- * lookup mutations.
+ * check-in mutations.
  */
 export function buildCounterIntakeErrorResponse(
   input: MapBackendErrorInput,
   options: BuildCounterIntakeErrorOptions = {}
 ): NextResponse {
   return buildCounterDomainErrorResponse(input, COUNTER_INTAKE_ERROR_MESSAGES, options);
+}
+
+/**
+ * Plain Vietnamese recovery copy for Counter Staff Appointment cancel and
+ * reschedule mutations. Falls back to `BOOKING_DOMAIN_ERROR_CATALOG` for shared
+ * domain codes (such as `APPT_013` and `APPT_017`) while overriding
+ * Customer-facing codes with Counter Staff-appropriate copy.
+ */
+export const COUNTER_APPOINTMENT_MUTATION_ERROR_MESSAGES: Record<string, string> = {
+  ...BOOKING_DOMAIN_ERROR_MESSAGES,
+  APPT_001: 'Không tìm thấy lịch hẹn phù hợp. Vui lòng làm mới danh sách lịch hẹn và thử lại.',
+  APPT_002:
+    'Khung giờ đã chọn hiện không còn chỗ trống hoặc đang được giữ chỗ. Vui lòng chọn khung giờ trống khác.',
+  CAL_013: 'Khung giờ đã chọn không còn khả dụng. Vui lòng chọn khung giờ trống khác.',
+  CAL_014:
+    'Khung giờ đã chọn hiện không còn chỗ trống hoặc đang được giữ chỗ. Vui lòng chọn khung giờ trống khác.',
+  APPT_003:
+    'Ngày hẹn nằm ngoài phạm vi mở lịch của cơ sở. Vui lòng chọn khung giờ trong phạm vi lịch mở.',
+  APPT_007: 'Lịch hẹn đã quá thời hạn hủy hoặc đổi theo quy định của cơ sở nên không thể thay đổi.',
+};
+
+/**
+ * Maps a failed Counter Staff Appointment cancel or reschedule backend call
+ * into a plain Vietnamese recovery envelope.
+ */
+export function mapCounterAppointmentMutationErrorEnvelope(
+  input: MapBackendErrorInput
+): MappedBackendError {
+  return mapCounterDomainErrorEnvelope(input, COUNTER_APPOINTMENT_MUTATION_ERROR_MESSAGES);
+}
+
+/**
+ * Builds the BFF JSON error response for Counter Staff Appointment cancel and
+ * reschedule mutations.
+ */
+export function buildCounterAppointmentMutationErrorResponse(
+  input: MapBackendErrorInput,
+  options: BuildCounterIntakeErrorOptions = {}
+): NextResponse {
+  return buildCounterDomainErrorResponse(
+    input,
+    COUNTER_APPOINTMENT_MUTATION_ERROR_MESSAGES,
+    options
+  );
 }
