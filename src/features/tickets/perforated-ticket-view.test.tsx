@@ -693,4 +693,59 @@ describe('PerforatedTicketView', () => {
     expect(middleClasses).not.toContain('border-x');
     expect(middleClasses).not.toContain('px-1');
   });
+
+  it('clears the 2000ms copy reset timer on unmount and replaces prior timers on rapid clicks', async () => {
+    jest.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const clearTimeoutSpy = jest.spyOn(window, 'clearTimeout');
+
+    try {
+      const harness = createMockEventSourceHarness();
+      const { unmount } = render(
+        <LiveAnnouncerProvider>
+          <PerforatedTicketView
+            tenantSlug="clinic-sai-gon"
+            tenantName="Phòng khám Sài Gòn"
+            initialTicket={makeTicket({ status: 'WAITING', approachingTurnAlert: false })}
+            eventSourceFactory={harness.factory}
+          />
+        </LiveAnnouncerProvider>
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Sao chép liên kết' }));
+      expect(await screen.findByRole('button', { name: 'Đã sao chép' })).toBeInTheDocument();
+
+      // Advance 1500ms and click again: the prior timer should be cleared so copied stays true past 2000ms from click #1.
+      act(() => {
+        jest.advanceTimersByTime(1_500);
+      });
+      const clearCallsBeforeSecondClick = clearTimeoutSpy.mock.calls.length;
+      await user.click(screen.getByRole('button', { name: 'Đã sao chép' }));
+      await waitFor(() => {
+        expect(clearTimeoutSpy.mock.calls.length).toBeGreaterThan(clearCallsBeforeSecondClick);
+      });
+
+      act(() => {
+        jest.advanceTimersByTime(1_000);
+      });
+      expect(screen.getByRole('button', { name: 'Đã sao chép' })).toBeInTheDocument();
+
+      // Unmounting while the 2000ms copy reset timer is pending clears the timeout cleanly.
+      const clearCallsBeforeUnmount = clearTimeoutSpy.mock.calls.length;
+      unmount();
+      expect(clearTimeoutSpy.mock.calls.length).toBeGreaterThan(clearCallsBeforeUnmount);
+
+      act(() => {
+        jest.advanceTimersByTime(2_000);
+      });
+    } finally {
+      clearTimeoutSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
 });
