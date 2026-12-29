@@ -1,8 +1,11 @@
 /** @jest-environment node */
 
 import {
+  COUNTER_APPOINTMENT_MUTATION_ERROR_MESSAGES,
   COUNTER_INTAKE_ERROR_MESSAGES,
+  buildCounterAppointmentMutationErrorResponse,
   buildCounterIntakeErrorResponse,
+  mapCounterAppointmentMutationErrorEnvelope,
   mapCounterIntakeErrorEnvelope,
 } from './counter-intake-errors';
 
@@ -128,6 +131,85 @@ describe('counter-intake-errors', () => {
       success: false,
       errorCode: 'SYS_002',
       data: { customerPhone: 'Sai số' },
+    });
+  });
+
+  describe('counter appointment mutation errors', () => {
+    it.each([
+      ['APPT_001', 404, 'làm mới danh sách lịch hẹn'],
+      ['APPT_002', 409, 'chọn khung giờ trống khác'],
+      ['APPT_003', 400, 'phạm vi mở lịch của cơ sở'],
+      ['APPT_007', 400, 'không thể thay đổi'],
+      ['APPT_013', 400, 'không ở trạng thái cho phép thay đổi'],
+      ['APPT_017', 400, 'Điểm phục vụ'],
+      ['CAL_013', 404, 'không còn khả dụng'],
+      ['CAL_014', 409, 'chọn khung giờ trống khác'],
+    ] as const)(
+      'maps %s to Counter Staff-appropriate Vietnamese copy without leaking Customer copy or raw codes',
+      (errorCode, upstreamStatus, expectedFragment) => {
+        const mapped = mapCounterAppointmentMutationErrorEnvelope({
+          upstreamStatus,
+          payload: backendError(errorCode, `Raw backend message for ${errorCode}`),
+        });
+
+        expect(mapped.status).toBe(upstreamStatus);
+        expect(mapped.errorCode).toBe(errorCode);
+        expect(mapped.message).toBe(COUNTER_APPOINTMENT_MUTATION_ERROR_MESSAGES[errorCode]);
+        expect(mapped.message).toContain(expectedFragment);
+        expect(mapped.message).not.toContain(errorCode);
+        expect(mapped.message).not.toMatch(/\b[A-Z][A-Z0-9]*_\d{3}\b/);
+        expect(mapped.message).not.toContain('liền kề bên dưới');
+        expect(mapped.message).not.toContain('liên hệ trực tiếp cơ sở');
+        expect(mapped.message).not.toContain('mã lịch hẹn và số điện thoại');
+        expect(mapped.message).not.toContain('check-in');
+      }
+    );
+
+    it('keeps check-in APPT_013 copy unchanged while mutation APPT_013 uses action-neutral copy', () => {
+      const checkInMapped = mapCounterIntakeErrorEnvelope({
+        upstreamStatus: 400,
+        payload: backendError('APPT_013', 'Not confirmed'),
+      });
+      const mutationMapped = mapCounterAppointmentMutationErrorEnvelope({
+        upstreamStatus: 400,
+        payload: backendError('APPT_013', 'Not confirmed'),
+      });
+
+      expect(checkInMapped.message).toContain('cho phép check-in');
+      expect(mutationMapped.message).toContain('cho phép thay đổi');
+      expect(mutationMapped.message).not.toContain('check-in');
+    });
+
+    it('builds mutation error responses preserving Cache-Control, Retry-After, SYS_002 fields, and Service Point copy', async () => {
+      const validationResponse = buildCounterAppointmentMutationErrorResponse({
+        upstreamStatus: 400,
+        payload: backendError('SYS_002', 'Chuyên viên không hợp lệ', {
+          newSlotId: 'Chuyên viên không khả dụng',
+        }),
+      });
+
+      expect(validationResponse.status).toBe(400);
+      expect(validationResponse.headers.get('cache-control')).toBe('no-store');
+      await expect(validationResponse.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'SYS_002',
+        data: { newSlotId: 'Điểm phục vụ không khả dụng' },
+      });
+
+      const rateLimitResponse = buildCounterAppointmentMutationErrorResponse({
+        upstreamStatus: 429,
+        payload: backendError('APPT_002', 'Raw APPT_002 message'),
+        retryAfterHeader: '12',
+      });
+
+      expect(rateLimitResponse.status).toBe(429);
+      expect(rateLimitResponse.headers.get('cache-control')).toBe('no-store');
+      expect(rateLimitResponse.headers.get('retry-after')).toBe('12');
+      await expect(rateLimitResponse.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'APPT_002',
+        message: COUNTER_APPOINTMENT_MUTATION_ERROR_MESSAGES.APPT_002,
+      });
     });
   });
 });
