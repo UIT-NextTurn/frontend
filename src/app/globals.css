@@ -107,6 +107,19 @@
   --shadow-nt-popover: 0 8px 20px -4px rgba(19, 34, 29, 0.1), 0 0 0 1px #d4dcd8;
   --shadow-nt-modal: 0 24px 48px -12px rgba(19, 34, 29, 0.18), 0 0 0 1px #d4dcd8;
   --shadow-nt-skip-link-focus: 0 0 0 6px var(--nt-surface), var(--shadow-nt-modal);
+
+  /* Calling emphasis pulse (GPU-composited opacity on ::after ring) */
+  --animate-nt-calling-pulse: nt-calling-pulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+
+  @keyframes nt-calling-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
 }
 
 @theme inline {
@@ -232,7 +245,9 @@ body {
     print-color-adjust: exact;
   }
 
-  * {
+  *,
+  *::before,
+  *::after {
     box-shadow: none !important;
   }
 

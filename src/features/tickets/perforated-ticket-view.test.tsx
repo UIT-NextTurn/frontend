@@ -604,14 +604,17 @@ describe('PerforatedTicketView', () => {
 
       const statusBanner = document.querySelector('[data-ticket-status-banner="CALLING"]');
       expect(statusBanner).toHaveAttribute('data-pulse-active', 'true');
-      expect(statusBanner?.className).toContain('animate-pulse');
-      expect(statusBanner?.className).toContain('motion-reduce:animate-none');
+      expect(statusBanner?.className).toContain('relative');
+      expect(statusBanner?.className).toContain('after:animate-nt-calling-pulse');
+      expect(statusBanner?.className).toContain('motion-reduce:after:animate-none');
+      expect(statusBanner?.className).not.toContain('animate-pulse');
 
       // Manual pause control stops pulse immediately
       const pausePulseBtn = screen.getByRole('button', { name: 'Dừng nhấp nháy' });
       expect(pausePulseBtn).toHaveAttribute('aria-pressed', 'false');
       await user.click(pausePulseBtn);
       expect(statusBanner).toHaveAttribute('data-pulse-active', 'false');
+      expect(statusBanner?.className).not.toContain('after:animate-nt-calling-pulse');
       expect(statusBanner?.className).not.toContain('animate-pulse');
 
       // Re-enabling starts pulse, then 5-second timer stops it automatically

@@ -63,7 +63,7 @@ function LobbyTicketCard({ ticket, column, highlightKind }: LobbyCardProps) {
       className={cn(
         'relative flex h-full min-h-0 items-center justify-between gap-4 rounded-nt-pane bg-nt-lobby-panel px-[clamp(1rem,2vw,2rem)] py-[clamp(0.75rem,1.4vw,1.5rem)] transition-colors duration-150',
         highlightKind
-          ? 'border-[3px] border-nt-lobby-call-beacon shadow-nt-calling animate-pulse motion-reduce:animate-none'
+          ? 'border-[3px] border-nt-lobby-call-beacon shadow-nt-calling after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-2 after:ring-nt-amber-border after:shadow-nt-calling after:animate-nt-calling-pulse motion-reduce:after:animate-none'
           : 'border border-nt-lobby-divider'
       )}
     >
