@@ -37,6 +37,7 @@ import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
 import type { PaginatedResult } from '@/lib/bff/pagination';
 import { cn } from '@/lib/utils';
 
@@ -106,7 +107,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
   });
 
   const servicePointsQuery = useQuery({
-    queryKey: ['tenant-service-points-for-schedule', tenantSlug],
+    queryKey: tenantAdminQueryKeys.servicePointsForSchedule(tenantSlug),
     queryFn: async () => {
       const response = await fetch('/api/tenant/staff?role=SERVICE_POINT&size=100&page=1', {
         cache: 'no-store',
@@ -119,7 +120,7 @@ export function ShiftScheduleScreen({ tenantSlug, initialTodayIso }: ShiftSchedu
   });
 
   const servicesQuery = useQuery({
-    queryKey: ['tenant-services-for-schedule', tenantSlug],
+    queryKey: tenantAdminQueryKeys.servicesForSchedule(tenantSlug),
     queryFn: async () => {
       const response = await fetch('/api/tenant/services?size=100&page=1', {
         cache: 'no-store',

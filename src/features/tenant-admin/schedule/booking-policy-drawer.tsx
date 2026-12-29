@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { FormPaneSkeleton } from '@/components/ui/skeleton';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
+import { discoveryQueryKeys } from '@/features/discovery/use-service-discovery';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TenantQueryErrorAlert } from '@/features/tenant-admin/components/tenant-query-error-alert';
 import {
@@ -24,6 +25,7 @@ import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
 import { formatBackendTimestamp } from '@/lib/bff/timestamp';
 
 export interface BookingPolicyDrawerProps {
@@ -42,7 +44,7 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
   const [policySavedNotice, setPolicySavedNotice] = useState<string | null>(null);
 
   const policyQuery = useQuery({
-    queryKey: ['tenant-calendar-settings', tenantSlug],
+    queryKey: tenantAdminQueryKeys.calendarSettings(tenantSlug),
     enabled: open,
     queryFn: async () => {
       const response = await fetch('/api/tenant/calendar/settings', { cache: 'no-store' });
@@ -94,15 +96,21 @@ export function BookingPolicyDrawer({ tenantSlug, open, onClose }: BookingPolicy
       );
     },
     onSuccess: async (updated) => {
-      queryClient.setQueryData(['tenant-calendar-settings', tenantSlug], updated);
+      queryClient.setQueryData(tenantAdminQueryKeys.calendarSettings(tenantSlug), updated);
       policyForm.reset({
         minLeadTimeHours: updated.minLeadTimeHours,
         maxAdvanceBookingDays: updated.maxAdvanceBookingDays,
         cancellationDeadlineHours: updated.cancellationDeadlineHours,
         servicePointSelectionMode: updated.servicePointSelectionMode,
       });
-      await queryClient.invalidateQueries({ queryKey: ['calendar-settings'] });
-      await queryClient.invalidateQueries({ queryKey: ['public-calendar-settings'] });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: tenantAdminQueryKeys.calendarSettings(tenantSlug),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: discoveryQueryKeys.bookingPolicy(tenantSlug),
+        }),
+      ]);
       setPolicyError(null);
       setPolicySavedNotice('Đã lưu chính sách đặt hẹn thành công.');
     },

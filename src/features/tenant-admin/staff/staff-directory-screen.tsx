@@ -48,6 +48,7 @@ import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
 import type { PaginatedResult } from '@/lib/bff/pagination';
 import { STAFF_SORT_CONFIG } from '@/lib/bff/sort';
 
@@ -95,7 +96,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
   });
 
   const staffQuery = useQuery({
-    queryKey: ['tenant-staff', tenantSlug, queryParams],
+    queryKey: tenantAdminQueryKeys.staffDirectory(tenantSlug, queryParams),
     queryFn: async () => {
       const response = await fetch(`/api/tenant/staff?${queryParams}`, { cache: 'no-store' });
       return parseTenantAdminResponse<PaginatedResult<StaffItem>>(response);
@@ -118,7 +119,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
   const [assignError, setAssignError] = useState<string | null>(null);
 
   const activeServicesQuery = useQuery({
-    queryKey: ['tenant-active-services-for-assignment', tenantSlug],
+    queryKey: tenantAdminQueryKeys.activeServicesForAssignment(tenantSlug),
     enabled: assigningStaff !== null,
     queryFn: async () => {
       const response = await fetch('/api/tenant/services?status=ACTIVE&size=100&page=1', {
@@ -220,7 +221,9 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       return parseTenantAdminResponse<StaffItem>(response);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['tenant-staff', tenantSlug] });
+      await queryClient.invalidateQueries({
+        queryKey: tenantAdminQueryKeys.staffPrefix(tenantSlug),
+      });
       setDrawerOpen(false);
       setEditingStaff(null);
       setDrawerError(null);
@@ -255,7 +258,9 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       await parseTenantAdminResponse<unknown>(response);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['tenant-staff', tenantSlug] });
+      await queryClient.invalidateQueries({
+        queryKey: tenantAdminQueryKeys.staffPrefix(tenantSlug),
+      });
       setDeletingStaff(null);
       setDeleteError(null);
     },
@@ -279,7 +284,9 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
       return parseTenantAdminResponse<StaffItem>(response);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['tenant-staff', tenantSlug] });
+      await queryClient.invalidateQueries({
+        queryKey: tenantAdminQueryKeys.staffPrefix(tenantSlug),
+      });
       setAssigningStaff(null);
       setAssignError(null);
     },

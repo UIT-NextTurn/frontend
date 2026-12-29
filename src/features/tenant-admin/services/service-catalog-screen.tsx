@@ -23,6 +23,7 @@ import { QueryErrorBanner } from '@/components/ui/query-error-banner';
 import { Select } from '@/components/ui/select';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { useFormValidationAnnouncement } from '@/components/ui/use-form-validation-announcement';
+import { discoveryQueryKeys } from '@/features/discovery/use-service-discovery';
 import { SlideOverDrawer } from '@/features/tenant-admin/components/slide-over-drawer';
 import { TablePagination } from '@/features/tenant-admin/components/table-pagination';
 import { TenantStatusBadge } from '@/features/tenant-admin/components/tenant-status-badge';
@@ -41,6 +42,7 @@ import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
 import type { PaginatedResult } from '@/lib/bff/pagination';
 import { SERVICE_SORT_CONFIG } from '@/lib/bff/sort';
 import { formatVnd } from '@/lib/format/vnd';
@@ -82,7 +84,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
   });
 
   const servicesQuery = useQuery({
-    queryKey: ['tenant-services', tenantSlug, queryParams],
+    queryKey: tenantAdminQueryKeys.servicesCatalog(tenantSlug, queryParams),
     queryFn: async () => {
       const response = await fetch(`/api/tenant/services?${queryParams}`, {
         cache: 'no-store',
@@ -179,7 +181,14 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
       return parseTenantAdminResponse<ServiceItem>(response);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['tenant-services', tenantSlug] });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: tenantAdminQueryKeys.servicesPrefix(tenantSlug),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: discoveryQueryKeys.services(tenantSlug),
+        }),
+      ]);
       closeDrawer();
     },
     onError: (error) => {
@@ -211,7 +220,14 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
       await parseTenantAdminResponse<unknown>(response);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['tenant-services', tenantSlug] });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: tenantAdminQueryKeys.servicesPrefix(tenantSlug),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: discoveryQueryKeys.services(tenantSlug),
+        }),
+      ]);
       setDeletingService(null);
       setDeleteError(null);
     },

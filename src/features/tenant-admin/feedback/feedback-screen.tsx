@@ -13,6 +13,7 @@ import {
   readQueryErrorMessage,
 } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
 import { clampPage, type PageSize, type PaginatedResult } from '@/lib/bff/pagination';
 import {
   parseAsIsoDateString,
@@ -68,13 +69,13 @@ export function TenantFeedbackScreen({ tenantSlug }: TenantFeedbackScreenProps) 
   const canQuery = dateError === null;
 
   const servicesQuery = useQuery({
-    queryKey: ['tenant-feedback-service-options', tenantSlug],
+    queryKey: tenantAdminQueryKeys.feedbackServiceOptions(tenantSlug),
     queryFn: () => fetchAllPaginatedOptions<ServiceItem>('/api/tenant/services'),
     retry: false,
   });
 
   const providersQuery = useQuery({
-    queryKey: ['tenant-feedback-provider-options', tenantSlug],
+    queryKey: tenantAdminQueryKeys.feedbackProviderOptions(tenantSlug),
     queryFn: () =>
       fetchAllPaginatedOptions<StaffItem>('/api/tenant/staff', { role: 'SERVICE_POINT' }),
     retry: false,

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { fetchBookingPolicy, fetchPublicServices } from './discovery-api';
 
-const discoveryQueryKeys = {
+export const discoveryQueryKeys = {
   services: (tenantSlug: string) => ['tenant-discovery', tenantSlug, 'services'] as const,
   bookingPolicy: (tenantSlug: string) =>
     ['tenant-discovery', tenantSlug, 'booking-policy'] as const,
