@@ -110,8 +110,8 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
+  --font-sans: var(--font-be-vietnam-pro);
+  --font-mono: var(--font-jetbrains-mono);
 
   /* Raw-referenced static tokens */
   --color-nt-surface: var(--nt-surface);
