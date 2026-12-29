@@ -23,6 +23,7 @@ import {
   verifyDelegatedBookingOtp,
 } from '@/features/booking/booking-client';
 import { BookingDatePicker } from '@/features/booking/booking-date-picker';
+import { isSlotConflictError } from '@/features/booking/booking-error-guards';
 import type {
   ServicePointDirectoryData,
   ServicePointDirectoryItem,
@@ -397,7 +398,7 @@ function RescheduleSlotPickerContent({
         return;
       }
 
-      if (error.status === 409 || error.errorCode === 'APPT_002' || error.errorCode === 'CAL_014') {
+      if (isSlotConflictError(error)) {
         setSelectedSlot(null);
         setConflictMessage(error.message);
         void slotsQuery.refetch();

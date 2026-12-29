@@ -695,4 +695,47 @@ describe('RescheduleSlotPicker', () => {
     expect(screen.getByRole('button', { name: /12\/01/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /14\/01/ })).toBeDisabled();
   });
+
+  it('clears the selected slot and refetches Time Slots on 404 CAL_013', async () => {
+    const user = userEvent.setup();
+    const onRescheduled = jest.fn();
+    mockFetchDirectory.mockResolvedValueOnce(baseDirectory);
+    mockFetchSlots.mockResolvedValueOnce(slotsDay13).mockResolvedValueOnce([
+      {
+        ...slotsDay13[0],
+        id: 'slot-lan-1100',
+        slotStart: '11:00:00',
+        slotEnd: '11:30:00',
+      },
+    ]);
+    mockReschedule.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 404,
+        errorCode: 'CAL_013',
+        message: 'Khung giờ này không còn khả dụng. Vui lòng chọn khung giờ khác.',
+      })
+    );
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment()}
+        onClose={jest.fn()}
+        onRescheduled={onRescheduled}
+      />
+    );
+
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/ }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
+
+    expect(
+      await screen.findByText('Khung giờ này không còn khả dụng. Vui lòng chọn khung giờ khác.')
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /11:00 - 11:30/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /09:00 - 09:30/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác nhận đổi lịch' })).toBeDisabled();
+    expect(mockFetchSlots).toHaveBeenCalledTimes(2);
+    expect(onRescheduled).not.toHaveBeenCalled();
+  });
 });

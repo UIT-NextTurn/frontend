@@ -15,6 +15,10 @@ export const BOOKING_DOMAIN_ERROR_CATALOG: Record<string, { status: number; mess
     status: 409,
     message: 'Khung giờ này vừa được giữ chỗ bởi khách khác. Chọn khung giờ liền kề bên dưới.',
   },
+  CAL_013: {
+    status: 404,
+    message: 'Khung giờ này không còn khả dụng. Vui lòng chọn khung giờ khác.',
+  },
   CAL_014: {
     status: 409,
     message: 'Khung giờ này vừa được giữ chỗ bởi khách khác. Chọn khung giờ liền kề bên dưới.',

@@ -12,6 +12,7 @@ import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip } from '@/components/ui/tooltip';
+import { isSlotConflictError } from '@/features/booking/booking-error-guards';
 import type { TimeSlot } from '@/features/booking/booking.schema';
 import { toTenantWorkDate } from '@/lib/bff/server-clock';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,7 @@ import {
   resolveAppointmentCheckInBlockReason,
 } from './counter-intake-view';
 import { resolveCounterErrorMessage } from './counter-queue-view';
+import { CounterApiError } from './counter-request';
 import type { CounterAppointment } from './counter-snapshot.schema';
 
 const counterAppointmentLookupQueryKeys = {
@@ -258,6 +260,10 @@ export function CounterAppointmentLookupList({
         message: `Đã đổi khung giờ lịch hẹn ${appointment.appointmentCode}.`,
       });
     } catch (caught) {
+      if (caught instanceof CounterApiError && isSlotConflictError(caught)) {
+        setSelectedSlotId('');
+        void rescheduleSlotsQuery.refetch({ cancelRefetch: true });
+      }
       setRowFeedback({
         appointmentId: appointment.id,
         kind: 'error',

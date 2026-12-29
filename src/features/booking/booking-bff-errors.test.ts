@@ -10,6 +10,7 @@ describe('booking-bff-errors', () => {
     ['APPT_001', 404, 'không tìm thấy'],
     ['APPT_009', 404, 'không còn khung giờ'],
     ['APPT_002', 409, 'giữ chỗ bởi khách khác'],
+    ['CAL_013', 404, 'không còn khả dụng'],
     ['CAL_014', 409, 'giữ chỗ bởi khách khác'],
     ['APPT_003', 400, 'ngoài phạm vi'],
     ['APPT_007', 400, 'quá thời hạn'],

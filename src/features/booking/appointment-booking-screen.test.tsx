@@ -1510,4 +1510,130 @@ describe('AppointmentBookingScreen', () => {
     expect(thumb).toHaveClass('bg-nt-tenant-brand-contrast');
     expect(thumb).not.toHaveClass('bg-nt-customer-card', 'bg-nt-ink-muted');
   });
+
+  it('refetches Time Slots and shows alternatives on 404 CAL_013 when holding a deleted slot', async () => {
+    const user = userEvent.setup();
+
+    mockFetchSlots.mockResolvedValueOnce(sampleSlots).mockResolvedValueOnce([sampleSlots[1]]);
+    mockHoldSlot.mockRejectedValueOnce(
+      new BookingApiError({
+        status: 404,
+        errorCode: 'CAL_013',
+        message: 'Khung giờ này không còn khả dụng. Vui lòng chọn khung giờ khác.',
+      })
+    );
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    const conflictAlert = await screen.findByRole('alert');
+    expect(conflictAlert).toHaveTextContent(
+      'Khung giờ này không còn khả dụng. Vui lòng chọn khung giờ khác.'
+    );
+    expect(mockFetchSlots).toHaveBeenCalledTimes(2);
+    expect(
+      within(conflictAlert).getByRole('button', { name: /10:00 - 10:30/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /09:00 - 09:30/i })).not.toBeInTheDocument();
+  });
+
+  it('preserves activeHold on Step 3 with an inline error when 409 APPT_008 is returned on submit', async () => {
+    const user = userEvent.setup();
+
+    mockHoldSlot.mockResolvedValueOnce({
+      slotId: 'slot-1',
+      holdingToken: 'hold-tok-appt008',
+      holdingExpiresAt: '2027-12-12 09:20:00',
+      status: 'HOLDING',
+    });
+    mockCreateAppointment.mockRejectedValueOnce(
+      new BookingApiError({
+        status: 409,
+        errorCode: 'APPT_008',
+        message: 'Số điện thoại này đã có lịch hẹn cho khung giờ này.',
+      })
+    );
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    await user.type(await screen.findByLabelText('Họ và tên'), 'Nguyễn Văn An');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt hẹn' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Số điện thoại này đã có lịch hẹn cho khung giờ này.'
+    );
+    // Remains on Step 3 with active hold intact and does not refetch slots as a slot conflict
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Thông tin liên hệ' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('timer')).toBeInTheDocument();
+    expect(screen.getByText(/Giữ chỗ còn/i)).toBeInTheDocument();
+    expect(mockFetchSlots).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['CAL_013', 404, 'Khung giờ này không còn khả dụng. Vui lòng chọn khung giờ khác.'],
+    ['CAL_015', 400, 'Phiên giữ chỗ không còn hợp lệ. Vui lòng chọn lại khung giờ để tiếp tục.'],
+    ['CAL_016', 400, 'Thời gian giữ chỗ đã hết hạn. Vui lòng chọn lại khung giờ để tiếp tục.'],
+    ['APPT_010', 400, 'Thời gian giữ chỗ đã hết hạn. Vui lòng chọn lại khung giờ để tiếp tục.'],
+    ['APPT_011', 400, 'Phiên giữ chỗ không còn hợp lệ. Vui lòng chọn lại khung giờ để tiếp tục.'],
+  ])(
+    'recovers cleanly to Step 2 and refetches slots when releasing hold fails with %s',
+    async (errorCode, status, message) => {
+      const user = userEvent.setup();
+
+      mockHoldSlot.mockResolvedValueOnce({
+        slotId: 'slot-1',
+        holdingToken: `hold-tok-${errorCode}`,
+        holdingExpiresAt: '2027-12-12 09:20:00',
+        status: 'HOLDING',
+      });
+      mockReleaseSlot.mockRejectedValueOnce(
+        new BookingApiError({
+          status,
+          errorCode,
+          message,
+        })
+      );
+
+      renderWithQuery(
+        <AppointmentBookingScreen
+          tenantSlug="pk-alpha"
+          tenantName="Phòng khám Alpha"
+          initialServiceId="svc-1"
+        />
+      );
+
+      await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+      await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+      expect(await screen.findByLabelText('Họ và tên')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Hủy giữ chỗ' }));
+
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' })
+      ).toBeInTheDocument();
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      await waitFor(() => {
+        expect(mockFetchSlots).toHaveBeenCalledTimes(2);
+      });
+    }
+  );
 });
