@@ -350,9 +350,11 @@ describe('LobbyDisplayBoard', () => {
         'boot-1:20'
       );
     });
-    expect(
-      document.querySelector('[data-ticket-code="A-002"]')?.getAttribute('data-highlight')
-    ).toBe('called');
+    const highlightedCard = document.querySelector('[data-ticket-code="A-002"]');
+    expect(highlightedCard?.getAttribute('data-highlight')).toBe('called');
+    expect(highlightedCard?.className).toContain('after:animate-nt-calling-pulse');
+    expect(highlightedCard?.className).toContain('motion-reduce:after:animate-none');
+    expect(highlightedCard?.className).not.toContain('animate-pulse');
 
     // Call 2 at t=1s (newest is A-003)
     await act(async () => {

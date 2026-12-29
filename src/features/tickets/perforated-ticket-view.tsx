@@ -331,9 +331,10 @@ export function PerforatedTicketView({
               data-ticket-status-banner={status}
               data-pulse-active={isPulsing ? 'true' : 'false'}
               className={cn(
-                'rounded-nt-pane border p-4',
+                'relative rounded-nt-pane border p-4',
                 status === 'CALLING' && 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink',
-                isPulsing && 'animate-pulse motion-reduce:animate-none',
+                isPulsing &&
+                  'after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-2 after:ring-nt-amber-border after:shadow-nt-calling after:animate-nt-calling-pulse motion-reduce:after:animate-none',
                 status === 'SERVING' &&
                   'border-nt-status-positive-border bg-nt-status-positive-wash text-nt-status-positive-ink',
                 status === 'WAITING' && 'border-nt-rule bg-nt-well text-nt-ink',
