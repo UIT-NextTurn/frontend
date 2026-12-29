@@ -1372,10 +1372,42 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
         { params: Promise.resolve({ id: 'apt-1' }) }
       );
       expect(response.status).toBe(400);
-      const body = (await response.json()) as { message: string };
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = (await response.json()) as { errorCode: string; message: string };
+      expect(body.errorCode).toBe('APPT_007');
+      expect(body.message).toContain('không thể thay đổi');
+      expect(body.message).not.toContain('liên hệ trực tiếp cơ sở');
       expect(body.message).not.toContain('APPT_007');
       expect(body.message.toLowerCase()).not.toContain('chuyên viên');
     });
+
+    it.each([
+      ['APPT_001', 404, 'làm mới danh sách lịch hẹn'],
+      ['APPT_013', 400, 'không ở trạng thái cho phép thay đổi'],
+    ] as const)(
+      'maps cancel upstream %s to Counter Staff mutation copy',
+      async (errorCode, status, expectedFragment) => {
+        jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValueOnce(backendError(errorCode, `Raw ${errorCode} message`, status));
+
+        const response = await postAppointmentCancel(
+          mutationRequest('/api/counter/appointments/apt-1/cancel', 'POST', {
+            cancellationReason: 'Khách yêu cầu hủy',
+          }),
+          { params: Promise.resolve({ id: 'apt-1' }) }
+        );
+
+        expect(response.status).toBe(status);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        const body = (await response.json()) as { errorCode: string; message: string };
+        expect(body.errorCode).toBe(errorCode);
+        expect(body.message).toContain(expectedFragment);
+        expect(body.message).not.toContain(errorCode);
+        expect(body.message).not.toContain('check-in');
+        expect(body.message).not.toContain('mã lịch hẹn và số điện thoại');
+      }
+    );
   });
 
   describe('PUT /api/counter/appointments/[id]/reschedule', () => {
@@ -1455,6 +1487,40 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
         newSlotId: 'slot-3',
       });
     });
+
+    it.each([
+      ['APPT_001', 404, 'làm mới danh sách lịch hẹn'],
+      ['APPT_002', 409, 'chọn khung giờ trống khác'],
+      ['APPT_003', 400, 'phạm vi mở lịch của cơ sở'],
+      ['APPT_007', 400, 'không thể thay đổi'],
+      ['APPT_013', 400, 'không ở trạng thái cho phép thay đổi'],
+      ['CAL_013', 404, 'không còn khả dụng'],
+      ['CAL_014', 409, 'chọn khung giờ trống khác'],
+    ] as const)(
+      'maps reschedule upstream %s to Counter Staff mutation copy',
+      async (errorCode, status, expectedFragment) => {
+        jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValueOnce(backendError(errorCode, `Raw ${errorCode} message`, status));
+
+        const response = await putAppointmentReschedule(
+          mutationRequest('/api/counter/appointments/apt-1/reschedule', 'PUT', {
+            newSlotId: 'slot-2',
+          }),
+          { params: Promise.resolve({ id: 'apt-1' }) }
+        );
+
+        expect(response.status).toBe(status);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        const body = (await response.json()) as { errorCode: string; message: string };
+        expect(body.errorCode).toBe(errorCode);
+        expect(body.message).toContain(expectedFragment);
+        expect(body.message).not.toContain(errorCode);
+        expect(body.message).not.toContain('liền kề bên dưới');
+        expect(body.message).not.toContain('liên hệ trực tiếp cơ sở');
+        expect(body.message).not.toContain('check-in');
+      }
+    );
 
     it('returns 502 on malformed responses and maps network failures', async () => {
       jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk({ id: 'apt-1' }));

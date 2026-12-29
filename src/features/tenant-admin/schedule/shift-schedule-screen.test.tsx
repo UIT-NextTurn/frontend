@@ -1007,9 +1007,7 @@ describe('ShiftScheduleScreen', () => {
     const repeatUntilInput = within(dialog).getByLabelText(
       'Lặp lại đến ngày (không bắt buộc, tối đa 90 ngày)'
     );
-    // Span 7 inclusive calendar days so selecting Monday ('T2') always matches at least one date
-    // regardless of the current day of the week.
-    await user.type(repeatUntilInput, addIsoDays(today, 6));
+    await user.type(repeatUntilInput, addIsoDays(today, 7));
     const mondayBtn = within(weekdayGroup).getByRole('button', { name: 'T2' });
     await user.click(mondayBtn);
     expect(mondayBtn).toHaveAttribute('aria-pressed', 'true');

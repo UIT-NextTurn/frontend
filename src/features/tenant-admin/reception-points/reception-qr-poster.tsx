@@ -185,7 +185,9 @@ function triggerBlobDownload(blob: Blob, fileName: string): void {
   anchor.click();
   document.body.removeChild(anchor);
   window.setTimeout(() => {
-    URL.revokeObjectURL(objectUrl);
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(objectUrl);
+    }
   }, 1000);
 }
 
