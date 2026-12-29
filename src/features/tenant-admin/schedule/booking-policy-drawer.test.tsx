@@ -4,13 +4,20 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
 import { LiveAnnouncerProvider } from '@/components/ui/live-announcer';
+import { discoveryQueryKeys } from '@/features/discovery/use-service-discovery';
 import { BookingPolicyDrawer } from '@/features/tenant-admin/schedule/booking-policy-drawer';
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
 
-function renderWithQueryClient(ui: ReactNode) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+function renderWithQueryClient(ui: ReactNode, queryClient?: QueryClient) {
+  const client =
+    queryClient ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+  return {
+    queryClient: client,
+    ...render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>),
+  };
 }
 
 describe('BookingPolicyDrawer', () => {
@@ -166,5 +173,80 @@ describe('BookingPolicyDrawer', () => {
     const errorId = maxDaysInput.getAttribute('aria-describedby');
     expect(errorId).toBeTruthy();
     expect(document.getElementById(errorId!)).not.toHaveAttribute('role');
+  });
+
+  it('updates calendar settings cache and invalidates tenant and public discovery booking policy keys on save', async () => {
+    const user = userEvent.setup();
+    const initialPolicy = {
+      minLeadTimeHours: 2,
+      maxAdvanceBookingDays: 30,
+      cancellationDeadlineHours: 12,
+      servicePointSelectionMode: 'OPTIONAL' as const,
+      updatedAt: '2026-12-20T09:00:00Z',
+    };
+    const updatedPolicy = {
+      minLeadTimeHours: 4,
+      maxAdvanceBookingDays: 60,
+      cancellationDeadlineHours: 24,
+      servicePointSelectionMode: 'NONE' as const,
+      updatedAt: '2026-12-21T10:00:00Z',
+    };
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/tenant/calendar/settings' && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify({ success: true, data: initialPolicy }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/calendar/settings' && init?.method === 'PUT') {
+        return new Response(JSON.stringify({ success: true, data: updatedPolicy }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, data: null }), { status: 200 });
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    queryClient.setQueryData(discoveryQueryKeys.bookingPolicy('pk-alpha'), initialPolicy);
+    queryClient.setQueryData(discoveryQueryKeys.bookingPolicy('pk-beta'), initialPolicy);
+    queryClient.setQueryData(tenantAdminQueryKeys.calendarSettings('pk-beta'), initialPolicy);
+
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+    renderWithQueryClient(
+      <BookingPolicyDrawer tenantSlug="pk-alpha" open onClose={jest.fn()} />,
+      queryClient
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Chính sách đặt hẹn' });
+    const leadTimeInput = await within(dialog).findByLabelText(/Thời gian đặt trước tối thiểu/i);
+    await user.clear(leadTimeInput);
+    await user.type(leadTimeInput, '4');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu chính sách' }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByText('Đã lưu chính sách đặt hẹn thành công.')).toBeInTheDocument();
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: tenantAdminQueryKeys.calendarSettings('pk-alpha'),
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: discoveryQueryKeys.bookingPolicy('pk-alpha'),
+    });
+    expect(
+      queryClient.getQueryState(discoveryQueryKeys.bookingPolicy('pk-alpha'))?.isInvalidated
+    ).toBe(true);
+    expect(
+      queryClient.getQueryState(discoveryQueryKeys.bookingPolicy('pk-beta'))?.isInvalidated
+    ).toBe(false);
+    expect(
+      queryClient.getQueryState(tenantAdminQueryKeys.calendarSettings('pk-beta'))?.isInvalidated
+    ).toBe(false);
   });
 });

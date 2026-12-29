@@ -40,6 +40,7 @@ import {
   parseTenantAdminResponse,
   TenantAdminApiError,
 } from '@/features/tenant-admin/tenant-admin-api';
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
 import type { PaginatedResult } from '@/lib/bff/pagination';
 import { type CopyFeedbackStatus, copyTextWithFallback } from '@/lib/clipboard';
 
@@ -86,7 +87,7 @@ export function ReceptionPointsScreen({ tenantSlug }: ReceptionPointsScreenProps
   });
 
   const activeServicesQuery = useQuery({
-    queryKey: ['tenant-active-services-for-reception', tenantSlug],
+    queryKey: tenantAdminQueryKeys.activeServicesForReception(tenantSlug),
     enabled: createOpen,
     queryFn: async () => {
       const response = await fetch('/api/tenant/services?status=ACTIVE&size=100&page=1', {

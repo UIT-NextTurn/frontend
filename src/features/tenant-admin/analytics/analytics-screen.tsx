@@ -42,6 +42,7 @@ import {
   type TenantFilterOption,
 } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
 import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.schema';
 import {
   DASHBOARD_PRESETS,
@@ -151,13 +152,13 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
   const [filters, setFilters] = useQueryStates(analyticsQueryParsers, NUQS_OPTIONS);
 
   const servicesQuery = useQuery({
-    queryKey: ['tenant-analytics-service-options', tenantSlug],
+    queryKey: tenantAdminQueryKeys.analyticsServiceOptions(tenantSlug),
     queryFn: () => fetchAllPaginatedOptions<ServiceItem>('/api/tenant/services'),
     retry: false,
   });
 
   const staffQuery = useQuery({
-    queryKey: ['tenant-analytics-staff-options', tenantSlug],
+    queryKey: tenantAdminQueryKeys.analyticsStaffOptions(tenantSlug),
     queryFn: () => fetchAllPaginatedOptions<StaffItem>('/api/tenant/staff'),
     retry: false,
   });

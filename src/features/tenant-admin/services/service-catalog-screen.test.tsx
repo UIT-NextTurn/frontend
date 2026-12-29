@@ -4,26 +4,35 @@ import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 
+import { discoveryQueryKeys } from '@/features/discovery/use-service-discovery';
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
+
 import { ServiceCatalogScreen } from './service-catalog-screen';
 
 function renderWithProviders(
   ui: ReactNode,
   searchParams = '',
-  onUrlUpdate?: (event: { queryString: string }) => void
+  onUrlUpdate?: (event: { queryString: string }) => void,
+  queryClient?: QueryClient
 ) {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-    },
-  });
+  const client =
+    queryClient ??
+    new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+      },
+    });
 
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
-        {ui}
-      </NuqsTestingAdapter>
-    </QueryClientProvider>
-  );
+  return {
+    queryClient: client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
+          {ui}
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    ),
+  };
 }
 
 describe('ServiceCatalogScreen', () => {
@@ -288,5 +297,115 @@ describe('ServiceCatalogScreen', () => {
 
     expect(await screen.findByText('Chưa có dịch vụ nào được tạo.')).toBeInTheDocument();
     expect(attempts).toBe(2);
+  });
+
+  it('invalidates all dependent tenant service caches and public discovery services on save and delete', async () => {
+    const user = userEvent.setup();
+    const createdService = {
+      id: 'svc-2',
+      serviceCode: 'SVC-002',
+      serviceName: 'Khám mắt',
+      standardDuration: 15,
+      price: 120000,
+      status: 'ACTIVE',
+    };
+
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/services?') && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify(sampleListResponse), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/services' && init?.method === 'POST') {
+        return new Response(JSON.stringify({ success: true, data: createdService }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/tenant/services/svc-1' && init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    const dependentKeys = [
+      tenantAdminQueryKeys.activeServicesForAssignment('pk-alpha'),
+      tenantAdminQueryKeys.servicesForSchedule('pk-alpha'),
+      tenantAdminQueryKeys.activeServicesForReception('pk-alpha'),
+      tenantAdminQueryKeys.analyticsServiceOptions('pk-alpha'),
+      tenantAdminQueryKeys.feedbackServiceOptions('pk-alpha'),
+      discoveryQueryKeys.services('pk-alpha'),
+    ];
+    const otherTenantKeys = [
+      tenantAdminQueryKeys.activeServicesForAssignment('pk-beta'),
+      discoveryQueryKeys.services('pk-beta'),
+    ];
+
+    const seedCaches = (client: QueryClient) => {
+      for (const key of [...dependentKeys, ...otherTenantKeys]) {
+        client.setQueryData(key, []);
+      }
+    };
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    seedCaches(queryClient);
+
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+    renderWithProviders(<ServiceCatalogScreen tenantSlug="pk-alpha" />, '', undefined, queryClient);
+    expect(await screen.findByText('SVC-001')).toBeInTheDocument();
+
+    // 1. Save (create) mutation invalidates servicesPrefix and discoveryQueryKeys.services.
+    await user.click(screen.getByRole('button', { name: 'Thêm dịch vụ' }));
+    await user.type(screen.getByLabelText('Tên dịch vụ'), 'Khám mắt');
+    await user.click(screen.getByRole('button', { name: 'Tạo dịch vụ' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Thêm dịch vụ mới' })).not.toBeInTheDocument();
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: tenantAdminQueryKeys.servicesPrefix('pk-alpha'),
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: discoveryQueryKeys.services('pk-alpha'),
+    });
+    for (const key of dependentKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+    for (const key of otherTenantKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    }
+
+    // 2. Re-seed fresh caches and verify delete mutation invalidates them as well.
+    invalidateSpy.mockClear();
+    seedCaches(queryClient);
+
+    await user.click(screen.getByRole('button', { name: 'Xóa Khám tổng quát' }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: tenantAdminQueryKeys.servicesPrefix('pk-alpha'),
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: discoveryQueryKeys.services('pk-alpha'),
+    });
+    for (const key of dependentKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+    for (const key of otherTenantKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    }
   });
 });

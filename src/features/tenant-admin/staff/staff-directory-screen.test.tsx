@@ -4,23 +4,31 @@ import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 
+import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
+
 import { StaffDirectoryScreen } from './staff-directory-screen';
 
 function renderWithProviders(
   ui: ReactNode,
   searchParams = '',
-  onUrlUpdate?: (event: { queryString: string }) => void
+  onUrlUpdate?: (event: { queryString: string }) => void,
+  queryClient?: QueryClient
 ) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
-        {ui}
-      </NuqsTestingAdapter>
-    </QueryClientProvider>
-  );
+  const client =
+    queryClient ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+  return {
+    queryClient: client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
+          {ui}
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    ),
+  };
 }
 
 describe('StaffDirectoryScreen', () => {
@@ -547,5 +555,141 @@ describe('StaffDirectoryScreen', () => {
 
     expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
     expect(attempts).toBe(2);
+  });
+
+  it('invalidates all dependent tenant staff and service point caches on save, assign, and delete', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith('/api/tenant/staff?') && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify(sampleStaffResponse), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/tenant/services?status=ACTIVE')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              items: [sampleStaffResponse.data.items[0].assignedServices[0]],
+              page: 1,
+              size: 100,
+              totalElements: 1,
+              totalPages: 1,
+              clamped: false,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url === '/api/tenant/staff/stf-1' && init?.method === 'PUT') {
+        return new Response(
+          JSON.stringify({ success: true, data: sampleStaffResponse.data.items[0] }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url === '/api/tenant/staff/stf-1/services' && init?.method === 'PUT') {
+        return new Response(
+          JSON.stringify({ success: true, data: sampleStaffResponse.data.items[0] }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url === '/api/tenant/staff/stf-1' && init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+
+    const dependentKeys = [
+      tenantAdminQueryKeys.servicePointsForSchedule('pk-alpha'),
+      tenantAdminQueryKeys.analyticsStaffOptions('pk-alpha'),
+      tenantAdminQueryKeys.feedbackProviderOptions('pk-alpha'),
+    ];
+    const otherTenantKeys = [
+      tenantAdminQueryKeys.servicePointsForSchedule('pk-beta'),
+      tenantAdminQueryKeys.analyticsStaffOptions('pk-beta'),
+    ];
+
+    const seedCaches = (client: QueryClient) => {
+      for (const key of [...dependentKeys, ...otherTenantKeys]) {
+        client.setQueryData(key, []);
+      }
+    };
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    seedCaches(queryClient);
+
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+    renderWithProviders(<StaffDirectoryScreen tenantSlug="pk-alpha" />, '', undefined, queryClient);
+    expect(await screen.findByText('Bác sĩ Lan')).toBeInTheDocument();
+
+    // 1. Save (edit) mutation invalidates staffPrefix.
+    await user.click(screen.getByRole('button', { name: 'Chỉnh sửa Bác sĩ Lan' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Chỉnh sửa nhân sự' })).not.toBeInTheDocument();
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: tenantAdminQueryKeys.staffPrefix('pk-alpha'),
+    });
+    for (const key of dependentKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+    for (const key of otherTenantKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    }
+
+    // 2. Assign mutation invalidates staffPrefix.
+    invalidateSpy.mockClear();
+    seedCaches(queryClient);
+
+    await user.click(screen.getByRole('button', { name: 'Phân công dịch vụ cho Bác sĩ Lan' }));
+    await screen.findByRole('checkbox');
+    await user.click(screen.getByRole('button', { name: 'Lưu phân công' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Phân công dịch vụ' })).not.toBeInTheDocument();
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: tenantAdminQueryKeys.staffPrefix('pk-alpha'),
+    });
+    for (const key of dependentKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+    for (const key of otherTenantKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    }
+
+    // 3. Delete mutation invalidates staffPrefix.
+    invalidateSpy.mockClear();
+    seedCaches(queryClient);
+
+    await user.click(screen.getByRole('button', { name: 'Xóa Bác sĩ Lan' }));
+    const confirmDialog = screen.getByRole('alertdialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Xác nhận xóa' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: tenantAdminQueryKeys.staffPrefix('pk-alpha'),
+    });
+    for (const key of dependentKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+    for (const key of otherTenantKeys) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    }
   });
 });
