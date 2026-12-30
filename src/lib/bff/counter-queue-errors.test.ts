@@ -68,6 +68,43 @@ describe('counter queue error mapping', () => {
     }
   );
 
+  it.each([
+    {
+      code: 'TICKET_001',
+      status: 404,
+      expectedFragment: 'Không tìm thấy phiếu thứ tự trong hàng đợi hiện tại',
+    },
+    {
+      code: 'TICKET_002',
+      status: 400,
+      expectedFragment: 'Trạng thái phiếu thứ tự đã thay đổi',
+    },
+    {
+      code: 'QUEUE_006',
+      status: 409,
+      expectedFragment: 'đã có phiếu thứ tự đang hoạt động trong hàng đợi',
+    },
+  ])(
+    'maps shared catalog code $code ($status) into plain Vietnamese recovery copy without leaking the raw code',
+    async ({ code, status, expectedFragment }) => {
+      const response = buildCounterQueueErrorResponse({
+        upstreamStatus: status,
+        payload: {
+          success: false,
+          errorCode: code,
+          message: 'Raw backend message ' + code,
+        },
+      });
+      const body = (await response.json()) as { errorCode: string; message: string };
+
+      expect(response.status).toBe(status);
+      expect(body.errorCode).toBe(code);
+      expect(body.message).toContain(expectedFragment);
+      expect(body.message).not.toMatch(INTERNAL_CODE_PATTERN);
+      expect(body.message.toLowerCase()).not.toContain('chuyên viên');
+    }
+  );
+
   it('rewrites SYS_002 field errors and retains them for form binding', async () => {
     const response = buildCounterQueueErrorResponse({
       upstreamStatus: 400,
