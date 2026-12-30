@@ -1,8 +1,14 @@
 import { clearSessionCookies, getServerAuthCookies } from '@/lib/auth/session-cookies';
 import { proxyAuthTokenExchange } from '@/lib/bff/auth-token-proxy';
+import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 
-export async function POST() {
+export async function POST(request: Request) {
+  const csrfFailure = enforceCsrfProtection(request);
+  if (csrfFailure) {
+    return csrfFailure;
+  }
+
   const { refreshToken } = await getServerAuthCookies();
 
   if (!refreshToken) {

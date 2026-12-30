@@ -14,6 +14,17 @@ function findSetCookie(setCookies: string[], name: string): string | undefined {
   return setCookies.find((header) => header.startsWith(`${name}=`));
 }
 
+function makeLogoutRequest(headers: Readonly<Record<string, string>> = {}): Request {
+  return new Request('http://localhost:3000/api/auth/logout', {
+    method: 'POST',
+    headers: {
+      Origin: 'http://localhost:3000',
+      'Sec-Fetch-Site': 'same-origin',
+      ...headers,
+    },
+  });
+}
+
 describe('POST /api/auth/logout', () => {
   const originalEnv = process.env;
 
@@ -45,9 +56,7 @@ describe('POST /api/auth/logout', () => {
       })
     );
 
-    const response = await POST(
-      new Request('http://localhost:3000/api/auth/logout', { method: 'POST' })
-    );
+    const response = await POST(makeLogoutRequest());
     const body = await response.json();
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -77,9 +86,7 @@ describe('POST /api/auth/logout', () => {
     mockCookieGet.mockReturnValue(undefined);
     const fetchSpy = jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Network down'));
 
-    const response = await POST(
-      new Request('http://localhost:3000/api/auth/logout', { method: 'POST' })
-    );
+    const response = await POST(makeLogoutRequest());
     const body = await response.json();
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -120,7 +127,7 @@ describe('POST /api/auth/logout', () => {
         )
       );
 
-    const request = new Request('http://localhost:3000/api/auth/logout', { method: 'POST' });
+    const request = makeLogoutRequest();
     const response = await POST(request);
     const body = await response.json();
 
@@ -135,4 +142,48 @@ describe('POST /api/auth/logout', () => {
       },
     });
   });
+
+  it.each([
+    {
+      label: 'missing Origin header',
+      headers: { 'Sec-Fetch-Site': 'same-origin' } as Record<string, string>,
+    },
+    {
+      label: 'cross-origin Origin header',
+      headers: {
+        Origin: 'https://evil.example',
+        'Sec-Fetch-Site': 'same-origin',
+      } as Record<string, string>,
+    },
+    {
+      label: 'non-same-origin Sec-Fetch-Site header',
+      headers: {
+        Origin: 'http://localhost:3000',
+        'Sec-Fetch-Site': 'same-site',
+      } as Record<string, string>,
+    },
+  ])(
+    'returns 403 SYS_009 without calling fetch or clearing cookies on $label',
+    async ({ headers }) => {
+      mockCookieGet.mockImplementation((name: string) =>
+        name === 'nt_access_token' ? { name, value: 'server-access-jwt' } : undefined
+      );
+      const fetchSpy = jest.spyOn(global, 'fetch');
+
+      const response = await POST(
+        new Request('http://localhost:3000/api/auth/logout', {
+          method: 'POST',
+          headers,
+        })
+      );
+      const body = await response.json();
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(mockCookieGet).not.toHaveBeenCalled();
+      expect(response.status).toBe(403);
+      expect(body.success).toBe(false);
+      expect(body.errorCode).toBe('SYS_009');
+      expect(response.headers.getSetCookie()).toHaveLength(0);
+    }
+  );
 });

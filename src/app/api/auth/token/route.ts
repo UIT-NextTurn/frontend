@@ -1,6 +1,7 @@
 import { tokenExchangeRequestSchema } from '@/features/auth/auth-session.schema';
 import { getPostLoginNextCookie } from '@/lib/auth/session-cookies';
 import { proxyAuthTokenExchange } from '@/lib/bff/auth-token-proxy';
+import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
@@ -18,6 +19,11 @@ function isValidCallbackRedirectUri(redirectUri: string, request: Request): bool
 }
 
 export async function POST(request: Request) {
+  const csrfFailure = enforceCsrfProtection(request);
+  if (csrfFailure) {
+    return csrfFailure;
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();

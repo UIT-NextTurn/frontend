@@ -6,6 +6,7 @@ import {
   clearSessionCookies,
   getServerAuthCookies,
 } from '@/lib/auth/session-cookies';
+import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import { resolveRequestOrigin } from '@/lib/bff/request-origin';
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 import { getServerEnv } from '@/lib/env';
@@ -37,6 +38,11 @@ function buildKeycloakSsoLogoutUrl(loginUrl: string, postLogoutRedirectUri: stri
 }
 
 export async function POST(request: Request) {
+  const csrfFailure = enforceCsrfProtection(request);
+  if (csrfFailure) {
+    return csrfFailure;
+  }
+
   const { accessToken, refreshToken } = await getServerAuthCookies();
   let backendReachable = false;
 
