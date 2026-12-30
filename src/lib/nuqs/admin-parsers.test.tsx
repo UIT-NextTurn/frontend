@@ -1,10 +1,10 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useQueryStates } from 'nuqs';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { useCallback } from 'react';
 
 import {
   NUQS_OPTIONS,
-  SEARCH_DEBOUNCE_LIMIT,
   SEARCH_DEBOUNCE_MS,
   parseAsIsoDateString,
   parseAsPage,
@@ -12,6 +12,7 @@ import {
   parseAsSortDirection,
   parseAsTrimmedString,
   useCanonicalizeQueryState,
+  useDebouncedSearchParam,
 } from './admin-parsers';
 
 const harnessParsers = {
@@ -29,14 +30,13 @@ function CanonicalizeHarness() {
 }
 
 describe('admin nuqs parsers', () => {
-  it('exports shared NUQS_OPTIONS and 300ms debounce limit', () => {
+  it('exports shared NUQS_OPTIONS and 300ms debounce delay', () => {
     expect(NUQS_OPTIONS).toEqual({
       history: 'replace',
       shallow: true,
       clearOnDefault: true,
     });
     expect(SEARCH_DEBOUNCE_MS).toBe(300);
-    expect(SEARCH_DEBOUNCE_LIMIT).toEqual({ method: 'debounce', timeMs: 300 });
   });
 
   it('parses and serializes positive 1-based page numbers', () => {
@@ -119,5 +119,201 @@ describe('admin nuqs parsers', () => {
     expect(finalParams.get('keyword')).toBe('hello');
     expect(finalParams.get('fromDate')).toBeNull();
     expect(finalParams.get('dir')).toBeNull();
+  });
+});
+
+function DebouncedSearchHarness() {
+  const [state, setState] = useQueryStates(harnessParsers, NUQS_OPTIONS);
+  useCanonicalizeQueryState(harnessParsers, state, setState);
+
+  const commitKeyword = useCallback(
+    (nextKeyword: string | null) => {
+      void setState({ keyword: nextKeyword, page: 1 });
+    },
+    [setState]
+  );
+
+  const { value, onChange, reset } = useDebouncedSearchParam(state.keyword, commitKeyword);
+
+  return (
+    <div>
+      <input
+        aria-label="search-keyword"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <output data-testid="committed-keyword">{state.keyword}</output>
+      <output data-testid="committed-page">{state.page}</output>
+      <button
+        type="button"
+        onClick={() => {
+          reset();
+          void setState({ keyword: null, page: 1 });
+        }}
+      >
+        reset
+      </button>
+    </div>
+  );
+}
+
+describe('useDebouncedSearchParam', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('debounces typing by 300ms, trims whitespace, and resets page to 1', async () => {
+    jest.useFakeTimers();
+    const onUrlUpdate = jest.fn();
+
+    render(
+      <NuqsTestingAdapter hasMemory searchParams="?page=3" onUrlUpdate={onUrlUpdate}>
+        <DebouncedSearchHarness />
+      </NuqsTestingAdapter>
+    );
+
+    const input = screen.getByLabelText('search-keyword');
+    fireEvent.change(input, { target: { value: '  cardio  ' } });
+
+    expect(input).toHaveValue('  cardio  ');
+    expect(screen.getByTestId('committed-keyword')).toHaveTextContent('');
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(299);
+    });
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('committed-keyword')).toHaveTextContent('cardio');
+      expect(onUrlUpdate).toHaveBeenCalled();
+    });
+    expect(screen.getByTestId('committed-page')).toHaveTextContent('1');
+    expect(input).toHaveValue('cardio');
+    const lastParams = onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+    expect(lastParams.get('keyword')).toBe('cardio');
+    expect(lastParams.get('page')).toBeNull();
+  });
+
+  it('syncs draft on external URL clearing and replacement without reverting', async () => {
+    const onUrlUpdate = jest.fn();
+
+    const { rerender } = render(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=cardio" onUrlUpdate={onUrlUpdate}>
+        <DebouncedSearchHarness />
+      </NuqsTestingAdapter>
+    );
+
+    const input = screen.getByLabelText('search-keyword');
+    expect(input).toHaveValue('cardio');
+    expect(screen.getByTestId('committed-keyword')).toHaveTextContent('cardio');
+
+    rerender(
+      <NuqsTestingAdapter hasMemory searchParams="" onUrlUpdate={onUrlUpdate}>
+        <DebouncedSearchHarness />
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(input).toHaveValue('');
+      expect(screen.getByTestId('committed-keyword')).toHaveTextContent('');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+
+    rerender(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=dental" onUrlUpdate={onUrlUpdate}>
+        <DebouncedSearchHarness />
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(input).toHaveValue('dental');
+      expect(screen.getByTestId('committed-keyword')).toHaveTextContent('dental');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending debounce timer when reset() is called mid-debounce', async () => {
+    jest.useFakeTimers();
+    const onUrlUpdate = jest.fn();
+
+    render(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=cardio" onUrlUpdate={onUrlUpdate}>
+        <DebouncedSearchHarness />
+      </NuqsTestingAdapter>
+    );
+
+    const input = screen.getByLabelText('search-keyword');
+
+    fireEvent.change(input, { target: { value: 'pending-reset' } });
+    expect(input).toHaveValue('pending-reset');
+    await act(async () => {
+      jest.advanceTimersByTime(150);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'reset' }));
+    expect(input).toHaveValue('');
+
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    await waitFor(() => {
+      expect(onUrlUpdate).toHaveBeenCalled();
+    });
+    expect(screen.getByTestId('committed-keyword')).toHaveTextContent('');
+    expect(onUrlUpdate.mock.calls.at(-1)?.[0].queryString).toBe('');
+  });
+
+  it('cancels pending debounce timer on external navigation and unmount without restoring stale draft', async () => {
+    jest.useFakeTimers();
+    const onUrlUpdate = jest.fn();
+
+    const { rerender, unmount } = render(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=cardio" onUrlUpdate={onUrlUpdate}>
+        <DebouncedSearchHarness />
+      </NuqsTestingAdapter>
+    );
+
+    const input = screen.getByLabelText('search-keyword');
+    expect(input).toHaveValue('cardio');
+
+    fireEvent.change(input, { target: { value: 'pending-nav' } });
+    await act(async () => {
+      jest.advanceTimersByTime(150);
+    });
+
+    rerender(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=dental" onUrlUpdate={onUrlUpdate}>
+        <DebouncedSearchHarness />
+      </NuqsTestingAdapter>
+    );
+    expect(input).toHaveValue('dental');
+
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    expect(screen.getByTestId('committed-keyword')).toHaveTextContent('dental');
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+
+    // Navigating back to ?keyword=cardio shows 'cardio', not stale 'pending-nav'.
+    rerender(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=cardio" onUrlUpdate={onUrlUpdate}>
+        <DebouncedSearchHarness />
+      </NuqsTestingAdapter>
+    );
+    expect(input).toHaveValue('cardio');
+
+    // Unmount mid-debounce cancels pending timer.
+    fireEvent.change(input, { target: { value: 'pending-unmount' } });
+    unmount();
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    expect(onUrlUpdate).not.toHaveBeenCalled();
   });
 });

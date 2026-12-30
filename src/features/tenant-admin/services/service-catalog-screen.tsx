@@ -69,6 +69,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
   const {
     urlState,
     setUrlState,
+    keywordInput,
     queryParams,
     hasActiveFilters,
     handleKeywordChange,
@@ -272,7 +273,7 @@ export function ServiceCatalogScreen({ tenantSlug }: ServiceCatalogScreenProps) 
             <Input
               aria-label="Tìm kiếm dịch vụ"
               placeholder="Tìm theo mã hoặc tên dịch vụ…"
-              value={urlState.keyword}
+              value={keywordInput}
               onChange={(event) => handleKeywordChange(event.target.value)}
               className="pl-9"
             />

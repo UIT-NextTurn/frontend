@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
@@ -241,6 +241,7 @@ function renderScreen(
 
 describe('NotificationsScreen', () => {
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -819,5 +820,137 @@ describe('NotificationsScreen', () => {
     expect(await screen.findAllByTestId('notification-log-row')).toHaveLength(2);
     expect(templatesAttempts).toBe(2);
     expect(logsAttempts).toBe(2);
+  });
+
+  it('syncs recipient, ticketCode, and logs query on external URL clearing and replacement without reverting', async () => {
+    const onUrlUpdate = jest.fn();
+    const fetchSpy = installFetchMock();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <NuqsTestingAdapter
+          searchParams="?recipient=an%40example.com&ticketCode=A-001"
+          onUrlUpdate={onUrlUpdate}
+          hasMemory
+        >
+          <NotificationsScreen tenantSlug="pk-alpha" />
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByTestId('template-list')).toBeInTheDocument();
+    const recipientInput = screen.getByLabelText('Người nhận');
+    const ticketCodeInput = screen.getByLabelText('Mã phiếu');
+    expect(recipientInput).toHaveValue('an@example.com');
+    expect(ticketCodeInput).toHaveValue('A-001');
+
+    await waitFor(() => {
+      const logsUrl = callsFor(fetchSpy, '/api/tenant/notifications/logs').at(-1)?.url;
+      expect(logsUrl?.searchParams.get('recipient')).toBe('an@example.com');
+      expect(logsUrl?.searchParams.get('ticketCode')).toBe('A-001');
+    });
+
+    // External navigation clears both params.
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <NuqsTestingAdapter searchParams="" onUrlUpdate={onUrlUpdate} hasMemory>
+          <NotificationsScreen tenantSlug="pk-alpha" />
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(recipientInput).toHaveValue('');
+      expect(ticketCodeInput).toHaveValue('');
+      const logsUrl = callsFor(fetchSpy, '/api/tenant/notifications/logs').at(-1)?.url;
+      expect(logsUrl?.searchParams.get('recipient')).toBeNull();
+      expect(logsUrl?.searchParams.get('ticketCode')).toBeNull();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+
+    // External navigation replaces both params with new values.
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <NuqsTestingAdapter
+          searchParams="?recipient=binh%40example.com&ticketCode=B-002"
+          onUrlUpdate={onUrlUpdate}
+          hasMemory
+        >
+          <NotificationsScreen tenantSlug="pk-alpha" />
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(recipientInput).toHaveValue('binh@example.com');
+      expect(ticketCodeInput).toHaveValue('B-002');
+      const logsUrl = callsFor(fetchSpy, '/api/tenant/notifications/logs').at(-1)?.url;
+      expect(logsUrl?.searchParams.get('recipient')).toBe('binh@example.com');
+      expect(logsUrl?.searchParams.get('ticketCode')).toBe('B-002');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending recipient and ticketCode debounce timers when external navigation occurs before 300ms', async () => {
+    jest.useFakeTimers();
+    const onUrlUpdate = jest.fn();
+    installFetchMock();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <NuqsTestingAdapter
+          searchParams="?recipient=an%40example.com&ticketCode=A-001"
+          onUrlUpdate={onUrlUpdate}
+          hasMemory
+        >
+          <NotificationsScreen tenantSlug="pk-alpha" />
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    );
+
+    const recipientInput = screen.getByLabelText('Người nhận');
+    const ticketCodeInput = screen.getByLabelText('Mã phiếu');
+    expect(recipientInput).toHaveValue('an@example.com');
+    expect(ticketCodeInput).toHaveValue('A-001');
+
+    fireEvent.change(recipientInput, { target: { value: 'draft@example.com' } });
+    fireEvent.change(ticketCodeInput, { target: { value: 'Z-999' } });
+    expect(recipientInput).toHaveValue('draft@example.com');
+    expect(ticketCodeInput).toHaveValue('Z-999');
+
+    await act(async () => {
+      jest.advanceTimersByTime(150);
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <NuqsTestingAdapter
+          searchParams="?recipient=binh%40example.com&ticketCode=B-002"
+          onUrlUpdate={onUrlUpdate}
+          hasMemory
+        >
+          <NotificationsScreen tenantSlug="pk-alpha" />
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    );
+
+    expect(recipientInput).toHaveValue('binh@example.com');
+    expect(ticketCodeInput).toHaveValue('B-002');
+
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+
+    expect(recipientInput).toHaveValue('binh@example.com');
+    expect(ticketCodeInput).toHaveValue('B-002');
+    expect(onUrlUpdate).not.toHaveBeenCalled();
   });
 });

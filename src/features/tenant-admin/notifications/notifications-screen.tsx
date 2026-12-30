@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { flushSync } from 'react-dom';
 
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -17,11 +16,11 @@ import {
 } from '@/features/tenant-admin/tenant-admin-api';
 import { clampPage, type PageSize, type PaginatedResult } from '@/lib/bff/pagination';
 import {
-  SEARCH_DEBOUNCE_LIMIT,
   parseAsPage,
   parseAsPageSize,
   parseAsTrimmedString,
   useCanonicalizeQueryState,
+  useDebouncedSearchParam,
 } from '@/lib/nuqs/admin-parsers';
 
 import { DeliveryLogsTable } from './delivery-logs-table';
@@ -73,51 +72,34 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useQueryStates(notificationQueryParsers, NUQS_OPTIONS);
 
-  const [settledRecipient, setSettledRecipient] = useState(filters.recipient);
-  const [settledTicketCode, setSettledTicketCode] = useState(filters.ticketCode);
   const [reminderOpen, setReminderOpen] = useState(false);
   const [reminderSummary, setReminderSummary] = useState<ReminderDispatchSummary | null>(null);
   const [reminderError, setReminderError] = useState<string | null>(null);
 
-  const settledFilters = useMemo<NotificationFilterState>(
-    () => ({
-      ...filters,
-      recipient: settledRecipient,
-      ticketCode: settledTicketCode,
-    }),
-    [filters, settledRecipient, settledTicketCode]
-  );
+  useCanonicalizeQueryState(notificationQueryParsers, filters, setFilters);
 
-  useCanonicalizeQueryState(notificationQueryParsers, settledFilters, setFilters);
-
-  const handleRecipientInputChange = useCallback(
-    (nextValue: string) => {
-      const nextRecipient = nextValue.trim() ? nextValue : null;
-      void setFilters(
-        { recipient: nextRecipient, page: 1 },
-        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
-      ).then((searchParams) => {
-        flushSync(() => {
-          setSettledRecipient(parseAsTrimmedString.parse(searchParams.get('recipient') ?? ''));
-        });
-      });
+  const commitRecipient = useCallback(
+    (nextRecipient: string | null) => {
+      void setFilters({ recipient: nextRecipient, page: 1 });
     },
     [setFilters]
   );
 
-  const handleTicketCodeInputChange = useCallback(
-    (nextValue: string) => {
-      const nextTicketCode = nextValue.trim() ? nextValue : null;
-      void setFilters(
-        { ticketCode: nextTicketCode, page: 1 },
-        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
-      ).then((searchParams) => {
-        flushSync(() => {
-          setSettledTicketCode(parseAsTrimmedString.parse(searchParams.get('ticketCode') ?? ''));
-        });
-      });
+  const commitTicketCode = useCallback(
+    (nextTicketCode: string | null) => {
+      void setFilters({ ticketCode: nextTicketCode, page: 1 });
     },
     [setFilters]
+  );
+
+  const { value: recipientInput, onChange: handleRecipientInputChange } = useDebouncedSearchParam(
+    filters.recipient,
+    commitRecipient
+  );
+
+  const { value: ticketCodeInput, onChange: handleTicketCodeInputChange } = useDebouncedSearchParam(
+    filters.ticketCode,
+    commitTicketCode
   );
 
   const templatesQuery = useQuery({
@@ -132,10 +114,7 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
     retry: false,
   });
 
-  const listQueryString = useMemo(
-    () => buildNotificationLogsQueryString(settledFilters),
-    [settledFilters]
-  );
+  const listQueryString = useMemo(() => buildNotificationLogsQueryString(filters), [filters]);
 
   const logsQuery = useQuery({
     queryKey: ['tenant-notification-logs', tenantSlug, listQueryString],
@@ -246,8 +225,8 @@ export function NotificationsScreen({ tenantSlug }: NotificationsScreenProps) {
   return (
     <div className="space-y-6">
       <NotificationsFilterToolbar
-        recipientInput={filters.recipient ?? ''}
-        ticketCodeInput={filters.ticketCode ?? ''}
+        recipientInput={recipientInput}
+        ticketCodeInput={ticketCodeInput}
         channel={filters.channel}
         status={filters.status}
         templateCode={filters.templateCode}

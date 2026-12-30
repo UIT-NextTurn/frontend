@@ -6,19 +6,19 @@ import {
   type UseQueryStatesKeysMap,
   type Values,
 } from 'nuqs';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import type { DataTableSortDirection } from '@/components/ui/data-table';
 import { NUQS_OPTIONS } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import type { PageSize, PaginatedResult } from '@/lib/bff/pagination';
 import type { SortConfig, SortDirection } from '@/lib/bff/sort';
 import {
-  SEARCH_DEBOUNCE_LIMIT,
   parseAsPage,
   parseAsPageSize,
   parseAsSortDirection,
   parseAsTrimmedString,
   useCanonicalizeQueryState,
+  useDebouncedSearchParam,
 } from '@/lib/nuqs/admin-parsers';
 
 export interface DirectorySortConfig<TSortField extends string = string> extends SortConfig {
@@ -74,24 +74,21 @@ export function useTenantDirectoryQueryState<
 
   const [rawUrlState, setUrlState] = useQueryStates(parsers, NUQS_OPTIONS);
   const urlState = rawUrlState as DirectoryUrlState;
-  const [settledKeyword, setSettledKeyword] = useState<string>(urlState.keyword);
 
-  const canonicalState = useMemo(
-    () => ({ ...rawUrlState, keyword: settledKeyword }) as DirectoryState,
-    [rawUrlState, settledKeyword]
-  );
-  useCanonicalizeQueryState(parsers, canonicalState, setUrlState);
+  useCanonicalizeQueryState(parsers, rawUrlState, setUrlState);
 
-  const handleKeywordChange = useCallback(
-    (nextValue: string) => {
-      void setUrlState({ keyword: nextValue, page: 1 } as Partial<DirectoryState>, {
-        limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT,
-      }).then((searchParams) => {
-        setSettledKeyword(parseAsTrimmedString.parse(searchParams.get('keyword') ?? '') ?? '');
-      });
+  const commitKeyword = useCallback(
+    (nextKeyword: string | null) => {
+      void setUrlState({ keyword: nextKeyword, page: 1 } as Partial<DirectoryState>);
     },
     [setUrlState]
   );
+
+  const {
+    value: keywordInput,
+    onChange: handleKeywordChange,
+    reset: resetKeywordInput,
+  } = useDebouncedSearchParam(urlState.keyword, commitKeyword);
 
   const filterKeys = useMemo(() => Object.keys(filterParsers), [filterParsers]);
 
@@ -101,8 +98,8 @@ export function useTenantDirectoryQueryState<
     params.set('size', String(urlState.size));
     params.set('sort', urlState.sort);
     params.set('dir', urlState.dir);
-    if (settledKeyword) {
-      params.set('keyword', settledKeyword);
+    if (urlState.keyword) {
+      params.set('keyword', urlState.keyword);
     }
     for (const key of filterKeys) {
       const value = rawUrlState[key as keyof DirectoryState];
@@ -114,25 +111,25 @@ export function useTenantDirectoryQueryState<
   }, [
     filterKeys,
     rawUrlState,
-    settledKeyword,
     urlState.dir,
+    urlState.keyword,
     urlState.page,
     urlState.size,
     urlState.sort,
   ]);
 
   const hasActiveFilters = useMemo(() => {
-    if (settledKeyword) {
+    if (urlState.keyword) {
       return true;
     }
     return filterKeys.some((key) => {
       const value = rawUrlState[key as keyof DirectoryState];
       return value !== null && value !== undefined && value !== '';
     });
-  }, [filterKeys, rawUrlState, settledKeyword]);
+  }, [filterKeys, rawUrlState, urlState.keyword]);
 
   const handleResetFilters = useCallback(() => {
-    setSettledKeyword('');
+    resetKeywordInput();
     const patch: Record<string, unknown> = {
       keyword: null,
       page: 1,
@@ -141,7 +138,7 @@ export function useTenantDirectoryQueryState<
       patch[key] = null;
     }
     void setUrlState(patch as Partial<DirectoryState>);
-  }, [filterKeys, setUrlState]);
+  }, [filterKeys, resetKeywordInput, setUrlState]);
 
   const handleSortToggle = useCallback(
     (field: TSortField) => {
@@ -191,7 +188,7 @@ export function useTenantDirectoryQueryState<
   return {
     urlState,
     setUrlState,
-    settledKeyword,
+    keywordInput,
     queryParams,
     hasActiveFilters,
     handleKeywordChange,

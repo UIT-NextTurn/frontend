@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
@@ -97,6 +97,7 @@ function renderScreen(searchParams?: string) {
 
 describe('TenantLifecycleScreen', () => {
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
     jest.mocked(notifyPortalSessionExpired).mockClear();
   });
@@ -468,5 +469,136 @@ describe('TenantLifecycleScreen', () => {
     await waitFor(() => {
       expect(notifySpy).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('syncs search input and list query on external URL clearing and replacement without reverting', async () => {
+    const onUrlUpdate = jest.fn();
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('limit=1')) {
+        return new Response(
+          JSON.stringify({ success: true, data: { totalElements: 1, items: [] } }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify(makeTenantsListPayload()), { status: 200 });
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { rerender } = render(
+      <NuqsTestingAdapter searchParams="?keyword=cardio" hasMemory onUrlUpdate={onUrlUpdate}>
+        <QueryClientProvider client={queryClient}>
+          <TenantLifecycleScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const searchInput = await screen.findByLabelText('Tìm kiếm cơ sở');
+    expect(searchInput).toHaveValue('cardio');
+    await waitFor(() => {
+      expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('keyword=cardio'))).toBe(
+        true
+      );
+    });
+
+    // External navigation clears keyword.
+    rerender(
+      <NuqsTestingAdapter searchParams="" hasMemory onUrlUpdate={onUrlUpdate}>
+        <QueryClientProvider client={queryClient}>
+          <TenantLifecycleScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(searchInput).toHaveValue('');
+      expect(
+        fetchSpy.mock.calls.some(([input]) => {
+          const url = String(input);
+          return (
+            url.startsWith('/api/admin/tenants?') &&
+            !url.includes('limit=1') &&
+            !url.includes('keyword=')
+          );
+        })
+      ).toBe(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+
+    // External navigation replaces keyword with dental.
+    rerender(
+      <NuqsTestingAdapter searchParams="?keyword=dental" hasMemory onUrlUpdate={onUrlUpdate}>
+        <QueryClientProvider client={queryClient}>
+          <TenantLifecycleScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(searchInput).toHaveValue('dental');
+      expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('keyword=dental'))).toBe(
+        true
+      );
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it('cancels a pending debounced search when external URL navigation occurs before 300ms', async () => {
+    jest.useFakeTimers();
+    const onUrlUpdate = jest.fn();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('limit=1')) {
+        return new Response(
+          JSON.stringify({ success: true, data: { totalElements: 1, items: [] } }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify(makeTenantsListPayload()), { status: 200 });
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { rerender } = render(
+      <NuqsTestingAdapter searchParams="?keyword=cardio" hasMemory onUrlUpdate={onUrlUpdate}>
+        <QueryClientProvider client={queryClient}>
+          <TenantLifecycleScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const searchInput = screen.getByLabelText('Tìm kiếm cơ sở');
+    expect(searchInput).toHaveValue('cardio');
+
+    fireEvent.change(searchInput, { target: { value: 'pending-term' } });
+    expect(searchInput).toHaveValue('pending-term');
+
+    await act(async () => {
+      jest.advanceTimersByTime(150);
+    });
+
+    rerender(
+      <NuqsTestingAdapter searchParams="?keyword=dental" hasMemory onUrlUpdate={onUrlUpdate}>
+        <QueryClientProvider client={queryClient}>
+          <TenantLifecycleScreen />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>
+    );
+
+    expect(searchInput).toHaveValue('dental');
+
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+
+    expect(searchInput).toHaveValue('dental');
+    expect(onUrlUpdate).not.toHaveBeenCalled();
   });
 });

@@ -27,7 +27,7 @@ function DirectoryQueryHarness({ clampedResult }: HarnessProps) {
   const {
     urlState,
     setUrlState,
-    settledKeyword,
+    keywordInput,
     queryParams,
     hasActiveFilters,
     handleKeywordChange,
@@ -46,11 +46,11 @@ function DirectoryQueryHarness({ clampedResult }: HarnessProps) {
     <div>
       <input
         aria-label="keyword"
-        value={urlState.keyword}
+        value={keywordInput}
         onChange={(event) => handleKeywordChange(event.target.value)}
       />
       <output data-testid="query-params">{queryParams}</output>
-      <output data-testid="settled-keyword">{settledKeyword}</output>
+      <output data-testid="url-keyword">{urlState.keyword}</output>
       <output data-testid="has-active-filters">{String(hasActiveFilters)}</output>
       <output data-testid="sort-dir-code">{getSortDirection('serviceCode')}</output>
       <output data-testid="sort-dir-name">{getSortDirection('serviceName')}</output>
@@ -156,7 +156,7 @@ describe('useTenantDirectoryQueryState', () => {
     fireEvent.change(input, { target: { value: '  khám tổng quát  ' } });
 
     expect(input).toHaveValue('  khám tổng quát  ');
-    expect(screen.getByTestId('settled-keyword')).toHaveTextContent('');
+    expect(screen.getByTestId('url-keyword')).toHaveTextContent('');
     expect(onUrlUpdate).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -169,7 +169,8 @@ describe('useTenantDirectoryQueryState', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('settled-keyword')).toHaveTextContent('khám tổng quát');
+      expect(screen.getByTestId('url-keyword')).toHaveTextContent('khám tổng quát');
+      expect(onUrlUpdate).toHaveBeenCalled();
     });
     const lastUpdate = onUrlUpdate.mock.calls.at(-1)?.[0] as { searchParams: URLSearchParams };
     expect(lastUpdate.searchParams.get('keyword')).toBe('khám tổng quát');
@@ -179,12 +180,14 @@ describe('useTenantDirectoryQueryState', () => {
     );
 
     // Clearing to whitespace omits keyword from URL.
+    const callsBeforeClear = onUrlUpdate.mock.calls.length;
     fireEvent.change(input, { target: { value: '   ' } });
     await act(async () => {
       jest.advanceTimersByTime(300);
     });
     await waitFor(() => {
-      expect(screen.getByTestId('settled-keyword')).toHaveTextContent('');
+      expect(screen.getByTestId('url-keyword')).toHaveTextContent('');
+      expect(onUrlUpdate.mock.calls.length).toBeGreaterThan(callsBeforeClear);
     });
     const clearedUpdate = onUrlUpdate.mock.calls.at(-1)?.[0] as { searchParams: URLSearchParams };
     expect(clearedUpdate.searchParams.get('keyword')).toBeNull();
@@ -289,16 +292,129 @@ describe('useTenantDirectoryQueryState', () => {
 
     expect(screen.getByTestId('has-active-filters')).toHaveTextContent('true');
     expect(screen.getByTestId('status')).toHaveTextContent('ACTIVE');
-    expect(screen.getByTestId('settled-keyword')).toHaveTextContent('abc');
+    expect(screen.getByTestId('url-keyword')).toHaveTextContent('abc');
 
     fireEvent.click(screen.getByRole('button', { name: 'reset-filters' }));
 
     await waitFor(() => {
       expect(screen.getByTestId('has-active-filters')).toHaveTextContent('false');
-      expect(screen.getByTestId('settled-keyword')).toHaveTextContent('');
+      expect(screen.getByTestId('url-keyword')).toHaveTextContent('');
       expect(screen.getByTestId('status')).toHaveTextContent('');
       expect(screen.getByTestId('page')).toHaveTextContent('1');
     });
     expect(onUrlUpdate.mock.calls.at(-1)?.[0].queryString).toBe('');
+  });
+
+  it('updates input and queryParams without reverting on external URL clearing and replacement', async () => {
+    const onUrlUpdate = jest.fn();
+    const { rerender } = render(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=cardio" onUrlUpdate={onUrlUpdate}>
+        <DirectoryQueryHarness />
+      </NuqsTestingAdapter>
+    );
+
+    const input = screen.getByLabelText('keyword');
+    expect(input).toHaveValue('cardio');
+    expect(screen.getByTestId('url-keyword')).toHaveTextContent('cardio');
+    expect(screen.getByTestId('query-params')).toHaveTextContent(
+      'page=1&size=20&sort=serviceCode&dir=asc&keyword=cardio'
+    );
+
+    // External navigation clears URL (e.g. sidebar link or browser Back).
+    rerender(
+      <NuqsTestingAdapter hasMemory searchParams="" onUrlUpdate={onUrlUpdate}>
+        <DirectoryQueryHarness />
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(input).toHaveValue('');
+      expect(screen.getByTestId('url-keyword')).toHaveTextContent('');
+      expect(screen.getByTestId('query-params')).toHaveTextContent(
+        'page=1&size=20&sort=serviceCode&dir=asc'
+      );
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+
+    // External navigation switches to another filtered URL.
+    rerender(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=dental" onUrlUpdate={onUrlUpdate}>
+        <DirectoryQueryHarness />
+      </NuqsTestingAdapter>
+    );
+
+    await waitFor(() => {
+      expect(input).toHaveValue('dental');
+      expect(screen.getByTestId('url-keyword')).toHaveTextContent('dental');
+      expect(screen.getByTestId('query-params')).toHaveTextContent(
+        'page=1&size=20&sort=serviceCode&dir=asc&keyword=dental'
+      );
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending debounce timer when reset-filters is clicked mid-debounce', async () => {
+    jest.useFakeTimers();
+    const onUrlUpdate = jest.fn();
+    render(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=cardio" onUrlUpdate={onUrlUpdate}>
+        <DirectoryQueryHarness />
+      </NuqsTestingAdapter>
+    );
+
+    const input = screen.getByLabelText('keyword');
+
+    fireEvent.change(input, { target: { value: 'orthopedics' } });
+    expect(input).toHaveValue('orthopedics');
+    await act(async () => {
+      jest.advanceTimersByTime(150);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'reset-filters' }));
+    expect(input).toHaveValue('');
+
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    await waitFor(() => {
+      expect(onUrlUpdate).toHaveBeenCalled();
+    });
+    expect(screen.getByTestId('url-keyword')).toHaveTextContent('');
+    expect(onUrlUpdate.mock.calls.at(-1)?.[0].queryString).toBe('');
+  });
+
+  it('cancels pending debounce timer when external navigation occurs mid-debounce', async () => {
+    jest.useFakeTimers();
+    const onUrlUpdate = jest.fn();
+    const { rerender } = render(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=cardio" onUrlUpdate={onUrlUpdate}>
+        <DirectoryQueryHarness />
+      </NuqsTestingAdapter>
+    );
+
+    const input = screen.getByLabelText('keyword');
+    fireEvent.change(input, { target: { value: 'pediatrics' } });
+    await act(async () => {
+      jest.advanceTimersByTime(150);
+    });
+
+    rerender(
+      <NuqsTestingAdapter hasMemory searchParams="?keyword=dental" onUrlUpdate={onUrlUpdate}>
+        <DirectoryQueryHarness />
+      </NuqsTestingAdapter>
+    );
+
+    expect(input).toHaveValue('dental');
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByTestId('url-keyword')).toHaveTextContent('dental');
+    expect(screen.getByTestId('query-params')).toHaveTextContent(
+      'page=1&size=20&sort=serviceCode&dir=asc&keyword=dental'
+    );
+    expect(onUrlUpdate).not.toHaveBeenCalled();
   });
 });
