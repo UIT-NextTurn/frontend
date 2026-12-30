@@ -45,6 +45,9 @@
 }
 
 @theme {
+  --font-sans: var(--font-be-vietnam-pro, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+  --font-mono: var(--font-jetbrains-mono, 'Fira Code', monospace);
+
   /* Operational mode */
   --color-nt-paper: #f3f5f4;
   --color-nt-well: #e8ecea;
@@ -123,9 +126,6 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-be-vietnam-pro);
-  --font-mono: var(--font-jetbrains-mono);
-
   /* Raw-referenced static tokens */
   --color-nt-surface: var(--nt-surface);
   --color-nt-rule: var(--nt-rule);

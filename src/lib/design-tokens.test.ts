@@ -196,18 +196,31 @@ describe('design token contract', () => {
   });
 
   it('self-hosts Be Vietnam Pro and JetBrains Mono through next/font/google in the root layout', () => {
+    const fontSans = readProjectSource('src/app/font-sans.ts');
     const fonts = readProjectSource('src/app/fonts.ts');
     const layout = readProjectSource('src/app/layout.tsx');
     const globalError = readProjectSource('src/app/global-error.tsx');
 
+    expect(fontSans).toContain("from 'next/font/google'");
+    expect(fontSans).toContain('Be_Vietnam_Pro(');
+    expect(fontSans).toContain("'vietnamese'");
+    expect(fontSans).toContain("variable: '--font-be-vietnam-pro'");
+
     expect(fonts).toContain("from 'next/font/google'");
-    expect(fonts).toContain('Be_Vietnam_Pro(');
+    expect(fonts).toContain("export { beVietnamPro } from './font-sans'");
     expect(fonts).toContain('JetBrains_Mono(');
     expect(fonts).toContain("'vietnamese'");
-    expect(fonts).toContain("variable: '--font-be-vietnam-pro'");
     expect(fonts).toContain("variable: '--font-jetbrains-mono'");
-    expect(inlineThemeBlock).toContain('--font-sans: var(--font-be-vietnam-pro);');
-    expect(inlineThemeBlock).toContain('--font-mono: var(--font-jetbrains-mono);');
+    expect(fonts).not.toMatch(/JetBrains_Mono\([\s\S]*?\bweight\s*:/);
+
+    expect(staticThemeBlock).toContain(
+      "--font-sans: var(--font-be-vietnam-pro, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);"
+    );
+    expect(staticThemeBlock).toContain(
+      "--font-mono: var(--font-jetbrains-mono, 'Fira Code', monospace);"
+    );
+    expect(inlineThemeBlock).not.toContain('--font-sans:');
+    expect(inlineThemeBlock).not.toContain('--font-mono:');
 
     expect(layout).not.toContain('@fontsource/');
     expect(layout).toContain("from './fonts'");
@@ -217,9 +230,10 @@ describe('design token contract', () => {
     expect(layout).toContain('text-nt-ink');
 
     expect(globalError).not.toContain('@fontsource/');
-    expect(globalError).toContain("from './fonts'");
+    expect(globalError).toContain("from './font-sans'");
     expect(globalError).toContain('beVietnamPro.variable');
-    expect(globalError).toContain('jetbrainsMono.variable');
+    expect(globalError).not.toContain("from './fonts'");
+    expect(globalError).not.toContain('jetbrainsMono');
   });
 
   it('keeps migrated Operational and Platform surfaces off the tenant contrast token', () => {
