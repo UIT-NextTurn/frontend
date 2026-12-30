@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePortalSessionGuard } from '@/features/auth/portal-session-guard';
+import { DEFAULT_TENANT_TIMEZONE } from '@/lib/bff/server-clock';
 
 import {
   CounterAppointmentIntakePanel,
@@ -23,6 +24,7 @@ import {
   checkInDeskAppointment,
   fetchCounterAppointments,
   fetchCounterReceptionPoints,
+  type CounterAppointmentsResult,
 } from './counter-intake-api';
 import {
   DESK_MISSING_RECEPTION_POINT_MESSAGE,
@@ -126,7 +128,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
     refetchOnWindowFocus: false,
   });
 
-  const appointmentsQuery = useQuery<CounterAppointment[], Error>({
+  const appointmentsQuery = useQuery<CounterAppointmentsResult, Error>({
     queryKey: counterIntakeQueryKeys.appointments(tenantCode),
     queryFn: ({ signal }) => fetchCounterAppointments(signal),
     enabled: queriesEnabled,
@@ -152,7 +154,8 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
 
   const receptionPoints = receptionPointsQuery.data ?? EMPTY_RECEPTION_POINTS;
   const services = servicesQuery.data ?? EMPTY_SERVICES;
-  const appointments = appointmentsQuery.data ?? EMPTY_APPOINTMENTS;
+  const appointments = appointmentsQuery.data?.appointments ?? EMPTY_APPOINTMENTS;
+  const tenantTimeZone = appointmentsQuery.data?.tenantTimeZone ?? DEFAULT_TENANT_TIMEZONE;
   const isLoadingPoints = receptionPointsQuery.isFetching;
   const isLoadingAppointments = appointmentsQuery.isFetching;
   const pointsError =
@@ -381,16 +384,20 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   };
 
   const applyUpdatedAppointment = (updated: CounterAppointment) => {
-    queryClient.setQueryData<CounterAppointment[]>(
+    queryClient.setQueryData<CounterAppointmentsResult>(
       counterIntakeQueryKeys.appointments(tenantCode),
-      (previous = EMPTY_APPOINTMENTS) => {
-        const exists = previous.some((appointment) => appointment.id === updated.id);
-        if (!exists) {
-          return [...previous, updated];
-        }
-        return previous.map((appointment) =>
-          appointment.id === updated.id ? updated : appointment
-        );
+      (previous) => {
+        const currentAppointments = previous?.appointments ?? EMPTY_APPOINTMENTS;
+        const currentTimeZone = previous?.tenantTimeZone ?? tenantTimeZone;
+        const exists = currentAppointments.some((appointment) => appointment.id === updated.id);
+        return {
+          tenantTimeZone: currentTimeZone,
+          appointments: exists
+            ? currentAppointments.map((appointment) =>
+                appointment.id === updated.id ? updated : appointment
+              )
+            : [...currentAppointments, updated],
+        };
       }
     );
   };
@@ -631,6 +638,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
 
             <CounterAppointmentLookupList
               tenantSlug={tenantSlug}
+              tenantTimeZone={tenantTimeZone}
               appointments={appointments}
               isLoadingAppointments={isLoadingAppointments}
               appointmentsError={appointmentsError}

@@ -2,6 +2,8 @@
  * @jest-environment node
  */
 
+import { resetTenantTimeZoneCache } from '@/lib/bff/tenant-timezone';
+
 import { GET as getReceptionPoints } from './reception-points/route';
 import { GET as getReceptionQr } from './reception-points/[id]/qr/route';
 import { POST as postIntakeAppointment } from './intake/appointment/route';
@@ -152,6 +154,7 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
 
   beforeEach(() => {
     process.env.NEXTTURN_BACKEND_URL = BACKEND_ORIGIN;
+    resetTenantTimeZoneCache();
     stubSession();
   });
 
@@ -161,6 +164,7 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
     } else {
       process.env.NEXTTURN_BACKEND_URL = originalBackendUrl;
     }
+    resetTenantTimeZoneCache();
     mockCookieGet.mockReset();
     jest.restoreAllMocks();
   });
@@ -1242,8 +1246,14 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
   });
 
   describe('GET /api/counter/appointments', () => {
-    it('proxies facility Appointments with auth and tenant headers', async () => {
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk([appointment]));
+    it('proxies facility Appointments with auth and tenant headers and returns tenantTimeZone', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes('/api/v1/public/calendar/settings')) {
+          return backendOk({ timeZone: 'America/Los_Angeles' });
+        }
+        return backendOk([appointment]);
+      });
 
       const response = await getAppointments(
         new Request(`${LOCAL_ORIGIN}/api/counter/appointments`)
@@ -1258,17 +1268,47 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       await expect(response.json()).resolves.toMatchObject({
         success: true,
         data: [{ appointmentCode: 'APT-20261220-0001', status: 'CONFIRMED' }],
+        tenantTimeZone: 'America/Los_Angeles',
+      });
+    });
+
+    it('falls back to UTC tenantTimeZone when calendar settings fails', async () => {
+      jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes('/api/v1/public/calendar/settings')) {
+          throw new Error('settings offline');
+        }
+        return backendOk([appointment]);
+      });
+
+      const response = await getAppointments(
+        new Request(`${LOCAL_ORIGIN}/api/counter/appointments`)
+      );
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({
+        success: true,
+        data: [{ appointmentCode: 'APT-20261220-0001', status: 'CONFIRMED' }],
+        tenantTimeZone: 'UTC',
       });
     });
 
     it('returns 502 on malformed Appointments and maps upstream failures', async () => {
-      jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk([{ id: 'apt-1' }]));
+      jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+        if (String(input).includes('/api/v1/public/calendar/settings')) {
+          return backendOk({ timeZone: 'UTC' });
+        }
+        return backendOk([{ id: 'apt-1' }]);
+      });
       let response = await getAppointments(new Request(`${LOCAL_ORIGIN}/api/counter/appointments`));
       expect(response.status).toBe(502);
 
-      jest
-        .spyOn(global, 'fetch')
-        .mockResolvedValueOnce(backendError('SYS_006', 'Raw parameter', 400));
+      jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+        if (String(input).includes('/api/v1/public/calendar/settings')) {
+          return backendOk({ timeZone: 'UTC' });
+        }
+        return backendError('SYS_006', 'Raw parameter', 400);
+      });
       response = await getAppointments(new Request(`${LOCAL_ORIGIN}/api/counter/appointments`));
       expect(response.status).toBe(400);
       const body = (await response.json()) as { message: string };

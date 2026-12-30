@@ -439,6 +439,7 @@ export function AppointmentBookingScreen({
       const alternatives = findNearestAlternativeSlots(freshSlots, failedSlot, {
         selectedServicePointId,
         minLeadTimeHours: directory?.minLeadTimeHours ?? 0,
+        timeZone: directory?.timeZone,
       });
 
       setConflictState({
@@ -446,7 +447,7 @@ export function AppointmentBookingScreen({
         alternatives,
       });
     },
-    [slotsQuery, selectedServicePointId, directory?.minLeadTimeHours]
+    [slotsQuery, selectedServicePointId, directory?.minLeadTimeHours, directory?.timeZone]
   );
 
   const acquireHoldForSlot = useCallback(
@@ -1054,6 +1055,7 @@ export function AppointmentBookingScreen({
               slots={slotsQuery.data ?? []}
               selectedServicePointId={selectedServicePointId}
               minLeadTimeHours={directory?.minLeadTimeHours ?? 0}
+              timeZone={directory?.timeZone}
               isLoading={slotsQuery.isPending || isHoldingSlot}
               isDisabled={Boolean(pendingOtpSlot || isHoldingSlot)}
               emptyMessage={

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { customerEmailSchema } from '@/features/customer-auth/customer-otp.schema';
+import { DEFAULT_TENANT_TIMEZONE } from '@/lib/bff/server-clock';
 import { bookedForModeSchema, type BookedForMode } from '@/lib/ledger/customer-ledger';
 
 export const servicePointSelectionModeSchema = z.enum(['NONE', 'OPTIONAL']);
@@ -11,6 +12,7 @@ export interface CalendarSettingsWithMode {
   maxAdvanceBookingDays: number;
   cancellationDeadlineHours: number;
   servicePointSelectionMode: ServicePointSelectionMode;
+  timeZone: string;
 }
 
 export const publicServicePointSchema = z.object({
@@ -32,6 +34,7 @@ export const servicePointDirectoryResponseSchema = z.object({
   minLeadTimeHours: z.number().int().nonnegative(),
   maxAdvanceBookingDays: z.number().int().nonnegative(),
   cancellationDeadlineHours: z.number().int().nonnegative(),
+  timeZone: z.string().trim().min(1).default(DEFAULT_TENANT_TIMEZONE),
   windowDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
   servicePoints: z.array(servicePointDirectoryItemSchema),
 });
@@ -45,6 +48,8 @@ export const timeSlotSchema = z.object({
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   slotStart: z.string().trim().min(1),
   slotEnd: z.string().trim().min(1),
+  slotStartAt: z.string().trim().min(1).optional(),
+  slotEndAt: z.string().trim().min(1).optional(),
   capacityPerSlot: z.number().int().nonnegative(),
   bookedCount: z.number().int().nonnegative(),
   availableCount: z.number().int().nonnegative(),

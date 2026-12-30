@@ -183,21 +183,34 @@ describe('counter intake client API', () => {
     ]);
   });
 
-  it('fetches Appointments and reschedule slots through their BFF routes', async () => {
+  it('fetches Appointments with tenantTimeZone and reschedule slots through their BFF routes', async () => {
     const fetchSpy = jest
       .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: [appointment],
+          tenantTimeZone: 'America/Los_Angeles',
+        })
+      )
       .mockResolvedValueOnce(jsonResponse({ success: true, data: [appointment] }))
       .mockResolvedValueOnce(jsonResponse({ success: true, data: [slot] }));
 
-    const fetchedAppointments = await fetchCounterAppointments();
-    expect(fetchedAppointments).toHaveLength(1);
-    expect(fetchedAppointments[0]).toMatchObject(appointment);
+    const fetchedWithTz = await fetchCounterAppointments();
+    expect(fetchedWithTz.tenantTimeZone).toBe('America/Los_Angeles');
+    expect(fetchedWithTz.appointments).toHaveLength(1);
+    expect(fetchedWithTz.appointments[0]).toMatchObject(appointment);
+
+    const fetchedDefaultTz = await fetchCounterAppointments();
+    expect(fetchedDefaultTz.tenantTimeZone).toBe('UTC');
+    expect(fetchedDefaultTz.appointments).toHaveLength(1);
+
     await expect(
       fetchCounterRescheduleSlots('pk alpha', ' svc-1 ', ' 2026-12-20 ')
     ).resolves.toEqual([slot]);
 
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('/api/counter/appointments');
-    expect(fetchSpy.mock.calls[1]?.[0]).toBe(
+    expect(fetchSpy.mock.calls[2]?.[0]).toBe(
       '/api/public/pk%20alpha/slots?serviceId=svc-1&appointmentDate=2026-12-20'
     );
   });

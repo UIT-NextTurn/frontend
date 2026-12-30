@@ -14,6 +14,7 @@ export interface TimeSlotGridProps {
   selectedServicePointId?: string | null;
   minLeadTimeHours?: number;
   now?: Date;
+  timeZone?: string;
   isLoading?: boolean;
   isDisabled?: boolean;
   emptyMessage?: string;
@@ -32,6 +33,7 @@ export function TimeSlotGrid({
   selectedServicePointId = null,
   minLeadTimeHours = 0,
   now,
+  timeZone,
   isLoading = false,
   isDisabled = false,
   emptyMessage = 'Không còn khung giờ trống phù hợp cho lựa chọn hiện tại.',
@@ -74,6 +76,7 @@ export function TimeSlotGrid({
     selectedServicePointId,
     minLeadTimeHours,
     now,
+    timeZone,
   });
 
   if (eligible.length === 0 && leadTimeBlocked.length === 0) {

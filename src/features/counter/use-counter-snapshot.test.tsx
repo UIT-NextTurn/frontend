@@ -36,6 +36,7 @@ function makeSnapshot(
     appointments: [],
     tickets: [],
     serverTimeUtc,
+    tenantTimeZone: 'UTC',
   };
 }
 

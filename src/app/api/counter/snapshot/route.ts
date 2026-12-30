@@ -13,6 +13,7 @@ import {
 } from '@/lib/bff/counter-auth';
 import { buildBffErrorResponse, parseBackendSuccessEnvelope } from '@/lib/bff/envelope';
 import { normalizeServerTimeFromDateHeader, toTenantWorkDate } from '@/lib/bff/server-clock';
+import { resolveTenantTimeZone } from '@/lib/bff/tenant-timezone';
 
 const INVALID_SNAPSHOT_MESSAGE = 'Dữ liệu bảng điều phối trả về không hợp lệ. Vui lòng thử lại.';
 
@@ -29,7 +30,8 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const serviceId = url.searchParams.get('serviceId')?.trim() || undefined;
-  const workDate = toTenantWorkDate();
+  const tenantTimeZone = await resolveTenantTimeZone(auth.tenantCode);
+  const workDate = toTenantWorkDate(Date.now(), tenantTimeZone);
 
   const [boardResult, appointmentsResult, ticketsResult] = await Promise.all([
     proxyCounterBackend({
@@ -87,6 +89,7 @@ export async function GET(request: Request) {
         appointments: appointments.data,
         tickets: tickets.data,
         serverTimeUtc,
+        tenantTimeZone,
       },
     },
     {

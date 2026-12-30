@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { DEFAULT_TENANT_TIMEZONE } from '@/lib/bff/server-clock';
+
 const nullableString = z
   .string()
   .nullish()
@@ -224,6 +226,7 @@ export const counterSnapshotSchema = z.object({
   appointments: z.array(counterAppointmentSchema),
   tickets: z.array(counterTicketSchema),
   serverTimeUtc: nullableString,
+  tenantTimeZone: z.string().trim().min(1).default(DEFAULT_TENANT_TIMEZONE),
 });
 
 export type CounterSnapshot = z.infer<typeof counterSnapshotSchema>;

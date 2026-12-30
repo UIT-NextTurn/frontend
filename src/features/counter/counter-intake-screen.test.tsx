@@ -14,6 +14,7 @@ import {
   fetchCounterRescheduleSlots,
   issueDeskWalkIn,
   rescheduleCounterAppointment,
+  type CounterAppointmentsResult,
 } from './counter-intake-api';
 import { CounterIntakeScreen, type CounterIntakeScreenProps } from './counter-intake-screen';
 import type { CounterReceptionPoint } from './counter-intake.schema';
@@ -314,7 +315,10 @@ describe('CounterIntakeScreen', () => {
     window.localStorage.clear();
     mockedFetchPoints.mockResolvedValue(points);
     mockedFetchServices.mockResolvedValue(services);
-    mockedFetchAppointments.mockResolvedValue(appointments);
+    mockedFetchAppointments.mockResolvedValue({
+      appointments,
+      tenantTimeZone: 'UTC',
+    });
     mockedFetchSlots.mockResolvedValue([makeSlot()]);
     mockedCheckIn.mockResolvedValue(makeTicket());
     mockedIssueWalkIn.mockResolvedValue(
@@ -463,8 +467,8 @@ describe('CounterIntakeScreen', () => {
     renderScreen();
     await waitForRows();
 
-    let resolveStale: (value: CounterAppointment[]) => void = () => {};
-    const staleRefresh = new Promise<CounterAppointment[]>((resolve) => {
+    let resolveStale: (value: CounterAppointmentsResult) => void = () => {};
+    const staleRefresh = new Promise<CounterAppointmentsResult>((resolve) => {
       resolveStale = resolve;
     });
     const newerAppointments = [
@@ -476,7 +480,7 @@ describe('CounterIntakeScreen', () => {
     ];
     mockedFetchAppointments
       .mockReturnValueOnce(staleRefresh)
-      .mockResolvedValueOnce(newerAppointments);
+      .mockResolvedValueOnce({ appointments: newerAppointments, tenantTimeZone: 'UTC' });
 
     await user.click(screen.getByRole('button', { name: 'Tải lại lịch hẹn' }));
     await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
@@ -486,7 +490,7 @@ describe('CounterIntakeScreen', () => {
     expect(await screen.findByTestId('appointment-row-APT-20261220-0099')).toBeInTheDocument();
 
     await act(async () => {
-      resolveStale(appointments);
+      resolveStale({ appointments, tenantTimeZone: 'UTC' });
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -1039,33 +1043,59 @@ describe('CounterIntakeScreen', () => {
   });
 
   it('exposes role="status" on the empty today appointments state', async () => {
-    mockedFetchAppointments.mockResolvedValue([]);
+    mockedFetchAppointments.mockResolvedValue({ appointments: [], tenantTimeZone: 'UTC' });
     renderScreen();
     const emptyState = await screen.findByTestId('appointments-empty');
     expect(emptyState).toHaveAttribute('role', 'status');
   });
 
-  it('shows today appointments in Asia/Ho_Chi_Minh during early morning hours across UTC midnight', async () => {
+  it('wires tenantTimeZone into CounterAppointmentLookupList across Asia/Ho_Chi_Minh, UTC, and America/Los_Angeles', async () => {
+    // 2026-12-24T18:36:00Z is:
+    // - 2026-12-25 01:36 in Asia/Ho_Chi_Minh (+07:00)
+    // - 2026-12-24 18:36 in UTC
+    // - 2026-12-24 10:36 in America/Los_Angeles (-08:00)
     const dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-24T18:36:00Z'));
+    const fixtureAppointments = [
+      makeAppointment({
+        id: 'apt-dec25',
+        appointmentCode: 'APT-20261225-0001',
+        workDate: '2026-12-25',
+        customerName: 'Trần Sáng Sớm',
+      }),
+      makeAppointment({
+        id: 'apt-dec24',
+        appointmentCode: 'APT-20261224-0001',
+        workDate: '2026-12-24',
+        customerName: 'Nguyễn Hôm Nay',
+      }),
+    ];
     try {
-      mockedFetchAppointments.mockResolvedValue([
-        makeAppointment({
-          id: 'apt-vn-today',
-          appointmentCode: 'APT-20261225-0001',
-          workDate: '2026-12-25',
-          customerName: 'Trần Sáng Sớm',
-        }),
-        makeAppointment({
-          id: 'apt-utc-yesterday',
-          appointmentCode: 'APT-20261224-0001',
-          workDate: '2026-12-24',
-          customerName: 'Nguyễn Hôm Qua',
-        }),
-      ]);
-
-      renderScreen();
+      mockedFetchAppointments.mockResolvedValueOnce({
+        appointments: fixtureAppointments,
+        tenantTimeZone: 'Asia/Ho_Chi_Minh',
+      });
+      const ictView = renderScreen();
       expect(await screen.findByTestId('appointment-row-APT-20261225-0001')).toBeInTheDocument();
       expect(screen.queryByTestId('appointment-row-APT-20261224-0001')).not.toBeInTheDocument();
+      ictView.unmount();
+
+      mockedFetchAppointments.mockResolvedValueOnce({
+        appointments: fixtureAppointments,
+        tenantTimeZone: 'UTC',
+      });
+      const utcView = renderScreen();
+      expect(await screen.findByTestId('appointment-row-APT-20261224-0001')).toBeInTheDocument();
+      expect(screen.queryByTestId('appointment-row-APT-20261225-0001')).not.toBeInTheDocument();
+      utcView.unmount();
+
+      mockedFetchAppointments.mockResolvedValueOnce({
+        appointments: fixtureAppointments,
+        tenantTimeZone: 'America/Los_Angeles',
+      });
+      const laView = renderScreen();
+      expect(await screen.findByTestId('appointment-row-APT-20261224-0001')).toBeInTheDocument();
+      expect(screen.queryByTestId('appointment-row-APT-20261225-0001')).not.toBeInTheDocument();
+      laView.unmount();
     } finally {
       dateNowSpy.mockRestore();
     }
@@ -1269,7 +1299,7 @@ describe('CounterIntakeScreen', () => {
 
   it('renders loading, service errors, points errors, appointments errors, and recovers on retry', async () => {
     let resolvePoints: (value: CounterReceptionPoint[]) => void = () => {};
-    let resolveAppointments: (value: CounterAppointment[]) => void = () => {};
+    let resolveAppointments: (value: CounterAppointmentsResult) => void = () => {};
     mockedFetchPoints.mockReturnValueOnce(
       new Promise((resolve) => {
         resolvePoints = resolve;
@@ -1287,7 +1317,7 @@ describe('CounterIntakeScreen', () => {
     expect(await screen.findByText('Đang tải lịch hẹn...')).toBeInTheDocument();
 
     resolvePoints([]);
-    resolveAppointments([]);
+    resolveAppointments({ appointments: [], tenantTimeZone: 'UTC' });
     await waitFor(() => {
       expect(screen.getByText('Hôm nay chưa có lịch hẹn nào.')).toBeInTheDocument();
     });
@@ -1305,7 +1335,7 @@ describe('CounterIntakeScreen', () => {
       'Không tải được lịch hẹn.'
     );
 
-    mockedFetchAppointments.mockResolvedValueOnce(appointments);
+    mockedFetchAppointments.mockResolvedValueOnce({ appointments, tenantTimeZone: 'UTC' });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Tải lại lịch hẹn' }));
     await waitForRows();
   });
@@ -1314,7 +1344,7 @@ describe('CounterIntakeScreen', () => {
     const { CounterApiError } = await import('./counter-request');
     mockedFetchPoints.mockRejectedValueOnce(new CounterApiError('Phiên hết hạn', 401));
     mockedFetchServices.mockResolvedValueOnce([]);
-    mockedFetchAppointments.mockResolvedValueOnce([]);
+    mockedFetchAppointments.mockResolvedValueOnce({ appointments: [], tenantTimeZone: 'UTC' });
 
     renderScreen();
 
@@ -1357,7 +1387,7 @@ describe('CounterIntakeScreen', () => {
           updatedAt: null,
         },
       ]);
-    mockedFetchAppointments.mockResolvedValueOnce([]);
+    mockedFetchAppointments.mockResolvedValueOnce({ appointments: [], tenantTimeZone: 'UTC' });
 
     renderScreen();
 

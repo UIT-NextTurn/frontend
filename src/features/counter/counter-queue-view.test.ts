@@ -83,6 +83,7 @@ function makeSnapshot(overrides: Partial<CounterSnapshot> = {}): CounterSnapshot
     appointments: [],
     tickets: [],
     serverTimeUtc: '2026-12-20T10:00:00.000Z',
+    tenantTimeZone: 'UTC',
     ...overrides,
   };
 }

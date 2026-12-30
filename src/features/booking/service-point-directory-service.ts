@@ -12,7 +12,7 @@ import {
 } from '@/features/booking/booking.schema';
 import { buildBookingWindowDates } from '@/features/booking/slot-filtering';
 import type { MapBackendErrorInput } from '@/lib/bff/envelope';
-import { toTenantWorkDate } from '@/lib/bff/server-clock';
+import { resolveValidTimeZone, toTenantWorkDate } from '@/lib/bff/server-clock';
 
 const SERVICE_POINT_DIRECTORY_CONCURRENCY = 4;
 const CACHE_TTL_MS = 60_000;
@@ -99,6 +99,10 @@ const backendPublicCalendarSettingsSchema = z
     maxAdvanceBookingDays: z.number().int().nonnegative(),
     cancellationDeadlineHours: z.number().int().nonnegative(),
     specialistSelectionMode: servicePointSelectionModeSchema.default('NONE'),
+    timeZone: z
+      .string()
+      .nullish()
+      .transform((value) => resolveValidTimeZone(value)),
   })
   .transform(({ specialistSelectionMode, ...rest }): CalendarSettingsWithMode => ({
     ...rest,
@@ -313,7 +317,7 @@ export async function loadServicePointDirectory(
   }
 
   const { settings } = settingsResult;
-  const startDate = options.fromDate ?? toTenantWorkDate(now.getTime());
+  const startDate = options.fromDate ?? toTenantWorkDate(now.getTime(), settings.timeZone);
   const windowDates = options.singleDate
     ? [options.singleDate]
     : buildBookingWindowDates(startDate, settings.maxAdvanceBookingDays);
@@ -326,6 +330,7 @@ export async function loadServicePointDirectory(
         minLeadTimeHours: settings.minLeadTimeHours,
         maxAdvanceBookingDays: settings.maxAdvanceBookingDays,
         cancellationDeadlineHours: settings.cancellationDeadlineHours,
+        timeZone: settings.timeZone,
         windowDates,
         servicePoints: [],
       },
@@ -393,6 +398,7 @@ export async function loadServicePointDirectory(
       minLeadTimeHours: settings.minLeadTimeHours,
       maxAdvanceBookingDays: settings.maxAdvanceBookingDays,
       cancellationDeadlineHours: settings.cancellationDeadlineHours,
+      timeZone: settings.timeZone,
       windowDates,
       servicePoints,
     },

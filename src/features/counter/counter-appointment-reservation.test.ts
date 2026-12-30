@@ -117,9 +117,24 @@ describe('counter appointment reservation helpers', () => {
     expect(parseAppointmentSlotStartMs('2026-12-20', 'not-a-time')).toBeNull();
   });
 
-  it('formats UTC wall-clock slot labels to HH:mm', () => {
+  it('formats wall-clock slot labels to HH:mm in the specified Tenant timeZone', () => {
     expect(formatReservationSlotLabel(UTC_1000)).toBe('10:00');
     expect(formatReservationSlotLabel(Date.UTC(2026, 11, 20, 9, 5, 30))).toBe('09:05');
+    expect(formatReservationSlotLabel(Date.UTC(2026, 11, 20, 3, 0, 0), 'Asia/Ho_Chi_Minh')).toBe(
+      '10:00'
+    );
+    expect(
+      formatReservationSlotLabel(Date.UTC(2026, 11, 20, 18, 0, 0), 'America/Los_Angeles')
+    ).toBe('10:00');
+  });
+
+  it('parses Appointment slotStart in the specified Tenant timeZone', () => {
+    expect(parseAppointmentSlotStartMs('2026-12-20', '10:00:00', 'Asia/Ho_Chi_Minh')).toBe(
+      Date.UTC(2026, 11, 20, 3, 0, 0)
+    );
+    expect(parseAppointmentSlotStartMs('2026-12-20', '10:00:00', 'America/Los_Angeles')).toBe(
+      Date.UTC(2026, 11, 20, 18, 0, 0)
+    );
   });
 
   it('resolves standard duration and falls back to 15 minutes when missing or non-positive', () => {
@@ -249,17 +264,17 @@ describe('counter appointment reservation helpers', () => {
     expect(evaluation.reservationsByProviderId['sp-lan']?.slotStartLabel).toBe('00:00');
   });
 
-  it('defaults todayWorkDate to Asia/Ho_Chi_Minh during 00:00-06:59 ICT across month boundaries', () => {
-    const midnightIctEval = evaluateCounterReservations({
+  it('defaults todayWorkDate to UTC and evaluates lock windows in the provided Tenant timeZone', () => {
+    // 2026-11-30T17:00:00Z is 2026-11-30 in UTC, 2026-12-01 00:00 ICT, and 2026-11-30 09:00 PST.
+    const defaultUtcEval = evaluateCounterReservations({
       appointments: [],
       services: [makeService()],
       tickets: [],
-      nowMs: Date.UTC(2026, 10, 30, 17, 0, 0), // 2026-12-01 00:00:00 ICT
+      nowMs: Date.UTC(2026, 10, 30, 17, 0, 0),
     });
-    expect(midnightIctEval.todayWorkDate).toBe('2026-12-01');
+    expect(defaultUtcEval.todayWorkDate).toBe('2026-11-30');
 
-    // 2026-11-30T23:50:00Z is 2026-12-01 06:50:00 ICT (different month from UTC).
-    const earlyMorningIctEval = evaluateCounterReservations({
+    const midnightIctEval = evaluateCounterReservations({
       appointments: [
         makeAppointment({
           id: 'apt-ict-today',
@@ -275,14 +290,46 @@ describe('counter appointment reservation helpers', () => {
       ],
       services: [makeService()],
       tickets: [],
-      nowMs: Date.UTC(2026, 10, 30, 23, 50, 0),
+      nowMs: Date.UTC(2026, 10, 30, 17, 0, 0), // 2026-12-01 00:00:00 ICT
+      timeZone: 'Asia/Ho_Chi_Minh',
     });
 
-    expect(earlyMorningIctEval.todayWorkDate).toBe('2026-12-01');
-    expect(earlyMorningIctEval.reservationsByProviderId['sp-lan']?.appointmentId).toBe(
-      'apt-ict-today'
-    );
-    expect(earlyMorningIctEval.reservationsByProviderId['sp-yesterday']).toBeUndefined();
+    expect(midnightIctEval.todayWorkDate).toBe('2026-12-01');
+    expect(midnightIctEval.reservationsByProviderId['sp-lan']).toMatchObject({
+      appointmentId: 'apt-ict-today',
+      slotStartMs: Date.UTC(2026, 10, 30, 17, 0, 0),
+      slotStartLabel: '00:00',
+    });
+    expect(midnightIctEval.reservationsByProviderId['sp-yesterday']).toBeUndefined();
+
+    // America/Los_Angeles (UTC-8 in December): 10:00 PST is 18:00Z; lock window is [17:44Z, 18:10Z).
+    const laAppointment = makeAppointment({
+      id: 'apt-la',
+      workDate: '2026-12-20',
+      slotStart: '10:00:00',
+    });
+    const laInsideWindow = evaluateCounterReservations({
+      appointments: [laAppointment],
+      services: [makeService()],
+      tickets: [],
+      nowMs: Date.UTC(2026, 11, 20, 17, 45, 0),
+      timeZone: 'America/Los_Angeles',
+    });
+    expect(laInsideWindow.todayWorkDate).toBe('2026-12-20');
+    expect(laInsideWindow.reservationsByProviderId['sp-lan']).toMatchObject({
+      appointmentId: 'apt-la',
+      slotStartMs: Date.UTC(2026, 11, 20, 18, 0, 0),
+      slotStartLabel: '10:00',
+    });
+
+    const laAtUtc1000 = evaluateCounterReservations({
+      appointments: [laAppointment],
+      services: [makeService()],
+      tickets: [],
+      nowMs: UTC_1000, // 02:00 PST — 8 hours before 10:00 PST
+      timeZone: 'America/Los_Angeles',
+    });
+    expect(laAtUtc1000.reservationsByProviderId).toEqual({});
   });
 
   it('releases the reservation when a linked Queue Ticket reaches a releasing status', () => {

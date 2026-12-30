@@ -177,4 +177,108 @@ describe('slot-filtering', () => {
     expect(formatSlotTimeRange('08:00:00', '08:30:00')).toBe('08:00 - 08:30');
     expect(formatSlotTimeRange('14:15', '14:45')).toBe('14:15 - 14:45');
   });
+
+  it('prefers backend UTC slotStartAt over workDate + slotStart regardless of timeZone', () => {
+    // 10:00 America/Los_Angeles (PST, UTC-8) = 18:00Z.
+    // At 16:00Z, lead time is exactly 2h -> eligible.
+    const now = new Date('2026-12-12T16:00:00.000Z');
+    const laSlot = makeSlot({
+      id: 'la-1000',
+      workDate: '2026-12-12',
+      slotStart: '10:00:00',
+      slotStartAt: '2026-12-12T18:00:00Z',
+    });
+    expect(isSlotLeadTimeEligible(laSlot, 2, now, 'UTC')).toBe(true);
+    expect(isSlotLeadTimeEligible(laSlot, 2, now, 'Asia/Ho_Chi_Minh')).toBe(true);
+
+    // 10:00 Asia/Ho_Chi_Minh (+07:00) = 03:00Z.
+    // At 02:00Z, only 1h remains -> blocked under 2h lead time.
+    const ictSlot = makeSlot({
+      id: 'ict-1000',
+      workDate: '2026-12-12',
+      slotStart: '10:00:00',
+      slotStartAt: '2026-12-12T03:00:00Z',
+    });
+    expect(isSlotLeadTimeEligible(ictSlot, 2, new Date('2026-12-12T02:00:00.000Z'), 'UTC')).toBe(
+      false
+    );
+  });
+
+  it('falls back to Tenant timeZone (UTC, America/Los_Angeles, Asia/Ho_Chi_Minh) when slotStartAt is absent', () => {
+    // At 2026-12-12T16:00:00Z:
+    // - In America/Los_Angeles (-08:00): local time is 08:00, so 10:00 local is 18:00Z (2h away -> eligible)
+    // - In UTC: 10:00 UTC is in the past -> leadTimeBlocked
+    // - In Asia/Ho_Chi_Minh (+07:00): 10:00 ICT is 03:00Z (in the past -> leadTimeBlocked)
+    const now = new Date('2026-12-12T16:00:00.000Z');
+    const slot1000 = makeSlot({
+      id: 'slot-1000',
+      workDate: '2026-12-12',
+      slotStart: '10:00:00',
+      slotEnd: '10:30:00',
+    });
+
+    expect(
+      filterEligibleTimeSlots([slot1000], {
+        selectedServicePointId: null,
+        minLeadTimeHours: 2,
+        now,
+        timeZone: 'America/Los_Angeles',
+      }).eligible.map((s) => s.id)
+    ).toEqual(['slot-1000']);
+
+    expect(
+      filterEligibleTimeSlots([slot1000], {
+        selectedServicePointId: null,
+        minLeadTimeHours: 2,
+        now,
+        timeZone: 'UTC',
+      }).leadTimeBlocked.map((s) => s.id)
+    ).toEqual(['slot-1000']);
+
+    // At 2026-12-12T01:00:00Z (08:00 ICT), 10:00 ICT (03:00Z) is exactly 2h away -> eligible,
+    // while 09:30 ICT (02:30Z) is 1.5h away -> leadTimeBlocked.
+    const ictMorningNow = new Date('2026-12-12T01:00:00.000Z');
+    const ictResult = filterEligibleTimeSlots(
+      [
+        makeSlot({ id: 'ict-0930', workDate: '2026-12-12', slotStart: '09:30:00' }),
+        makeSlot({ id: 'ict-1000', workDate: '2026-12-12', slotStart: '10:00:00' }),
+      ],
+      {
+        selectedServicePointId: null,
+        minLeadTimeHours: 2,
+        now: ictMorningNow,
+        timeZone: 'Asia/Ho_Chi_Minh',
+      }
+    );
+    expect(ictResult.eligible.map((s) => s.id)).toEqual(['ict-1000']);
+    expect(ictResult.leadTimeBlocked.map((s) => s.id)).toEqual(['ict-0930']);
+  });
+
+  it('ranks nearest alternative slots using slotStartAt and Tenant timeZone fallback', () => {
+    const now = new Date('2026-12-12T15:00:00.000Z');
+    const target = makeSlot({
+      id: 'target',
+      workDate: '2026-12-12',
+      slotStart: '10:00:00',
+    });
+    const alternatives = findNearestAlternativeSlots(
+      [
+        target,
+        makeSlot({ id: 'la-0930', workDate: '2026-12-12', slotStart: '09:30:00' }),
+        makeSlot({ id: 'la-1030', workDate: '2026-12-12', slotStart: '10:30:00' }),
+        makeSlot({ id: 'la-0800', workDate: '2026-12-12', slotStart: '08:00:00' }),
+      ],
+      target,
+      {
+        selectedServicePointId: null,
+        minLeadTimeHours: 2,
+        now,
+        timeZone: 'America/Los_Angeles',
+        limit: 2,
+      }
+    );
+    // At 15:00Z (07:00 PST), 08:00 PST (16:00Z) is < 2h lead time so excluded.
+    // 09:30 PST (17:30Z) and 10:30 PST (18:30Z) are equidistant from 10:00 PST; later tie wins first.
+    expect(alternatives.map((s) => s.id)).toEqual(['la-1030', 'la-0930']);
+  });
 });

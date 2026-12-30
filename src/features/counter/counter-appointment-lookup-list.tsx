@@ -62,6 +62,7 @@ const MANAGE_APPOINTMENT_BLOCK_REASON =
 
 export interface CounterAppointmentLookupListProps {
   tenantSlug: string;
+  tenantTimeZone?: string;
   appointments: CounterAppointment[];
   isLoadingAppointments: boolean;
   appointmentsError: string | null;
@@ -78,6 +79,7 @@ export interface CounterAppointmentLookupListProps {
  */
 export function CounterAppointmentLookupList({
   tenantSlug,
+  tenantTimeZone,
   appointments,
   isLoadingAppointments,
   appointmentsError,
@@ -152,7 +154,7 @@ export function CounterAppointmentLookupList({
         )
       : null);
 
-  const todayWorkDate = toTenantWorkDate();
+  const todayWorkDate = toTenantWorkDate(undefined, tenantTimeZone);
   const appointmentQuery = urlQuery ?? '';
   const statusFilter = normalizeAppointmentStatusFilter(urlStatus);
   const todayAppointments = useMemo(
