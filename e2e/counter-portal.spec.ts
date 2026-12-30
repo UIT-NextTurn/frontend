@@ -88,19 +88,7 @@ test.afterEach(() => {
   networkGuard?.assertNoExternalRequests();
 });
 
-function getVietnamTodayIso(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-  const year = parts.find((part) => part.type === 'year')?.value;
-  const month = parts.find((part) => part.type === 'month')?.value;
-  const day = parts.find((part) => part.type === 'day')?.value;
-  if (year && month && day) {
-    return `${year}-${month}-${day}`;
-  }
+function getUtcTodayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
@@ -531,7 +519,7 @@ test.describe('Counter Staff Portal E2E', () => {
   test('reschedules and cancels confirmed appointments on /counter/intake and surfaces domain errors without raw codes', async ({
     page,
   }) => {
-    const todayWorkDate = getVietnamTodayIso();
+    const todayWorkDate = getUtcTodayIso();
     servers.state.allowTodaySlots = true;
     counterState.receptionPoints = [DEFAULT_RECEPTION_POINT];
     counterState.appointments = [
