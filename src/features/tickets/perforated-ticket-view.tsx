@@ -131,10 +131,20 @@ export function PerforatedTicketView({
 
   const { announce } = useLiveAnnouncer();
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const [pulseStoppedForCall, setPulseStoppedForCall] = useState(false);
   const [isPulsePaused, setIsPulsePaused] = useState(false);
   const previousStatusRef = useRef<PublicTicketStatus>(status);
   const previousApproachingRef = useRef<boolean>(approachingTurnAlert);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
   const [turnAlertNotifier] = useState(createTurnAlertNotifier);
   const turnAlertPermission = useSyncExternalStore(
     turnAlertNotifier.subscribe,
@@ -258,10 +268,21 @@ export function PerforatedTicketView({
     }
     try {
       await navigator.clipboard?.writeText(window.location.href);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
       setCopied(true);
       announce('Đã sao chép liên kết phiếu thứ tự.', 'polite');
-      window.setTimeout(() => setCopied(false), 2_000);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2_000);
     } catch {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
       setCopied(false);
     }
   }, [announce]);

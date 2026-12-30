@@ -2,7 +2,7 @@
 
 import { RouteRecoveryView } from '@/components/ui/route-recovery-view';
 
-import { beVietnamPro } from './fonts';
+import { beVietnamPro, jetbrainsMono } from './fonts';
 import './globals.css';
 
 export interface GlobalErrorProps {
@@ -17,7 +17,7 @@ export interface GlobalErrorProps {
  */
 export default function GlobalError({ reset }: GlobalErrorProps) {
   return (
-    <html lang="vi" className={beVietnamPro.variable}>
+    <html lang="vi" className={`${beVietnamPro.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-screen bg-nt-paper font-sans text-nt-ink antialiased">
         <RouteRecoveryView
           mode="operational"

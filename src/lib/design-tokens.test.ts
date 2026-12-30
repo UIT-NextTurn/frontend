@@ -204,8 +204,10 @@ describe('design token contract', () => {
     expect(fonts).toContain('Be_Vietnam_Pro(');
     expect(fonts).toContain('JetBrains_Mono(');
     expect(fonts).toContain("'vietnamese'");
-    expect(fonts).toContain("variable: '--font-sans'");
-    expect(fonts).toContain("variable: '--font-mono'");
+    expect(fonts).toContain("variable: '--font-be-vietnam-pro'");
+    expect(fonts).toContain("variable: '--font-jetbrains-mono'");
+    expect(inlineThemeBlock).toContain('--font-sans: var(--font-be-vietnam-pro);');
+    expect(inlineThemeBlock).toContain('--font-mono: var(--font-jetbrains-mono);');
 
     expect(layout).not.toContain('@fontsource/');
     expect(layout).toContain("from './fonts'");
@@ -217,6 +219,7 @@ describe('design token contract', () => {
     expect(globalError).not.toContain('@fontsource/');
     expect(globalError).toContain("from './fonts'");
     expect(globalError).toContain('beVietnamPro.variable');
+    expect(globalError).toContain('jetbrainsMono.variable');
   });
 
   it('keeps migrated Operational and Platform surfaces off the tenant contrast token', () => {

@@ -2,7 +2,7 @@
 
 import { Download, Printer } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -172,6 +172,12 @@ function buildPosterSvgMarkup({
   ].join('\n');
 }
 
+function safeRevokeObjectUrl(url: string): void {
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function triggerBlobDownload(blob: Blob, fileName: string): void {
   if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
     throw new Error('Trình duyệt không hỗ trợ tạo tệp tải xuống.');
@@ -185,9 +191,7 @@ function triggerBlobDownload(blob: Blob, fileName: string): void {
   anchor.click();
   document.body.removeChild(anchor);
   window.setTimeout(() => {
-    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-      URL.revokeObjectURL(objectUrl);
-    }
+    safeRevokeObjectUrl(objectUrl);
   }, 1000);
 }
 
@@ -235,7 +239,7 @@ async function renderSvgToPngBlob(
 
     return pngBlob;
   } finally {
-    URL.revokeObjectURL(svgUrl);
+    safeRevokeObjectUrl(svgUrl);
   }
 }
 
@@ -255,6 +259,14 @@ export function ReceptionQrPoster({
   const [exportError, setExportError] = useState<string | null>(null);
   const [isExportingPng, setIsExportingPng] = useState(false);
   const qrSvgRef = useRef<SVGSVGElement | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const palette = useMemo(() => resolvePosterPalette(), []);
 
@@ -318,11 +330,20 @@ export function ReceptionQrPoster({
         palette,
       });
       const pngBlob = await renderSvgToPngBlob(svgMarkup, dims.width, dims.height, palette.surface);
+      if (!isMountedRef.current) {
+        return;
+      }
       triggerBlobDownload(pngBlob, getPosterFileName(point.pointCode, posterSize, 'png'));
     } catch {
-      setExportError('Không thể tải xuống áp phích PNG. Vui lòng thử lại hoặc dùng định dạng SVG.');
+      if (isMountedRef.current) {
+        setExportError(
+          'Không thể tải xuống áp phích PNG. Vui lòng thử lại hoặc dùng định dạng SVG.'
+        );
+      }
     } finally {
-      setIsExportingPng(false);
+      if (isMountedRef.current) {
+        setIsExportingPng(false);
+      }
     }
   };
 
