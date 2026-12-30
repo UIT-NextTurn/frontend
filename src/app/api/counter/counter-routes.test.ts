@@ -6,6 +6,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { toTenantWorkDate } from '@/lib/bff/server-clock';
+import { resetTenantTimeZoneCache } from '@/lib/bff/tenant-timezone';
 
 import { GET as getSnapshot } from './snapshot/route';
 import { GET as getServices } from './services/route';
@@ -139,6 +140,7 @@ describe('/api/counter BFF routes', () => {
 
   beforeEach(() => {
     process.env.NEXTTURN_BACKEND_URL = BACKEND_ORIGIN;
+    resetTenantTimeZoneCache();
     stubSession();
   });
 
@@ -148,6 +150,7 @@ describe('/api/counter BFF routes', () => {
     } else {
       process.env.NEXTTURN_BACKEND_URL = originalBackendUrl;
     }
+    resetTenantTimeZoneCache();
     mockCookieGet.mockReset();
     jest.restoreAllMocks();
   });
@@ -295,9 +298,10 @@ describe('/api/counter BFF routes', () => {
   });
 
   describe('GET /api/counter/snapshot', () => {
-    it('fetches board, appointments, and today tickets in parallel with server-derived headers', async () => {
+    it('fetches tenant timezone, then board, appointments, and today tickets in parallel with server-derived headers', async () => {
       const fetchSpy = jest
         .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ timeZone: 'UTC' }))
         .mockResolvedValueOnce(backendOk(boardData, { Date: 'Sun, 20 Dec 2026 10:00:00 GMT' }))
         .mockResolvedValueOnce(backendOk([appointmentData]))
         .mockResolvedValueOnce(backendOk([ticketData]));
@@ -310,15 +314,16 @@ describe('/api/counter BFF routes', () => {
 
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store');
-      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
 
-      const workDate = toTenantWorkDate();
+      const workDate = toTenantWorkDate(Date.now(), 'UTC');
       const calls = fetchSpy.mock.calls;
-      expect(calls[0]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/queue/board?serviceId=svc-1`);
-      expect(calls[1]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/appointments`);
-      expect(calls[2]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/tickets?workDate=${workDate}`);
+      expect(calls[0]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/public/calendar/settings`);
+      expect(calls[1]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/queue/board?serviceId=svc-1`);
+      expect(calls[2]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/appointments`);
+      expect(calls[3]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/tickets?workDate=${workDate}`);
 
-      for (const call of calls) {
+      for (const call of calls.slice(1)) {
         const init = call[1];
         const headers = headersOf(init);
         expect(init?.method).toBe('GET');
@@ -335,27 +340,84 @@ describe('/api/counter BFF routes', () => {
           appointments: [{ id: 'apt-1', requestedProviderId: 'staff-1' }],
           tickets: [{ id: 't-1', ticketCode: 'A-001', status: 'CALLING' }],
           serverTimeUtc: '2026-12-20T10:00:00.000Z',
+          tenantTimeZone: 'UTC',
         },
       });
+
+      // Second call within the 60s TTL hits the timezone cache and performs only the 3 parallel fetches.
+      fetchSpy.mockClear();
+      fetchSpy
+        .mockResolvedValueOnce(backendOk(boardData))
+        .mockResolvedValueOnce(backendOk([]))
+        .mockResolvedValueOnce(backendOk([]));
+
+      const cachedResponse = await getSnapshot(new Request(`${LOCAL_ORIGIN}/api/counter/snapshot`));
+      expect(cachedResponse.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(fetchSpy.mock.calls[0]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/queue/board`);
+      expect(fetchSpy.mock.calls[1]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/appointments`);
+      expect(fetchSpy.mock.calls[2]?.[0]).toBe(
+        `${BACKEND_ORIGIN}/api/v1/tickets?workDate=${workDate}`
+      );
     });
 
-    it('queries /api/v1/tickets with the Asia/Ho_Chi_Minh workDate during 00:00-06:59 ICT across month boundaries', async () => {
+    it('queries /api/v1/tickets with the Tenant timeZone workDate for ICT, UTC, and America/Los_Angeles', async () => {
+      jest.useFakeTimers();
+      // 2026-11-30T17:30:00Z -> 2026-12-01 in Asia/Ho_Chi_Minh, 2026-11-30 in UTC & America/Los_Angeles.
+      jest.setSystemTime(new Date('2026-11-30T17:30:00Z'));
+
+      try {
+        for (const [tenantCode, timeZone, expectedWorkDate] of [
+          ['pk-ict', 'Asia/Ho_Chi_Minh', '2026-12-01'],
+          ['pk-utc', 'UTC', '2026-11-30'],
+          ['pk-la', 'America/Los_Angeles', '2026-11-30'],
+        ] as const) {
+          stubSession({ tenantCode });
+          const fetchSpy = jest
+            .spyOn(global, 'fetch')
+            .mockResolvedValueOnce(backendOk({ timeZone }))
+            .mockResolvedValueOnce(backendOk({ ...boardData, workDate: expectedWorkDate }))
+            .mockResolvedValueOnce(backendOk([]))
+            .mockResolvedValueOnce(backendOk([]));
+
+          const response = await getSnapshot(new Request(`${LOCAL_ORIGIN}/api/counter/snapshot`));
+
+          expect(response.status).toBe(200);
+          expect(fetchSpy.mock.calls[3]?.[0]).toBe(
+            `${BACKEND_ORIGIN}/api/v1/tickets?workDate=${expectedWorkDate}`
+          );
+          await expect(response.json()).resolves.toMatchObject({
+            success: true,
+            data: { tenantTimeZone: timeZone },
+          });
+          fetchSpy.mockRestore();
+        }
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('falls back to UTC tenantTimeZone when calendar settings fetch fails', async () => {
       jest.useFakeTimers();
       jest.setSystemTime(new Date('2026-11-30T17:30:00Z'));
 
       try {
         const fetchSpy = jest
           .spyOn(global, 'fetch')
-          .mockResolvedValueOnce(backendOk({ ...boardData, workDate: '2026-12-01' }))
+          .mockRejectedValueOnce(new Error('settings down'))
+          .mockResolvedValueOnce(backendOk({ ...boardData, workDate: '2026-11-30' }))
           .mockResolvedValueOnce(backendOk([]))
           .mockResolvedValueOnce(backendOk([]));
 
         const response = await getSnapshot(new Request(`${LOCAL_ORIGIN}/api/counter/snapshot`));
-
         expect(response.status).toBe(200);
-        expect(fetchSpy.mock.calls[2]?.[0]).toBe(
-          `${BACKEND_ORIGIN}/api/v1/tickets?workDate=2026-12-01`
+        expect(fetchSpy.mock.calls[3]?.[0]).toBe(
+          `${BACKEND_ORIGIN}/api/v1/tickets?workDate=2026-11-30`
         );
+        await expect(response.json()).resolves.toMatchObject({
+          success: true,
+          data: { tenantTimeZone: 'UTC' },
+        });
       } finally {
         jest.useRealTimers();
       }
@@ -377,6 +439,7 @@ describe('/api/counter BFF routes', () => {
       };
       jest
         .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ timeZone: 'UTC' }))
         .mockResolvedValueOnce(backendOk(boardWithSpecialists))
         .mockResolvedValueOnce(backendOk([]))
         .mockResolvedValueOnce(backendOk([]));
@@ -400,6 +463,7 @@ describe('/api/counter BFF routes', () => {
     it('omits blank serviceId and falls back to another upstream Date header', async () => {
       const fetchSpy = jest
         .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ timeZone: 'UTC' }))
         .mockResolvedValueOnce(backendOk(boardData))
         .mockResolvedValueOnce(
           backendOk([appointmentData], { Date: 'Sun, 20 Dec 2026 10:00:05 GMT' })
@@ -410,7 +474,7 @@ describe('/api/counter BFF routes', () => {
         new Request(`${LOCAL_ORIGIN}/api/counter/snapshot?serviceId=%20%20`)
       );
 
-      expect(fetchSpy.mock.calls[0]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/queue/board`);
+      expect(fetchSpy.mock.calls[1]?.[0]).toBe(`${BACKEND_ORIGIN}/api/v1/queue/board`);
       const body = (await response.json()) as {
         data: { serverTimeUtc: string | null };
       };
@@ -420,6 +484,7 @@ describe('/api/counter BFF routes', () => {
     it('returns null serverTimeUtc when no upstream Date header is present', async () => {
       jest
         .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ timeZone: 'UTC' }))
         .mockResolvedValueOnce(backendOk(boardData))
         .mockResolvedValueOnce(backendOk([]))
         .mockResolvedValueOnce(backendOk([]));
@@ -432,6 +497,7 @@ describe('/api/counter BFF routes', () => {
     it('maps upstream failures from any snapshot source into plain Vietnamese errors', async () => {
       jest
         .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ timeZone: 'UTC' }))
         .mockResolvedValueOnce(backendOk(boardData))
         .mockResolvedValueOnce(
           jsonResponse(
@@ -461,6 +527,7 @@ describe('/api/counter BFF routes', () => {
       };
       jest
         .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ timeZone: 'UTC' }))
         .mockResolvedValueOnce(backendOk(malformedBoard))
         .mockResolvedValueOnce(backendOk([]))
         .mockResolvedValueOnce(backendOk([]));
@@ -469,6 +536,7 @@ describe('/api/counter BFF routes', () => {
       expect(response.status).toBe(502);
       await expect(response.json()).resolves.toMatchObject({ errorCode: 'SYS_005' });
 
+      // Subsequent calls hit the timezone cache so only 3 upstream fetches run.
       jest
         .spyOn(global, 'fetch')
         .mockResolvedValueOnce(backendOk(boardData))
@@ -495,6 +563,7 @@ describe('/api/counter BFF routes', () => {
       process.env.NEXTTURN_BACKEND_URL = BACKEND_ORIGIN;
       jest
         .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ timeZone: 'UTC' }))
         .mockRejectedValueOnce(new Error('offline'))
         .mockRejectedValueOnce(new Error('offline'))
         .mockRejectedValueOnce(new Error('offline'));

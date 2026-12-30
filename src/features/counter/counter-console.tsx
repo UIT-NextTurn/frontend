@@ -455,6 +455,8 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const serverNowMs = resolveServerAdjustedNowMs(serverClockOffsetMs, clientNowMs);
   const snapshotAppointments = snapshot?.appointments ?? EMPTY_APPOINTMENTS;
   const snapshotTickets = snapshot?.tickets ?? EMPTY_FULL_TICKETS;
+  const snapshotTenantTimeZone = snapshot?.tenantTimeZone;
+  const snapshotBoardWorkDate = snapshot?.board.workDate ?? undefined;
   const reservationEvaluation = useMemo(
     () =>
       evaluateCounterReservations({
@@ -462,8 +464,17 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         services,
         tickets: snapshotTickets,
         nowMs: serverNowMs,
+        todayWorkDate: snapshotBoardWorkDate,
+        timeZone: snapshotTenantTimeZone,
       }),
-    [snapshotAppointments, services, snapshotTickets, serverNowMs]
+    [
+      snapshotAppointments,
+      services,
+      snapshotTickets,
+      serverNowMs,
+      snapshotBoardWorkDate,
+      snapshotTenantTimeZone,
+    ]
   );
   const isDockOverrideLocked = useMemo(
     () => findAppointedCallingTicket(callingTickets, localClaim) !== null,
@@ -524,6 +535,8 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       services,
       tickets: snapshot?.tickets ?? EMPTY_FULL_TICKETS,
       nowMs: resolveServerAdjustedNowMs(serverClockOffsetMs, Date.now()),
+      todayWorkDate: snapshot?.board.workDate ?? undefined,
+      timeZone: snapshot?.tenantTimeZone,
     });
   }, [snapshot, services, serverClockOffsetMs]);
 

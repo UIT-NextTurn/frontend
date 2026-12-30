@@ -40,6 +40,7 @@ import {
   type MapBackendErrorInput,
 } from '@/lib/bff/envelope';
 import { resolveRequestOrigin } from '@/lib/bff/request-origin';
+import { resolveTenantTimeZone } from '@/lib/bff/tenant-timezone';
 import {
   assertIssuedTicketReceptionPoint,
   enforceReceptionPointSelection,
@@ -596,12 +597,15 @@ export async function handleCounterAppointmentsRequest(request: Request): Promis
     return auth.response;
   }
 
-  const result = await proxyCounterBackend({
-    path: '/api/v1/appointments',
-    method: 'GET',
-    accessToken: auth.accessToken,
-    tenantCode: auth.tenantCode,
-  });
+  const [result, tenantTimeZone] = await Promise.all([
+    proxyCounterBackend({
+      path: '/api/v1/appointments',
+      method: 'GET',
+      accessToken: auth.accessToken,
+      tenantCode: auth.tenantCode,
+    }),
+    resolveTenantTimeZone(auth.tenantCode),
+  ]);
   if (!result.ok) {
     return buildIntakeProxyFailureResponse(result);
   }
@@ -613,7 +617,7 @@ export async function handleCounterAppointmentsRequest(request: Request): Promis
   }
 
   return NextResponse.json(
-    { success: true, data: parsed.data },
+    { success: true, data: parsed.data, tenantTimeZone },
     { status: 200, headers: { 'Cache-Control': 'no-store' } }
   );
 }

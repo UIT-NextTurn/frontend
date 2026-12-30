@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { timeSlotSchema, type TimeSlot } from '@/features/booking/booking.schema';
+import { DEFAULT_TENANT_TIMEZONE } from '@/lib/bff/server-clock';
 
 import {
   receptionPointSchema,
@@ -51,7 +52,13 @@ const ticketEnvelopeSchema = z.object({
 const appointmentsEnvelopeSchema = z.object({
   success: z.literal(true),
   data: z.array(counterAppointmentSchema),
+  tenantTimeZone: z.string().trim().min(1).default(DEFAULT_TENANT_TIMEZONE),
 });
+
+export interface CounterAppointmentsResult {
+  appointments: CounterAppointment[];
+  tenantTimeZone: string;
+}
 
 const appointmentEnvelopeSchema = z.object({
   success: z.literal(true),
@@ -183,11 +190,12 @@ export async function issueDeskWalkIn(input: DeskWalkInIssueInput): Promise<Coun
 }
 
 /**
- * Fetches all facility Appointments through `GET /api/counter/appointments`.
+ * Fetches all facility Appointments and the Tenant operational `tenantTimeZone`
+ * through `GET /api/counter/appointments`.
  */
 export async function fetchCounterAppointments(
   signal?: AbortSignal
-): Promise<CounterAppointment[]> {
+): Promise<CounterAppointmentsResult> {
   const payload = await requestCounterJson(
     '/api/counter/appointments',
     signal,
@@ -197,7 +205,10 @@ export async function fetchCounterAppointments(
   if (!parsed.success) {
     throw new Error(INVALID_APPOINTMENTS_ERROR);
   }
-  return parsed.data.data;
+  return {
+    appointments: parsed.data.data,
+    tenantTimeZone: parsed.data.tenantTimeZone,
+  };
 }
 
 export interface CounterAppointmentCancelInput {

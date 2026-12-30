@@ -22,7 +22,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function settingsPayload(specialistSelectionMode: 'NONE' | 'OPTIONAL', maxAdvanceBookingDays = 3) {
+function settingsPayload(
+  specialistSelectionMode: 'NONE' | 'OPTIONAL',
+  maxAdvanceBookingDays = 3,
+  timeZone?: string
+) {
   return {
     success: true,
     data: {
@@ -31,6 +35,7 @@ function settingsPayload(specialistSelectionMode: 'NONE' | 'OPTIONAL', maxAdvanc
       maxAdvanceBookingDays,
       cancellationDeadlineHours: 12,
       specialistSelectionMode,
+      ...(timeZone ? { timeZone } : {}),
     },
   };
 }
@@ -69,6 +74,7 @@ describe('GET /api/public/[tenantSlug]/service-points', () => {
         minLeadTimeHours: 2,
         maxAdvanceBookingDays: 5,
         cancellationDeadlineHours: 12,
+        timeZone: 'UTC',
         windowDates: [
           '2026-12-11',
           '2026-12-12',
@@ -218,7 +224,7 @@ describe('GET /api/public/[tenantSlug]/service-points', () => {
     expect(body.data.servicePoints[0].availableDates).toEqual(['2026-12-15']);
   });
 
-  it('defaults startDate to Asia/Ho_Chi_Minh today when fromDate is omitted during 00:00-06:59 ICT across month boundaries', async () => {
+  it('defaults startDate to Tenant timeZone today when fromDate is omitted during 00:00-06:59 ICT across month boundaries', async () => {
     // 2026-11-30T18:00:00Z is 2026-12-01 01:00:00 ICT.
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-11-30T18:00:00Z'));
@@ -228,7 +234,7 @@ describe('GET /api/public/[tenantSlug]/service-points', () => {
       jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
         const url = String(input);
         if (url.includes('/api/v1/public/calendar/settings')) {
-          return jsonResponse(settingsPayload('OPTIONAL', 2));
+          return jsonResponse(settingsPayload('OPTIONAL', 2, 'Asia/Ho_Chi_Minh'));
         }
 
         const date = new URL(url).searchParams.get('date') ?? '';
@@ -247,6 +253,7 @@ describe('GET /api/public/[tenantSlug]/service-points', () => {
       expect(response.status).toBe(200);
       expect(queriedDates.sort()).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
       const body = await response.json();
+      expect(body.data.timeZone).toBe('Asia/Ho_Chi_Minh');
       expect(body.data.windowDates).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
       expect(body.data.servicePoints).toEqual([
         {
@@ -256,6 +263,38 @@ describe('GET /api/public/[tenantSlug]/service-points', () => {
           availableDates: ['2026-12-03'],
         },
       ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('includes today in windowDates between 17:00Z and 23:59Z for UTC and America/Los_Angeles Tenants', async () => {
+    // 2026-11-30T18:00:00Z is 2026-11-30 in both UTC and America/Los_Angeles (10:00 PST).
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-11-30T18:00:00Z'));
+
+    try {
+      for (const [tenantSlug, timeZone] of [
+        ['pk-utc', 'UTC'],
+        ['pk-la', 'America/Los_Angeles'],
+      ] as const) {
+        jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+          const url = String(input);
+          if (url.includes('/api/v1/public/calendar/settings')) {
+            return jsonResponse(settingsPayload('NONE', 2, timeZone));
+          }
+          return jsonResponse({ success: true, data: [] });
+        });
+
+        const response = await GET(
+          makeRequest('?serviceId=svc-1', tenantSlug),
+          routeContext(tenantSlug)
+        );
+        expect(response.status).toBe(200);
+        const body = await response.json();
+        expect(body.data.timeZone).toBe(timeZone);
+        expect(body.data.windowDates).toEqual(['2026-11-30', '2026-12-01', '2026-12-02']);
+      }
     } finally {
       jest.useRealTimers();
     }

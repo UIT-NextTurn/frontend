@@ -117,7 +117,7 @@ describe('GET /api/public/[tenantSlug]/slot-availability', () => {
     expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
-  it('starts the booking window from Asia/Ho_Chi_Minh today during 00:00-06:59 ICT across month boundaries', async () => {
+  it('starts the booking window from Tenant timeZone (Asia/Ho_Chi_Minh) during 00:00-06:59 ICT across month boundaries', async () => {
     // 2026-11-30T17:30:00Z is 2026-12-01 00:30:00 ICT.
     jest.setSystemTime(new Date('2026-11-30T17:30:00Z'));
 
@@ -130,6 +130,7 @@ describe('GET /api/public/[tenantSlug]/slot-availability', () => {
           data: {
             minLeadTimeHours: 2,
             maxAdvanceBookingDays: 2,
+            timeZone: 'Asia/Ho_Chi_Minh',
           },
         });
       }
@@ -147,6 +148,8 @@ describe('GET /api/public/[tenantSlug]/slot-availability', () => {
               workDate: '2026-12-03',
               slotStart: '09:00:00',
               slotEnd: '09:15:00',
+              slotStartAt: '2026-12-03T02:00:00Z',
+              slotEndAt: '2026-12-03T02:15:00Z',
               capacityPerSlot: 1,
               bookedCount: 0,
               availableCount: 1,
@@ -178,6 +181,68 @@ describe('GET /api/public/[tenantSlug]/slot-availability', () => {
         month: '2026-12',
         checkedDates: ['2026-12-01', '2026-12-02', '2026-12-03'],
         availableDates: ['2026-12-03'],
+      },
+    });
+  });
+
+  it('keeps today in checkedDates between 17:00Z and 23:59Z for UTC and America/Los_Angeles Tenants', async () => {
+    // 2026-12-12T18:00:00Z is:
+    // - 2026-12-12 in UTC
+    // - 2026-12-12 10:00 in America/Los_Angeles (-08:00)
+    jest.setSystemTime(new Date('2026-12-12T18:00:00Z'));
+
+    const fetchMock = jest.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/v1/public/calendar/settings')) {
+        return makeJsonResponse(200, {
+          success: true,
+          data: {
+            minLeadTimeHours: 2,
+            maxAdvanceBookingDays: 1,
+            timeZone: 'America/Los_Angeles',
+          },
+        });
+      }
+      const appointmentDate = new URL(url).searchParams.get('appointmentDate') ?? '';
+      if (appointmentDate === '2026-12-12') {
+        return makeJsonResponse(200, {
+          success: true,
+          data: [
+            {
+              id: 'slot-la-afternoon',
+              serviceId: 'svc-1',
+              serviceName: 'General Consultation',
+              workDate: '2026-12-12',
+              slotStart: '13:00:00',
+              slotEnd: '13:30:00',
+              slotStartAt: '2026-12-12T21:00:00Z',
+              slotEndAt: '2026-12-12T21:30:00Z',
+              capacityPerSlot: 1,
+              bookedCount: 0,
+              availableCount: 1,
+              status: 'AVAILABLE',
+            },
+          ],
+        });
+      }
+      return makeJsonResponse(404, { success: false, errorCode: 'APPT_009', message: 'No slots' });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const res = await GET(
+      new Request(
+        'http://localhost:3000/api/public/shop-la/slot-availability?serviceId=svc-1&month=2026-12'
+      ),
+      { params: Promise.resolve({ tenantSlug: 'shop-la' }) }
+    );
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      success: true,
+      data: {
+        month: '2026-12',
+        checkedDates: ['2026-12-12', '2026-12-13'],
+        availableDates: ['2026-12-12'],
       },
     });
   });

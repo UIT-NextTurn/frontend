@@ -88,6 +88,7 @@ const baseDirectory: ServicePointDirectoryData = {
   minLeadTimeHours: 0,
   maxAdvanceBookingDays: 7,
   cancellationDeadlineHours: 4,
+  timeZone: 'UTC',
   windowDates: ['2099-01-12', '2099-01-13', '2099-01-14'],
   servicePoints: [
     {
@@ -737,5 +738,80 @@ describe('RescheduleSlotPicker', () => {
     expect(screen.getByRole('button', { name: 'Xác nhận đổi lịch' })).toBeDisabled();
     expect(mockFetchSlots).toHaveBeenCalledTimes(2);
     expect(onRescheduled).not.toHaveBeenCalled();
+  });
+
+  it('passes directory.timeZone to filterEligibleTimeSlots and TimeSlotGrid for fallback slots without slotStartAt', async () => {
+    // Freeze clock at 2026-12-12T16:00:00Z (08:00 America/Los_Angeles).
+    // With minLeadTimeHours=2 and a 10:00 local slot lacking slotStartAt:
+    // - In America/Los_Angeles, 10:00 PST = 18:00Z (2h away -> enabled).
+    // - Without passing timeZone (UTC fallback), 10:00 UTC would be in the past and disabled.
+    const dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-12T16:00:00Z'));
+    jest.useFakeTimers({
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'queueMicrotask',
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+      ],
+      now: new Date('2026-12-12T16:00:00.000Z'),
+    });
+    try {
+      mockFetchDirectory.mockResolvedValueOnce({
+        ...baseDirectory,
+        minLeadTimeHours: 2,
+        timeZone: 'America/Los_Angeles',
+        windowDates: ['2026-12-12', '2026-12-13'],
+        servicePoints: [
+          {
+            id: 'staff-lan',
+            staffCode: 'SP-01',
+            fullName: 'BS. Nguyễn Thị Lan',
+            availableDates: ['2026-12-12'],
+          },
+        ],
+      });
+      mockFetchMonthAvailability.mockResolvedValueOnce({
+        month: '2026-12',
+        checkedDates: ['2026-12-12', '2026-12-13'],
+        availableDates: ['2026-12-12'],
+      });
+      mockFetchSlots.mockResolvedValueOnce([
+        {
+          id: 'slot-la-1000',
+          serviceId: 'svc-1',
+          serviceName: 'Khám tổng quát',
+          workDate: '2026-12-12',
+          slotStart: '10:00:00',
+          slotEnd: '10:30:00',
+          capacityPerSlot: 2,
+          bookedCount: 0,
+          availableCount: 2,
+          status: 'AVAILABLE',
+          availableServicePointIds: ['staff-lan'],
+        },
+      ]);
+
+      render(
+        <RescheduleSlotPicker
+          open
+          tenantSlug="pk-la"
+          appointment={buildAppointment({ workDate: '2026-12-12' })}
+          onClose={jest.fn()}
+          onRescheduled={jest.fn()}
+        />
+      );
+
+      const slotBtn = await screen.findByRole('button', { name: /10:00 - 10:30/ });
+      expect(slotBtn).toBeEnabled();
+    } finally {
+      jest.useRealTimers();
+      dateNowSpy.mockRestore();
+    }
   });
 });

@@ -103,6 +103,7 @@ const optionalDirectory = {
   minLeadTimeHours: 0,
   maxAdvanceBookingDays: 2,
   cancellationDeadlineHours: 12,
+  timeZone: 'UTC',
   windowDates: ['2026-12-12', '2026-12-13', '2026-12-14'],
   servicePoints: [
     {

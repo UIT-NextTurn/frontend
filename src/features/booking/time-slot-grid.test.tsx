@@ -173,4 +173,40 @@ describe('TimeSlotGrid', () => {
     expect(secondIndicator).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByText('10:00 - 10:30').parentElement?.className).toMatch(/\bfont-bold\b/);
   });
+
+  it('passes timeZone to filterEligibleTimeSlots for fallback slots without slotStartAt', () => {
+    // 2026-12-12T16:00:00Z is 08:00 in America/Los_Angeles (-08:00) and 23:00 in Asia/Ho_Chi_Minh (+07:00).
+    // A 10:00 local slot without slotStartAt is 2h away in LA (enabled) but expired in UTC/ICT (disabled).
+    const now = new Date('2026-12-12T16:00:00.000Z');
+    const slot = makeSlot({
+      id: 'slot-la-1000',
+      workDate: '2026-12-12',
+      slotStart: '10:00:00',
+      slotEnd: '10:30:00',
+    });
+
+    const { rerender } = render(
+      <TimeSlotGrid
+        slots={[slot]}
+        selectedServicePointId={null}
+        minLeadTimeHours={2}
+        now={now}
+        timeZone="America/Los_Angeles"
+        onSelectSlot={jest.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: /10:00 - 10:30/i })).toBeEnabled();
+
+    rerender(
+      <TimeSlotGrid
+        slots={[slot]}
+        selectedServicePointId={null}
+        minLeadTimeHours={2}
+        now={now}
+        timeZone="Asia/Ho_Chi_Minh"
+        onSelectSlot={jest.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: /10:00 - 10:30/i })).toBeDisabled();
+  });
 });

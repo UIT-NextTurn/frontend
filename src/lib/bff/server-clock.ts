@@ -61,18 +61,27 @@ export function resolveServerAdjustedNowMs(
   return clientNowMs + (serverClockOffsetMs ?? 0);
 }
 
-export const DEFAULT_TENANT_TIMEZONE = 'Asia/Ho_Chi_Minh';
+export const DEFAULT_TENANT_TIMEZONE = 'UTC';
 
 /**
- * Formats `workDate` (`YYYY-MM-DD`) in the Tenant operational timezone
- * (`Asia/Ho_Chi_Minh` by default), falling back to local wall-clock parts if
- * `Intl` timezone data is unavailable.
+ * Validates an IANA timezone string using `Intl.DateTimeFormat`, falling back
+ * to `DEFAULT_TENANT_TIMEZONE` (`UTC`) when missing, blank, or invalid.
  */
-export function toTenantWorkDate(
-  nowMs: number = Date.now(),
-  timeZone: string = DEFAULT_TENANT_TIMEZONE
-): string {
-  const date = new Date(nowMs);
+export function resolveValidTimeZone(value: string | null | undefined): string {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return DEFAULT_TENANT_TIMEZONE;
+  }
+
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+    return trimmed;
+  } catch {
+    return DEFAULT_TENANT_TIMEZONE;
+  }
+}
+
+function formatDatePartsInTimeZone(date: Date, timeZone: string): string | null {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone,
@@ -87,10 +96,33 @@ export function toTenantWorkDate(
       return `${year}-${month}-${day}`;
     }
   } catch {
-    // Fall back to local wall-clock date when Intl timeZone data is unavailable.
+    return null;
   }
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
+  return null;
+}
+
+/**
+ * Formats `workDate` (`YYYY-MM-DD`) in the Tenant operational timezone
+ * (`UTC` by default, matching backend `TenantTimeUtils`), falling back to `UTC`
+ * when `Intl.DateTimeFormat` rejects an invalid timezone string.
+ */
+export function toTenantWorkDate(
+  nowMs: number = Date.now(),
+  timeZone: string = DEFAULT_TENANT_TIMEZONE
+): string {
+  const date = new Date(nowMs);
+  const normalizedZone = timeZone.trim() || DEFAULT_TENANT_TIMEZONE;
+  const formatted =
+    formatDatePartsInTimeZone(date, normalizedZone) ??
+    (normalizedZone !== DEFAULT_TENANT_TIMEZONE
+      ? formatDatePartsInTimeZone(date, DEFAULT_TENANT_TIMEZONE)
+      : null);
+  if (formatted) {
+    return formatted;
+  }
+
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }

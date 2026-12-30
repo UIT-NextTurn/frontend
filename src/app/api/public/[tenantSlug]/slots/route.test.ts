@@ -38,6 +38,8 @@ describe('GET /api/public/[tenantSlug]/slots', () => {
               workDate: '2026-12-12',
               slotStart: '08:00:00',
               slotEnd: '08:30:00',
+              slotStartAt: '2026-12-12T16:00:00Z',
+              slotEndAt: '2026-12-12T16:30:00Z',
               capacityPerSlot: 2,
               bookedCount: 0,
               availableCount: 2,
@@ -76,7 +78,11 @@ describe('GET /api/public/[tenantSlug]/slots', () => {
 
     const body = await response.json();
     expect(body.data[0].availableServicePointIds).toEqual(['sp-1']);
+    expect(body.data[0].slotStartAt).toBe('2026-12-12T16:00:00Z');
+    expect(body.data[0].slotEndAt).toBe('2026-12-12T16:30:00Z');
     expect(body.data[1].availableServicePointIds).toBeUndefined();
+    expect(body.data[1].slotStartAt).toBeUndefined();
+    expect(body.data[1].slotEndAt).toBeUndefined();
   });
 
   it('maps 404 APPT_009 cleanly into Vietnamese copy without raw internal codes', async () => {

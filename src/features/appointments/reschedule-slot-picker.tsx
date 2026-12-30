@@ -285,8 +285,9 @@ function RescheduleSlotPickerContent({
       filterEligibleTimeSlots(slots, {
         selectedServicePointId,
         minLeadTimeHours: directory?.minLeadTimeHours ?? 0,
+        timeZone: directory?.timeZone,
       }),
-    [slots, selectedServicePointId, directory?.minLeadTimeHours]
+    [slots, selectedServicePointId, directory?.minLeadTimeHours, directory?.timeZone]
   );
 
   const isExplicitProviderUnavailableOnSelectedDate = Boolean(
@@ -619,6 +620,7 @@ function RescheduleSlotPickerContent({
                 selectedSlotId={selectedSlot?.id ?? null}
                 selectedServicePointId={selectedServicePointId}
                 minLeadTimeHours={directory.minLeadTimeHours}
+                timeZone={directory.timeZone}
                 isLoading={slotsLoading}
                 isDisabled={isSubmitting}
                 errorMessage={slotsError}

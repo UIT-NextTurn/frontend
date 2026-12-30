@@ -9,6 +9,7 @@ import {
   buildPublicProxyErrorResponse,
   proxyPublicBackend,
 } from '@/lib/bff/public-backend-proxy';
+import { resolveValidTimeZone } from '@/lib/bff/server-clock';
 
 const monthSchema = z
   .string()
@@ -20,6 +21,10 @@ const calendarSettingsEnvelopeSchema = z.object({
   data: z.object({
     minLeadTimeHours: z.number().int().nonnegative().default(0),
     maxAdvanceBookingDays: z.number().int().nonnegative().default(30),
+    timeZone: z
+      .string()
+      .nullish()
+      .transform((value) => resolveValidTimeZone(value)),
   }),
 });
 
@@ -85,6 +90,7 @@ export async function GET(
     month: parsedMonth.data,
     minLeadTimeHours: parsedSettings.data.data.minLeadTimeHours,
     maxAdvanceBookingDays: parsedSettings.data.data.maxAdvanceBookingDays,
+    timeZone: parsedSettings.data.data.timeZone,
   });
 
   return buildPublicJsonResponse(data);

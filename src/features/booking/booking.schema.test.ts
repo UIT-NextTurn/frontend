@@ -23,6 +23,7 @@ describe('booking.schema', () => {
       ],
     });
 
+    expect(parsed.timeZone).toBe('UTC');
     expect(parsed.servicePoints[0]).toEqual({
       id: 'sp-1',
       staffCode: 'STAFF-0001',
@@ -31,7 +32,7 @@ describe('booking.schema', () => {
     });
   });
 
-  it('preserves additive availableServicePointIds on time slots without inventing them', () => {
+  it('preserves additive availableServicePointIds and UTC slotStartAt/slotEndAt on time slots', () => {
     const withProviderIds = timeSlotSchema.parse({
       id: 'slot-1',
       serviceId: 'svc-1',
@@ -39,6 +40,8 @@ describe('booking.schema', () => {
       workDate: '2026-12-12',
       slotStart: '09:00:00',
       slotEnd: '09:30:00',
+      slotStartAt: '2026-12-12T17:00:00Z',
+      slotEndAt: '2026-12-12T17:30:00Z',
       capacityPerSlot: 2,
       bookedCount: 1,
       availableCount: 1,
@@ -46,6 +49,8 @@ describe('booking.schema', () => {
       availableServicePointIds: ['sp-1'],
     });
     expect(withProviderIds.availableServicePointIds).toEqual(['sp-1']);
+    expect(withProviderIds.slotStartAt).toBe('2026-12-12T17:00:00Z');
+    expect(withProviderIds.slotEndAt).toBe('2026-12-12T17:30:00Z');
 
     const withoutProviderIds = timeSlotSchema.parse({
       id: 'slot-2',
@@ -60,6 +65,8 @@ describe('booking.schema', () => {
       status: 'AVAILABLE',
     });
     expect(withoutProviderIds.availableServicePointIds).toBeUndefined();
+    expect(withoutProviderIds.slotStartAt).toBeUndefined();
+    expect(withoutProviderIds.slotEndAt).toBeUndefined();
   });
 
   it('validates createAppointmentRequestSchema constraints and trims inputs', () => {

@@ -1,7 +1,11 @@
 import { tz } from '@date-fns/tz';
 import { format, isValid, parse } from 'date-fns';
 
-import { toTenantWorkDate } from '@/lib/bff/server-clock';
+import {
+  DEFAULT_TENANT_TIMEZONE,
+  resolveValidTimeZone,
+  toTenantWorkDate,
+} from '@/lib/bff/server-clock';
 
 import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
 
@@ -9,7 +13,6 @@ export const DEFAULT_SERVICE_STANDARD_DURATION_MINUTES = 15;
 const MIN_RESERVATION_LEAD_MINUTES = 15;
 const RESERVATION_GRACE_MINUTES = 10;
 
-const UTC = tz('UTC');
 const MILLISECONDS_PER_MINUTE = 60_000;
 const WORK_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const SLOT_TIME_PATTERN = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
@@ -55,15 +58,17 @@ export interface CounterReservationEvaluationInput {
   tickets: CounterTicket[];
   nowMs: number;
   todayWorkDate?: string;
+  timeZone?: string;
 }
 
 /**
  * Parses an Appointment `workDate` (`YYYY-MM-DD`) and `slotStart` (`HH:mm[:ss]`)
- * as a UTC wall-clock instant, matching the backend timestamp convention.
+ * in the Tenant operational `timeZone` (`UTC` by default).
  */
 export function parseAppointmentSlotStartMs(
   workDate: string | null,
-  slotStart: string | null
+  slotStart: string | null,
+  timeZone: string = DEFAULT_TENANT_TIMEZONE
 ): number | null {
   if (!workDate || !slotStart) {
     return null;
@@ -76,21 +81,27 @@ export function parseAppointmentSlotStartMs(
   }
 
   const [, rawHour, rawMinute, rawSecond = '00'] = timeMatch;
+  const zone = tz(resolveValidTimeZone(timeZone));
   const parsed = parse(
     `${trimmedDate} ${rawHour}:${rawMinute}:${rawSecond}`,
     'yyyy-MM-dd H:mm:ss',
     new Date(0),
-    { in: UTC }
+    { in: zone }
   );
 
   return isValid(parsed) ? parsed.getTime() : null;
 }
 
 /**
- * Formats a UTC wall-clock reservation instant as `HH:mm` for the dock badge.
+ * Formats a reservation slot start instant as `HH:mm` in the Tenant operational
+ * `timeZone` (`UTC` by default) for the dock badge.
  */
-export function formatReservationSlotLabel(slotStartMs: number): string {
-  return format(slotStartMs, 'HH:mm', { in: UTC });
+export function formatReservationSlotLabel(
+  slotStartMs: number,
+  timeZone: string = DEFAULT_TENANT_TIMEZONE
+): string {
+  const zone = tz(resolveValidTimeZone(timeZone));
+  return format(slotStartMs, 'HH:mm', { in: zone });
 }
 
 /**
@@ -157,7 +168,8 @@ function isNewerReservationCandidate(
 export function evaluateCounterReservations(
   input: CounterReservationEvaluationInput
 ): CounterReservationEvaluation {
-  const todayWorkDate = input.todayWorkDate ?? toTenantWorkDate(input.nowMs);
+  const timeZone = resolveValidTimeZone(input.timeZone);
+  const todayWorkDate = input.todayWorkDate?.trim() || toTenantWorkDate(input.nowMs, timeZone);
   const servicesById = new Map<string, CounterService>();
   for (const service of input.services) {
     if (!servicesById.has(service.id)) {
@@ -199,7 +211,11 @@ export function evaluateCounterReservations(
     if (!providerId) {
       continue;
     }
-    const slotStartMs = parseAppointmentSlotStartMs(appointment.workDate, appointment.slotStart);
+    const slotStartMs = parseAppointmentSlotStartMs(
+      appointment.workDate,
+      appointment.slotStart,
+      timeZone
+    );
     if (slotStartMs === null) {
       continue;
     }
@@ -231,7 +247,7 @@ export function evaluateCounterReservations(
       appointmentId: appointment.id,
       providerId,
       slotStartMs,
-      slotStartLabel: formatReservationSlotLabel(slotStartMs),
+      slotStartLabel: formatReservationSlotLabel(slotStartMs, timeZone),
       windowStartMs: reservationWindow.windowStartMs,
       windowEndMs: reservationWindow.windowEndMs,
     };

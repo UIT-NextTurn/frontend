@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { toTenantWorkDate } from '@/lib/bff/server-clock';
+import { resolveValidTimeZone, toTenantWorkDate } from '@/lib/bff/server-clock';
 
 import { timeSlotSchema } from './booking.schema';
 import { buildBookingWindowDates, isSlotLeadTimeEligible } from './slot-filtering';
@@ -54,10 +54,11 @@ async function checkDateAvailability(params: {
   serviceId: string;
   dateIso: string;
   minLeadTimeHours: number;
+  timeZone: string;
   now: Date;
 }): Promise<boolean> {
   const nowMs = params.now.getTime();
-  const cacheKey = `${params.tenantCode}:${params.serviceId}:${params.dateIso}:${params.minLeadTimeHours}`;
+  const cacheKey = `${params.tenantCode}:${params.serviceId}:${params.dateIso}:${params.minLeadTimeHours}:${params.timeZone}`;
   const cached = availabilityCache.get(cacheKey);
   if (cached && cached.expiresAt > nowMs) {
     return cached.hasAvailableSlot;
@@ -88,7 +89,7 @@ async function checkDateAvailability(params: {
           (slot) =>
             slot.availableCount > 0 &&
             slot.status === 'AVAILABLE' &&
-            isSlotLeadTimeEligible(slot, params.minLeadTimeHours, params.now)
+            isSlotLeadTimeEligible(slot, params.minLeadTimeHours, params.now, params.timeZone)
         );
       }
     }
@@ -117,10 +118,12 @@ export async function loadMonthSlotAvailability(params: {
   month: string;
   minLeadTimeHours: number;
   maxAdvanceBookingDays: number;
+  timeZone?: string;
   now?: Date;
 }): Promise<MonthAvailabilityResult> {
   const now = params.now ?? new Date();
-  const startDateIso = toTenantWorkDate(now.getTime());
+  const timeZone = resolveValidTimeZone(params.timeZone);
+  const startDateIso = toTenantWorkDate(now.getTime(), timeZone);
   const windowDates = buildBookingWindowDates(startDateIso, params.maxAdvanceBookingDays);
   const monthPrefix = `${params.month}-`;
   const monthDates = windowDates.filter((dateIso) => dateIso.startsWith(monthPrefix));
@@ -132,6 +135,7 @@ export async function loadMonthSlotAvailability(params: {
       serviceId: params.serviceId,
       dateIso,
       minLeadTimeHours: params.minLeadTimeHours,
+      timeZone,
       now,
     })
   );
