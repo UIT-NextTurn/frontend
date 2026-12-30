@@ -187,6 +187,12 @@ export async function verifyWidgetSessionToken(
     now: options.nowSec !== undefined ? new Date(options.nowSec * 1000) : undefined,
   });
   if (!verified.ok) {
+    if (verified.reason === 'expired') {
+      const parsedExpired = widgetSessionPayloadSchema.safeParse(verified.expiredPayload);
+      if (parsedExpired.success && parsedExpired.data.tenantCode !== options.tenantCode) {
+        return { ok: false, reason: 'tenant_mismatch' };
+      }
+    }
     return { ok: false, reason: verified.reason };
   }
 
@@ -293,6 +299,7 @@ export type ServerWidgetSessionLookupResult =
 export interface ResolveServerWidgetSessionOptions {
   secretConfig?: CustomerSessionSecretConfig;
   nowSec?: number;
+  cookieToken?: string;
 }
 
 function mapWidgetFailureStatus(
@@ -318,8 +325,10 @@ export async function resolveServerWidgetSessionForTenant(
   tenantCode: string,
   options: ResolveServerWidgetSessionOptions = {}
 ): Promise<ServerWidgetSessionLookupResult> {
-  const cookieStore = await cookies();
-  const cookieToken = cookieStore.get(WIDGET_SESSION_COOKIE_NAME)?.value?.trim();
+  const cookieToken =
+    'cookieToken' in options
+      ? options.cookieToken?.trim()
+      : (await cookies()).get(WIDGET_SESSION_COOKIE_NAME)?.value?.trim();
   const headerToken = request.headers.get(WIDGET_SESSION_HEADER_NAME)?.trim();
 
   if (cookieToken) {
