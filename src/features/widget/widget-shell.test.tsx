@@ -92,24 +92,28 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderWidgetShell(overrides: Partial<WidgetShellProps> = {}) {
-  const queryClient = new QueryClient({
+function renderWidgetShell(
+  overrides: Partial<WidgetShellProps> = {},
+  queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
-  });
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <NuqsTestingAdapter hasMemory>
-        <WidgetShell
-          tenantSlug="pk-alpha"
-          tenantName="Phòng khám Alpha"
-          allowedOrigins={[HOST_ORIGIN, 'https://app.business.vn:8443']}
-          configured={true}
-          {...overrides}
-        />
-      </NuqsTestingAdapter>
-    </QueryClientProvider>
-  );
+  })
+) {
+  return {
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <NuqsTestingAdapter hasMemory>
+          <WidgetShell
+            tenantSlug="pk-alpha"
+            tenantName="Phòng khám Alpha"
+            allowedOrigins={[HOST_ORIGIN, 'https://app.business.vn:8443']}
+            configured={true}
+            {...overrides}
+          />
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    ),
+    queryClient,
+  };
 }
 
 describe('WidgetShell', () => {
@@ -1928,5 +1932,107 @@ describe('WidgetShell', () => {
     const switchButtons = await screen.findAllByRole('button', { name: 'Đổi dịch vụ' });
     expect(switchButtons).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /Chọn dịch vụ khác/i })).not.toBeInTheDocument();
+  });
+
+  it('cancels in-flight queries and clears the shared QueryClient both immediately and after logoutWidgetSession settles', async () => {
+    const postMessageSpy = jest
+      .spyOn(window.parent, 'postMessage')
+      .mockImplementation(() => undefined);
+
+    let resolveLogout: ((response: Response) => void) | null = null;
+    jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        return Promise.resolve(
+          jsonResponse({ success: true, data: { ephemeralToken: 'v1.cache.logout.token' } })
+        );
+      }
+      if (url.startsWith('/api/widget/pk-alpha/session')) {
+        return Promise.resolve(
+          jsonResponse({ success: false, errorCode: 'WIDGET_SESSION_EXPIRED' }, 401)
+        );
+      }
+      if (url === '/api/widget/pk-alpha/logout') {
+        return new Promise<Response>((resolve) => {
+          resolveLogout = resolve;
+        });
+      }
+      if (url === '/api/public/pk-alpha/services') {
+        return Promise.resolve(jsonResponse({ success: true, data: [] }));
+      }
+      if (url === '/api/public/pk-alpha/calendar-settings') {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 2, maxAdvanceBookingDays: 30, cancellationDeadlineHours: 12 },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const cancelQueriesSpy = jest.spyOn(queryClient, 'cancelQueries');
+    const clearSpy = jest.spyOn(queryClient, 'clear');
+
+    renderWidgetShell({}, queryClient);
+    const handshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string }).handshakeId;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: {
+            protocol: 'nextturn.widget.v1',
+            type: 'NEXTTURN_WIDGET_SSO_INIT',
+            handshakeId,
+            payload: { widgetApiKey: 'nt_pub_alpha' },
+          },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(postMessageSpy).toHaveBeenCalledTimes(2);
+    });
+
+    const confirmationKey = ['appointments', 'confirmation', 'pk-alpha', 'APT-20261220-0001'];
+    const sessionKey = ['booking', 'pk-alpha', 'customer-session'];
+    queryClient.setQueryData(confirmationKey, {
+      confirmation: { appointment: { appointmentCode: 'APT-20261220-0001' } },
+    });
+    queryClient.setQueryData(sessionKey, { status: 'authenticated' });
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: HOST_ORIGIN,
+          data: { protocol: 'nextturn.widget.v1', type: 'NEXTTURN_WIDGET_LOGOUT' },
+        })
+      );
+    });
+
+    expect(cancelQueriesSpy).toHaveBeenCalledTimes(1);
+    expect(clearSpy).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryData(confirmationKey)).toBeUndefined();
+    expect(queryClient.getQueryData(sessionKey)).toBeUndefined();
+
+    // Simulate a remounted query repopulating the cache before server revocation settles
+    queryClient.setQueryData(sessionKey, { status: 'authenticated' });
+    expect(queryClient.getQueryData(sessionKey)).toBeDefined();
+
+    await act(async () => {
+      resolveLogout?.(
+        jsonResponse({ success: true, data: { loggedOut: true, tenantCode: 'pk-alpha' } })
+      );
+    });
+
+    await waitFor(() => {
+      expect(clearSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(queryClient.getQueryData(sessionKey)).toBeUndefined();
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
   });
 });

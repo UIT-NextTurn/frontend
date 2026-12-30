@@ -1,5 +1,6 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { TriangleExclamationPoint, Mail, RefreshCw } from 'lucide-react';
 import {
   type ReactNode,
@@ -140,6 +141,7 @@ export function WidgetShell({
   allowedOrigins,
   configured,
 }: WidgetShellProps) {
+  const queryClient = useQueryClient();
   const [state, setState] = useState<WidgetHandshakeState>({ phase: 'connecting' });
   const [showOtpFallback, setShowOtpFallback] = useState(false);
   const [otpFallbackSession, setOtpFallbackSession] = useState<CustomerSessionPublic | null>(null);
@@ -439,7 +441,11 @@ export function WidgetShell({
         setShowOtpFallback(false);
         setOtpFallbackSession(null);
         setViewState({ kind: 'discovery' });
-        void logoutWidgetSession(tenantSlug);
+        void queryClient.cancelQueries();
+        queryClient.clear();
+        void logoutWidgetSession(tenantSlug).finally(() => {
+          queryClient.clear();
+        });
         setState({ phase: 'logged_out' });
         return;
       }
@@ -542,7 +548,14 @@ export function WidgetShell({
       clearHandshakeTimers();
       window.removeEventListener('message', handleMessage);
     };
-  }, [allowedOrigins, clearHandshakeTimers, handshakeAttempt, targetResolution, tenantSlug]);
+  }, [
+    allowedOrigins,
+    clearHandshakeTimers,
+    handshakeAttempt,
+    queryClient,
+    targetResolution,
+    tenantSlug,
+  ]);
 
   let content: ReactNode;
 

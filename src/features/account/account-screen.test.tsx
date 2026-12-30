@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -118,8 +119,19 @@ function makeConfirmation(
   };
 }
 
-function renderScreen(): ReturnType<typeof render> {
-  return render(<AccountScreen tenantSlug="pk-alpha" tenantName="Phòng khám Alpha" />);
+function renderScreen(
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+) {
+  return {
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <AccountScreen tenantSlug="pk-alpha" tenantName="Phòng khám Alpha" />
+      </QueryClientProvider>
+    ),
+    queryClient,
+  };
 }
 
 describe('AccountScreen', () => {
@@ -464,5 +476,84 @@ describe('AccountScreen', () => {
 
     expect(await screen.findByTestId('email-otp-stub')).toBeInTheDocument();
     expect(mockInspectSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels in-flight queries and empties the shared QueryClient cache after device clear succeeds', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    queryClient.setQueryData(
+      ['appointments', 'confirmation', 'pk-alpha', 'APT-20261212-0001'],
+      makeConfirmation('APT-20261212-0001')
+    );
+    queryClient.setQueryData(['booking', 'pk-alpha', 'customer-session'], {
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    const cancelQueriesSpy = jest.spyOn(queryClient, 'cancelQueries');
+    const clearSpy = jest.spyOn(queryClient, 'clear');
+
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    mockLogout.mockResolvedValue({ loggedOut: true, scope: 'all', tenantCode: null });
+
+    renderScreen(queryClient);
+
+    await screen.findByText('Chưa có lịch hẹn nào trên thiết bị này.');
+    await user.click(screen.getByRole('button', { name: 'Xóa thiết bị này' }));
+
+    await waitFor(() => {
+      expect(clearSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(cancelQueriesSpy).toHaveBeenCalledTimes(1);
+    expect(
+      queryClient.getQueryData(['appointments', 'confirmation', 'pk-alpha', 'APT-20261212-0001'])
+    ).toBeUndefined();
+    expect(queryClient.getQueryData(['booking', 'pk-alpha', 'customer-session'])).toBeUndefined();
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  it('does not clear the shared QueryClient cache when device clear fails', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    queryClient.setQueryData(['booking', 'pk-alpha', 'customer-session'], {
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    const cancelQueriesSpy = jest.spyOn(queryClient, 'cancelQueries');
+    const clearSpy = jest.spyOn(queryClient, 'clear');
+
+    mockInspectSession.mockResolvedValue({
+      status: 'authenticated',
+      tenantCode: 'pk-alpha',
+      session: mockSessionA,
+    });
+    mockLogout.mockRejectedValue(
+      new CustomerAuthApiError({
+        status: 503,
+        errorCode: 'SYS_001',
+        message: 'Không thể đăng xuất lúc này. Vui lòng thử lại sau.',
+      })
+    );
+
+    renderScreen(queryClient);
+
+    await screen.findByText('Chưa có lịch hẹn nào trên thiết bị này.');
+    await user.click(screen.getByRole('button', { name: 'Xóa thiết bị này' }));
+
+    expect(
+      await screen.findByText('Không thể đăng xuất lúc này. Vui lòng thử lại sau.')
+    ).toBeInTheDocument();
+    expect(cancelQueriesSpy).not.toHaveBeenCalled();
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(['booking', 'pk-alpha', 'customer-session'])).toBeDefined();
   });
 });
