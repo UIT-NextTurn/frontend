@@ -967,6 +967,7 @@ describe('ShiftScheduleScreen', () => {
 
   it('guards CreateShiftDrawer against dirty dismissal (including toggleRepeatDay) and in-flight close', async () => {
     const user = userEvent.setup();
+    const fixedToday = '2026-12-28'; // Monday: 2026-12-28..2026-12-31 always includes T2
     const createShiftResolver: { current: ((response: Response) => void) | null } = {
       current: null,
     };
@@ -996,7 +997,7 @@ describe('ShiftScheduleScreen', () => {
       });
     });
 
-    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={today} />);
+    renderWithProviders(<ShiftScheduleScreen tenantSlug="pk-alpha" initialTodayIso={fixedToday} />);
     await user.click(await screen.findByRole('button', { name: /Tạo ca làm việc/i }));
     const dialog = await screen.findByRole('dialog', { name: 'Tạo ca làm việc' });
 
@@ -1007,7 +1008,7 @@ describe('ShiftScheduleScreen', () => {
     const repeatUntilInput = within(dialog).getByLabelText(
       'Lặp lại đến ngày (không bắt buộc, tối đa 90 ngày)'
     );
-    await user.type(repeatUntilInput, addIsoDays(today, 7));
+    await user.type(repeatUntilInput, addIsoDays(fixedToday, 3));
     const mondayBtn = within(weekdayGroup).getByRole('button', { name: 'T2' });
     await user.click(mondayBtn);
     expect(mondayBtn).toHaveAttribute('aria-pressed', 'true');
