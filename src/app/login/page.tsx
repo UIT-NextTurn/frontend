@@ -39,7 +39,8 @@ function readFirstSearchParam(value: string | string[] | undefined): string | un
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = searchParams ? await searchParams : {};
   const rawReason = readFirstSearchParam(params.reason);
-  const reason = rawReason === 'expired' ? ('expired' as const) : undefined;
+  const reason = rawReason === 'expired' || rawReason === 'unavailable' ? rawReason : undefined;
+  const isUnavailable = reason === 'unavailable';
   const safeNext = sanitizeNextPath(readFirstSearchParam(params.next));
   const rawTenantCode = readFirstSearchParam(params.tenantCode);
   const parsedTenantCode = rawTenantCode ? tenantCodeSchema.safeParse(rawTenantCode) : null;
@@ -47,7 +48,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     ? parsedTenantCode.data
     : (extractTenantCodeFromPath(safeNext) ?? undefined);
 
-  if (reason !== 'expired') {
+  const { refreshToken, session: staleSession } = await getServerAuthCookies();
+  const canRetryResume = Boolean(refreshToken);
+
+  if (reason !== 'expired' && !isUnavailable) {
     const session = await getServerSession();
     if (session) {
       const destination =
@@ -58,7 +62,6 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       }
     }
 
-    const { refreshToken, session: staleSession } = await getServerAuthCookies();
     if (refreshToken && staleSession) {
       const destination =
         resolvePostLoginDestination(staleSession.primaryRole, staleSession.tenantCode, safeNext) ??
@@ -133,6 +136,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           initialTenantCode={initialTenantCode}
           reason={reason}
           nextPath={safeNext ?? undefined}
+          canRetryResume={canRetryResume}
         />
       </section>
     </main>

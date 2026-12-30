@@ -87,6 +87,24 @@ describe('login-redirect helpers', () => {
       ).toBe('/admin/login?reason=expired&next=%2Fadmin%2Fquotas');
     });
 
+    it('builds tenant and admin login URLs with reason=unavailable while preserving tenantCode and next', () => {
+      expect(
+        buildLoginRedirectUrl({
+          reason: 'unavailable',
+          nextPath: '/pk-alpha/counter/intake?point=2',
+        })
+      ).toBe(
+        '/login?reason=unavailable&tenantCode=pk-alpha&next=%2Fpk-alpha%2Fcounter%2Fintake%3Fpoint%3D2'
+      );
+
+      expect(
+        buildLoginRedirectUrl({
+          reason: 'unavailable',
+          nextPath: '/admin/quotas',
+        })
+      ).toBe('/admin/login?reason=unavailable&next=%2Fadmin%2Fquotas');
+    });
+
     it('drops unsafe next paths and uses explicit portal/tenantCode when provided', () => {
       expect(
         buildLoginRedirectUrl({
