@@ -231,6 +231,7 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
   const startedCodeRef = useRef<string | null>(null);
   const clearedStaleSessionRef = useRef(false);
   const staleSessionRedirectPathRef = useRef<LogoutRedirectPath | null>(null);
+  const staleSessionCleanupPromiseRef = useRef<Promise<void> | null>(null);
   const [exchangeError, setExchangeError] = useState<ScopedExchangeError | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
@@ -334,7 +335,7 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
     if (oauthError || !code) {
       if (!clearedStaleSessionRef.current) {
         clearedStaleSessionRef.current = true;
-        void clearStaleSession();
+        staleSessionCleanupPromiseRef.current = clearStaleSession();
       }
 
       return () => {
@@ -344,6 +345,7 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
 
     clearedStaleSessionRef.current = false;
     staleSessionRedirectPathRef.current = null;
+    staleSessionCleanupPromiseRef.current = null;
 
     if (startedCodeRef.current === code) {
       return () => {
@@ -374,6 +376,9 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
 
   const handleSignOut = useCallback(async () => {
     setIsSigningOut(true);
+    if (staleSessionCleanupPromiseRef.current) {
+      await staleSessionCleanupPromiseRef.current;
+    }
     const capturedRedirectPath = staleSessionRedirectPathRef.current;
     let redirectPath: LogoutRedirectPath = capturedRedirectPath ?? '/login';
     let ssoLogoutUrl: string | null = null;

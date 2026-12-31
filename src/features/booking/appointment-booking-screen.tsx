@@ -263,7 +263,7 @@ export function AppointmentBookingScreen({
   const [isHoldingSlot, setIsHoldingSlot] = useState<boolean>(false);
   const [isReleasingHold, setIsReleasingHold] = useState<boolean>(false);
   const [isExtendingHold, setIsExtendingHold] = useState<boolean>(false);
-  const isExtendingHoldRef = useRef<boolean>(false);
+  const extendingHoldVersionRef = useRef<number | null>(null);
   const holdLifecycleVersionRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
   const [activeHold, setActiveHold] = useState<ActiveHoldState | null>(null);
@@ -601,10 +601,10 @@ export function AppointmentBookingScreen({
   }
 
   const handleExtendActiveHold = useCallback(async () => {
+    const extendVersion = holdLifecycleVersionRef.current;
     if (
       !activeHold ||
-      isExtendingHold ||
-      isExtendingHoldRef.current ||
+      extendingHoldVersionRef.current === extendVersion ||
       isReleasingHold ||
       isSubmitting
     ) {
@@ -612,8 +612,7 @@ export function AppointmentBookingScreen({
     }
 
     const { slot, holding } = activeHold;
-    const extendVersion = holdLifecycleVersionRef.current;
-    isExtendingHoldRef.current = true;
+    extendingHoldVersionRef.current = extendVersion;
     setIsExtendingHold(true);
     setSubmitErrorMessage(null);
     try {
@@ -685,16 +684,17 @@ export function AppointmentBookingScreen({
         announce(message, 'assertive');
       }
     } finally {
-      isExtendingHoldRef.current = false;
-      if (isMountedRef.current) {
-        setIsExtendingHold(false);
+      if (extendingHoldVersionRef.current === extendVersion) {
+        extendingHoldVersionRef.current = null;
+        if (isMountedRef.current) {
+          setIsExtendingHold(false);
+        }
       }
     }
   }, [
     activeHold,
     announce,
     isDelegatedEnabled,
-    isExtendingHold,
     isReleasingHold,
     isSubmitting,
     refreshSlotsForConflict,
@@ -704,6 +704,8 @@ export function AppointmentBookingScreen({
 
   const handleHoldExpired = useCallback(() => {
     holdLifecycleVersionRef.current += 1;
+    extendingHoldVersionRef.current = null;
+    setIsExtendingHold(false);
     setActiveHold(null);
     setAppt017Message(null);
     setSubmitErrorMessage(null);
