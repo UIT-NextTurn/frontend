@@ -1637,4 +1637,100 @@ describe('AppointmentBookingScreen', () => {
       });
     }
   );
+
+  it('resets the visible calendar month when switching Service after browsing to a later month and keeps the month when switching Service Point', async () => {
+    const user = userEvent.setup();
+    const multiMonthDirectory = {
+      ...optionalDirectory,
+      maxAdvanceBookingDays: 30,
+      windowDates: ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'],
+      servicePoints: [
+        {
+          id: 'sp-1',
+          staffCode: 'STF-01',
+          fullName: 'Bác sĩ Lan',
+          availableDates: ['2026-12-31', '2027-01-02'],
+        },
+        {
+          id: 'sp-2',
+          staffCode: 'STF-02',
+          fullName: 'Bác sĩ Minh',
+          availableDates: ['2026-12-30', '2027-01-01'],
+        },
+      ],
+    };
+
+    mockFetchDirectory.mockResolvedValue(multiMonthDirectory);
+    mockFetchMonthAvailability.mockImplementation(async (slug, serviceId, month) => {
+      void slug;
+      void serviceId;
+      if (month === '2026-12') {
+        return {
+          month,
+          checkedDates: ['2026-12-30', '2026-12-31'],
+          availableDates: ['2026-12-30', '2026-12-31'],
+        };
+      }
+      return {
+        month,
+        checkedDates: ['2027-01-01', '2027-01-02'],
+        availableDates: ['2027-01-01', '2027-01-02'],
+      };
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    expect(await screen.findByText('Tháng 12/2026')).toBeInTheDocument();
+
+    // Visit svc-2 once so both svc-1 and svc-2 directories are cached (BookingDatePicker stays mounted on switch)
+    await user.click(screen.getByRole('button', { name: 'Đổi dịch vụ' }));
+    let dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: /Xét nghiệm máu/i }));
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(await screen.findByText('Tháng 12/2026')).toBeInTheDocument();
+
+    // Browse to next month (2027-01)
+    await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
+    expect(await screen.findByText('Tháng 1/2027')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /2027-01-02/ })).toBeEnabled();
+    });
+
+    // Switching Service Point preserves the current visible month (2027-01) and keeps radio focus
+    const minhRadio = screen.getByRole('radio', { name: /Bác sĩ Minh/i });
+    await user.click(minhRadio);
+    expect(screen.getByText('Tháng 1/2027')).toBeInTheDocument();
+    expect(minhRadio).toHaveFocus();
+    expect(screen.getByRole('button', { name: /2027-01-01/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2027-01-02/ })).toBeDisabled();
+
+    // Switch back to cached svc-1 via modal sheet -> resets visible month to 2026-12 with available dates enabled
+    await user.click(screen.getByRole('button', { name: 'Đổi dịch vụ' }));
+    dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: /Khám tổng quát/i }));
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    expect(await screen.findByText('Tháng 12/2026')).toBeInTheDocument();
+    expect(screen.queryByText(/Chưa có khung giờ trống trong tháng này/i)).not.toBeInTheDocument();
+
+    const resetMonthDay = screen.getByRole('button', { name: /2026-12-31/ });
+    expect(resetMonthDay).toBeEnabled();
+    await user.click(resetMonthDay);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' })
+    ).toBeInTheDocument();
+  });
 });

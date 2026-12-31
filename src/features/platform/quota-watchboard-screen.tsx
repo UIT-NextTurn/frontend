@@ -68,6 +68,34 @@ const FILTER_TABS: ReadonlyArray<{ value: QuotaWatchboardFilter; label: string }
 
 type ClientSortKey = 'tenantName' | 'ticketUsagePercentage' | 'staffUsagePercentage';
 
+/** Queue Ticket Quota alert uses the ticket-only `quotaExceeded` flag from the backend. */
+function getTicketAlertLevel(row: TenantQuotaUsageRow): QuotaAlertLevel {
+  if (row.dailyTicketQuota <= 0) {
+    return 'UNLIMITED';
+  }
+  if (row.quotaExceeded || row.ticketUsagePercentage >= 100) {
+    return 'CRITICAL';
+  }
+  if (row.ticketUsagePercentage >= 85) {
+    return 'WARNING';
+  }
+  return 'NORMAL';
+}
+
+/** Tenant Staff Quota alert ignores `quotaExceeded`, which the backend scopes to tickets. */
+function getStaffAlertLevel(row: TenantQuotaUsageRow): QuotaAlertLevel {
+  if (row.maxStaffQuota <= 0) {
+    return 'UNLIMITED';
+  }
+  if (row.staffUsagePercentage >= 100) {
+    return 'CRITICAL';
+  }
+  if (row.staffUsagePercentage >= 90) {
+    return 'WARNING';
+  }
+  return 'NORMAL';
+}
+
 function getBarColorClass(alertLevel: QuotaAlertLevel): string {
   if (alertLevel === 'CRITICAL') {
     return 'bg-nt-crimson-ink';
@@ -98,8 +126,9 @@ function getQuotaStatusMeta(alertLevel: QuotaAlertLevel): {
  * Platform Quota Watchboard (`/admin/quotas`, Ticket 06) with client-side pagination.
  * Persists `filter=ALL|TICKET_EXCEEDED|STAFF_WARNING`, `page`, and `size` in URL via `nuqs`,
  * performs client-side keyword search, sorting, and pagination over returned rows,
- * renders `-` for non-active rows, renders `-1` quotas as `Không giới hạn`
- * with a neutral full bar, and deep-links `Điều chỉnh` to
+ * renders `-` for non-active rows, renders any non-positive quota limit as
+ * `Không giới hạn` with a neutral full bar, evaluates Queue Ticket and Tenant
+ * Staff alerts independently per metric, and deep-links `Điều chỉnh` to
  * `/admin/tenants?tenant=<id>&drawer=quotas`.
  */
 export function QuotaWatchboardScreen() {
@@ -382,19 +411,18 @@ export function QuotaWatchboardScreen() {
                 ) : (
                   paginatedRows.map((row) => {
                     const isActive = row.status === 'ACTIVE';
-                    const isUnlimitedTickets = row.dailyTicketQuota === -1;
+                    const ticketAlertLevel = getTicketAlertLevel(row);
+                    const staffAlertLevel = getStaffAlertLevel(row);
+                    const isUnlimitedTickets = ticketAlertLevel === 'UNLIMITED';
+                    const isUnlimitedStaff = staffAlertLevel === 'UNLIMITED';
                     const clampedTicketPct = Math.min(100, Math.max(0, row.ticketUsagePercentage));
                     const clampedStaffPct = Math.min(100, Math.max(0, row.staffUsagePercentage));
                     const roundedTicketPct = Math.round(row.ticketUsagePercentage);
                     const roundedStaffPct = Math.round(row.staffUsagePercentage);
-                    const barColor = getBarColorClass(row.alertLevel);
-                    const statusMeta = getQuotaStatusMeta(row.alertLevel);
-                    const staffStatusMeta =
-                      row.maxStaffQuota === -1
-                        ? getQuotaStatusMeta('UNLIMITED')
-                        : row.alertLevel === 'UNLIMITED'
-                          ? getQuotaStatusMeta('NORMAL')
-                          : statusMeta;
+                    const ticketBarColor = getBarColorClass(ticketAlertLevel);
+                    const ticketStatusMeta = getQuotaStatusMeta(ticketAlertLevel);
+                    const staffBarColor = getBarColorClass(staffAlertLevel);
+                    const staffStatusMeta = getQuotaStatusMeta(staffAlertLevel);
 
                     return (
                       <tr key={row.tenantId} data-quota-row={row.tenantCode}>
@@ -447,21 +475,21 @@ export function QuotaWatchboardScreen() {
                                 aria-valuemin={0}
                                 aria-valuemax={100}
                                 aria-valuenow={Math.round(clampedTicketPct)}
-                                aria-valuetext={`${row.dailyTicketsUsed} / ${formatQuotaLimit(row.dailyTicketQuota)} (${roundedTicketPct}%) — ${statusMeta.label}`}
+                                aria-valuetext={`${row.dailyTicketsUsed} / ${formatQuotaLimit(row.dailyTicketQuota)} (${roundedTicketPct}%) — ${ticketStatusMeta.label}`}
                                 className="h-2 w-full overflow-hidden rounded-full bg-nt-well"
                               >
                                 <div
-                                  className={cn('h-full rounded-full', barColor)}
+                                  className={cn('h-full rounded-full', ticketBarColor)}
                                   style={{ width: `${clampedTicketPct}%` }}
                                 />
                               </div>
                               <p
                                 className={cn(
                                   'text-[11px] font-semibold',
-                                  statusMeta.textClassName
+                                  ticketStatusMeta.textClassName
                                 )}
                               >
-                                {statusMeta.label}
+                                {ticketStatusMeta.label}
                               </p>
                             </div>
                           )}
@@ -469,6 +497,29 @@ export function QuotaWatchboardScreen() {
                         <td className="px-4 py-3 align-top">
                           {!isActive ? (
                             <span className="font-tabular text-nt-ink-subtle">-</span>
+                          ) : isUnlimitedStaff ? (
+                            <div className="w-40 space-y-1">
+                              <div className="flex justify-between text-xs">
+                                <span className="font-tabular">{row.activeStaffCount}</span>
+                                <span className="font-semibold text-nt-ink-muted">
+                                  Không giới hạn
+                                </span>
+                              </div>
+                              <div
+                                role="progressbar"
+                                aria-label={`Hạn ngạch nhân sự của ${row.tenantName}`}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={0}
+                                aria-valuetext={`${row.activeStaffCount} nhân sự — Không giới hạn`}
+                                className="h-2 w-full overflow-hidden rounded-full bg-nt-well"
+                              >
+                                <div
+                                  data-unlimited-bar="true"
+                                  className="h-full w-full bg-nt-rule-strong"
+                                />
+                              </div>
+                            </div>
                           ) : (
                             <div className="w-40 space-y-1">
                               <div className="flex justify-between text-xs">
@@ -489,7 +540,7 @@ export function QuotaWatchboardScreen() {
                                 className="h-2 w-full overflow-hidden rounded-full bg-nt-well"
                               >
                                 <div
-                                  className={cn('h-full rounded-full', barColor)}
+                                  className={cn('h-full rounded-full', staffBarColor)}
                                   style={{ width: `${clampedStaffPct}%` }}
                                 />
                               </div>

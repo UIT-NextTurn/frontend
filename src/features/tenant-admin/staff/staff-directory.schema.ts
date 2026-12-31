@@ -54,7 +54,10 @@ const staffResponseSchema = z.object({
   phoneNumber: z.string().nullable().optional(),
   role: z.enum(STAFF_ROLES),
   status: z.enum(STAFF_STATUSES),
-  assignedServices: z.array(serviceResponseSchema).optional().default([]),
+  assignedServices: z
+    .array(serviceResponseSchema)
+    .nullish()
+    .transform((val) => val ?? []),
   createdAt: z.string().nullable().optional(),
   updatedAt: z.string().nullable().optional(),
 });

@@ -65,7 +65,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
     const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
       body: JSON.stringify({ tenantCode: '  pk-alpha  ' }),
     });
 
@@ -127,7 +127,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
     const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
       body: JSON.stringify({ tenantCode: 'pk-alpha' }),
     });
 
@@ -162,7 +162,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
     const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
       body: JSON.stringify({ tenantCode: 'pk-alpha' }),
     });
 
@@ -179,7 +179,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
     const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
       body: JSON.stringify({ tenantCode: 'PK_INVALID' }),
     });
 
@@ -211,7 +211,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
       const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
         body: JSON.stringify({ tenantCode: 'pk-alpha' }),
       });
 
@@ -242,7 +242,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
     const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
       body: JSON.stringify({ tenantCode: 'pk-alpha' }),
     });
 
@@ -273,7 +273,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
       const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
         body: JSON.stringify({ tenantCode: 'pk-alpha' }),
       });
 
@@ -304,7 +304,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
     const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
       body: JSON.stringify({ tenantCode: 'unknown-clinic' }),
     });
 
@@ -332,7 +332,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
     const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
       body: JSON.stringify({ tenantCode: 'pk-alpha' }),
     });
 
@@ -360,7 +360,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
     const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
       body: JSON.stringify({ tenantCode: 'pk-alpha' }),
     });
 
@@ -392,7 +392,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
       const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
         body: JSON.stringify({ tenantCode: 'pk-alpha' }),
       });
 
@@ -414,7 +414,7 @@ describe('POST /api/auth/tenant/verify', () => {
 
     const request = new Request('http://localhost:3000/api/auth/tenant/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
       body: JSON.stringify({ tenantCode: 'pk-alpha' }),
     });
 
@@ -426,5 +426,46 @@ describe('POST /api/auth/tenant/verify', () => {
     expect(body.success).toBe(false);
     expect(body.errorCode).toBe('SYS_001');
     expect(rawBody).not.toContain('backend.internal');
+  });
+
+  it.each([
+    {
+      label: 'missing Origin header',
+      headers: { 'Sec-Fetch-Site': 'same-origin' } as Record<string, string>,
+    },
+    {
+      label: 'mismatched Origin header',
+      headers: {
+        Origin: 'https://evil.example',
+        'Sec-Fetch-Site': 'same-origin',
+      } as Record<string, string>,
+    },
+    {
+      label: 'non-same-origin Sec-Fetch-Site header',
+      headers: {
+        Origin: 'http://localhost:3000',
+        'Sec-Fetch-Site': 'same-site',
+      } as Record<string, string>,
+    },
+  ])('returns 403 SYS_009 without calling fetch on $label', async ({ headers }) => {
+    const fetchSpy = jest.spyOn(global, 'fetch');
+
+    const response = await POST(
+      new Request('http://localhost:3000/api/auth/tenant/verify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...headers,
+        },
+        body: JSON.stringify({ tenantCode: 'pk-alpha' }),
+      })
+    );
+    const body = await parseErrorBody(response);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(response.status).toBe(403);
+    expect(body.success).toBe(false);
+    expect(body.errorCode).toBe('SYS_009');
+    expect(response.headers.getSetCookie()).toHaveLength(0);
   });
 });

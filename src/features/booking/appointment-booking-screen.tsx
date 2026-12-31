@@ -975,6 +975,7 @@ export function AppointmentBookingScreen({
                     windowDates={directory.windowDates}
                     enabledDates={enabledDates}
                     selectedDate={effectiveSelectedDate}
+                    visibleMonth={activeVisibleMonth}
                     isLoadingAvailability={
                       Boolean(activeVisibleMonth) && availabilityQuery.isPending
                     }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter, type UrlUpdateEvent } from 'nuqs/adapters/testing';
 
@@ -48,6 +48,60 @@ function mockQuotaFetch(tenants: TenantQuotaUsageRow[]) {
         { status: 200, headers: { 'content-type': 'application/json' } }
       )
   );
+}
+
+function renderQuotaScreen(tenants: TenantQuotaUsageRow[]) {
+  mockQuotaFetch(tenants);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <NuqsTestingAdapter hasMemory>
+      <QueryClientProvider client={queryClient}>
+        <QuotaWatchboardScreen />
+      </QueryClientProvider>
+    </NuqsTestingAdapter>
+  );
+}
+
+type QuotaMetric = 'tickets' | 'staff';
+
+const QUOTA_METRIC_NAME: Record<QuotaMetric, RegExp> = {
+  tickets: /Hạn ngạch vé trong ngày/,
+  staff: /Hạn ngạch nhân sự/,
+};
+
+function getQuotaRow(container: HTMLElement, tenantCode: string): HTMLElement {
+  const row = container.querySelector<HTMLElement>(`tr[data-quota-row="${tenantCode}"]`);
+  if (!row) {
+    throw new Error(`Quota row ${tenantCode} not found`);
+  }
+  return row;
+}
+
+function getQuotaBar(row: HTMLElement, metric: QuotaMetric): HTMLElement {
+  return within(row).getByRole('progressbar', { name: QUOTA_METRIC_NAME[metric] });
+}
+
+function getQuotaCell(row: HTMLElement, metric: QuotaMetric): HTMLElement {
+  const cell = getQuotaBar(row, metric).closest('td');
+  if (!cell) {
+    throw new Error(`Quota cell for ${metric} not found`);
+  }
+  return cell as HTMLElement;
+}
+
+function expectQuotaAlert(
+  row: HTMLElement,
+  metric: QuotaMetric,
+  label: string,
+  barColorClass: string
+) {
+  const cell = getQuotaCell(row, metric);
+  const statusLine = cell.querySelector('p');
+  expect(statusLine).toHaveTextContent(label);
+  const fill = getQuotaBar(row, metric).firstElementChild as HTMLElement;
+  expect(fill.className.split(/\s+/)).toContain(barColorClass);
 }
 
 describe('QuotaWatchboardScreen', () => {
@@ -487,5 +541,222 @@ describe('QuotaWatchboardScreen', () => {
     expect(await screen.findByText('Cơ sở 01')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(attempts).toBe(2);
+  });
+
+  it('keeps a healthy staff metric independent from a critical ticket metric', async () => {
+    const { container } = renderQuotaScreen([
+      {
+        tenantId: 't-ticket-only',
+        tenantCode: 'pk-ticket-only',
+        tenantName: 'Phòng khám Vượt Vé',
+        status: 'ACTIVE',
+        dailyTicketsUsed: 95,
+        dailyTicketQuota: 100,
+        ticketUsagePercentage: 95,
+        activeStaffCount: 2,
+        maxStaffQuota: 20,
+        staffUsagePercentage: 10,
+        activeServicesCount: 1,
+        maxServicesQuota: 20,
+        quotaExceeded: true,
+        alertLevel: 'CRITICAL',
+      },
+      {
+        tenantId: 't-staff-only',
+        tenantCode: 'pk-staff-only',
+        tenantName: 'Phòng khám Vượt Nhân Sự',
+        status: 'ACTIVE',
+        dailyTicketsUsed: 20,
+        dailyTicketQuota: 100,
+        ticketUsagePercentage: 20,
+        activeStaffCount: 20,
+        maxStaffQuota: 20,
+        staffUsagePercentage: 100,
+        activeServicesCount: 1,
+        maxServicesQuota: 20,
+        quotaExceeded: false,
+        alertLevel: 'CRITICAL',
+      },
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByText('Phòng khám Vượt Vé')).toBeInTheDocument();
+    });
+
+    const ticketOnlyRow = getQuotaRow(container, 'pk-ticket-only');
+    expectQuotaAlert(ticketOnlyRow, 'tickets', 'Vượt ngưỡng', 'bg-nt-crimson-ink');
+    expectQuotaAlert(ticketOnlyRow, 'staff', 'Bình thường', 'bg-nt-brand');
+    expect(getQuotaBar(ticketOnlyRow, 'staff')).toHaveAttribute(
+      'aria-valuetext',
+      '2 / 20 (10%) — Bình thường'
+    );
+
+    const staffOnlyRow = getQuotaRow(container, 'pk-staff-only');
+    expectQuotaAlert(staffOnlyRow, 'tickets', 'Bình thường', 'bg-nt-brand');
+    expectQuotaAlert(staffOnlyRow, 'staff', 'Vượt ngưỡng', 'bg-nt-crimson-ink');
+    expect(getQuotaBar(staffOnlyRow, 'staff')).toHaveAttribute('aria-valuenow', '100');
+  });
+
+  it('uses metric-specific warning thresholds and never applies quotaExceeded to staff', async () => {
+    const { container } = renderQuotaScreen([
+      {
+        tenantId: 't-both-warning',
+        tenantCode: 'pk-both-warning',
+        tenantName: 'Phòng khám Cảnh Báo Cả Hai',
+        status: 'ACTIVE',
+        dailyTicketsUsed: 85,
+        dailyTicketQuota: 100,
+        ticketUsagePercentage: 85,
+        activeStaffCount: 18,
+        maxStaffQuota: 20,
+        staffUsagePercentage: 90,
+        activeServicesCount: 1,
+        maxServicesQuota: 20,
+        quotaExceeded: false,
+        alertLevel: 'WARNING',
+      },
+      {
+        tenantId: 't-both-normal',
+        tenantCode: 'pk-both-normal',
+        tenantName: 'Phòng khám Bình Thường',
+        status: 'ACTIVE',
+        dailyTicketsUsed: 84,
+        dailyTicketQuota: 100,
+        ticketUsagePercentage: 84,
+        activeStaffCount: 89,
+        maxStaffQuota: 100,
+        staffUsagePercentage: 89,
+        activeServicesCount: 1,
+        maxServicesQuota: 20,
+        quotaExceeded: false,
+        alertLevel: 'NORMAL',
+      },
+      {
+        tenantId: 't-exceeded-staff-warning',
+        tenantCode: 'pk-exceeded-staff-warning',
+        tenantName: 'Phòng khám Vé Vượt Nhân Sự Cảnh Báo',
+        status: 'ACTIVE',
+        dailyTicketsUsed: 95,
+        dailyTicketQuota: 100,
+        ticketUsagePercentage: 95,
+        activeStaffCount: 95,
+        maxStaffQuota: 100,
+        staffUsagePercentage: 95,
+        activeServicesCount: 1,
+        maxServicesQuota: 20,
+        quotaExceeded: true,
+        alertLevel: 'CRITICAL',
+      },
+      {
+        tenantId: 't-over-limit',
+        tenantCode: 'pk-over-limit',
+        tenantName: 'Phòng khám Vượt Định Mức',
+        status: 'ACTIVE',
+        dailyTicketsUsed: 150,
+        dailyTicketQuota: 100,
+        ticketUsagePercentage: 150,
+        activeStaffCount: 120,
+        maxStaffQuota: 100,
+        staffUsagePercentage: 120,
+        activeServicesCount: 1,
+        maxServicesQuota: 20,
+        quotaExceeded: true,
+        alertLevel: 'CRITICAL',
+      },
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByText('Phòng khám Cảnh Báo Cả Hai')).toBeInTheDocument();
+    });
+
+    const warningRow = getQuotaRow(container, 'pk-both-warning');
+    expectQuotaAlert(warningRow, 'tickets', 'Cảnh báo', 'bg-nt-amber-ink');
+    expectQuotaAlert(warningRow, 'staff', 'Cảnh báo', 'bg-nt-amber-ink');
+
+    const normalRow = getQuotaRow(container, 'pk-both-normal');
+    expectQuotaAlert(normalRow, 'tickets', 'Bình thường', 'bg-nt-brand');
+    expectQuotaAlert(normalRow, 'staff', 'Bình thường', 'bg-nt-brand');
+
+    const exceededRow = getQuotaRow(container, 'pk-exceeded-staff-warning');
+    expectQuotaAlert(exceededRow, 'tickets', 'Vượt ngưỡng', 'bg-nt-crimson-ink');
+    expectQuotaAlert(exceededRow, 'staff', 'Cảnh báo', 'bg-nt-amber-ink');
+
+    const overLimitRow = getQuotaRow(container, 'pk-over-limit');
+    const overLimitTicketFill = getQuotaBar(overLimitRow, 'tickets')
+      .firstElementChild as HTMLElement;
+    expect(overLimitTicketFill).toHaveStyle({ width: '100%' });
+    const overLimitStaffFill = getQuotaBar(overLimitRow, 'staff').firstElementChild as HTMLElement;
+    expect(overLimitStaffFill).toHaveStyle({ width: '100%' });
+    expect(getQuotaBar(overLimitRow, 'tickets')).toHaveAttribute('aria-valuenow', '100');
+  });
+
+  it('renders an unlimited staff quota as a neutral full bar without percentage or status line', async () => {
+    const { container } = renderQuotaScreen([
+      {
+        tenantId: 't-unlimited-warning',
+        tenantCode: 'pk-unlimited-warning',
+        tenantName: 'Phòng khám Nhân Sự Không Giới Hạn Cảnh Báo',
+        status: 'ACTIVE',
+        dailyTicketsUsed: 170,
+        dailyTicketQuota: 200,
+        ticketUsagePercentage: 85,
+        activeStaffCount: 7,
+        maxStaffQuota: -1,
+        staffUsagePercentage: 0,
+        activeServicesCount: 1,
+        maxServicesQuota: 20,
+        quotaExceeded: false,
+        alertLevel: 'WARNING',
+      },
+      {
+        tenantId: 't-unlimited-critical',
+        tenantCode: 'pk-unlimited-critical',
+        tenantName: 'Phòng khám Nhân Sự Không Giới Hạn Vượt Ngưỡng',
+        status: 'ACTIVE',
+        dailyTicketsUsed: 150,
+        dailyTicketQuota: 100,
+        ticketUsagePercentage: 150,
+        activeStaffCount: 12,
+        maxStaffQuota: -1,
+        staffUsagePercentage: 0,
+        activeServicesCount: 1,
+        maxServicesQuota: 20,
+        quotaExceeded: true,
+        alertLevel: 'CRITICAL',
+      },
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByText('Phòng khám Nhân Sự Không Giới Hạn Cảnh Báo')).toBeInTheDocument();
+    });
+
+    const warningRow = getQuotaRow(container, 'pk-unlimited-warning');
+    expectQuotaAlert(warningRow, 'tickets', 'Cảnh báo', 'bg-nt-amber-ink');
+    const warningStaffBar = getQuotaBar(warningRow, 'staff');
+    expect(warningStaffBar).toHaveAttribute('aria-valuemin', '0');
+    expect(warningStaffBar).toHaveAttribute('aria-valuemax', '100');
+    expect(warningStaffBar).toHaveAttribute('aria-valuenow', '0');
+    expect(warningStaffBar).toHaveAttribute('aria-valuetext', '7 nhân sự — Không giới hạn');
+    const warningStaffFill = warningStaffBar.firstElementChild as HTMLElement;
+    expect(warningStaffFill).toHaveAttribute('data-unlimited-bar', 'true');
+    expect(warningStaffFill.className.split(/\s+/)).toContain('bg-nt-rule-strong');
+    expect(warningStaffFill.className.split(/\s+/)).toContain('w-full');
+    const warningStaffCell = getQuotaCell(warningRow, 'staff');
+    expect(warningStaffCell).toHaveTextContent('7');
+    expect(warningStaffCell).toHaveTextContent('Không giới hạn');
+    expect(warningStaffCell).not.toHaveTextContent('%');
+    expect(warningStaffCell.querySelectorAll('p')).toHaveLength(0);
+
+    const criticalRow = getQuotaRow(container, 'pk-unlimited-critical');
+    expectQuotaAlert(criticalRow, 'tickets', 'Vượt ngưỡng', 'bg-nt-crimson-ink');
+    const criticalStaffBar = getQuotaBar(criticalRow, 'staff');
+    expect(criticalStaffBar).toHaveAttribute('aria-valuenow', '0');
+    expect(criticalStaffBar).toHaveAttribute('aria-valuetext', '12 nhân sự — Không giới hạn');
+    const criticalStaffFill = criticalStaffBar.firstElementChild as HTMLElement;
+    expect(criticalStaffFill).toHaveAttribute('data-unlimited-bar', 'true');
+    const criticalStaffCell = getQuotaCell(criticalRow, 'staff');
+    expect(criticalStaffCell).toHaveTextContent('Không giới hạn');
+    expect(criticalStaffCell).not.toHaveTextContent('%');
+    expect(criticalStaffCell.querySelectorAll('p')).toHaveLength(0);
   });
 });

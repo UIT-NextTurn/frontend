@@ -34,6 +34,16 @@ const logoutResponseSchema = z.object({
   }),
 });
 
+type LogoutRedirectPath = '/login' | '/admin/login';
+
+const ALLOWED_LOGOUT_REDIRECT_PATHS = new Set<string>(['/login', '/admin/login']);
+
+function toAllowedLogoutRedirectPath(value: unknown): LogoutRedirectPath | null {
+  return typeof value === 'string' && ALLOWED_LOGOUT_REDIRECT_PATHS.has(value)
+    ? (value as LogoutRedirectPath)
+    : null;
+}
+
 export interface OidcCallbackClientProps {
   onExternalRedirect?: (url: string) => void;
 }
@@ -220,6 +230,7 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
   const isMountedRef = useRef(true);
   const startedCodeRef = useRef<string | null>(null);
   const clearedStaleSessionRef = useRef(false);
+  const staleSessionRedirectPathRef = useRef<LogoutRedirectPath | null>(null);
   const [exchangeError, setExchangeError] = useState<ScopedExchangeError | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
@@ -306,7 +317,15 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
 
     async function clearStaleSession() {
       try {
-        await fetch('/api/auth/logout', { method: 'POST' });
+        const response = await fetch('/api/auth/logout', { method: 'POST' });
+        const payload: unknown = await response.json().catch(() => null);
+        const parsed = logoutResponseSchema.safeParse(payload);
+        if (parsed.success) {
+          const allowedPath = toAllowedLogoutRedirectPath(parsed.data.data.redirectPath);
+          if (allowedPath) {
+            staleSessionRedirectPathRef.current = allowedPath;
+          }
+        }
       } catch {
         // Ignore cleanup failures so the Vietnamese recovery card renders without interruption.
       }
@@ -324,6 +343,7 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
     }
 
     clearedStaleSessionRef.current = false;
+    staleSessionRedirectPathRef.current = null;
 
     if (startedCodeRef.current === code) {
       return () => {
@@ -354,20 +374,36 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
 
   const handleSignOut = useCallback(async () => {
     setIsSigningOut(true);
+    const capturedRedirectPath = staleSessionRedirectPathRef.current;
+    let redirectPath: LogoutRedirectPath = capturedRedirectPath ?? '/login';
     let ssoLogoutUrl: string | null = null;
     try {
-      const response = await fetch('/api/auth/logout', { method: 'POST' });
+      const response = await fetch(
+        '/api/auth/logout',
+        capturedRedirectPath
+          ? {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ redirectPath: capturedRedirectPath }),
+            }
+          : { method: 'POST' }
+      );
       const payload: unknown = await response.json().catch(() => null);
       const parsed = logoutResponseSchema.safeParse(payload);
-      if (
-        parsed.success &&
-        parsed.data.data.ssoLogoutUrl &&
-        isSafeHttpUrl(parsed.data.data.ssoLogoutUrl)
-      ) {
-        ssoLogoutUrl = parsed.data.data.ssoLogoutUrl;
+      if (parsed.success) {
+        if (parsed.data.data.ssoLogoutUrl && isSafeHttpUrl(parsed.data.data.ssoLogoutUrl)) {
+          ssoLogoutUrl = parsed.data.data.ssoLogoutUrl;
+        }
+
+        const responseRedirectPath = toAllowedLogoutRedirectPath(parsed.data.data.redirectPath);
+        if (responseRedirectPath && (!capturedRedirectPath || responseRedirectPath !== '/login')) {
+          redirectPath = responseRedirectPath;
+        }
       }
     } catch {
-      // Proceed to /login even if logout request fails.
+      // Proceed to redirectPath even if logout request fails.
     }
 
     try {
@@ -381,7 +417,7 @@ export function OidcCallbackClient({ onExternalRedirect }: OidcCallbackClientPro
       return;
     }
 
-    router.replace('/login');
+    router.replace(redirectPath);
   }, [onExternalRedirect, router]);
 
   if (activeError) {
