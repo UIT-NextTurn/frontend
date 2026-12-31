@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import type { AuthUserSummary } from '@/features/auth/auth-session.schema';
 import { fetchPlatformAdminLoginUrl } from '@/features/auth/admin-entry-service';
 import {
   clearPostLoginNextCookie,
@@ -13,6 +14,52 @@ import { getServerEnv } from '@/lib/env';
 
 const OIDC_AUTH_SUFFIX = '/protocol/openid-connect/auth';
 const OIDC_LOGOUT_SUFFIX = '/protocol/openid-connect/logout';
+
+type LogoutRedirectPath = '/login' | '/admin/login';
+
+const ALLOWED_LOGOUT_REDIRECT_PATHS = new Set<string>(['/login', '/admin/login']);
+
+function isAllowedLogoutRedirectPath(value: unknown): value is LogoutRedirectPath {
+  return typeof value === 'string' && ALLOWED_LOGOUT_REDIRECT_PATHS.has(value);
+}
+
+function isAdminReferer(request: Request): boolean {
+  const referer = request.headers.get('referer');
+  if (!referer) {
+    return false;
+  }
+
+  try {
+    const { pathname } = new URL(referer);
+    return pathname === '/admin' || pathname.startsWith('/admin/');
+  } catch {
+    return false;
+  }
+}
+
+async function resolveLogoutRedirectPath(
+  request: Request,
+  session: AuthUserSummary | null
+): Promise<LogoutRedirectPath> {
+  if (session?.primaryRole === 'SUPERADMIN') {
+    return '/admin/login';
+  }
+
+  if (session !== null) {
+    return '/login';
+  }
+
+  const body = (await request.json().catch(() => null)) as { redirectPath?: unknown } | null;
+  if (body && typeof body === 'object' && isAllowedLogoutRedirectPath(body.redirectPath)) {
+    return body.redirectPath;
+  }
+
+  if (isAdminReferer(request)) {
+    return '/admin/login';
+  }
+
+  return '/login';
+}
 
 function buildKeycloakSsoLogoutUrl(loginUrl: string, postLogoutRedirectUri: string): string | null {
   if (!isSafeHttpUrl(loginUrl) || !isSafeHttpUrl(postLogoutRedirectUri)) {
@@ -43,7 +90,8 @@ export async function POST(request: Request) {
     return csrfFailure;
   }
 
-  const { accessToken, refreshToken } = await getServerAuthCookies();
+  const { accessToken, refreshToken, session } = await getServerAuthCookies();
+  const redirectPath = await resolveLogoutRedirectPath(request, session);
   let backendReachable = false;
 
   try {
@@ -68,7 +116,7 @@ export async function POST(request: Request) {
   if (!refreshToken && backendReachable) {
     const loginUrlResult = await fetchPlatformAdminLoginUrl();
     if (loginUrlResult.ok) {
-      const postLogoutRedirectUri = `${resolveRequestOrigin(request)}/login`;
+      const postLogoutRedirectUri = `${resolveRequestOrigin(request)}${redirectPath}`;
       ssoLogoutUrl =
         buildKeycloakSsoLogoutUrl(loginUrlResult.loginUrl, postLogoutRedirectUri) ?? undefined;
     }
@@ -78,7 +126,7 @@ export async function POST(request: Request) {
     {
       success: true,
       data: {
-        redirectPath: '/login',
+        redirectPath,
         ...(ssoLogoutUrl ? { ssoLogoutUrl } : {}),
       },
     },

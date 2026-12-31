@@ -14,15 +14,65 @@ function findSetCookie(setCookies: string[], name: string): string | undefined {
   return setCookies.find((header) => header.startsWith(`${name}=`));
 }
 
-function makeLogoutRequest(headers: Readonly<Record<string, string>> = {}): Request {
-  return new Request('http://localhost:3000/api/auth/logout', {
+function makeLogoutRequest(
+  headers: Readonly<Record<string, string>> = {},
+  body?: unknown
+): Request {
+  const init: RequestInit = {
     method: 'POST',
     headers: {
       Origin: 'http://localhost:3000',
       'Sec-Fetch-Site': 'same-origin',
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...headers,
     },
-  });
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  };
+
+  return new Request('http://localhost:3000/api/auth/logout', init);
+}
+
+const SUPERADMIN_SESSION_META = JSON.stringify({
+  userId: 'admin-1',
+  email: 'superadmin@nextturn.vn',
+  fullName: 'Quản trị viên nền tảng',
+  primaryRole: 'SUPERADMIN',
+  roles: ['SUPERADMIN'],
+  tenantCode: null,
+});
+
+const TENANT_ADMIN_SESSION_META = JSON.stringify({
+  userId: 'tenant-admin-1',
+  email: 'admin@pk-alpha.vn',
+  fullName: 'Quản trị viên cơ sở',
+  primaryRole: 'TENANT_ADMIN',
+  roles: ['TENANT_ADMIN'],
+  tenantCode: 'pk-alpha',
+});
+
+const MOCK_KEYCLOAK_LOGIN_URL =
+  'http://nextturn-dev:8180/realms/nextturn/protocol/openid-connect/auth?client_id=nextturn-backend&response_type=code&scope=openid&redirect_uri=http://localhost:3000/auth/callback&portal=superadmin';
+
+function mockBackendLogoutAndLoginUrl() {
+  return jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: true, message: 'Logged out' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            loginUrl: MOCK_KEYCLOAK_LOGIN_URL,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
 }
 
 describe('POST /api/auth/logout', () => {
@@ -129,6 +179,185 @@ describe('POST /api/auth/logout', () => {
 
     const request = makeLogoutRequest();
     const response = await POST(request);
+    const body = await response.json();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      success: true,
+      data: {
+        redirectPath: '/login',
+        ssoLogoutUrl:
+          'http://nextturn-dev:8180/realms/nextturn/protocol/openid-connect/logout?client_id=nextturn-backend&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Flogin',
+      },
+    });
+  });
+
+  it('returns /admin/login redirectPath for SUPERADMIN when refresh token is present', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_access_token') {
+        return { name, value: 'superadmin-access-jwt' };
+      }
+      if (name === 'nt_refresh_token') {
+        return { name, value: 'superadmin-refresh-jwt' };
+      }
+      if (name === 'nt_session_meta') {
+        return { name, value: SUPERADMIN_SESSION_META };
+      }
+      return undefined;
+    });
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: true, message: 'Logged out' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+
+    const response = await POST(makeLogoutRequest());
+    const body = await response.json();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      success: true,
+      data: {
+        redirectPath: '/admin/login',
+      },
+    });
+  });
+
+  it('returns /admin/login in redirectPath and ssoLogoutUrl for SUPERADMIN when refresh token is absent', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_session_meta') {
+        return { name, value: SUPERADMIN_SESSION_META };
+      }
+      return undefined;
+    });
+
+    const fetchSpy = mockBackendLogoutAndLoginUrl();
+
+    const response = await POST(makeLogoutRequest());
+    const body = await response.json();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      success: true,
+      data: {
+        redirectPath: '/admin/login',
+        ssoLogoutUrl:
+          'http://nextturn-dev:8180/realms/nextturn/protocol/openid-connect/logout?client_id=nextturn-backend&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Flogin',
+      },
+    });
+  });
+
+  it('ignores admin redirect hints when a non-SUPERADMIN session is present', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_session_meta') {
+        return { name, value: TENANT_ADMIN_SESSION_META };
+      }
+      return undefined;
+    });
+
+    const fetchSpy = mockBackendLogoutAndLoginUrl();
+
+    const response = await POST(
+      makeLogoutRequest(
+        { Referer: 'http://localhost:3000/admin' },
+        { redirectPath: '/admin/login' }
+      )
+    );
+    const body = await response.json();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      success: true,
+      data: {
+        redirectPath: '/login',
+        ssoLogoutUrl:
+          'http://nextturn-dev:8180/realms/nextturn/protocol/openid-connect/logout?client_id=nextturn-backend&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Flogin',
+      },
+    });
+  });
+
+  it('uses allowlisted /admin/login redirectPath from request body when session is null', async () => {
+    mockCookieGet.mockReturnValue(undefined);
+    const fetchSpy = mockBackendLogoutAndLoginUrl();
+
+    const response = await POST(makeLogoutRequest({}, { redirectPath: '/admin/login' }));
+    const body = await response.json();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      success: true,
+      data: {
+        redirectPath: '/admin/login',
+        ssoLogoutUrl:
+          'http://nextturn-dev:8180/realms/nextturn/protocol/openid-connect/logout?client_id=nextturn-backend&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Flogin',
+      },
+    });
+  });
+
+  it.each(['http://localhost:3000/admin', 'http://localhost:3000/admin/tenants'])(
+    'falls back to /admin/login when session is null and Referer is %s',
+    async (referer) => {
+      mockCookieGet.mockReturnValue(undefined);
+      const fetchSpy = mockBackendLogoutAndLoginUrl();
+
+      const response = await POST(makeLogoutRequest({ Referer: referer }));
+      const body = await response.json();
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(response.status).toBe(200);
+      expect(body).toEqual({
+        success: true,
+        data: {
+          redirectPath: '/admin/login',
+          ssoLogoutUrl:
+            'http://nextturn-dev:8180/realms/nextturn/protocol/openid-connect/logout?client_id=nextturn-backend&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Flogin',
+        },
+      });
+    }
+  );
+
+  it.each([
+    'https://evil.example/admin/login',
+    '//evil.example/admin/login',
+    '/admin/tenants',
+    '/admin/login?next=https://evil.example',
+    '',
+  ])('rejects non-allowlisted redirectPath %j and falls back to /login', async (badRedirect) => {
+    mockCookieGet.mockReturnValue(undefined);
+    const fetchSpy = mockBackendLogoutAndLoginUrl();
+
+    const response = await POST(
+      makeLogoutRequest(
+        { Referer: 'http://localhost:3000/administrator' },
+        { redirectPath: badRedirect }
+      )
+    );
+    const body = await response.json();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      success: true,
+      data: {
+        redirectPath: '/login',
+        ssoLogoutUrl:
+          'http://nextturn-dev:8180/realms/nextturn/protocol/openid-connect/logout?client_id=nextturn-backend&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Flogin',
+      },
+    });
+  });
+
+  it('ignores malformed Referer header and falls back to /login when session is null', async () => {
+    mockCookieGet.mockReturnValue(undefined);
+    const fetchSpy = mockBackendLogoutAndLoginUrl();
+
+    const response = await POST(makeLogoutRequest({ Referer: 'not-a-valid-url' }));
     const body = await response.json();
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
