@@ -7,6 +7,7 @@ import {
   revokeWidgetSession,
   signWidgetSessionToken,
   WIDGET_SESSION_COOKIE_NAME,
+  WIDGET_SESSION_TTL_SECONDS,
 } from '@/lib/widget/widget-session';
 
 import { GET } from './route';
@@ -258,5 +259,120 @@ describe('GET /api/widget/[tenantSlug]/session', () => {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
     });
     expect(noSecret.status).toBe(503);
+  });
+
+  it('falls back to Tenant B X-NextTurn-Widget-Session header when Tenant A cookie is active or expired, and returns 401 without header', async () => {
+    process.env.WIDGET_TENANTS_CONFIG = JSON.stringify({
+      'pk-alpha': {
+        widgetApiKey: 'nt_pub_alpha',
+        widgetSecretKey: 'nt_sec_alpha_secret',
+        allowedOrigins: ['https://portal.business.vn'],
+      },
+      'pk-beta': {
+        widgetApiKey: 'nt_pub_beta',
+        widgetSecretKey: 'nt_sec_beta_secret',
+        allowedOrigins: ['https://beta.business.vn'],
+      },
+    });
+
+    const config = parseCustomerSessionSecret(SECRET_V1);
+    const currentNowSec = Math.floor(Date.now() / 1000);
+
+    const { token: activeAlphaToken } = await signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-alpha',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: currentNowSec,
+      },
+      config
+    );
+    const { token: expiredAlphaToken } = await signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-alpha',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: currentNowSec - WIDGET_SESSION_TTL_SECONDS - 60,
+      },
+      config
+    );
+    const { token: betaToken } = await signWidgetSessionToken(
+      {
+        tenantCode: 'pk-beta',
+        userId: 'usr-beta',
+        externalMemberId: 'MEM-B',
+        fullName: 'Khach Beta',
+        email: 'beta@example.com',
+        phoneNumber: '0909876543',
+        originDomain: 'https://beta.business.vn',
+        nowSec: currentNowSec,
+      },
+      config
+    );
+
+    // Valid Tenant A cookie + valid Tenant B header -> 200 memory mode
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: activeAlphaToken } : undefined
+    );
+    const activeCookieRes = await GET(
+      makeSessionRequest('pk-beta', { 'x-nextturn-widget-session': betaToken }),
+      { params: Promise.resolve({ tenantSlug: 'pk-beta' }) }
+    );
+    expect(activeCookieRes.status).toBe(200);
+    expect(await activeCookieRes.json()).toMatchObject({
+      success: true,
+      data: {
+        active: true,
+        cookieActive: false,
+        transport: 'memory',
+        session: {
+          tenantCode: 'pk-beta',
+          userId: 'usr-beta',
+        },
+      },
+    });
+
+    // Expired Tenant A cookie + valid Tenant B header -> 200 memory mode
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: expiredAlphaToken } : undefined
+    );
+    const expiredCookieRes = await GET(
+      makeSessionRequest('pk-beta', { 'x-nextturn-widget-session': betaToken }),
+      { params: Promise.resolve({ tenantSlug: 'pk-beta' }) }
+    );
+    expect(expiredCookieRes.status).toBe(200);
+    expect(await expiredCookieRes.json()).toMatchObject({
+      success: true,
+      data: {
+        active: true,
+        cookieActive: false,
+        transport: 'memory',
+        session: {
+          tenantCode: 'pk-beta',
+          userId: 'usr-beta',
+        },
+      },
+    });
+
+    // Tenant A cookie with no header on Tenant B -> 401 WIDGET_SESSION_EXPIRED
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: activeAlphaToken } : undefined
+    );
+    const noHeaderRes = await GET(makeSessionRequest('pk-beta'), {
+      params: Promise.resolve({ tenantSlug: 'pk-beta' }),
+    });
+    expect(noHeaderRes.status).toBe(401);
+    expect(await noHeaderRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_SESSION_EXPIRED',
+    });
   });
 });

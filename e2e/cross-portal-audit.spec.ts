@@ -911,25 +911,6 @@ async function completeEmailOtp(
   await scope.getByRole('button', { name: 'Xác nhận mã' }).click();
 }
 
-async function findFirstEnabledBookingDate(page: Page): Promise<Locator> {
-  const dateSection = page.getByRole('region', { name: 'Chọn ngày hẹn' });
-  const loadingText = page.getByText('Đang kiểm tra ngày còn khung giờ trống...');
-  await expect(dateSection).toBeVisible({ timeout: 15_000 });
-  await expect(loadingText).toHaveCount(0, { timeout: 15_000 });
-
-  const enabledDates = dateSection.locator('button[data-day]:not([disabled])');
-  if ((await enabledDates.count()) === 0) {
-    // On the last day of a calendar month, all days in the current month are <= today
-    // so the earliest bookable date (tomorrow) is in the next month.
-    await dateSection.getByRole('button', { name: 'Tháng sau' }).click();
-    await expect(loadingText).toHaveCount(0, { timeout: 15_000 });
-  }
-
-  const firstEnabledDate = enabledDates.first();
-  await expect(firstEnabledDate).toBeVisible({ timeout: 15_000 });
-  return firstEnabledDate;
-}
-
 async function performAppointmentLookup(page: Page): Promise<void> {
   await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/appointments/lookup`);
   await expect(page.getByRole('heading', { name: 'Tra cứu lịch hẹn' })).toBeVisible();
@@ -981,6 +962,26 @@ async function auditMobilePage(
     documentScrollWidth: overflow.documentScrollWidth,
     documentClientWidth: overflow.documentClientWidth,
   };
+}
+
+async function findFirstAvailableBookingDate(page: Page): Promise<Locator> {
+  const dateSection = page.getByRole('region', { name: 'Chọn ngày hẹn' });
+  await expect(dateSection).toBeVisible({ timeout: 15_000 });
+  const loadingText = page.getByText('Đang kiểm tra ngày còn khung giờ trống...');
+  await expect(loadingText).toHaveCount(0, { timeout: 15_000 });
+
+  const enabledDates = dateSection.locator('button[data-day]:not([disabled])');
+  if ((await enabledDates.count()) === 0) {
+    const nextMonthButton = dateSection.getByRole('button', { name: 'Tháng sau' });
+    if ((await nextMonthButton.count()) > 0 && (await nextMonthButton.isEnabled())) {
+      await nextMonthButton.click();
+      await expect(loadingText).toHaveCount(0, { timeout: 15_000 });
+    }
+  }
+
+  const firstEnabledDate = enabledDates.first();
+  await expect(firstEnabledDate).toBeVisible({ timeout: 15_000 });
+  return firstEnabledDate;
 }
 
 test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit', () => {
@@ -1053,7 +1054,7 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     routes.push('/pk-alpha/account');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/book?serviceId=svc-1`);
-    const firstEnabledDate = await findFirstEnabledBookingDate(page);
+    const firstEnabledDate = await findFirstAvailableBookingDate(page);
     await auditRoute(
       page,
       '/pk-alpha/book (step 1)',
@@ -1402,9 +1403,9 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     await recordMobile('/pk-alpha/account');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/book?serviceId=svc-1`);
-    const firstEnabledMobileDate = await findFirstEnabledBookingDate(page);
+    const firstMobileDate = await findFirstAvailableBookingDate(page);
     await recordMobile('/pk-alpha/book (step 1)');
-    await firstEnabledMobileDate.click();
+    await firstMobileDate.click();
     const mobileSlotButton = page.getByRole('button', { name: /09:00 - 09:30/ });
     await expect(mobileSlotButton).toBeVisible({
       timeout: 15_000,

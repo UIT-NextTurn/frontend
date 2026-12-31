@@ -787,6 +787,136 @@ describe('CounterConsole', () => {
     expect(mockedComplete).toHaveBeenCalledTimes(1);
   });
 
+  it('handles 404 TICKET_001 with resolved recovery banner copy, refresh, stale-card removal, and removed-ticket toast without retry', async () => {
+    const user = userEvent.setup();
+    const ticketNotFoundMessage =
+      'Không tìm thấy phiếu thứ tự trong hàng đợi hiện tại. Vui lòng làm mới bảng hàng đợi để cập nhật.';
+    mockedComplete.mockImplementationOnce(async () => {
+      currentSnapshot = makeSnapshot({
+        board: {
+          ...currentSnapshot.board,
+          servingTickets: [],
+        },
+        tickets: [],
+      });
+      throw makeApiError(404, 'TICKET_001', ticketNotFoundMessage);
+    });
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+    const callsBefore = mockedFetchSnapshot.mock.calls.length;
+
+    await user.click(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+        name: 'Hoàn thành',
+      })
+    );
+
+    await waitFor(() => {
+      const banner = screen.getByTestId('conflict-banner');
+      expect(banner).toHaveTextContent(`Phiếu C-001: ${ticketNotFoundMessage}`);
+      expect(banner).not.toHaveTextContent('TICKET_001');
+    });
+    await waitFor(() => {
+      expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Phiếu C-001 không còn trong hàng đợi hiện tại.'
+      );
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('serving-card-t-serve-1')).not.toBeInTheDocument();
+    });
+    expect(mockedComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles 400 TICKET_002 with resolved recovery banner copy, refresh, stale-card removal, and reconciliation toast without retry', async () => {
+    const user = userEvent.setup();
+    const invalidStateMessage =
+      'Trạng thái phiếu thứ tự đã thay đổi và không còn phù hợp cho thao tác này. Vui lòng kiểm tra lại trạng thái mới nhất.';
+    const completedTicket = makeTicket({
+      id: 't-serve-1',
+      ticketCode: 'C-001',
+      status: 'COMPLETED',
+      counterStaffId: 'cs-1',
+      counterStaffName: 'Lê Minh',
+      version: 8,
+    });
+    mockedComplete.mockImplementationOnce(async () => {
+      currentSnapshot = makeSnapshot({
+        board: {
+          ...currentSnapshot.board,
+          servingTickets: [],
+          completedTickets: [completedTicket],
+        },
+      });
+      throw makeApiError(400, 'TICKET_002', invalidStateMessage);
+    });
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+    const callsBefore = mockedFetchSnapshot.mock.calls.length;
+
+    await user.click(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+        name: 'Hoàn thành',
+      })
+    );
+
+    await waitFor(() => {
+      const banner = screen.getByTestId('conflict-banner');
+      expect(banner).toHaveTextContent(`Phiếu C-001: ${invalidStateMessage}`);
+      expect(banner).not.toHaveTextContent('TICKET_002');
+    });
+    await waitFor(() => {
+      expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Phiếu C-001 đã được hoàn thành bởi thao tác khác.'
+      );
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('serving-card-t-serve-1')).not.toBeInTheDocument();
+    });
+    expect(mockedComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps resolved TICKET_002 banner without a misleading stale-card toast when the refreshed ticket stays in the same status', async () => {
+    const user = userEvent.setup();
+    const invalidStateMessage =
+      'Trạng thái phiếu thứ tự đã thay đổi và không còn phù hợp cho thao tác này. Vui lòng kiểm tra lại trạng thái mới nhất.';
+    mockedComplete.mockImplementationOnce(async () => {
+      currentSnapshot = makeSnapshot({
+        board: {
+          ...currentSnapshot.board,
+        },
+      });
+      throw makeApiError(400, 'TICKET_002', invalidStateMessage);
+    });
+    renderConsole();
+    await screen.findByTestId('serving-card-t-serve-1');
+    const callsBefore = mockedFetchSnapshot.mock.calls.length;
+
+    await user.click(
+      within(screen.getByTestId('serving-card-t-serve-1')).getByRole('button', {
+        name: 'Hoàn thành',
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('conflict-banner')).toHaveTextContent(
+        `Phiếu C-001: ${invalidStateMessage}`
+      );
+    });
+    await waitFor(() => {
+      expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+    expect(screen.getByTestId('serving-card-t-serve-1')).toBeInTheDocument();
+    expect(screen.queryByText(/không còn trong hàng đợi hiện tại/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/bởi thao tác khác/i)).not.toBeInTheDocument();
+    expect(mockedComplete).toHaveBeenCalledTimes(1);
+  });
+
   it('shows an explanatory toast for stale cards and dismisses it manually', async () => {
     const user = userEvent.setup();
     const completedTicket = makeTicket({
