@@ -28,11 +28,16 @@ export function LogoutButton({
   async function handleLogout() {
     setIsLoggingOut(true);
     let targetUrl = redirectTo;
+    const allowedRedirectPath = redirectTo === '/admin/login' ? '/admin/login' : '/login';
     try {
       const response = await fetch('/api/auth/logout', {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ redirectPath: allowedRedirectPath }),
       });
       const payload = (await response.json().catch(() => null)) as {
         data?: { ssoLogoutUrl?: unknown };
