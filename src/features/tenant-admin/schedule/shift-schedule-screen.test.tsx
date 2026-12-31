@@ -79,10 +79,14 @@ describe('schedule.schema recurrence helpers', () => {
     expect(overCap).toEqual([]);
   });
 
-  it('computes todayIso deterministically in Asia/Ho_Chi_Minh timezone across UTC midnight', () => {
+  it('computes todayIso deterministically across UTC, America/Los_Angeles, Asia/Ho_Chi_Minh, and invalid timezone fallback', () => {
     const utcEveningBeforeMidnightVn = new Date('2026-12-20T18:30:00Z');
-    expect(getTenantTodayIso('Asia/Ho_Chi_Minh', utcEveningBeforeMidnightVn)).toBe('2026-12-21');
+    expect(getTenantTodayIso(undefined, utcEveningBeforeMidnightVn)).toBe('2026-12-20');
+    expect(getTodayIso(utcEveningBeforeMidnightVn)).toBe('2026-12-20');
     expect(getTenantTodayIso('UTC', utcEveningBeforeMidnightVn)).toBe('2026-12-20');
+    expect(getTenantTodayIso('America/Los_Angeles', utcEveningBeforeMidnightVn)).toBe('2026-12-20');
+    expect(getTenantTodayIso('Asia/Ho_Chi_Minh', utcEveningBeforeMidnightVn)).toBe('2026-12-21');
+    expect(getTenantTodayIso('Invalid/Zone', utcEveningBeforeMidnightVn)).toBe('2026-12-20');
   });
 });
 

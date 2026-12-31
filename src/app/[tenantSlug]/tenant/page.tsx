@@ -5,6 +5,7 @@ import {
   TenantAdminPageFrame,
 } from '@/features/tenant-admin/components/tenant-admin-page-frame';
 import { TenantAdminOverviewScreen } from '@/features/tenant-admin/overview/overview-screen';
+import { resolveTenantTimeZone } from '@/lib/bff/tenant-timezone';
 
 export const metadata: Metadata = {
   title: 'Quản trị viên cơ sở',
@@ -21,10 +22,11 @@ export interface TenantRouteProps {
 export default async function TenantAdminPage({ params }: TenantRouteProps) {
   const { tenantSlug } = await params;
   const headerProps = await getTenantAdminPageHeaderProps(tenantSlug);
+  const tenantTimeZone = await resolveTenantTimeZone(headerProps.tenantCode);
 
   return (
     <TenantAdminPageFrame title="Tổng quan cơ sở" {...headerProps}>
-      <TenantAdminOverviewScreen tenantSlug={tenantSlug} />
+      <TenantAdminOverviewScreen tenantSlug={tenantSlug} tenantTimeZone={tenantTimeZone} />
     </TenantAdminPageFrame>
   );
 }

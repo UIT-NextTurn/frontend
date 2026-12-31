@@ -10,6 +10,12 @@ import {
 } from 'date-fns';
 import { z } from 'zod';
 
+import {
+  DEFAULT_TENANT_TIMEZONE,
+  resolveValidTimeZone,
+  toTenantWorkDate,
+} from '@/lib/bff/server-clock';
+
 const SHIFT_STATUSES = ['SCHEDULED', 'COMPLETED', 'CANCELLED'] as const;
 
 export const DAYS_OF_WEEK = [
@@ -73,6 +79,7 @@ export interface CalendarSettings {
   maxAdvanceBookingDays: number;
   cancellationDeadlineHours: number;
   servicePointSelectionMode: ServicePointSelectionMode;
+  timeZone: string;
   updatedAt?: string | null;
 }
 
@@ -83,6 +90,10 @@ export const backendCalendarSettingsResponseSchema = z
     maxAdvanceBookingDays: z.number().int().min(1),
     cancellationDeadlineHours: z.number().int().min(0),
     specialistSelectionMode: z.enum(SERVICE_POINT_SELECTION_MODES),
+    timeZone: z
+      .string()
+      .nullish()
+      .transform((value) => resolveValidTimeZone(value)),
     updatedAt: z.string().nullable().optional(),
   })
   .transform(({ specialistSelectionMode, ...rest }): CalendarSettings => ({
@@ -222,22 +233,15 @@ function formatUtcDateIso(date: Date): string {
   return format(date, 'yyyy-MM-dd', { in: UTC });
 }
 
-const DEFAULT_TENANT_TIMEZONE = 'Asia/Ho_Chi_Minh';
-
 /**
  * Returns today's ISO date (`YYYY-MM-DD`) in the Tenant's operational timezone
- * so SSR (UTC) and browser (Vietnam) render the exact same initial day.
+ * (`UTC` by default), falling back deterministically to `UTC` on invalid input.
  */
 export function getTenantTodayIso(
   timeZone: string = DEFAULT_TENANT_TIMEZONE,
   now: Date = new Date()
 ): string {
-  try {
-    return format(now, 'yyyy-MM-dd', { in: tz(timeZone) });
-  } catch {
-    // Fall back to local wall-clock date when Intl timeZone data is unavailable.
-  }
-  return format(now, 'yyyy-MM-dd');
+  return toTenantWorkDate(now.getTime(), resolveValidTimeZone(timeZone));
 }
 
 export function getTodayIso(now: Date = new Date()): string {

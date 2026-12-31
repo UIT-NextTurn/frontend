@@ -2,6 +2,8 @@
  * @jest-environment node
  */
 
+import { resetTenantTimeZoneCache } from '@/lib/bff/tenant-timezone';
+
 import { GET } from './route';
 
 const mockCookieGet = jest.fn();
@@ -57,6 +59,7 @@ describe('GET /api/tenant/analytics/export BFF route', () => {
 
   beforeEach(() => {
     process.env.NEXTTURN_BACKEND_URL = 'http://backend.local:8080';
+    resetTenantTimeZoneCache();
   });
 
   afterEach(() => {
@@ -318,4 +321,41 @@ describe('GET /api/tenant/analytics/export BFF route', () => {
     expect(body.message).toBe('Không thể kết nối tới máy chủ. Vui lòng thử lại sau.');
     expect(body.message).not.toContain('SYS_001');
   });
+
+  it.each([
+    { tenantCode: 'pk-utc', timeZone: 'UTC', expectedDate: '2026-12-20' },
+    { tenantCode: 'pk-ict', timeZone: 'Asia/Ho_Chi_Minh', expectedDate: '2026-12-21' },
+  ])(
+    'builds TODAY fallback export filename using $expectedDate at 2026-12-20T18:00:00Z for $timeZone Tenant',
+    async ({ tenantCode, timeZone, expectedDate }) => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-12-20T18:00:00Z'));
+
+      try {
+        stubTenantAdmin(tenantCode);
+        jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValueOnce(
+            exportResponse('csv', { 'content-type': 'text/csv; charset=UTF-8' })
+          )
+          .mockResolvedValueOnce(
+            new Response(JSON.stringify({ success: true, data: { timeZone } }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            })
+          );
+
+        const response = await GET(
+          new Request('http://localhost:3000/api/tenant/analytics/export?format=CSV&preset=TODAY')
+        );
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-disposition')).toBe(
+          `attachment; filename="nextturn-report-${tenantCode}-${expectedDate}_to_${expectedDate}.csv"`
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    }
+  );
 });

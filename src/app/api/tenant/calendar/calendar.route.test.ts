@@ -237,6 +237,118 @@ describe('/api/tenant/calendar BFF routes', () => {
     expect(invalidPolicyResp.status).toBe(400);
   });
 
+  it('preserves valid timeZone on GET and PUT /settings and defaults missing or invalid values to UTC', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            minLeadTimeHours: 2,
+            maxAdvanceBookingDays: 30,
+            cancellationDeadlineHours: 12,
+            specialistSelectionMode: 'OPTIONAL',
+            timeZone: 'America/Los_Angeles',
+            updatedAt: '2026-12-19 01:00:00',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    const validGetResp = await GET_SETTINGS(
+      new Request('http://localhost:3000/api/tenant/calendar/settings')
+    );
+    expect(validGetResp.status).toBe(200);
+    expect((await validGetResp.json()).data.timeZone).toBe('America/Los_Angeles');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            minLeadTimeHours: 2,
+            maxAdvanceBookingDays: 30,
+            cancellationDeadlineHours: 12,
+            specialistSelectionMode: 'OPTIONAL',
+            timeZone: 'Invalid/Timezone',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    const invalidGetResp = await GET_SETTINGS(
+      new Request('http://localhost:3000/api/tenant/calendar/settings')
+    );
+    expect(invalidGetResp.status).toBe(200);
+    expect((await invalidGetResp.json()).data.timeZone).toBe('UTC');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            minLeadTimeHours: 4,
+            maxAdvanceBookingDays: 14,
+            cancellationDeadlineHours: 6,
+            specialistSelectionMode: 'NONE',
+            timeZone: 'Asia/Ho_Chi_Minh',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    const validPutResp = await PUT_SETTINGS(
+      new Request('http://localhost:3000/api/tenant/calendar/settings', {
+        method: 'PUT',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          minLeadTimeHours: 4,
+          maxAdvanceBookingDays: 14,
+          cancellationDeadlineHours: 6,
+          servicePointSelectionMode: 'NONE',
+        }),
+      })
+    );
+    expect(validPutResp.status).toBe(200);
+    expect((await validPutResp.json()).data.timeZone).toBe('Asia/Ho_Chi_Minh');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            minLeadTimeHours: 4,
+            maxAdvanceBookingDays: 14,
+            cancellationDeadlineHours: 6,
+            specialistSelectionMode: 'NONE',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    const missingPutResp = await PUT_SETTINGS(
+      new Request('http://localhost:3000/api/tenant/calendar/settings', {
+        method: 'PUT',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          minLeadTimeHours: 4,
+          maxAdvanceBookingDays: 14,
+          cancellationDeadlineHours: 6,
+          servicePointSelectionMode: 'NONE',
+        }),
+      })
+    );
+    expect(missingPutResp.status).toBe(200);
+    expect((await missingPutResp.json()).data.timeZone).toBe('UTC');
+  });
+
   it('maps CAL_001 through CAL_007 and CAL_011 to accurate Vietnamese copy without raw codes', async () => {
     const shiftPayload = {
       staffId: 'stf-1',
