@@ -642,6 +642,80 @@ describe('RescheduleSlotPicker', () => {
     });
   });
 
+  it('resets the visible calendar month when switching Service Point after browsing to a later month', async () => {
+    const user = userEvent.setup();
+    mockFetchDirectory.mockResolvedValueOnce({
+      ...baseDirectory,
+      maxAdvanceBookingDays: 10,
+      windowDates: ['2099-01-30', '2099-01-31', '2099-02-01', '2099-02-02'],
+      servicePoints: [
+        {
+          id: 'staff-lan',
+          staffCode: 'SP-01',
+          fullName: 'BS. Nguyễn Thị Lan',
+          availableDates: ['2099-01-30', '2099-01-31'],
+        },
+        {
+          id: 'staff-minh',
+          staffCode: 'SP-02',
+          fullName: 'BS. Trần Minh',
+          availableDates: ['2099-01-31', '2099-02-01', '2099-02-02'],
+        },
+      ],
+    });
+    mockFetchMonthAvailability.mockImplementation(async (tenantSlug, serviceId, month) => {
+      void tenantSlug;
+      void serviceId;
+      if (month === '2099-01') {
+        return {
+          month,
+          checkedDates: ['2099-01-30', '2099-01-31'],
+          availableDates: ['2099-01-30', '2099-01-31'],
+        };
+      }
+      return {
+        month,
+        checkedDates: ['2099-02-01', '2099-02-02'],
+        availableDates: ['2099-02-01', '2099-02-02'],
+      };
+    });
+    mockFetchSlots.mockResolvedValue([]);
+
+    render(
+      <RescheduleSlotPicker
+        open
+        tenantSlug="pk-alpha"
+        appointment={buildAppointment({ workDate: '2099-01-30' })}
+        onClose={jest.fn()}
+        onRescheduled={jest.fn()}
+      />
+    );
+
+    expect(await screen.findByText('Tháng 1/2099')).toBeInTheDocument();
+
+    // Browse to later month (2099-02)
+    await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
+    expect(await screen.findByText('Tháng 2/2099')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockFetchMonthAvailability).toHaveBeenCalledWith(
+        'pk-alpha',
+        'svc-1',
+        '2099-02',
+        expect.any(AbortSignal)
+      );
+    });
+
+    // Switch Service Point to Để cơ sở sắp xếp -> resets visible month to 2099-01
+    await user.click(screen.getByRole('radio', { name: /Để cơ sở sắp xếp/ }));
+
+    expect(await screen.findByText('Tháng 1/2099')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /30\/01/ })).toBeEnabled();
+    });
+    expect(screen.getByRole('button', { name: /31\/01/ })).toBeEnabled();
+    expect(screen.queryByText(/Chưa có khung giờ trống trong tháng này/i)).not.toBeInTheDocument();
+  });
+
   it('keeps the calendar visible with progressive availability fill instead of blocking behind an empty spinner', async () => {
     let resolveAvailability: (value: MonthSlotAvailability) => void = () => undefined;
     const pendingAvailability = new Promise<MonthSlotAvailability>((resolve) => {

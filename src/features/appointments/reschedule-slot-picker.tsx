@@ -578,6 +578,7 @@ function RescheduleSlotPickerContent({
             windowDates={directory.windowDates}
             enabledDates={enabledDates}
             selectedDate={selectedDate}
+            visibleMonth={activeVisibleMonth}
             disabled={isSubmitting}
             isLoadingAvailability={availabilityLoading}
             emptyMessage={
