@@ -14,6 +14,17 @@ function findSetCookie(setCookies: string[], name: string): string | undefined {
   return setCookies.find((header) => header.startsWith(`${name}=`));
 }
 
+function makeRefreshRequest(headers: Readonly<Record<string, string>> = {}): Request {
+  return new Request('http://localhost:3000/api/auth/refresh', {
+    method: 'POST',
+    headers: {
+      Origin: 'http://localhost:3000',
+      'Sec-Fetch-Site': 'same-origin',
+      ...headers,
+    },
+  });
+}
+
 describe('POST /api/auth/refresh', () => {
   const originalEnv = process.env;
 
@@ -31,7 +42,7 @@ describe('POST /api/auth/refresh', () => {
     mockCookieGet.mockReturnValue(undefined);
     const fetchSpy = jest.spyOn(global, 'fetch');
 
-    const response = await POST();
+    const response = await POST(makeRefreshRequest());
     const body = await response.json();
 
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -70,7 +81,7 @@ describe('POST /api/auth/refresh', () => {
       )
     );
 
-    const response = await POST();
+    const response = await POST(makeRefreshRequest());
     const body = await response.json();
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -129,7 +140,7 @@ describe('POST /api/auth/refresh', () => {
         )
       );
 
-      const response = await POST();
+      const response = await POST(makeRefreshRequest());
       const body = await response.json();
 
       expect(response.status).toBe(status);
@@ -159,7 +170,7 @@ describe('POST /api/auth/refresh', () => {
       )
     );
 
-    const response = await POST();
+    const response = await POST(makeRefreshRequest());
     expect(response.status).toBe(503);
     expect(response.headers.getSetCookie()).toHaveLength(0);
   });
@@ -175,12 +186,56 @@ describe('POST /api/auth/refresh', () => {
         .spyOn(global, 'fetch')
         .mockResolvedValueOnce(new Response('Bad Gateway', { status: upstreamStatus }));
 
-      const response = await POST();
+      const response = await POST(makeRefreshRequest());
       const body = await response.json();
 
       expect(response.status).toBe(502);
       expect(body.success).toBe(false);
       expect(body.errorCode).toBe('SYS_001');
+      expect(response.headers.getSetCookie()).toHaveLength(0);
+    }
+  );
+
+  it.each([
+    {
+      label: 'missing Origin header',
+      headers: { 'Sec-Fetch-Site': 'same-origin' } as Record<string, string>,
+    },
+    {
+      label: 'cross-origin Origin header',
+      headers: {
+        Origin: 'https://evil.example',
+        'Sec-Fetch-Site': 'same-origin',
+      } as Record<string, string>,
+    },
+    {
+      label: 'non-same-origin Sec-Fetch-Site header',
+      headers: {
+        Origin: 'http://localhost:3000',
+        'Sec-Fetch-Site': 'same-site',
+      } as Record<string, string>,
+    },
+  ])(
+    'returns 403 SYS_009 without calling fetch or clearing cookies on $label',
+    async ({ headers }) => {
+      mockCookieGet.mockImplementation((name: string) =>
+        name === 'nt_refresh_token' ? { name, value: 'valid-refresh-jwt' } : undefined
+      );
+      const fetchSpy = jest.spyOn(global, 'fetch');
+
+      const response = await POST(
+        new Request('http://localhost:3000/api/auth/refresh', {
+          method: 'POST',
+          headers,
+        })
+      );
+      const body = await response.json();
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(mockCookieGet).not.toHaveBeenCalled();
+      expect(response.status).toBe(403);
+      expect(body.success).toBe(false);
+      expect(body.errorCode).toBe('SYS_009');
       expect(response.headers.getSetCookie()).toHaveLength(0);
     }
   );
