@@ -1,5 +1,6 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { TriangleExclamationPoint, RefreshCw, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -63,6 +64,7 @@ const DEVICE_CLEAR_SUCCESS =
  * sessions without overwriting sessions on other Tenants.
  */
 export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
+  const queryClient = useQueryClient();
   const ledgerHeadingId = useId();
   const syncGeneration = useRef(0);
   const [sessionState, setSessionState] = useState<SessionState>({ kind: 'loading' });
@@ -177,6 +179,8 @@ export function AccountScreen({ tenantSlug, tenantName }: AccountScreenProps) {
 
     try {
       await logoutCustomerSession({ clearAll: true });
+      await queryClient.cancelQueries();
+      queryClient.clear();
       syncGeneration.current += 1;
       clearAllCustomerLedger();
       resetEmailOtpCooldownStore();

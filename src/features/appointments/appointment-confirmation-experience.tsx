@@ -117,25 +117,28 @@ export function AppointmentConfirmationExperience({
       void syncVerifiedAppointmentToLedger(tenantSlug, data.appointment);
       return { confirmation: data, hasOneTimeBanner: consumedBanner };
     },
+    staleTime: 0,
+    gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
   });
 
   const view = useMemo<ConfirmationView>(() => {
-    if (
-      confirmationQuery.isPending ||
-      (confirmationQuery.isRefetching && !confirmationQuery.data)
-    ) {
+    if (confirmationQuery.isPending || confirmationQuery.isFetching) {
       return { kind: 'loading' };
     }
-    if (confirmationQuery.data) {
+    const error = confirmationQuery.error;
+    if (
+      error instanceof AppointmentApiError &&
+      error.status === 401 &&
+      error.requiresVerification
+    ) {
+      return { kind: 'verify' };
+    }
+    if (confirmationQuery.data && !confirmationQuery.isError && !confirmationQuery.isFetching) {
       return { kind: 'ready', data: confirmationQuery.data.confirmation };
     }
-    const error = confirmationQuery.error;
     if (error instanceof AppointmentApiError) {
-      if (error.status === 401 && error.requiresVerification) {
-        return { kind: 'verify' };
-      }
       if (error.status === 404) {
         return { kind: 'notFound' };
       }
@@ -145,8 +148,9 @@ export function AppointmentConfirmationExperience({
   }, [
     confirmationQuery.data,
     confirmationQuery.error,
+    confirmationQuery.isError,
+    confirmationQuery.isFetching,
     confirmationQuery.isPending,
-    confirmationQuery.isRefetching,
   ]);
 
   const hasOneTimeBanner = confirmationQuery.data?.hasOneTimeBanner ?? false;

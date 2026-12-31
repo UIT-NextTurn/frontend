@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { inspectCustomerSession } from '@/features/customer-auth/customer-otp-client';
@@ -120,27 +120,30 @@ const confirmationData: AppointmentConfirmationData = {
 };
 
 function renderExperience(
-  overrides: Partial<Parameters<typeof AppointmentConfirmationExperience>[0]> = {}
-) {
-  const queryClient = new QueryClient({
+  overrides: Partial<Parameters<typeof AppointmentConfirmationExperience>[0]> = {},
+  queryClient = new QueryClient({
     defaultOptions: {
       queries: {
         retry: false,
       },
     },
-  });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <AppointmentConfirmationExperience
-        tenantSlug="pk-alpha"
-        appointmentCode="APT-20261211-0007"
-        tenantName="Phòng khám Alpha"
-        onSendOtp={jest.fn()}
-        onVerifyOtp={jest.fn()}
-        {...overrides}
-      />
-    </QueryClientProvider>
-  );
+  })
+) {
+  return {
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <AppointmentConfirmationExperience
+          tenantSlug="pk-alpha"
+          appointmentCode="APT-20261211-0007"
+          tenantName="Phòng khám Alpha"
+          onSendOtp={jest.fn()}
+          onVerifyOtp={jest.fn()}
+          {...overrides}
+        />
+      </QueryClientProvider>
+    ),
+    queryClient,
+  };
 }
 
 describe('AppointmentConfirmationExperience', () => {
@@ -556,5 +559,62 @@ describe('AppointmentConfirmationExperience', () => {
     const recoveryBtn = await screen.findByRole('button', { name: 'Xem danh sách dịch vụ' });
     await user.click(recoveryBtn);
     expect(onViewServices).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides stale confirmation data during an in-flight refetch and shows verification when refetch returns 401 requiresVerification', async () => {
+    let rejectRefetch: ((error: Error) => void) | null = null;
+    mockFetchConfirmation.mockResolvedValueOnce(confirmationData).mockImplementationOnce(
+      () =>
+        new Promise<AppointmentConfirmationData>((resolve, reject) => {
+          void resolve;
+          rejectRefetch = reject;
+        })
+    );
+
+    const { queryClient } = renderExperience();
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+
+    act(() => {
+      void queryClient.refetchQueries({
+        queryKey: ['appointments', 'confirmation', 'pk-alpha', 'APT-20261211-0007'],
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Đang tải thông tin lịch hẹn...');
+    });
+    expect(screen.queryByText('Khám tổng quát')).not.toBeInTheDocument();
+
+    act(() => {
+      rejectRefetch?.(
+        new AppointmentApiError({
+          status: 401,
+          errorCode: 'SYS_001',
+          message: 'Vui lòng xác minh để xem thông tin lịch hẹn.',
+          requiresVerification: true,
+        })
+      );
+    });
+
+    expect(await screen.findByTestId('email-otp-stub')).toBeInTheDocument();
+    expect(screen.getByText('Xác minh để xem chi tiết lịch hẹn.')).toBeInTheDocument();
+    expect(screen.queryByText('Khám tổng quát')).not.toBeInTheDocument();
+  });
+
+  it('immediately garbage-collects the cached confirmation entry when unmounted', async () => {
+    mockFetchConfirmation.mockResolvedValueOnce(confirmationData);
+
+    const { unmount, queryClient } = renderExperience();
+    const queryKey = ['appointments', 'confirmation', 'pk-alpha', 'APT-20261211-0007'];
+
+    expect(await screen.findByText('Khám tổng quát')).toBeInTheDocument();
+    expect(queryClient.getQueryData(queryKey)).toBeDefined();
+
+    unmount();
+
+    await waitFor(() => {
+      expect(queryClient.getQueryData(queryKey)).toBeUndefined();
+    });
   });
 });

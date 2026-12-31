@@ -287,6 +287,8 @@ export function AppointmentBookingScreen({
   const sessionQuery = useQuery({
     queryKey: ['booking', tenantSlug, 'customer-session'],
     queryFn: () => inspectCustomerSession(tenantSlug),
+    staleTime: 0,
+    gcTime: 0,
   });
 
   const activeServices = useMemo(() => servicesQuery.data ?? [], [servicesQuery.data]);
