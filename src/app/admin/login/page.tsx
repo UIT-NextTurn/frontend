@@ -2,6 +2,7 @@ import {
   CircleExclamationPoint,
   TriangleExclamationPoint,
   CornerDownRight,
+  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -9,6 +10,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { AdminLoginButton } from '@/features/auth/admin-login-button';
 import { computePortalDestination } from '@/features/auth/auth-session.schema';
@@ -48,20 +50,23 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
   const returnDestinationLabel = describeReturnDestination(adminNextPath);
 
   const hasOutage = readFirstParam(params.error) === 'outage';
-  const isSessionExpired = readFirstParam(params.reason) === 'expired';
+  const rawReason = readFirstParam(params.reason);
+  const isSessionExpired = rawReason === 'expired';
+  const isUnavailable = rawReason === 'unavailable';
+  const resumeHref = `/api/auth/resume?next=${encodeURIComponent(adminNextPath ?? '/admin')}`;
 
-  if (!isSessionExpired) {
+  const { refreshToken, session: staleSession } = await getServerAuthCookies();
+  const canRetryResume = Boolean(refreshToken);
+
+  if (!isSessionExpired && !isUnavailable && !hasOutage) {
     const session = await getServerSession();
 
     if (session?.primaryRole === 'SUPERADMIN') {
       redirect(adminNextPath ?? '/admin');
     }
 
-    if (!session) {
-      const { refreshToken, session: staleSession } = await getServerAuthCookies();
-      if (refreshToken && staleSession?.primaryRole === 'SUPERADMIN') {
-        redirect(`/api/auth/resume?next=${encodeURIComponent(adminNextPath ?? '/admin')}`);
-      }
+    if (!session && refreshToken && staleSession?.primaryRole === 'SUPERADMIN') {
+      redirect(resumeHref);
     }
 
     if (session) {
@@ -105,6 +110,27 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
               <AlertTitle as="h2">Phiên làm việc đã hết hạn</AlertTitle>
               <AlertDescription>
                 Phiên đăng nhập trước đó đã hết hạn. Vui lòng đăng nhập lại để tiếp tục công việc.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
+          {isUnavailable && !hasOutage ? (
+            <Alert variant="platformError" data-testid="admin-session-unavailable-banner">
+              <CircleExclamationPoint className="h-4 w-4" aria-hidden="true" />
+              <AlertTitle as="h2">Dịch vụ xác thực tạm thời gián đoạn</AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>
+                  Không thể làm mới phiên làm việc do nền tảng xác thực đang tạm thời gián đoạn. Vui
+                  lòng thử lại sau giây lát hoặc đăng nhập lại bên dưới.
+                </p>
+                {canRetryResume ? (
+                  <Button asChild variant="secondary" size="default" className="w-full">
+                    <a href={resumeHref}>
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      Thử lại / Tiếp tục phiên
+                    </a>
+                  </Button>
+                ) : null}
               </AlertDescription>
             </Alert>
           ) : null}

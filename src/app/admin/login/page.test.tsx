@@ -250,4 +250,109 @@ describe('/admin/login Platform Governance entry pane', () => {
     expect(screen.queryByText('Truy cập bị từ chối')).not.toBeInTheDocument();
     expect(screen.getByTestId('admin-session-expired-banner')).toBeInTheDocument();
   });
+
+  it('skips auto-resume on ?error=outage even when a refreshable SUPERADMIN session is present', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_refresh_token') {
+        return { name, value: 'preserved-superadmin-rt' };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'sa-1',
+            email: 'super@nextturn.vn',
+            fullName: 'Quản trị nền tảng',
+            primaryRole: 'SUPERADMIN',
+            roles: ['SUPERADMIN'],
+            tenantCode: null,
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    const ui = await AdminLoginPage({
+      searchParams: Promise.resolve({
+        error: 'outage',
+        next: '/admin/quotas',
+      }),
+    });
+    render(ui);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Không thể khởi tạo phiên đăng nhập');
+    expect(screen.getByRole('link', { name: 'Thử lại' })).toHaveAttribute(
+      'href',
+      '/api/auth/superadmin/login?next=%2Fadmin%2Fquotas'
+    );
+    expect(
+      screen.queryByRole('link', { name: 'Thử lại / Tiếp tục phiên' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('skips auto-resume and renders the outage alert with /api/auth/resume CTA when reason=unavailable and refresh cookie is present', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_refresh_token') {
+        return { name, value: 'preserved-superadmin-rt' };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'sa-1',
+            email: 'super@nextturn.vn',
+            fullName: 'Quản trị nền tảng',
+            primaryRole: 'SUPERADMIN',
+            roles: ['SUPERADMIN'],
+            tenantCode: null,
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    const ui = await AdminLoginPage({
+      searchParams: Promise.resolve({
+        reason: 'unavailable',
+        next: '/admin/quotas',
+      }),
+    });
+    render(ui);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('admin-session-expired-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('admin-session-unavailable-banner')).toHaveTextContent(
+      'Dịch vụ xác thực tạm thời gián đoạn'
+    );
+    expect(screen.getByRole('link', { name: 'Thử lại / Tiếp tục phiên' })).toHaveAttribute(
+      'href',
+      '/api/auth/resume?next=%2Fadmin%2Fquotas'
+    );
+  });
+
+  it('renders the outage alert without the /api/auth/resume CTA when reason=unavailable and refresh cookie is missing', async () => {
+    mockCookieGet.mockReturnValue(undefined);
+
+    const ui = await AdminLoginPage({
+      searchParams: Promise.resolve({
+        reason: 'unavailable',
+        next: '/admin/quotas',
+      }),
+    });
+    render(ui);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('admin-session-expired-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('admin-session-unavailable-banner')).toHaveTextContent(
+      'Dịch vụ xác thực tạm thời gián đoạn'
+    );
+    expect(
+      screen.queryByRole('link', { name: 'Thử lại / Tiếp tục phiên' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute(
+      'href',
+      '/api/auth/superadmin/login?next=%2Fadmin%2Fquotas'
+    );
+  });
 });
