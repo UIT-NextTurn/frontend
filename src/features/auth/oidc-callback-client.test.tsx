@@ -92,4 +92,102 @@ describe('OidcCallbackClient', () => {
     });
     expect(mockReplace).not.toHaveBeenCalled();
   });
+
+  it('redirects to /admin/login when active-session logout returns redirectPath /admin/login without ssoLogoutUrl', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: 'AUTH_011' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { redirectPath: '/admin/login' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+
+    const user = userEvent.setup();
+    render(<OidcCallbackClient />);
+
+    await screen.findByRole('heading', { name: 'Không thể hoàn tất đăng nhập' });
+    await user.click(screen.getByRole('button', { name: 'Đăng xuất và xóa phiên' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST' });
+      expect(mockReplace).toHaveBeenCalledWith('/admin/login');
+    });
+  });
+
+  it('captures /admin/login from stale-session mount cleanup and redirects to /admin/login on sign-out', async () => {
+    mockSearchParams = new URLSearchParams('error=access_denied');
+
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { redirectPath: '/admin/login' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { redirectPath: '/login' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+
+    const user = userEvent.setup();
+    render(<OidcCallbackClient />);
+
+    await screen.findByRole('heading', { name: 'Không thể hoàn tất đăng nhập' });
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/auth/logout', { method: 'POST' });
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Đăng xuất và xóa phiên' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/auth/logout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ redirectPath: '/admin/login' }),
+      });
+      expect(mockReplace).toHaveBeenCalledWith('/admin/login');
+    });
+  });
+
+  it('falls back to /login when logout returns a non-allowlisted redirectPath', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, errorCode: 'AUTH_011' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ success: true, data: { redirectPath: 'https://evil.example/phish' } }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
+      );
+
+    const user = userEvent.setup();
+    render(<OidcCallbackClient />);
+
+    await screen.findByRole('heading', { name: 'Không thể hoàn tất đăng nhập' });
+    await user.click(screen.getByRole('button', { name: 'Đăng xuất và xóa phiên' }));
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/login');
+    });
+  });
 });

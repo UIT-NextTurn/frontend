@@ -1637,4 +1637,337 @@ describe('AppointmentBookingScreen', () => {
       });
     }
   );
+
+  it('resets the visible calendar month when switching Service after browsing to a later month and keeps the month when switching Service Point', async () => {
+    const user = userEvent.setup();
+    const multiMonthDirectory = {
+      ...optionalDirectory,
+      maxAdvanceBookingDays: 30,
+      windowDates: ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'],
+      servicePoints: [
+        {
+          id: 'sp-1',
+          staffCode: 'STF-01',
+          fullName: 'Bác sĩ Lan',
+          availableDates: ['2026-12-31', '2027-01-02'],
+        },
+        {
+          id: 'sp-2',
+          staffCode: 'STF-02',
+          fullName: 'Bác sĩ Minh',
+          availableDates: ['2026-12-30', '2027-01-01'],
+        },
+      ],
+    };
+
+    mockFetchDirectory.mockResolvedValue(multiMonthDirectory);
+    mockFetchMonthAvailability.mockImplementation(async (slug, serviceId, month) => {
+      void slug;
+      void serviceId;
+      if (month === '2026-12') {
+        return {
+          month,
+          checkedDates: ['2026-12-30', '2026-12-31'],
+          availableDates: ['2026-12-30', '2026-12-31'],
+        };
+      }
+      return {
+        month,
+        checkedDates: ['2027-01-01', '2027-01-02'],
+        availableDates: ['2027-01-01', '2027-01-02'],
+      };
+    });
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    expect(await screen.findByText('Tháng 12/2026')).toBeInTheDocument();
+
+    // Visit svc-2 once so both svc-1 and svc-2 directories are cached (BookingDatePicker stays mounted on switch)
+    await user.click(screen.getByRole('button', { name: 'Đổi dịch vụ' }));
+    let dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: /Xét nghiệm máu/i }));
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(await screen.findByText('Tháng 12/2026')).toBeInTheDocument();
+
+    // Browse to next month (2027-01)
+    await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
+    expect(await screen.findByText('Tháng 1/2027')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /2027-01-02/ })).toBeEnabled();
+    });
+
+    // Switching Service Point preserves the current visible month (2027-01) and keeps radio focus
+    const minhRadio = screen.getByRole('radio', { name: /Bác sĩ Minh/i });
+    await user.click(minhRadio);
+    expect(screen.getByText('Tháng 1/2027')).toBeInTheDocument();
+    expect(minhRadio).toHaveFocus();
+    expect(screen.getByRole('button', { name: /2027-01-01/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /2027-01-02/ })).toBeDisabled();
+
+    // Switch back to cached svc-1 via modal sheet -> resets visible month to 2026-12 with available dates enabled
+    await user.click(screen.getByRole('button', { name: 'Đổi dịch vụ' }));
+    dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: /Khám tổng quát/i }));
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    expect(await screen.findByText('Tháng 12/2026')).toBeInTheDocument();
+    expect(screen.queryByText(/Chưa có khung giờ trống trong tháng này/i)).not.toBeInTheDocument();
+
+    const resetMonthDay = screen.getByRole('button', { name: /2026-12-31/ });
+    expect(resetMonthDay).toBeEnabled();
+    await user.click(resetMonthDay);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' })
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'non-conflict 401 BookingApiError',
+      new BookingApiError({
+        status: 401,
+        errorCode: 'AUTH_001',
+        message: 'Phiên xác minh đã hết hạn. Vui lòng xác minh lại.',
+      }),
+      'Phiên xác minh đã hết hạn. Vui lòng xác minh lại.',
+    ],
+    [
+      'network error',
+      new Error('Network down'),
+      'Không thể gia hạn giữ chỗ lúc này. Vui lòng thử lại.',
+    ],
+  ])(
+    'clears activeHold, returns to Step 2 with alert, and refetches slots when extend re-hold fails with %s',
+    async (label, reholdError, expectedMessage) => {
+      void label;
+      const user = userEvent.setup();
+
+      mockHoldSlot
+        .mockResolvedValueOnce({
+          slotId: 'slot-1',
+          holdingToken: 'hold-tok-initial',
+          holdingExpiresAt: '2027-12-12 09:20:00',
+          status: 'HOLDING',
+        })
+        .mockRejectedValueOnce(reholdError);
+      mockReleaseSlot.mockResolvedValueOnce(undefined);
+
+      renderWithQuery(
+        <AppointmentBookingScreen
+          tenantSlug="pk-alpha"
+          tenantName="Phòng khám Alpha"
+          initialServiceId="svc-1"
+        />
+      );
+
+      await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+      await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+      expect(await screen.findByTestId('hold-countdown-banner')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Gia hạn giữ chỗ' }));
+
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' })
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('hold-countdown-banner')).not.toBeInTheDocument();
+      expect(await screen.findByRole('alert')).toHaveTextContent(expectedMessage);
+      expect(mockReleaseSlot).toHaveBeenCalledWith('pk-alpha', 'slot-1', 'hold-tok-initial');
+      await waitFor(() => {
+        expect(mockFetchSlots).toHaveBeenCalledTimes(2);
+      });
+    }
+  );
+
+  it.each([
+    [
+      '503 BookingApiError',
+      new BookingApiError({
+        status: 503,
+        errorCode: 'SYS_001',
+        message: 'Hệ thống đang bận. Vui lòng thử lại sau.',
+      }),
+      'Hệ thống đang bận. Vui lòng thử lại sau.',
+    ],
+    [
+      'network error',
+      new Error('ECONNRESET'),
+      'Không thể gia hạn giữ chỗ lúc này. Vui lòng thử lại.',
+    ],
+  ])(
+    'keeps activeHold on Step 3 and skips holdBookingSlot when extend release fails with %s',
+    async (label, releaseError, expectedMessage) => {
+      void label;
+      const user = userEvent.setup();
+
+      mockHoldSlot.mockResolvedValueOnce({
+        slotId: 'slot-1',
+        holdingToken: 'hold-tok-keep',
+        holdingExpiresAt: '2027-12-12 09:20:00',
+        status: 'HOLDING',
+      });
+      mockReleaseSlot.mockRejectedValueOnce(releaseError);
+
+      renderWithQuery(
+        <AppointmentBookingScreen
+          tenantSlug="pk-alpha"
+          tenantName="Phòng khám Alpha"
+          initialServiceId="svc-1"
+        />
+      );
+
+      await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+      await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+      expect(await screen.findByTestId('hold-countdown-banner')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Gia hạn giữ chỗ' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(expectedMessage);
+      expect(mockHoldSlot).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Thông tin liên hệ' })
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('hold-countdown-banner')).toBeInTheDocument();
+    }
+  );
+
+  it('ignores late holdBookingSlot resolution and releases the late token when hold expires while extend is in flight', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-12T08:00:00.000Z'));
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+
+    let resolveLateHold!: (value: {
+      slotId: string;
+      holdingToken: string;
+      holdingExpiresAt: string;
+      status: 'HOLDING';
+    }) => void;
+    const lateHoldPromise = new Promise<{
+      slotId: string;
+      holdingToken: string;
+      holdingExpiresAt: string;
+      status: 'HOLDING';
+    }>((resolve) => {
+      resolveLateHold = resolve;
+    });
+
+    mockHoldSlot
+      .mockResolvedValueOnce({
+        slotId: 'slot-1',
+        holdingToken: 'hold-tok-expiring',
+        holdingExpiresAt: '2026-12-12 08:00:05',
+        status: 'HOLDING',
+      })
+      .mockReturnValueOnce(lateHoldPromise);
+    mockReleaseSlot.mockResolvedValue(undefined);
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+    expect(await screen.findByTestId('hold-countdown-banner')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Gia hạn giữ chỗ' }));
+
+    await waitFor(() => {
+      expect(mockHoldSlot).toHaveBeenCalledTimes(2);
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(5_000);
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Chọn khung giờ' })
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('hold-countdown-banner')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Thời gian giữ chỗ đã hết hạn');
+
+    await act(async () => {
+      resolveLateHold({
+        slotId: 'slot-1',
+        holdingToken: 'hold-tok-late',
+        holdingExpiresAt: '2026-12-12 08:10:00',
+        status: 'HOLDING',
+      });
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByTestId('hold-countdown-banner')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Chọn khung giờ' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockReleaseSlot).toHaveBeenCalledWith('pk-alpha', 'slot-1', 'hold-tok-late');
+    });
+  });
+
+  it('prevents overlapping release-then-hold calls on synchronous double-click of Gia hạn giữ chỗ', async () => {
+    const user = userEvent.setup();
+
+    let resolveRelease!: () => void;
+    const releasePromise = new Promise<void>((resolve) => {
+      resolveRelease = resolve;
+    });
+
+    mockHoldSlot
+      .mockResolvedValueOnce({
+        slotId: 'slot-1',
+        holdingToken: 'hold-tok-dbl',
+        holdingExpiresAt: '2027-12-12 09:20:00',
+        status: 'HOLDING',
+      })
+      .mockResolvedValueOnce({
+        slotId: 'slot-1',
+        holdingToken: 'hold-tok-dbl-2',
+        holdingExpiresAt: '2027-12-12 09:30:00',
+        status: 'HOLDING',
+      });
+    mockReleaseSlot.mockReturnValueOnce(releasePromise);
+
+    renderWithQuery(
+      <AppointmentBookingScreen
+        tenantSlug="pk-alpha"
+        tenantName="Phòng khám Alpha"
+        initialServiceId="svc-1"
+      />
+    );
+
+    await user.click(await screen.findByRole('button', { name: /2026-12-12/ }));
+    await user.click(await screen.findByRole('button', { name: /09:00 - 09:30/i }));
+
+    const extendButton = await screen.findByRole('button', { name: 'Gia hạn giữ chỗ' });
+    act(() => {
+      extendButton.click();
+      extendButton.click();
+    });
+
+    expect(mockReleaseSlot).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveRelease();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(mockHoldSlot).toHaveBeenCalledTimes(2);
+    });
+    expect(mockReleaseSlot).toHaveBeenCalledTimes(1);
+  });
 });

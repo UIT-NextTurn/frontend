@@ -7,6 +7,7 @@ import {
 } from '@/features/auth/tenant-verify.schema';
 import { sanitizeNextPath } from '@/lib/auth/login-redirect';
 import { clearPostLoginNextCookie, setPostLoginNextCookie } from '@/lib/auth/session-cookies';
+import { enforceCsrfProtection } from '@/lib/bff/csrf';
 import {
   buildBffErrorResponse,
   buildMappedBackendErrorResponse,
@@ -20,6 +21,11 @@ const backendVerifySuccessSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const csrfFailure = enforceCsrfProtection(request);
+  if (csrfFailure) {
+    return csrfFailure;
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();

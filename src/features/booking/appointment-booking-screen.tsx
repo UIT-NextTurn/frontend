@@ -263,7 +263,18 @@ export function AppointmentBookingScreen({
   const [isHoldingSlot, setIsHoldingSlot] = useState<boolean>(false);
   const [isReleasingHold, setIsReleasingHold] = useState<boolean>(false);
   const [isExtendingHold, setIsExtendingHold] = useState<boolean>(false);
+  const extendingHoldVersionRef = useRef<number | null>(null);
+  const holdLifecycleVersionRef = useRef<number>(0);
+  const isMountedRef = useRef<boolean>(true);
   const [activeHold, setActiveHold] = useState<ActiveHoldState | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      holdLifecycleVersionRef.current += 1;
+    };
+  }, []);
 
   const [conflictState, setConflictState] = useState<ConflictRecoveryState | null>(null);
   const [step2AlertMessage, setStep2AlertMessage] = useState<string | null>(null);
@@ -394,6 +405,7 @@ export function AppointmentBookingScreen({
     }
     const { slot, holding } = activeHold;
     if (clearState) {
+      holdLifecycleVersionRef.current += 1;
       setActiveHold(null);
     }
     try {
@@ -465,6 +477,7 @@ export function AppointmentBookingScreen({
         const holding = isDelegatedEnabled
           ? await holdBookingSlot(tenantSlug, slot.id, { bookingMode: 'delegated' })
           : await holdBookingSlot(tenantSlug, slot.id);
+        holdLifecycleVersionRef.current += 1;
         setActiveHold({ slot, holding });
         setCurrentStep(3);
       } catch (error) {
@@ -558,6 +571,7 @@ export function AppointmentBookingScreen({
     setIsReleasingHold(true);
     try {
       await releaseBookingSlot(tenantSlug, activeHold.slot.id, activeHold.holding.holdingToken);
+      holdLifecycleVersionRef.current += 1;
       setActiveHold(null);
       setAppt017Message(null);
       setSubmitErrorMessage(null);
@@ -566,6 +580,7 @@ export function AppointmentBookingScreen({
       void slotsQuery.refetch();
     } catch (error) {
       if (error instanceof BookingApiError && isMissingOrInvalidHoldError(error)) {
+        holdLifecycleVersionRef.current += 1;
         setActiveHold(null);
         setAppt017Message(null);
         setSubmitErrorMessage(null);
@@ -586,27 +601,70 @@ export function AppointmentBookingScreen({
   }
 
   const handleExtendActiveHold = useCallback(async () => {
-    if (!activeHold || isExtendingHold || isReleasingHold || isSubmitting) {
+    const extendVersion = holdLifecycleVersionRef.current;
+    if (
+      !activeHold ||
+      extendingHoldVersionRef.current === extendVersion ||
+      isReleasingHold ||
+      isSubmitting
+    ) {
       return;
     }
 
     const { slot, holding } = activeHold;
+    extendingHoldVersionRef.current = extendVersion;
     setIsExtendingHold(true);
     setSubmitErrorMessage(null);
     try {
       try {
         await releaseBookingSlot(tenantSlug, slot.id, holding.holdingToken);
-      } catch {
-        // Proceed with re-hold even if the previous token already expired.
+      } catch (releaseError) {
+        if (!(
+          releaseError instanceof BookingApiError && isMissingOrInvalidHoldError(releaseError)
+        )) {
+          if (holdLifecycleVersionRef.current !== extendVersion || !isMountedRef.current) {
+            return;
+          }
+          const message =
+            releaseError instanceof BookingApiError
+              ? releaseError.message
+              : 'Không thể gia hạn giữ chỗ lúc này. Vui lòng thử lại.';
+          setSubmitErrorMessage(message);
+          announce(message, 'assertive');
+          return;
+        }
+        // Proceed with re-hold if the previous token already expired or was invalidated.
       }
+
+      if (holdLifecycleVersionRef.current !== extendVersion || !isMountedRef.current) {
+        return;
+      }
+
       const nextHolding = isDelegatedEnabled
         ? await holdBookingSlot(tenantSlug, slot.id, { bookingMode: 'delegated' })
         : await holdBookingSlot(tenantSlug, slot.id);
+
+      if (holdLifecycleVersionRef.current !== extendVersion || !isMountedRef.current) {
+        try {
+          await releaseBookingSlot(tenantSlug, slot.id, nextHolding.holdingToken);
+        } catch {
+          // Best-effort cleanup when a late extend resolves after expiry, release, or unmount.
+        }
+        return;
+      }
+
       setActiveHold({ slot, holding: nextHolding });
       announce('Đã gia hạn thời gian giữ chỗ thành công.', 'polite');
     } catch (error) {
+      if (holdLifecycleVersionRef.current !== extendVersion || !isMountedRef.current) {
+        return;
+      }
       if (error instanceof BookingApiError && isSlotConflictError(error)) {
+        holdLifecycleVersionRef.current += 1;
         setActiveHold(null);
+        setAppt017Message(null);
+        setSubmitErrorMessage(null);
+        setSubmitFieldErrors(undefined);
         setCurrentStep(2);
         await refreshSlotsForConflict(slot, error.message);
         announce(error.message, 'assertive');
@@ -615,24 +673,39 @@ export function AppointmentBookingScreen({
           error instanceof BookingApiError
             ? error.message
             : 'Không thể gia hạn giữ chỗ lúc này. Vui lòng thử lại.';
-        setSubmitErrorMessage(message);
+        holdLifecycleVersionRef.current += 1;
+        setActiveHold(null);
+        setAppt017Message(null);
+        setSubmitErrorMessage(null);
+        setSubmitFieldErrors(undefined);
+        setStep2AlertMessage(message);
+        setCurrentStep(2);
+        void slotsQuery.refetch();
         announce(message, 'assertive');
       }
     } finally {
-      setIsExtendingHold(false);
+      if (extendingHoldVersionRef.current === extendVersion) {
+        extendingHoldVersionRef.current = null;
+        if (isMountedRef.current) {
+          setIsExtendingHold(false);
+        }
+      }
     }
   }, [
     activeHold,
     announce,
     isDelegatedEnabled,
-    isExtendingHold,
     isReleasingHold,
     isSubmitting,
     refreshSlotsForConflict,
+    slotsQuery,
     tenantSlug,
   ]);
 
   const handleHoldExpired = useCallback(() => {
+    holdLifecycleVersionRef.current += 1;
+    extendingHoldVersionRef.current = null;
+    setIsExtendingHold(false);
     setActiveHold(null);
     setAppt017Message(null);
     setSubmitErrorMessage(null);
@@ -712,6 +785,7 @@ export function AppointmentBookingScreen({
         bookedFor,
       });
 
+      holdLifecycleVersionRef.current += 1;
       setActiveHold(null);
 
       if (onBookingCompleted) {
@@ -740,6 +814,7 @@ export function AppointmentBookingScreen({
 
       if (isSlotConflictError(error)) {
         const lostSlot = activeHold.slot;
+        holdLifecycleVersionRef.current += 1;
         setActiveHold(null);
         setCurrentStep(2);
         await refreshSlotsForConflict(lostSlot, error.message);
@@ -747,6 +822,7 @@ export function AppointmentBookingScreen({
       }
 
       if (error.errorCode === 'APPT_010' || error.errorCode === 'CAL_016') {
+        holdLifecycleVersionRef.current += 1;
         setActiveHold(null);
         setStep2AlertMessage(error.message);
         setCurrentStep(2);
@@ -975,6 +1051,7 @@ export function AppointmentBookingScreen({
                     windowDates={directory.windowDates}
                     enabledDates={enabledDates}
                     selectedDate={effectiveSelectedDate}
+                    visibleMonth={activeVisibleMonth}
                     isLoadingAvailability={
                       Boolean(activeVisibleMonth) && availabilityQuery.isPending
                     }

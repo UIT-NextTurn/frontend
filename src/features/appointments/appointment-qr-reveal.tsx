@@ -163,7 +163,11 @@ export function AppointmentQrReveal({
       setQrToken(token);
       setMode('idle');
     } catch (error) {
-      if (error instanceof AppointmentApiError && error.status === 401) {
+      if (
+        error instanceof AppointmentApiError &&
+        error.status === 401 &&
+        error.requiresVerification
+      ) {
         if (fromOtp || (!customerPhone && !hasCustomerEmail)) {
           setMode('phone');
           setErrorText(fromOtp ? EMAIL_FALLBACK_NOTICE : null);
@@ -175,6 +179,10 @@ export function AppointmentQrReveal({
         }
         setMode('phone');
         return;
+      }
+
+      if (fromOtp) {
+        setMode('idle');
       }
 
       setErrorText(

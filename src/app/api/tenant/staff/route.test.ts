@@ -251,6 +251,86 @@ describe('/api/tenant/staff BFF routes', () => {
     expect((await updateResp.json()).data.role).toBe('SERVICE_POINT');
   });
 
+  it('normalizes null assignedServices to [] on POST /api/tenant/staff and rejects non-array values', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            id: 'stf-3',
+            staffCode: 'STF-003',
+            fullName: 'Nguyễn Văn D',
+            email: 'd@pk-alpha.vn',
+            phoneNumber: '0901234567',
+            role: 'COUNTER',
+            status: 'ACTIVE',
+            assignedServices: null,
+          },
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const response = await POST(
+      new Request('http://localhost:3000/api/tenant/staff', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          fullName: 'Nguyễn Văn D',
+          email: 'd@pk-alpha.vn',
+          phoneNumber: '0901234567',
+          role: 'COUNTER',
+        }),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect((await response.json()).data.assignedServices).toEqual([]);
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            id: 'stf-4',
+            staffCode: 'STF-004',
+            fullName: 'Nguyễn Văn E',
+            email: 'e@pk-alpha.vn',
+            phoneNumber: '0901234567',
+            role: 'COUNTER',
+            status: 'ACTIVE',
+            assignedServices: 'not-an-array',
+          },
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const invalidResponse = await POST(
+      new Request('http://localhost:3000/api/tenant/staff', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          fullName: 'Nguyễn Văn E',
+          email: 'e@pk-alpha.vn',
+          phoneNumber: '0901234567',
+          role: 'COUNTER',
+        }),
+      })
+    );
+
+    expect(invalidResponse.status).toBe(502);
+    expect((await invalidResponse.json()).errorCode).toBe('SYS_005');
+  });
+
   it('hardcodes hardDelete=false on DELETE /api/tenant/staff/[staffId]', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ success: true }), {

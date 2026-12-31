@@ -147,6 +147,79 @@ describe('AppointmentQrReveal', () => {
     });
   });
 
+  it('shows the server error instead of opening verification when immediate reveal returns a non-verification 401', async () => {
+    const user = userEvent.setup();
+    mockReveal.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 401,
+        errorCode: 'WIDGET_SESSION_EXPIRED',
+        message: 'Phiên truy cập đã hết hạn. Vui lòng tải lại trang để tiếp tục.',
+      })
+    );
+    renderReveal();
+
+    await user.click(screen.getByRole('button', { name: /Xác minh để hiện mã/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Phiên truy cập đã hết hạn. Vui lòng tải lại trang để tiếp tục.'
+    );
+    expect(screen.queryByTestId('email-otp-stub')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Số điện thoại')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Xác minh để hiện mã/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('appointment-qr-token')).not.toBeInTheDocument();
+  });
+
+  it('shows the server error when phone submission returns a non-verification 401', async () => {
+    const user = userEvent.setup();
+    mockReveal.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 401,
+        errorCode: 'WIDGET_SESSION_EXPIRED',
+        message: 'Phiên truy cập đã hết hạn. Vui lòng tải lại trang để tiếp tục.',
+      })
+    );
+    renderReveal({ hasCustomerEmail: false, immediateReveal: false });
+
+    await user.click(screen.getByRole('button', { name: /Xác minh để hiện mã/ }));
+    await user.type(screen.getByLabelText('Số điện thoại'), '0912345678');
+    await user.click(screen.getByRole('button', { name: 'Xác minh để hiện mã' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Phiên truy cập đã hết hạn. Vui lòng tải lại trang để tiếp tục.'
+    );
+    expect(screen.getByLabelText('Số điện thoại')).toBeInTheDocument();
+    expect(screen.queryByTestId('email-otp-stub')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('appointment-qr-token')).not.toBeInTheDocument();
+  });
+
+  it('unmounts the Email OTP sheet and shows the server error when post-OTP reveal returns a non-verification 401', async () => {
+    const user = userEvent.setup();
+    mockReveal.mockRejectedValueOnce(
+      new AppointmentApiError({
+        status: 401,
+        errorCode: 'WIDGET_SESSION_EXPIRED',
+        message: 'Phiên truy cập đã hết hạn. Vui lòng tải lại trang để tiếp tục.',
+      })
+    );
+    renderReveal({ immediateReveal: false });
+
+    await user.click(screen.getByRole('button', { name: /Xác minh để hiện mã/ }));
+    expect(screen.getByTestId('email-otp-stub')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'OTP verified' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Phiên truy cập đã hết hạn. Vui lòng tải lại trang để tiếp tục.'
+    );
+    expect(alert.textContent).not.toContain(
+      'Chưa thể hiện mã bằng email. Vui lòng xác minh bằng số điện thoại đã đặt lịch.'
+    );
+    expect(screen.queryByTestId('email-otp-stub')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Xác minh để hiện mã/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('appointment-qr-token')).not.toBeInTheDocument();
+  });
+
   it('goes straight to inline verification for email-less Appointments and shows a generic 404', async () => {
     const user = userEvent.setup();
     mockReveal.mockRejectedValue(

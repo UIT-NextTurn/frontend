@@ -10,6 +10,7 @@ export interface BookingDatePickerProps {
   windowDates: readonly string[];
   enabledDates: ReadonlySet<string> | null;
   selectedDate: string | null;
+  visibleMonth?: string | null;
   disabled?: boolean;
   isLoadingAvailability?: boolean;
   emptyMessage?: string;
@@ -91,6 +92,7 @@ export function BookingDatePicker({
   windowDates,
   enabledDates,
   selectedDate,
+  visibleMonth: controlledVisibleMonth,
   disabled = false,
   isLoadingAvailability = false,
   emptyMessage = 'Điểm phục vụ đã chọn chưa có lịch trực phù hợp trong khoảng thời gian mở đặt.',
@@ -100,22 +102,27 @@ export function BookingDatePicker({
   const headingId = useId();
   const monthPages = useMemo(() => groupDatesByMonth(windowDates), [windowDates]);
   const windowDateSet = useMemo(() => new Set(windowDates), [windowDates]);
-  const [visibleMonth, setVisibleMonth] = useState<string | null>(null);
+  const [internalVisibleMonth, setInternalVisibleMonth] = useState<string | null>(null);
   const reportedMonthRef = useRef<string | null>(null);
+  const isControlled = controlledVisibleMonth !== undefined;
 
   const monthKeys = useMemo(() => new Set(monthPages.map((page) => page.month)), [monthPages]);
   const selectedMonth = selectedDate ? selectedDate.slice(0, 7) : null;
   const firstMonth = monthPages[0]?.month ?? null;
   const lastMonth = monthPages[monthPages.length - 1]?.month ?? null;
 
+  const effectiveVisibleMonth = isControlled ? controlledVisibleMonth : internalVisibleMonth;
   const activeMonth =
-    visibleMonth && monthKeys.has(visibleMonth)
-      ? visibleMonth
+    effectiveVisibleMonth && monthKeys.has(effectiveVisibleMonth)
+      ? effectiveVisibleMonth
       : selectedMonth && monthKeys.has(selectedMonth)
         ? selectedMonth
         : firstMonth;
 
   useEffect(() => {
+    if (isControlled) {
+      return;
+    }
     if (!activeMonth) {
       reportedMonthRef.current = null;
       return;
@@ -125,7 +132,7 @@ export function BookingDatePicker({
     }
     reportedMonthRef.current = activeMonth;
     onVisibleMonthChange(activeMonth);
-  }, [activeMonth, onVisibleMonthChange]);
+  }, [isControlled, activeMonth, onVisibleMonthChange]);
 
   const activeMonthDate = activeMonth ? parseMonthKey(activeMonth) : null;
   const startMonth = firstMonth ? parseMonthKey(firstMonth) : null;
@@ -210,7 +217,14 @@ export function BookingDatePicker({
               disabled={isDayDisabled}
               labels={bookingCalendarLabels}
               aria-labelledby={headingId}
-              onMonthChange={(nextMonth) => setVisibleMonth(formatMonthKey(nextMonth))}
+              onMonthChange={(nextMonth) => {
+                const nextMonthKey = formatMonthKey(nextMonth);
+                if (isControlled) {
+                  onVisibleMonthChange?.(nextMonthKey);
+                } else {
+                  setInternalVisibleMonth(nextMonthKey);
+                }
+              }}
               onSelect={(selected, triggerDate) => {
                 void selected;
                 handleCalendarSelect(triggerDate);

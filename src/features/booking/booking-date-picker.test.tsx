@@ -281,4 +281,99 @@ describe('BookingDatePicker', () => {
     await user.keyboard('{ArrowRight}');
     expect(day13).toHaveFocus();
   });
+
+  it('renders controlled visibleMonth, reacts to parent updates, and emits onVisibleMonthChange on prev/next navigation', async () => {
+    const user = userEvent.setup();
+    const onVisibleMonthChange = jest.fn();
+    const windowDates = ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'];
+    const enabledDates = new Set(['2026-12-31', '2027-01-02']);
+
+    const { rerender } = render(
+      <BookingDatePicker
+        windowDates={windowDates}
+        enabledDates={enabledDates}
+        selectedDate={null}
+        visibleMonth="2027-01"
+        onVisibleMonthChange={onVisibleMonthChange}
+        onSelectDate={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Tháng 1/2027')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /2027-01-02/ })).toBeEnabled();
+    expect(onVisibleMonthChange).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Tháng trước' }));
+    expect(onVisibleMonthChange).toHaveBeenCalledTimes(1);
+    expect(onVisibleMonthChange).toHaveBeenLastCalledWith('2026-12');
+    // Still controlled at 2027-01 until parent updates visibleMonth
+    expect(screen.getByText('Tháng 1/2027')).toBeInTheDocument();
+
+    rerender(
+      <BookingDatePicker
+        windowDates={windowDates}
+        enabledDates={enabledDates}
+        selectedDate={null}
+        visibleMonth="2026-12"
+        onVisibleMonthChange={onVisibleMonthChange}
+        onSelectDate={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Tháng 12/2026')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /2026-12-31/ })).toBeEnabled();
+    expect(onVisibleMonthChange).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Tháng sau' }));
+    expect(onVisibleMonthChange).toHaveBeenCalledTimes(2);
+    expect(onVisibleMonthChange).toHaveBeenLastCalledWith('2027-01');
+  });
+
+  it('falls back to selectedMonth or firstMonth when controlled visibleMonth is null or out-of-window without calling onVisibleMonthChange', () => {
+    const onVisibleMonthChange = jest.fn();
+    const windowDates = ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'];
+    const enabledDates = new Set(['2026-12-31', '2027-01-02']);
+
+    const { rerender } = render(
+      <BookingDatePicker
+        windowDates={windowDates}
+        enabledDates={enabledDates}
+        selectedDate={null}
+        visibleMonth={null}
+        onVisibleMonthChange={onVisibleMonthChange}
+        onSelectDate={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Tháng 12/2026')).toBeInTheDocument();
+    expect(onVisibleMonthChange).not.toHaveBeenCalled();
+
+    rerender(
+      <BookingDatePicker
+        windowDates={windowDates}
+        enabledDates={enabledDates}
+        selectedDate="2027-01-02"
+        visibleMonth={null}
+        onVisibleMonthChange={onVisibleMonthChange}
+        onSelectDate={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Tháng 1/2027')).toBeInTheDocument();
+    expect(onVisibleMonthChange).not.toHaveBeenCalled();
+
+    rerender(
+      <BookingDatePicker
+        windowDates={windowDates}
+        enabledDates={enabledDates}
+        selectedDate={null}
+        visibleMonth="2028-05"
+        onVisibleMonthChange={onVisibleMonthChange}
+        onSelectDate={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Tháng 12/2026')).toBeInTheDocument();
+    expect(onVisibleMonthChange).not.toHaveBeenCalled();
+  });
 });

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { Button, type ButtonProps } from '@/components/ui/button';
+import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
 export interface LogoutButtonProps {
   variant?: ButtonProps['variant'];
@@ -12,6 +13,14 @@ export interface LogoutButtonProps {
   className?: string;
   redirectTo?: string;
 }
+
+export const logoutNavigator = {
+  assign(url: string): void {
+    if (typeof window !== 'undefined') {
+      window.location.assign(url);
+    }
+  },
+};
 
 /**
  * Terminates the active session via BFF POST /api/auth/logout and returns to the entry surface.
@@ -27,8 +36,8 @@ export function LogoutButton({
 
   async function handleLogout() {
     setIsLoggingOut(true);
-    let targetUrl = redirectTo;
     const allowedRedirectPath = redirectTo === '/admin/login' ? '/admin/login' : '/login';
+    let targetUrl = allowedRedirectPath;
     try {
       const response = await fetch('/api/auth/logout', {
         method: 'POST',
@@ -40,22 +49,23 @@ export function LogoutButton({
         body: JSON.stringify({ redirectPath: allowedRedirectPath }),
       });
       const payload = (await response.json().catch(() => null)) as {
-        data?: { ssoLogoutUrl?: unknown };
+        data?: { ssoLogoutUrl?: unknown; redirectPath?: unknown };
       } | null;
+      const serverRedirectPath = payload?.data?.redirectPath;
+      if (serverRedirectPath === '/admin/login' || serverRedirectPath === '/login') {
+        targetUrl = serverRedirectPath;
+      }
       const ssoLogoutUrl = payload?.data?.ssoLogoutUrl;
-      if (
-        typeof ssoLogoutUrl === 'string' &&
-        (ssoLogoutUrl.startsWith('http://') || ssoLogoutUrl.startsWith('https://'))
-      ) {
+      if (typeof ssoLogoutUrl === 'string' && isSafeHttpUrl(ssoLogoutUrl)) {
         targetUrl = ssoLogoutUrl;
       }
     } catch {
       // Navigate back to login even if the client logout request is interrupted.
     } finally {
       if (typeof window !== 'undefined' && !window.navigator.userAgent.includes('jsdom')) {
-        window.location.assign(targetUrl);
+        logoutNavigator.assign(targetUrl);
       } else {
-        router.replace(redirectTo);
+        router.replace(targetUrl);
         router.refresh();
       }
     }
