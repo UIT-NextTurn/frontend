@@ -2,13 +2,12 @@
 
 import {
   createParser,
-  debounce,
   parseAsStringLiteral,
   type SetValues,
   type UseQueryStatesKeysMap,
   type Values,
 } from 'nuqs';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { NUQS_OPTIONS } from '@/features/tenant-admin/shared/tenant-admin-helpers';
 import { DEFAULT_PAGE_SIZE, normalizePageSize, type PageSize } from '@/lib/bff/pagination';
@@ -17,7 +16,6 @@ import type { SortDirection } from '@/lib/bff/sort';
 export { NUQS_OPTIONS };
 
 export const SEARCH_DEBOUNCE_MS = 300;
-export const SEARCH_DEBOUNCE_LIMIT = debounce(SEARCH_DEBOUNCE_MS);
 
 const SORT_DIRECTIONS = ['asc', 'desc'] as const satisfies readonly SortDirection[];
 
@@ -142,4 +140,73 @@ export function useCanonicalizeQueryState<TParsers extends UseQueryStatesKeysMap
       cancelled = true;
     };
   }, [parsers, canonicalState, setState]);
+}
+
+export interface UseDebouncedSearchParamResult {
+  value: string;
+  onChange: (nextValue: string) => void;
+  reset: () => void;
+}
+
+/**
+ * Isolates a debounced text input draft from the committed `nuqs` URL value so
+ * URL state stays the single source of truth for queries and canonicalization.
+ *
+ * Syncs the local draft back to `committedValue` whenever the URL parameter
+ * changes externally (canceling any pending timer), inside `reset()`, and on
+ * unmount. Note: clicking a link to the exact same unfiltered `""` URL
+ * mid-debounce leaves `committedValue` unchanged, so the sync effect does not
+ * run unless `committedValue` changes or `reset()` is invoked.
+ */
+export function useDebouncedSearchParam(
+  committedValue: string | null,
+  onCommit: (nextValue: string | null) => void,
+  delayMs: number = SEARCH_DEBOUNCE_MS
+): UseDebouncedSearchParamResult {
+  const normalizedCommitted = committedValue ?? '';
+  const [prevCommitted, setPrevCommitted] = useState(normalizedCommitted);
+  const [draft, setDraft] = useState(normalizedCommitted);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onCommitRef = useRef(onCommit);
+
+  if (prevCommitted !== normalizedCommitted) {
+    setPrevCommitted(normalizedCommitted);
+    setDraft(normalizedCommitted);
+  }
+
+  useEffect(() => {
+    onCommitRef.current = onCommit;
+  }, [onCommit]);
+
+  const clearPendingTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    clearPendingTimer();
+    return clearPendingTimer;
+  }, [normalizedCommitted, clearPendingTimer]);
+
+  const onChange = useCallback(
+    (nextValue: string) => {
+      setDraft(nextValue);
+      clearPendingTimer();
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        const trimmed = nextValue.trim();
+        onCommitRef.current(trimmed ? trimmed : null);
+      }, delayMs);
+    },
+    [clearPendingTimer, delayMs]
+  );
+
+  const reset = useCallback(() => {
+    clearPendingTimer();
+    setDraft('');
+  }, [clearPendingTimer]);
+
+  return { value: draft, onChange, reset };
 }

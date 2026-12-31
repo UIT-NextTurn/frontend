@@ -83,6 +83,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
   const {
     urlState,
     setUrlState,
+    keywordInput,
     queryParams,
     handleKeywordChange,
     handleSortToggle,
@@ -355,7 +356,7 @@ export function StaffDirectoryScreen({ tenantSlug }: StaffDirectoryScreenProps) 
             <Input
               aria-label="Tìm kiếm nhân sự"
               placeholder="Tìm theo mã, họ tên hoặc email…"
-              value={urlState.keyword}
+              value={keywordInput}
               onChange={(event) => handleKeywordChange(event.target.value)}
               className="pl-9"
             />

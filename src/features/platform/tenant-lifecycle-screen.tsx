@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus, RefreshCw, Search } from 'lucide-react';
 import { parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -32,12 +32,12 @@ import { useTenantLifecycleMutations } from '@/features/platform/use-tenant-life
 import { normalizePageSize, PAGE_SIZE_OPTIONS, type PaginatedResult } from '@/lib/bff/pagination';
 import {
   NUQS_OPTIONS,
-  SEARCH_DEBOUNCE_LIMIT,
   parseAsPage,
   parseAsPageSize,
   parseAsSortDirection,
   parseAsTrimmedString,
   useCanonicalizeQueryState,
+  useDebouncedSearchParam,
 } from '@/lib/nuqs/admin-parsers';
 
 const STATUS_VALUES = ['', 'PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED', 'REJECTED'] as const;
@@ -82,24 +82,19 @@ const SORT_OPTIONS: ReadonlyArray<{ value: TenantSortField; label: string }> = [
 export function TenantLifecycleScreen() {
   const [urlState, setUrlState] = useQueryStates(tenantLifecycleQueryParsers, NUQS_OPTIONS);
   const { keyword, status, page, size, sort, dir, tenant: selectedTenantId, drawer } = urlState;
-  const [settledKeyword, setSettledKeyword] = useState(keyword);
 
-  const canonicalState = useMemo(
-    () => ({ ...urlState, keyword: settledKeyword }),
-    [urlState, settledKeyword]
-  );
-  useCanonicalizeQueryState(tenantLifecycleQueryParsers, canonicalState, setUrlState);
+  useCanonicalizeQueryState(tenantLifecycleQueryParsers, urlState, setUrlState);
 
-  const handleKeywordChange = useCallback(
-    (nextValue: string) => {
-      void setUrlState(
-        { keyword: nextValue, page: 1 },
-        { limitUrlUpdates: SEARCH_DEBOUNCE_LIMIT }
-      ).then((searchParams) => {
-        setSettledKeyword(parseAsTrimmedString.parse(searchParams.get('keyword') ?? '') ?? '');
-      });
+  const commitKeyword = useCallback(
+    (nextKeyword: string | null) => {
+      void setUrlState({ keyword: nextKeyword, page: 1 });
     },
     [setUrlState]
+  );
+
+  const { value: keywordInput, onChange: handleKeywordChange } = useDebouncedSearchParam(
+    keyword,
+    commitKeyword
   );
 
   const {
@@ -110,7 +105,7 @@ export function TenantLifecycleScreen() {
     isFetching: isListFetching,
     refetch: refetchList,
   } = useQuery<PaginatedResult<TenantMonitoringRow>>({
-    queryKey: ['platform', 'tenants', { keyword: settledKeyword, status, page, size, sort, dir }],
+    queryKey: ['platform', 'tenants', { keyword, status, page, size, sort, dir }],
     queryFn: async () => {
       const search = new URLSearchParams({
         page: String(page),
@@ -118,8 +113,8 @@ export function TenantLifecycleScreen() {
         sort,
         dir,
       });
-      if (settledKeyword) {
-        search.set('keyword', settledKeyword);
+      if (keyword) {
+        search.set('keyword', keyword);
       }
       if (status) {
         search.set('status', status);
@@ -380,7 +375,7 @@ export function TenantLifecycleScreen() {
               />
               <input
                 type="search"
-                value={keyword}
+                value={keywordInput}
                 onChange={(e) => handleKeywordChange(e.target.value)}
                 placeholder="Tìm theo tên hoặc mã cơ sở..."
                 aria-label="Tìm kiếm cơ sở"
