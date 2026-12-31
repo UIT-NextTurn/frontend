@@ -88,10 +88,6 @@ test.afterEach(() => {
   networkGuard?.assertNoExternalRequests();
 });
 
-function getUtcTodayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 test.describe('Counter Staff Portal E2E', () => {
   test('executes call-next, recall, serve, complete, and no-show with expectedVersion, guards keyboard shortcuts, and omits HOLD/SKIP/TRANSFER', async ({
     page,
@@ -519,7 +515,7 @@ test.describe('Counter Staff Portal E2E', () => {
   test('reschedules and cancels confirmed appointments on /counter/intake and surfaces domain errors without raw codes', async ({
     page,
   }) => {
-    const todayWorkDate = getUtcTodayIso();
+    const todayWorkDate = new Date().toISOString().slice(0, 10);
     servers.state.allowTodaySlots = true;
     counterState.receptionPoints = [DEFAULT_RECEPTION_POINT];
     counterState.appointments = [

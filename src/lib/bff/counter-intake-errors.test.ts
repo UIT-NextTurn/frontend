@@ -24,6 +24,9 @@ describe('counter-intake-errors', () => {
     ['APPT_013', 400, 'không ở trạng thái cho phép check-in'],
     ['CHECKIN_003', 400, 'tạm ngưng'],
     ['CHECKIN_005', 400, 'hết hạn'],
+    ['QUEUE_006', 409, 'đã có phiếu thứ tự đang hoạt động trong hàng đợi'],
+    ['TICKET_001', 404, 'Không tìm thấy phiếu thứ tự trong hàng đợi hiện tại'],
+    ['TICKET_002', 400, 'Trạng thái phiếu thứ tự đã thay đổi'],
     ['TICKET_010', 400, 'tạm ngưng tiếp nhận'],
     ['TICKET_011', 400, 'chưa thể lấy số'],
     ['TICKET_012', 400, '15 phút'],
@@ -43,7 +46,11 @@ describe('counter-intake-errors', () => {
 
       expect(mapped.status).toBe(upstreamStatus);
       expect(mapped.errorCode).toBe(errorCode);
-      expect(mapped.message).toBe(COUNTER_INTAKE_ERROR_MESSAGES[errorCode]);
+      if (Object.prototype.hasOwnProperty.call(COUNTER_INTAKE_ERROR_MESSAGES, errorCode)) {
+        expect(mapped.message).toBe(COUNTER_INTAKE_ERROR_MESSAGES[errorCode]);
+      } else {
+        expect(mapped.recognized).toBe(true);
+      }
       expect(mapped.message).toContain(expectedFragment);
       expect(mapped.message).not.toContain(errorCode);
       expect(mapped.message).not.toMatch(/\b[A-Z][A-Z0-9]*_\d{3}\b/);

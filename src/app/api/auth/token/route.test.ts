@@ -6,6 +6,12 @@ function findSetCookie(setCookies: string[], name: string): string | undefined {
   return setCookies.find((header) => header.startsWith(`${name}=`));
 }
 
+const SAME_ORIGIN_HEADERS = {
+  'Content-Type': 'application/json',
+  Origin: 'http://localhost:3000',
+  'Sec-Fetch-Site': 'same-origin',
+} as const;
+
 describe('POST /api/auth/token', () => {
   const originalEnv = process.env;
   const originalNodeEnv = process.env.NODE_ENV;
@@ -53,7 +59,7 @@ describe('POST /api/auth/token', () => {
 
     const request = new Request('http://localhost:3000/api/auth/token', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: SAME_ORIGIN_HEADERS,
       body: JSON.stringify({
         code: 'auth-code-123',
         redirectUri: 'http://localhost:3000/auth/callback',
@@ -139,7 +145,7 @@ describe('POST /api/auth/token', () => {
     const response = await POST(
       new Request('http://localhost:3000/api/auth/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: SAME_ORIGIN_HEADERS,
         body: JSON.stringify({ code: 'trimmed-code' }),
       })
     );
@@ -180,7 +186,7 @@ describe('POST /api/auth/token', () => {
     const response = await POST(
       new Request('http://localhost:3000/api/auth/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: SAME_ORIGIN_HEADERS,
         body: JSON.stringify({ code: 'no-name-code' }),
       })
     );
@@ -242,7 +248,11 @@ describe('POST /api/auth/token', () => {
     const saResponse = await POST(
       new Request('https://nextturn.vn/api/auth/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://nextturn.vn',
+          'Sec-Fetch-Site': 'same-origin',
+        },
         body: JSON.stringify({ code: 'sa-code' }),
       })
     );
@@ -254,7 +264,11 @@ describe('POST /api/auth/token', () => {
     const csResponse = await POST(
       new Request('https://nextturn.vn/api/auth/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://nextturn.vn',
+          'Sec-Fetch-Site': 'same-origin',
+        },
         body: JSON.stringify({ code: 'cs-code' }),
       })
     );
@@ -287,7 +301,7 @@ describe('POST /api/auth/token', () => {
     const response = await POST(
       new Request('http://localhost:3000/api/auth/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: SAME_ORIGIN_HEADERS,
         body: JSON.stringify({ code: 'broken-code' }),
       })
     );
@@ -309,7 +323,7 @@ describe('POST /api/auth/token', () => {
     const response = await POST(
       new Request('http://localhost:3000/api/auth/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: SAME_ORIGIN_HEADERS,
         body: JSON.stringify({ code: '' }),
       })
     );
@@ -334,7 +348,7 @@ describe('POST /api/auth/token', () => {
       const response = await POST(
         new Request('http://localhost:3000/api/auth/token', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: SAME_ORIGIN_HEADERS,
           body: JSON.stringify({ code: 'auth-code-123', redirectUri }),
         })
       );
@@ -372,6 +386,8 @@ describe('POST /api/auth/token', () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Origin: 'https://clinic.nextturn.vn',
+          'Sec-Fetch-Site': 'same-origin',
           'X-Forwarded-Proto': 'https',
           'X-Forwarded-Host': 'clinic.nextturn.vn',
         },
@@ -411,6 +427,8 @@ describe('POST /api/auth/token', () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Origin: 'https://app.example.com',
+          'Sec-Fetch-Site': 'same-origin',
           Host: 'app.example.com',
           'X-Forwarded-Proto': 'https',
         },
@@ -429,7 +447,7 @@ describe('POST /api/auth/token', () => {
     const badJsonResponse = await POST(
       new Request('http://localhost:3000/api/auth/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: SAME_ORIGIN_HEADERS,
         body: '{invalid-json',
       })
     );
@@ -439,7 +457,7 @@ describe('POST /api/auth/token', () => {
     const noEnvResponse = await POST(
       new Request('http://localhost:3000/api/auth/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: SAME_ORIGIN_HEADERS,
         body: JSON.stringify({ code: 'abc' }),
       })
     );
@@ -460,7 +478,7 @@ describe('POST /api/auth/token', () => {
 
     const reqInit = {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: SAME_ORIGIN_HEADERS,
       body: JSON.stringify({ code: 'code-1' }),
     };
 
@@ -501,7 +519,7 @@ describe('POST /api/auth/token', () => {
     const response = await POST(
       new Request('http://localhost:3000/api/auth/token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: SAME_ORIGIN_HEADERS,
         body: JSON.stringify({ code: 'rate-limited-code' }),
       })
     );
@@ -567,7 +585,7 @@ describe('POST /api/auth/token', () => {
       const response = await POST(
         new Request('http://localhost:3000/api/auth/token', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: SAME_ORIGIN_HEADERS,
           body: JSON.stringify({ code: 'rejected-code' }),
         })
       );
@@ -582,6 +600,52 @@ describe('POST /api/auth/token', () => {
       expect(findSetCookie(setCookies, 'nt_access_token')).toContain('Max-Age=0');
       expect(findSetCookie(setCookies, 'nt_refresh_token')).toContain('Max-Age=0');
       expect(findSetCookie(setCookies, 'nt_session_meta')).toContain('Max-Age=0');
+    }
+  );
+
+  it.each([
+    {
+      label: 'missing Origin header',
+      headers: {
+        'Content-Type': 'application/json',
+        'Sec-Fetch-Site': 'same-origin',
+      } as Record<string, string>,
+    },
+    {
+      label: 'cross-origin Origin header',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil.example',
+        'Sec-Fetch-Site': 'same-origin',
+      } as Record<string, string>,
+    },
+    {
+      label: 'non-same-origin Sec-Fetch-Site header',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        'Sec-Fetch-Site': 'same-site',
+      } as Record<string, string>,
+    },
+  ])(
+    'returns 403 SYS_009 without calling fetch or clearing cookies on $label',
+    async ({ headers }) => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+
+      const response = await POST(
+        new Request('http://localhost:3000/api/auth/token', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ code: 'attacker-code' }),
+        })
+      );
+      const body = await response.json();
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(response.status).toBe(403);
+      expect(body.success).toBe(false);
+      expect(body.errorCode).toBe('SYS_009');
+      expect(response.headers.getSetCookie()).toHaveLength(0);
     }
   );
 });
