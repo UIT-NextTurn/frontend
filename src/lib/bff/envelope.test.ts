@@ -116,6 +116,24 @@ describe('mapBackendErrorEnvelope', () => {
 
   it.each([
     {
+      upstreamStatus: 409,
+      errorCode: 'QUEUE_006',
+      expectedStatus: 409,
+      expectedText: 'đã có phiếu thứ tự đang hoạt động trong hàng đợi',
+    },
+    {
+      upstreamStatus: 404,
+      errorCode: 'TICKET_001',
+      expectedStatus: 404,
+      expectedText: 'Không tìm thấy phiếu thứ tự trong hàng đợi hiện tại',
+    },
+    {
+      upstreamStatus: 400,
+      errorCode: 'TICKET_002',
+      expectedStatus: 400,
+      expectedText: 'Trạng thái phiếu thứ tự đã thay đổi',
+    },
+    {
       upstreamStatus: 400,
       errorCode: 'TICKET_010',
       expectedStatus: 400,

@@ -243,6 +243,21 @@ const backendErrorCatalog: Record<string, ErrorCatalogEntry> = {
     defaultStatus: 400,
     message: 'Cơ sở hiện không ở trạng thái tạm ngưng nên không thể kích hoạt lại.',
   },
+  QUEUE_006: {
+    defaultStatus: 409,
+    message:
+      'Lịch hẹn này đã có phiếu thứ tự đang hoạt động trong hàng đợi. Vui lòng kiểm tra lại danh sách hàng đợi.',
+  },
+  TICKET_001: {
+    defaultStatus: 404,
+    message:
+      'Không tìm thấy phiếu thứ tự trong hàng đợi hiện tại. Vui lòng làm mới bảng hàng đợi để cập nhật.',
+  },
+  TICKET_002: {
+    defaultStatus: 400,
+    message:
+      'Trạng thái phiếu thứ tự đã thay đổi và không còn phù hợp cho thao tác này. Vui lòng kiểm tra lại trạng thái mới nhất.',
+  },
   TICKET_010: {
     defaultStatus: 400,
     message:

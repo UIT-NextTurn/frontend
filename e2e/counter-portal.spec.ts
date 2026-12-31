@@ -515,7 +515,6 @@ test.describe('Counter Staff Portal E2E', () => {
   test('reschedules and cancels confirmed appointments on /counter/intake and surfaces domain errors without raw codes', async ({
     page,
   }) => {
-    // Mock calendar settings omit `timeZone`, so `resolveTenantTimeZone` defaults to UTC.
     const todayWorkDate = new Date().toISOString().slice(0, 10);
     servers.state.allowTodaySlots = true;
     counterState.receptionPoints = [DEFAULT_RECEPTION_POINT];

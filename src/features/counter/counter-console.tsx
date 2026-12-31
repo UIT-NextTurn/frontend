@@ -97,6 +97,7 @@ const EMPTY_CALL_LABELS: string[] = [];
 const COARSE_CLOCK_INTERVAL_MS = 15_000;
 const TOAST_DURATION_MS = 6_000;
 const CALLING_HIGHLIGHT_DURATION_MS = 2_500;
+const STALE_TICKET_ERROR_CODES = new Set(['QUEUE_012', 'TICKET_001', 'TICKET_002']);
 
 function subscribeCounterStorage(onStoreChange: () => void): () => void {
   window.addEventListener('storage', onStoreChange);
@@ -731,9 +732,10 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         markSessionExpired();
         return;
       }
-      if (info?.errorCode === 'QUEUE_012') {
+      if (info?.errorCode && STALE_TICKET_ERROR_CODES.has(info.errorCode)) {
         setActionError(null);
-        setConflictBanner(`Phiếu ${ticket.ticketCode}: ${QUEUE_CONFLICT_FALLBACK_MESSAGE}`);
+        const conflictMessage = resolveCounterErrorMessage(caught, QUEUE_CONFLICT_FALLBACK_MESSAGE);
+        setConflictBanner(`Phiếu ${ticket.ticketCode}: ${conflictMessage}`);
         pendingConflictRef.current = {
           ticketId: ticket.id,
           ticketCode: ticket.ticketCode,
