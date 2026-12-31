@@ -197,4 +197,116 @@ describe('POST /api/widget/[tenantSlug]/logout', () => {
       errorCode: 'WIDGET_VALIDATION_FAILED',
     });
   });
+
+  it('revokes Tenant B header token and preserves Tenant A cookie when logging out of Tenant B', async () => {
+    const config = parseCustomerSessionSecret(SECRET_V1);
+    const { token: alphaToken, session: alphaSession } = await signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-alpha',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+    const { token: betaToken, session: betaSession } = await signWidgetSessionToken(
+      {
+        tenantCode: 'pk-beta',
+        userId: 'usr-beta',
+        externalMemberId: 'MEM-B',
+        fullName: 'Khach Beta',
+        email: 'beta@example.com',
+        phoneNumber: '',
+        originDomain: 'https://beta.business.vn',
+      },
+      config
+    );
+
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: alphaToken } : undefined
+    );
+
+    const response = await POST(
+      makeLogoutRequest('pk-beta', { 'x-nextturn-widget-session': betaToken }),
+      { params: Promise.resolve({ tenantSlug: 'pk-beta' }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      success: true,
+      data: {
+        loggedOut: true,
+        tenantCode: 'pk-beta',
+      },
+    });
+    expect(isWidgetSessionRevoked(betaSession.sessionId)).toBe(true);
+    expect(isWidgetSessionRevoked(alphaSession.sessionId)).toBe(false);
+    expect(response.headers.getSetCookie()).toEqual([]);
+
+    // Tenant A's session remains active via its preserved cookie
+    const alphaSessionRes = await getSession(
+      new Request('https://nextturn.example/api/widget/pk-alpha/session'),
+      { params: Promise.resolve({ tenantSlug: 'pk-alpha' }) }
+    );
+    expect(alphaSessionRes.status).toBe(200);
+    expect(await alphaSessionRes.json()).toMatchObject({
+      success: true,
+      data: {
+        active: true,
+        cookieActive: true,
+        transport: 'cookie',
+        session: {
+          tenantCode: 'pk-alpha',
+          userId: 'usr-alpha',
+        },
+      },
+    });
+  });
+
+  it('omits Set-Cookie on Tenant B logout when only Tenant A cookie is present and no header is sent', async () => {
+    const config = parseCustomerSessionSecret(SECRET_V1);
+    const { token: alphaToken, session: alphaSession } = await signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-alpha',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+      },
+      config
+    );
+
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: alphaToken } : undefined
+    );
+
+    const response = await POST(makeLogoutRequest('pk-beta'), {
+      params: Promise.resolve({ tenantSlug: 'pk-beta' }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(isWidgetSessionRevoked(alphaSession.sessionId)).toBe(false);
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('still clears nt_widget_session when CUSTOMER_SESSION_SECRET lookup fails', async () => {
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: 'any.cookie.token' } : undefined
+    );
+    delete process.env.CUSTOMER_SESSION_SECRET;
+
+    const response = await POST(makeLogoutRequest('pk-alpha'), {
+      params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
+    });
+
+    expect(response.status).toBe(200);
+    const setCookies = response.headers.getSetCookie();
+    expect(setCookies).toHaveLength(1);
+    expect(setCookies[0]).toContain('Max-Age=0');
+  });
 });

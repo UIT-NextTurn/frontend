@@ -8,10 +8,9 @@ import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit
 import { getCustomerSessionSecretConfig } from '@/lib/env';
 import {
   clearWidgetSessionCookie,
+  resolveServerWidgetSessionForTenant,
   revokeWidgetSession,
-  verifyWidgetSessionToken,
   WIDGET_SESSION_COOKIE_NAME,
-  WIDGET_SESSION_HEADER_NAME,
 } from '@/lib/widget/widget-session';
 
 export interface WidgetLogoutRouteContext {
@@ -56,22 +55,23 @@ export async function POST(request: Request, context: WidgetLogoutRouteContext) 
 
   const cookieStore = await cookies();
   const cookieToken = cookieStore.get(WIDGET_SESSION_COOKIE_NAME)?.value?.trim();
-  const headerToken = request.headers.get(WIDGET_SESSION_HEADER_NAME)?.trim();
-  const rawToken = cookieToken || headerToken;
+  let shouldClearCookie = !cookieToken;
 
-  if (rawToken) {
-    try {
-      const secretConfig = getCustomerSessionSecretConfig();
-      const verification = await verifyWidgetSessionToken(rawToken, {
-        tenantCode,
-        secretConfig,
-      });
-      if (verification.ok) {
-        revokeWidgetSession(verification.session.sessionId, verification.session.expiresAt);
-      }
-    } catch {
-      // Logout always clears the browser cookie even if server secret lookup fails.
+  try {
+    const secretConfig = getCustomerSessionSecretConfig();
+    const lookup = await resolveServerWidgetSessionForTenant(request, tenantCode, {
+      secretConfig,
+      cookieToken,
+    });
+    if (lookup.status === 'authenticated') {
+      revokeWidgetSession(lookup.session.sessionId, lookup.session.expiresAt);
     }
+    if (lookup.status !== 'absent' && lookup.transport === 'cookie') {
+      shouldClearCookie = true;
+    }
+  } catch {
+    // Logout always clears the browser cookie even if server secret lookup fails.
+    shouldClearCookie = true;
   }
 
   const response = NextResponse.json(
@@ -87,7 +87,9 @@ export async function POST(request: Request, context: WidgetLogoutRouteContext) 
       headers: { 'Cache-Control': 'no-store' },
     }
   );
-  clearWidgetSessionCookie(response);
+  if (shouldClearCookie) {
+    clearWidgetSessionCookie(response);
+  }
 
   return response;
 }

@@ -1,4 +1,3 @@
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
@@ -8,10 +7,8 @@ import { resolveWidgetTenantConfig } from '@/lib/widget/widget-config';
 import { isWidgetOriginAllowed } from '@/lib/widget/widget-origin';
 import {
   buildWidgetSessionExpiredResponse,
+  resolveServerWidgetSessionForTenant,
   toPublicWidgetSession,
-  verifyWidgetSessionToken,
-  WIDGET_SESSION_COOKIE_NAME,
-  WIDGET_SESSION_HEADER_NAME,
 } from '@/lib/widget/widget-session';
 
 export interface WidgetSessionRouteContext {
@@ -51,35 +48,21 @@ export async function GET(request: Request, context: WidgetSessionRouteContext) 
     return buildWidgetSessionExpiredResponse();
   }
 
-  const cookieStore = await cookies();
-  const cookieToken = cookieStore.get(WIDGET_SESSION_COOKIE_NAME)?.value?.trim();
-  const headerToken = request.headers.get(WIDGET_SESSION_HEADER_NAME)?.trim();
-
-  // Cookie takes strict precedence: never fall back to header when a cookie exists.
-  const hasCookie = Boolean(cookieToken);
-  const rawToken = hasCookie ? cookieToken : headerToken;
-  if (!rawToken) {
-    return buildWidgetSessionExpiredResponse();
-  }
-
-  const verification = await verifyWidgetSessionToken(rawToken, {
-    tenantCode,
+  const lookup = await resolveServerWidgetSessionForTenant(request, tenantCode, {
     secretConfig,
   });
-  if (!verification.ok) {
+  if (lookup.status !== 'authenticated') {
     return buildWidgetSessionExpiredResponse();
   }
 
-  if (
-    !isWidgetOriginAllowed(verification.session.originDomain, configResult.config.allowedOrigins)
-  ) {
+  if (!isWidgetOriginAllowed(lookup.session.originDomain, configResult.config.allowedOrigins)) {
     return buildWidgetSessionExpiredResponse();
   }
 
   const requestedOrigin = new URL(request.url).searchParams.get('originDomain');
   if (
     requestedOrigin !== null &&
-    !isWidgetOriginAllowed(requestedOrigin, [verification.session.originDomain])
+    !isWidgetOriginAllowed(requestedOrigin, [lookup.session.originDomain])
   ) {
     return buildWidgetSessionExpiredResponse();
   }
@@ -89,9 +72,9 @@ export async function GET(request: Request, context: WidgetSessionRouteContext) 
       success: true,
       data: {
         active: true,
-        cookieActive: hasCookie,
-        transport: hasCookie ? 'cookie' : 'memory',
-        session: toPublicWidgetSession(verification.session),
+        cookieActive: lookup.transport === 'cookie',
+        transport: lookup.transport,
+        session: toPublicWidgetSession(lookup.session),
       },
     },
     {
