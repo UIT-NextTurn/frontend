@@ -244,6 +244,7 @@ function OverviewQuickLinks({ tenantSlug }: { tenantSlug: string }) {
 
 export interface TenantAdminOverviewScreenProps {
   tenantSlug: string;
+  tenantTimeZone?: string;
 }
 
 /**
@@ -251,7 +252,10 @@ export interface TenantAdminOverviewScreenProps {
  * Hydrates today's KPIs and counter overtime alerts through the BFF, then keeps
  * them in sync solely through the TRK-02 Tenant Dashboard SSE engine.
  */
-export function TenantAdminOverviewScreen({ tenantSlug }: TenantAdminOverviewScreenProps) {
+export function TenantAdminOverviewScreen({
+  tenantSlug,
+  tenantTimeZone,
+}: TenantAdminOverviewScreenProps) {
   const {
     overview,
     overtimeAlerts,
@@ -263,7 +267,7 @@ export function TenantAdminOverviewScreen({ tenantSlug }: TenantAdminOverviewScr
     connectionLabel,
     refresh,
   } = useLiveOverview(tenantSlug);
-  const setupReadiness = useSetupReadiness(tenantSlug);
+  const setupReadiness = useSetupReadiness(tenantSlug, tenantTimeZone);
 
   const generatedAtLabel = overview ? formatDashboardTimestamp(overview.generatedAt) : null;
   const occurredAtLabel = lastEventOccurredAt

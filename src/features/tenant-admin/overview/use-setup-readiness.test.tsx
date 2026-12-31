@@ -230,4 +230,67 @@ describe('useSetupReadiness', () => {
       'setup-readiness',
     ]);
   });
+
+  it('queries shifts using the Tenant timezone at 2026-12-20T18:00:00Z and marks Step 3 complete for same-day UTC shifts', async () => {
+    jest.useFakeTimers({
+      doNotFake: [
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'setImmediate',
+        'clearImmediate',
+        'nextTick',
+        'queueMicrotask',
+        'performance',
+      ],
+    });
+    jest.setSystemTime(new Date('2026-12-20T18:00:00Z'));
+
+    try {
+      const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url === '/api/tenant/services?status=ACTIVE&size=1&page=1') {
+          return jsonResponse({ success: true, data: emptyPage });
+        }
+        if (url === '/api/tenant/staff?role=SERVICE_POINT&size=100&page=1') {
+          return jsonResponse({ success: true, data: emptyPage });
+        }
+        if (url === '/api/tenant/calendar/shifts?startDate=2026-12-20') {
+          return jsonResponse({
+            success: true,
+            data: [
+              {
+                id: 'sh-today-utc',
+                staffId: 'stf-1',
+                serviceId: 'svc-1',
+                workDate: '2026-12-20',
+                shiftStart: '08:00:00',
+                shiftEnd: '12:00:00',
+                status: 'SCHEDULED',
+              },
+            ],
+          });
+        }
+        if (url === '/api/tenant/reception-points') {
+          return jsonResponse({ success: true, data: [] });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      });
+
+      const { result } = renderHook(() => useSetupReadiness('pk-alpha', 'UTC'), {
+        wrapper: createWrapper(),
+      });
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/tenant/calendar/shifts?startDate=2026-12-20',
+        expect.any(Object)
+      );
+      expect(result.current.steps.find((step) => step.id === 'schedule')?.completed).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

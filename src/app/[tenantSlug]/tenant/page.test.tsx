@@ -6,6 +6,7 @@ const mockRedirect = jest.fn((target: string) => {
   throw new Error(`NEXT_REDIRECT:${target}`);
 });
 const mockCookieGet = jest.fn();
+const mockResolveTenantTimeZone = jest.fn<Promise<string>, [string]>(async () => 'UTC');
 
 jest.mock('next/headers', () => ({
   cookies: jest.fn(async () => ({
@@ -17,9 +18,21 @@ jest.mock('next/navigation', () => ({
   redirect: (target: string) => mockRedirect(target),
 }));
 
+jest.mock('@/lib/bff/tenant-timezone', () => ({
+  resolveTenantTimeZone: (tenantCode: string) => mockResolveTenantTimeZone(tenantCode),
+}));
+
 jest.mock('@/features/tenant-admin/overview/overview-screen', () => ({
-  TenantAdminOverviewScreen: ({ tenantSlug }: { tenantSlug: string }) => (
-    <div data-testid="tenant-overview-screen">Live overview for {tenantSlug}</div>
+  TenantAdminOverviewScreen: ({
+    tenantSlug,
+    tenantTimeZone,
+  }: {
+    tenantSlug: string;
+    tenantTimeZone?: string;
+  }) => (
+    <div data-testid="tenant-overview-screen" data-tenant-timezone={tenantTimeZone ?? ''}>
+      Live overview for {tenantSlug}
+    </div>
   ),
 }));
 
@@ -84,6 +97,24 @@ describe('/[tenantSlug]/tenant live operations overview page', () => {
     expect(screen.getByText('admin@pk-alpha.vn')).toBeInTheDocument();
     expect(screen.getByTestId('tenant-overview-screen')).toHaveTextContent(
       'Live overview for pk-alpha'
+    );
+    expect(mockResolveTenantTimeZone).toHaveBeenCalledWith('pk-alpha');
+    expect(screen.getByTestId('tenant-overview-screen')).toHaveAttribute(
+      'data-tenant-timezone',
+      'UTC'
+    );
+  });
+
+  it('propagates a non-UTC Tenant timezone resolved from server calendar settings', async () => {
+    mockResolveTenantTimeZone.mockResolvedValueOnce('Asia/Ho_Chi_Minh');
+
+    const ui = await TenantAdminPage({ params: Promise.resolve({ tenantSlug: 'pk-ict' }) });
+    render(ui);
+
+    expect(mockResolveTenantTimeZone).toHaveBeenCalledWith('pk-ict');
+    expect(screen.getByTestId('tenant-overview-screen')).toHaveAttribute(
+      'data-tenant-timezone',
+      'Asia/Ho_Chi_Minh'
     );
   });
 });

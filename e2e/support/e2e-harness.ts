@@ -72,6 +72,7 @@ function createInitialMockState(): MockBackendState {
       minLeadTimeHours: 2,
       maxAdvanceBookingDays: 14,
       cancellationDeadlineHours: 12,
+      timeZone: 'UTC',
     },
     specialists: [],
     slotServicePointMap: {},
@@ -119,6 +120,7 @@ function resetMockState(state: MockBackendState): void {
     minLeadTimeHours: 2,
     maxAdvanceBookingDays: 14,
     cancellationDeadlineHours: 12,
+    timeZone: 'UTC',
   };
   state.specialists = [];
   state.slotServicePointMap = {};

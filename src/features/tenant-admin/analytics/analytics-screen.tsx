@@ -44,6 +44,7 @@ import {
 import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
 import { tenantAdminQueryKeys } from '@/features/tenant-admin/tenant-admin-query-keys';
 import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.schema';
+import { DEFAULT_TENANT_TIMEZONE } from '@/lib/bff/server-clock';
 import {
   DASHBOARD_PRESETS,
   type DashboardPreset,
@@ -142,13 +143,17 @@ function ExportErrorSurface({ error, onRetryCsv, onRetry }: ExportErrorSurfacePr
 
 export interface TenantAnalyticsScreenProps {
   tenantSlug: string;
+  tenantTimeZone?: string;
 }
 
 /**
  * Tenant Administrator Analytics and reports screen at `/<tenantSlug>/tenant/analytics`.
  * Owns the shared `nuqs` filter toolbar, sanitized export triggers, and tab mount points.
  */
-export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps) {
+export function TenantAnalyticsScreen({
+  tenantSlug,
+  tenantTimeZone = DEFAULT_TENANT_TIMEZONE,
+}: TenantAnalyticsScreenProps) {
   const [filters, setFilters] = useQueryStates(analyticsQueryParsers, NUQS_OPTIONS);
 
   const servicesQuery = useQuery({
@@ -338,7 +343,10 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
         }
 
         const blob = await readResponseBlob(response);
-        const range = resolveAnalyticsDateRange(effectiveFilters, getTenantTodayIso());
+        const range = resolveAnalyticsDateRange(
+          effectiveFilters,
+          getTenantTodayIso(tenantTimeZone)
+        );
         const filename = resolveReportFilename({
           upstreamContentDisposition: response.headers.get('content-disposition'),
           tenantCode: tenantSlug,
@@ -352,7 +360,7 @@ export function TenantAnalyticsScreen({ tenantSlug }: TenantAnalyticsScreenProps
         setExportState({ isExporting: false, error: mapExportError(0) });
       }
     },
-    [customDateError, effectiveFilters, tenantSlug]
+    [customDateError, effectiveFilters, tenantSlug, tenantTimeZone]
   );
 
   const retryExport = useCallback(() => {

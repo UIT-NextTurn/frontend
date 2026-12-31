@@ -7,6 +7,7 @@ import {
   getTenantAdminPageHeaderProps,
   TenantAdminPageFrame,
 } from '@/features/tenant-admin/components/tenant-admin-page-frame';
+import { resolveTenantTimeZone } from '@/lib/bff/tenant-timezone';
 
 export const metadata: Metadata = {
   title: 'Phân tích và báo cáo',
@@ -23,6 +24,7 @@ export interface TenantAnalyticsPageProps {
 export default async function TenantAnalyticsPage({ params }: TenantAnalyticsPageProps) {
   const { tenantSlug } = await params;
   const headerProps = await getTenantAdminPageHeaderProps(tenantSlug);
+  const tenantTimeZone = await resolveTenantTimeZone(headerProps.tenantCode);
 
   return (
     <TenantAdminPageFrame title="Phân tích và báo cáo" {...headerProps}>
@@ -34,7 +36,7 @@ export default async function TenantAnalyticsPage({ params }: TenantAnalyticsPag
           </div>
         }
       >
-        <TenantAnalyticsScreen tenantSlug={tenantSlug} />
+        <TenantAnalyticsScreen tenantSlug={tenantSlug} tenantTimeZone={tenantTimeZone} />
       </Suspense>
     </TenantAdminPageFrame>
   );

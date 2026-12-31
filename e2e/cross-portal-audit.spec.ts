@@ -78,19 +78,6 @@ function getTodayIsoUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function getVietnamTodayIso(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-  const year = parts.find((part) => part.type === 'year')?.value ?? '2026';
-  const month = parts.find((part) => part.type === 'month')?.value ?? '12';
-  const day = parts.find((part) => part.type === 'day')?.value ?? '21';
-  return `${year}-${month}-${day}`;
-}
-
 function makeBoardTicket(
   overrides: Partial<MockCounterBoardTicket> & { id: string; ticketCode: string }
 ): MockCounterBoardTicket {
@@ -168,7 +155,6 @@ function makePublicTicket(
 function seedFixtures(): void {
   const tomorrow = getTomorrowIsoUtc();
   const today = getTodayIsoUtc();
-  const vietnamToday = getVietnamTodayIso();
   const nowIso = new Date().toISOString();
   const activeServices = [
     {
@@ -452,7 +438,7 @@ function seedFixtures(): void {
       staffFullName: 'Bác sĩ Lan',
       serviceId: 'svc-1',
       serviceName: 'Khám tổng quát',
-      workDate: vietnamToday,
+      workDate: today,
       shiftStart: '08:00:00',
       shiftEnd: '12:00:00',
       status: 'SCHEDULED',
@@ -462,10 +448,10 @@ function seedFixtures(): void {
   tenantState.shifts = tenantShifts;
   const tenantSlots: MockTenantSlot[] = [
     {
-      id: `slot-${vietnamToday}-0900`,
+      id: `slot-${today}-0900`,
       serviceId: 'svc-1',
       serviceName: 'Khám tổng quát',
-      workDate: vietnamToday,
+      workDate: today,
       slotStart: '09:00:00',
       slotEnd: '09:30:00',
       capacityPerSlot: 2,

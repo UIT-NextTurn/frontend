@@ -11,6 +11,7 @@ import type { ServiceItem } from '@/features/tenant-admin/services/service-catal
 import type { StaffItem } from '@/features/tenant-admin/staff/staff-directory.schema';
 import { parseTenantAdminResponse } from '@/features/tenant-admin/tenant-admin-api';
 import type { PaginatedResult } from '@/lib/bff/pagination';
+import { DEFAULT_TENANT_TIMEZONE } from '@/lib/bff/server-clock';
 
 const SETUP_SERVICES_ENDPOINT = '/api/tenant/services?status=ACTIVE&size=1&page=1';
 const SETUP_SERVICE_POINTS_ENDPOINT = '/api/tenant/staff?role=SERVICE_POINT&size=100&page=1';
@@ -91,8 +92,11 @@ export function evaluateSetupReadiness(params: {
   };
 }
 
-async function fetchSetupReadiness(signal: AbortSignal): Promise<SetupReadinessSnapshot> {
-  const todayIso = getTenantTodayIso();
+async function fetchSetupReadiness(
+  signal: AbortSignal,
+  tenantTimeZone: string
+): Promise<SetupReadinessSnapshot> {
+  const todayIso = getTenantTodayIso(tenantTimeZone);
   const shiftsUrl = `${SETUP_SHIFTS_ENDPOINT}?startDate=${encodeURIComponent(todayIso)}`;
 
   const [activeServices, servicePoints, shifts, receptionPoints] = await Promise.all([
@@ -157,10 +161,13 @@ function buildSteps(snapshot: SetupReadinessSnapshot): SetupChecklistStep[] {
  * endpoints. Isolated from `useLiveOverview` so readiness failures degrade
  * gracefully without blocking the live KPI dashboard or SSE stream.
  */
-export function useSetupReadiness(tenantSlug: string): SetupReadinessResult {
+export function useSetupReadiness(
+  tenantSlug: string,
+  tenantTimeZone: string = DEFAULT_TENANT_TIMEZONE
+): SetupReadinessResult {
   const query = useQuery<SetupReadinessSnapshot, Error>({
-    queryKey: setupReadinessQueryKey(tenantSlug),
-    queryFn: ({ signal }) => fetchSetupReadiness(signal),
+    queryKey: [...setupReadinessQueryKey(tenantSlug), tenantTimeZone],
+    queryFn: ({ signal }) => fetchSetupReadiness(signal, tenantTimeZone),
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: false,

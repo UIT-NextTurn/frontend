@@ -46,6 +46,7 @@ export interface MockCalendarSettings {
   maxAdvanceBookingDays: number;
   cancellationDeadlineHours: number;
   specialistSelectionMode?: 'NONE' | 'OPTIONAL';
+  timeZone?: string;
 }
 
 export interface MockReceptionPointRecord {

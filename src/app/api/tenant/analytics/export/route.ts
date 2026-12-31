@@ -12,6 +12,7 @@ import {
   proxyTenantBackendDownload,
   requireTenantAdminSession,
 } from '@/lib/bff/tenant-admin-auth';
+import { resolveTenantTimeZone } from '@/lib/bff/tenant-timezone';
 
 const DEFAULT_CONTENT_TYPES = {
   CSV: 'text/csv; charset=UTF-8',
@@ -43,7 +44,11 @@ export async function GET(request: Request) {
     return buildTenantProxyErrorResponse(result, DASHBOARD_DOMAIN_ERROR_MESSAGES);
   }
 
-  const resolvedRange = resolveAnalyticsDateRange(parsedQuery.query, getTenantTodayIso());
+  const tenantTimeZone = await resolveTenantTimeZone(auth.tenantCode);
+  const resolvedRange = resolveAnalyticsDateRange(
+    parsedQuery.query,
+    getTenantTodayIso(tenantTimeZone)
+  );
   const filename = resolveReportFilename({
     upstreamContentDisposition: result.contentDisposition,
     tenantCode: auth.tenantCode,

@@ -13,17 +13,8 @@ let servers: E2eServerHandle;
 let tenantState: TenantAdminMockState;
 let networkGuard: LoopbackNetworkGuard;
 
-function getVietnamTodayIso(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-  const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
-  const m = parts.find((p) => p.type === 'month')?.value ?? '12';
-  const d = parts.find((p) => p.type === 'day')?.value ?? '21';
-  return `${y}-${m}-${d}`;
+function getTodayIsoUtc(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 function getNextWeekIsoDates(todayIso: string): string[] {
@@ -288,7 +279,7 @@ test.describe('Tenant Administrator Portal E2E', () => {
   test('disables Hủy ca when bookedCount > 0 and offers Chỉnh sửa giờ recovery on 500 SYS_005', async ({
     page,
   }) => {
-    const todayIso = getVietnamTodayIso();
+    const todayIso = getTodayIsoUtc();
 
     tenantState.services = [
       {
@@ -560,7 +551,7 @@ test.describe('Tenant Administrator Portal E2E', () => {
   test('translates vertical mouse-wheel scrolling into horizontal scroll on the overflowing week calendar', async ({
     page,
   }) => {
-    const todayIso = getVietnamTodayIso();
+    const todayIso = getTodayIsoUtc();
     tenantState.shifts = [
       {
         id: 'shift-wheel-1',
@@ -715,7 +706,7 @@ test.describe('Tenant Administrator Portal E2E', () => {
   test('keeps focused shift action buttons unobstructed by the sticky schedule column on Shift+Tab', async ({
     page,
   }) => {
-    const todayIso = getVietnamTodayIso();
+    const todayIso = getTodayIsoUtc();
     const nextWeekDates = getNextWeekIsoDates(todayIso);
     tenantState.shifts = nextWeekDates.map((workDate, index) => ({
       id: `shift-sticky-${index + 1}`,
@@ -1018,7 +1009,7 @@ test.describe('Tenant Administrator Portal E2E', () => {
   test('supports cell quick-add prefill and continuous Lưu & tạo ca tiếp authoring on /schedule', async ({
     page,
   }) => {
-    const todayIso = getVietnamTodayIso();
+    const todayIso = getTodayIsoUtc();
     const nextWeekDates = getNextWeekIsoDates(todayIso);
     const mondayIso = nextWeekDates[0];
     const tuesdayIso = nextWeekDates[1];

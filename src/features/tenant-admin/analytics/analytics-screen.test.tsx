@@ -5,6 +5,7 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 
 import { notifyPortalSessionExpired } from '@/features/auth/portal-session-guard';
 import { ANALYTICS_INVALID_DATE_RANGE_MESSAGE } from '@/features/tenant-admin/overview/overview.schema';
+import { getTenantTodayIso } from '@/features/tenant-admin/schedule/schedule.schema';
 
 import { TenantAnalyticsScreen } from './analytics-screen';
 
@@ -262,6 +263,7 @@ function installFetchMock(script: FetchScript = {}) {
 function renderScreen(
   options: {
     searchParams?: string;
+    tenantTimeZone?: string;
     onUrlUpdate?: (event: { searchParams: URLSearchParams; queryString: string }) => void;
   } = {}
 ) {
@@ -278,7 +280,7 @@ function renderScreen(
         onUrlUpdate={options.onUrlUpdate}
         hasMemory
       >
-        <TenantAnalyticsScreen tenantSlug="pk-alpha" />
+        <TenantAnalyticsScreen tenantSlug="pk-alpha" tenantTimeZone={options.tenantTimeZone} />
       </NuqsTestingAdapter>
     </QueryClientProvider>
   );
@@ -1085,6 +1087,49 @@ describe('TenantAnalyticsScreen', () => {
       expect(downloadedFilenames).toContain('nextturn-report-pk-alpha-2026-12-21_to_2026-12-21.csv')
     );
   });
+
+  it.each([
+    { tenantTimeZone: 'UTC', expectedDate: '2026-12-20' },
+    { tenantTimeZone: 'Asia/Ho_Chi_Minh', expectedDate: '2026-12-21' },
+  ])(
+    'computes fallback export filename date $expectedDate at 2026-12-20T18:00:00Z for $tenantTimeZone Tenant',
+    async ({ tenantTimeZone, expectedDate }) => {
+      const actualScheduleSchema = jest.requireActual<
+        typeof import('@/features/tenant-admin/schedule/schedule.schema')
+      >('@/features/tenant-admin/schedule/schedule.schema');
+      const mockedGetTenantTodayIso = jest.mocked(getTenantTodayIso);
+      mockedGetTenantTodayIso.mockImplementationOnce((timeZone?: string) =>
+        actualScheduleSchema.getTenantTodayIso(timeZone, new Date('2026-12-20T18:00:00Z'))
+      );
+
+      const user = userEvent.setup();
+      const downloadedFilenames: string[] = [];
+      jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement
+      ) {
+        downloadedFilenames.push(this.download);
+      });
+      installFetchMock({
+        exportResponse: () =>
+          new Response('ticketCode\nA-001\n', {
+            status: 200,
+            headers: { 'content-type': 'text/csv; charset=UTF-8' },
+          }),
+      });
+
+      renderScreen({ tenantTimeZone });
+      expect(await screen.findByTestId('hourly-stacked-bar')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Xuất CSV' }));
+
+      await waitFor(() =>
+        expect(downloadedFilenames).toContain(
+          `nextturn-report-pk-alpha-${expectedDate}_to_${expectedDate}.csv`
+        )
+      );
+      expect(mockedGetTenantTodayIso).toHaveBeenCalledWith(tenantTimeZone);
+    }
+  );
 
   it('blocks performance and feedback queries until an incomplete CUSTOM range is fixed', async () => {
     const fetchSpy = installFetchMock();
