@@ -964,6 +964,26 @@ async function auditMobilePage(
   };
 }
 
+async function findFirstAvailableBookingDate(page: Page): Promise<Locator> {
+  const dateSection = page.getByRole('region', { name: 'Chọn ngày hẹn' });
+  await expect(dateSection).toBeVisible({ timeout: 15_000 });
+  const loadingText = page.getByText('Đang kiểm tra ngày còn khung giờ trống...');
+  await expect(loadingText).toHaveCount(0, { timeout: 15_000 });
+
+  const enabledDates = dateSection.locator('button[data-day]:not([disabled])');
+  if ((await enabledDates.count()) === 0) {
+    const nextMonthButton = dateSection.getByRole('button', { name: 'Tháng sau' });
+    if ((await nextMonthButton.count()) > 0 && (await nextMonthButton.isEnabled())) {
+      await nextMonthButton.click();
+      await expect(loadingText).toHaveCount(0, { timeout: 15_000 });
+    }
+  }
+
+  const firstEnabledDate = enabledDates.first();
+  await expect(firstEnabledDate).toBeVisible({ timeout: 15_000 });
+  return firstEnabledDate;
+}
+
 test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit', () => {
   test('desktop Entry and Platform Governance routes pass WCAG AA contrast, font, landmark, and copy checks', async ({
     page,
@@ -1034,17 +1054,7 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     routes.push('/pk-alpha/account');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/book?serviceId=svc-1`);
-    await expect(page.getByRole('region', { name: 'Chọn ngày hẹn' })).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
-      timeout: 15_000,
-    });
-    const firstEnabledDate = page
-      .getByRole('region', { name: 'Chọn ngày hẹn' })
-      .locator('button[data-day]:not([disabled])')
-      .first();
-    await expect(firstEnabledDate).toBeVisible();
+    const firstEnabledDate = await findFirstAvailableBookingDate(page);
     await auditRoute(
       page,
       '/pk-alpha/book (step 1)',
@@ -1393,18 +1403,9 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     await recordMobile('/pk-alpha/account');
 
     await page.goto(`${servers.baseUrl}/${TENANT_SLUG}/book?serviceId=svc-1`);
-    await expect(page.getByRole('region', { name: 'Chọn ngày hẹn' })).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(page.getByText('Đang kiểm tra ngày còn khung giờ trống...')).toHaveCount(0, {
-      timeout: 15_000,
-    });
+    const firstMobileDate = await findFirstAvailableBookingDate(page);
     await recordMobile('/pk-alpha/book (step 1)');
-    await page
-      .getByRole('region', { name: 'Chọn ngày hẹn' })
-      .locator('button[data-day]:not([disabled])')
-      .first()
-      .click();
+    await firstMobileDate.click();
     const mobileSlotButton = page.getByRole('button', { name: /09:00 - 09:30/ });
     await expect(mobileSlotButton).toBeVisible({
       timeout: 15_000,
