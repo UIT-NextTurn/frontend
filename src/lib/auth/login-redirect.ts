@@ -99,17 +99,19 @@ export function extractTenantCodeFromPath(rawPath: string | null | undefined): s
   return parsed.success ? parsed.data : null;
 }
 
+export type LoginRedirectReason = 'expired' | 'unavailable';
+
 export interface BuildLoginRedirectOptions {
   nextPath?: string | null;
-  reason?: 'expired';
+  reason?: LoginRedirectReason;
   tenantCode?: string | null;
   portal?: 'admin' | 'tenant';
 }
 
 /**
  * Builds a context-preserving `/login` or `/admin/login` redirect URL with
- * optional `reason=expired`, `tenantCode` (for Tenant portals), and sanitized
- * `next` query parameters.
+ * optional `reason=expired` or `reason=unavailable`, `tenantCode` (for Tenant
+ * portals), and sanitized `next` query parameters.
  */
 export function buildLoginRedirectUrl({
   nextPath,
@@ -122,8 +124,8 @@ export function buildLoginRedirectUrl({
   const basePath = isAdmin ? '/admin/login' : '/login';
   const params = new URLSearchParams();
 
-  if (reason === 'expired') {
-    params.set('reason', 'expired');
+  if (reason === 'expired' || reason === 'unavailable') {
+    params.set('reason', reason);
   }
 
   if (!isAdmin) {

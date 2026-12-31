@@ -552,4 +552,67 @@ describe('/login Tenant Selection', () => {
       'Phiên làm việc đã hết hạn'
     );
   });
+
+  it('skips auto-resume and renders the outage alert with /api/auth/resume CTA when reason=unavailable and refresh cookie is present', async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === 'nt_refresh_token') {
+        return { name, value: 'preserved-refresh-jwt' };
+      }
+      if (name === 'nt_session_meta') {
+        return {
+          name,
+          value: JSON.stringify({
+            userId: 'u-2',
+            email: 'counter@pk-alpha.vn',
+            fullName: 'Nhân viên quầy',
+            primaryRole: 'COUNTER_STAFF',
+            roles: ['COUNTER_STAFF'],
+            tenantCode: 'pk-alpha',
+          }),
+        };
+      }
+      return undefined;
+    });
+
+    const ui = await LoginPage({
+      searchParams: Promise.resolve({
+        reason: 'unavailable',
+        tenantCode: 'pk-alpha',
+        next: '/pk-alpha/counter/intake',
+      }),
+    });
+    render(ui);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('session-expired-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-unavailable-banner')).toHaveTextContent(
+      'Dịch vụ xác thực tạm thời gián đoạn'
+    );
+    expect(screen.getByRole('link', { name: 'Thử lại / Tiếp tục phiên' })).toHaveAttribute(
+      'href',
+      '/api/auth/resume?next=%2Fpk-alpha%2Fcounter%2Fintake'
+    );
+  });
+
+  it('renders the outage alert without the /api/auth/resume CTA when reason=unavailable and refresh cookie is missing', async () => {
+    mockCookieGet.mockReturnValue(undefined);
+
+    const ui = await LoginPage({
+      searchParams: Promise.resolve({
+        reason: 'unavailable',
+        tenantCode: 'pk-alpha',
+        next: '/pk-alpha/counter/intake',
+      }),
+    });
+    render(ui);
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('session-expired-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-unavailable-banner')).toHaveTextContent(
+      'Dịch vụ xác thực tạm thời gián đoạn'
+    );
+    expect(
+      screen.queryByRole('link', { name: 'Thử lại / Tiếp tục phiên' })
+    ).not.toBeInTheDocument();
+  });
 });

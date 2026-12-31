@@ -35,7 +35,11 @@ import {
   tenantVerifyResponseDataSchema,
   tenantVerifySchema,
 } from '@/features/auth/tenant-verify.schema';
-import { describeReturnDestination, sanitizeNextPath } from '@/lib/auth/login-redirect';
+import {
+  describeReturnDestination,
+  type LoginRedirectReason,
+  sanitizeNextPath,
+} from '@/lib/auth/login-redirect';
 import { isSafeHttpUrl } from '@/lib/bff/safe-url';
 
 const verifySuccessEnvelopeSchema = z.object({
@@ -124,8 +128,9 @@ function renderAlertIcon(icon: AlertBannerState['icon']) {
 
 export interface TenantSelectionFormProps {
   initialTenantCode?: string;
-  reason?: 'expired';
+  reason?: LoginRedirectReason;
   nextPath?: string;
+  canRetryResume?: boolean;
   onRedirect?: (url: string) => void;
 }
 
@@ -137,6 +142,7 @@ export function TenantSelectionForm({
   initialTenantCode,
   reason,
   nextPath,
+  canRetryResume = false,
   onRedirect,
 }: TenantSelectionFormProps) {
   const [isPending, setIsPending] = useState(false);
@@ -144,6 +150,9 @@ export function TenantSelectionForm({
 
   const safeNextPath = sanitizeNextPath(nextPath);
   const returnDestinationLabel = describeReturnDestination(safeNextPath);
+  const resumeHref = safeNextPath
+    ? `/api/auth/resume?next=${encodeURIComponent(safeNextPath)}`
+    : '/api/auth/resume';
 
   const {
     register,
@@ -233,6 +242,27 @@ export function TenantSelectionForm({
             <AlertTitle as="h2">Phiên làm việc đã hết hạn</AlertTitle>
             <AlertDescription>
               Phiên đăng nhập trước đó đã hết hạn. Vui lòng đăng nhập lại để tiếp tục công việc.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {reason === 'unavailable' && !bannerAlert ? (
+          <Alert variant="destructive" data-testid="session-unavailable-banner">
+            <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
+            <AlertTitle as="h2">Dịch vụ xác thực tạm thời gián đoạn</AlertTitle>
+            <AlertDescription className="space-y-3">
+              <p>
+                Không thể làm mới phiên làm việc do nền tảng xác thực đang tạm thời gián đoạn. Vui
+                lòng thử lại sau giây lát hoặc đăng nhập lại bên dưới.
+              </p>
+              {canRetryResume ? (
+                <Button asChild variant="secondary" size="default">
+                  <a href={resumeHref}>
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    Thử lại / Tiếp tục phiên
+                  </a>
+                </Button>
+              ) : null}
             </AlertDescription>
           </Alert>
         ) : null}

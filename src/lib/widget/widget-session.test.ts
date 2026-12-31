@@ -362,6 +362,94 @@ describe('widget-session', () => {
     expect(explicitHeaderMismatch).toEqual({ status: 'invalid', transport: 'memory' });
   });
 
+  it('treats an expired cross-Tenant cookie as tenant_mismatch so Tenant B header fallback succeeds', async () => {
+    const currentNowSec = Math.floor(Date.now() / 1000);
+    const expiredIssuedAt = currentNowSec - WIDGET_SESSION_TTL_SECONDS - 60;
+
+    const { token: expiredAlphaToken } = await signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-alpha',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: expiredIssuedAt,
+      },
+      secretConfig
+    );
+    const { token: validAlphaToken } = await signWidgetSessionToken(
+      {
+        tenantCode: 'pk-alpha',
+        userId: 'usr-alpha',
+        externalMemberId: 'MEM-A',
+        fullName: 'Khach Alpha',
+        email: 'alpha@example.com',
+        phoneNumber: '',
+        originDomain: 'https://portal.business.vn',
+        nowSec: currentNowSec,
+      },
+      secretConfig
+    );
+    const { token: betaToken, session: betaSession } = await signWidgetSessionToken(
+      {
+        tenantCode: 'pk-beta',
+        userId: 'usr-beta',
+        externalMemberId: 'MEM-B',
+        fullName: 'Khach Beta',
+        email: 'beta@example.com',
+        phoneNumber: '',
+        originDomain: 'https://beta.business.vn',
+        nowSec: currentNowSec,
+      },
+      secretConfig
+    );
+
+    expect(
+      await verifyWidgetSessionToken(expiredAlphaToken, {
+        tenantCode: 'pk-beta',
+        nowSec: currentNowSec,
+        secretConfig,
+      })
+    ).toEqual({ ok: false, reason: 'tenant_mismatch' });
+
+    expect(
+      await verifyWidgetSessionToken(expiredAlphaToken, {
+        tenantCode: 'pk-alpha',
+        nowSec: currentNowSec,
+        secretConfig,
+      })
+    ).toEqual({ ok: false, reason: 'expired' });
+
+    mockCookieGet.mockImplementation((name: string) =>
+      name === WIDGET_SESSION_COOKIE_NAME ? { name, value: expiredAlphaToken } : undefined
+    );
+
+    const betaFallback = await resolveServerWidgetSessionForTenant(
+      new Request('https://nextturn.example/api/widget/pk-beta/session', {
+        headers: { [WIDGET_SESSION_HEADER_NAME]: betaToken },
+      }),
+      'pk-beta',
+      { secretConfig, nowSec: currentNowSec }
+    );
+    expect(betaFallback).toEqual({
+      status: 'authenticated',
+      session: betaSession,
+      transport: 'memory',
+    });
+
+    // Same-Tenant expired cookie must still block header fallback
+    const sameTenantExpired = await resolveServerWidgetSessionForTenant(
+      new Request('https://nextturn.example/api/widget/pk-alpha/session', {
+        headers: { [WIDGET_SESSION_HEADER_NAME]: validAlphaToken },
+      }),
+      'pk-alpha',
+      { secretConfig, nowSec: currentNowSec }
+    );
+    expect(sameTenantExpired).toEqual({ status: 'expired', transport: 'cookie' });
+  });
+
   it('expires revoked sessions after expiresAtSec and evicts oldest entries beyond 20,000', () => {
     const t0Sec = 1_800_000_000;
     const t0Ms = t0Sec * 1000;
