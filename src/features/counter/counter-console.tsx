@@ -22,7 +22,9 @@ import { evaluateCounterReservations } from './counter-appointment-reservation';
 import {
   callNextTicket,
   completeTicket,
+  immediateIntakeTicket,
   markTicketNoShow,
+  reassignTicketServicePoint,
   recallTicket,
   serveTicket,
   type CounterTicketTransitionAction,
@@ -62,6 +64,7 @@ import {
   COUNTER_STORAGE_CHANGE_EVENT,
   MAX_CALL_LABEL_LENGTH,
   buildCounterStorageScope,
+  clearCounterLocalClaim,
   getCounterLocalClaimSnapshot,
   getRecentCallLabelsSnapshot,
   normalizeCounterCallLabel,
@@ -73,6 +76,14 @@ import {
   writeCounterShortcutsEnabled,
   writeRememberedCounterService,
 } from './counter-queue-storage';
+import {
+  evaluateTicketReassignmentBlock,
+  type TicketReassignmentBlockState,
+} from './counter-ticket-reassignment';
+import {
+  CounterTicketReassignmentDialog,
+  type ReassignmentSubmissionPayload,
+} from './counter-ticket-reassignment-dialog';
 import {
   resolveBoardAutoCompletionEnabled,
   type CounterBoardTicket,
@@ -94,6 +105,9 @@ const EMPTY_APPOINTMENTS: CounterSnapshot['appointments'] = [];
 const EMPTY_FULL_TICKETS: CounterSnapshot['tickets'] = [];
 const EMPTY_SERVICE_POINTS: CounterSnapshot['board']['servicePoints'] = [];
 const EMPTY_CALL_LABELS: string[] = [];
+const REASSIGNMENT_ERROR_FALLBACK = 'Không thể chuyển Điểm phục vụ phụ trách. Vui lòng thử lại.';
+const IMMEDIATE_INTAKE_ERROR_FALLBACK =
+  'Không thể tiếp nhận ngay khách vào phục vụ. Vui lòng thử lại.';
 const COARSE_CLOCK_INTERVAL_MS = 15_000;
 const TOAST_DURATION_MS = 6_000;
 const CALLING_HIGHLIGHT_DURATION_MS = 2_500;
@@ -191,8 +205,24 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const [clientNowMs, setClientNowMs] = useState(0);
   const [pendingAction, setPendingAction] = useState<PendingCounterAction | null>(null);
   const [noShowConfirmTicket, setNoShowConfirmTicket] = useState<CounterBoardTicket | null>(null);
+  const [conflictRecovery, setConflictRecovery] = useState<{
+    ticketId: string;
+    reason: string;
+  } | null>(null);
+  const [reassignmentTarget, setReassignmentTarget] = useState<{
+    ticket: CounterBoardTicket;
+    blockedReason: string | null;
+    sessionKey: number;
+  } | null>(null);
+  const [reassignmentError, setReassignmentError] = useState<string | null>(null);
+  const [reassignmentReasonError, setReassignmentReasonError] = useState<string | null>(null);
+  const [reassignmentPendingMode, setReassignmentPendingMode] = useState<
+    'reassign' | 'immediate-intake' | null
+  >(null);
   const [selectedServingTicketId, setSelectedServingTicketId] = useState<string | null>(null);
   const [highlightedCallingTicketId, setHighlightedCallingTicketId] = useState<string | null>(null);
+
+  const reassignmentSessionKeyRef = useRef(0);
 
   const toastIdRef = useRef(0);
   const toastTimersRef = useRef<Map<number, ToastTimerEntry>>(new Map());
@@ -668,6 +698,10 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     (nextServiceId: string | null) => {
       setActionError(null);
       setConflictBanner(null);
+      setConflictRecovery(null);
+      setReassignmentTarget(null);
+      setReassignmentError(null);
+      setReassignmentReasonError(null);
       setSelectedProviderId(null);
       setSelectedServingTicketId(null);
       setNoShowConfirmTicket(null);
@@ -726,6 +760,10 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
   const handleRetrySession = useCallback(() => {
     setActionError(null);
     setConflictBanner(null);
+    setConflictRecovery(null);
+    setReassignmentTarget(null);
+    setReassignmentError(null);
+    setReassignmentReasonError(null);
     refresh();
   }, [refresh]);
 
@@ -735,11 +773,13 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       if (info?.status === 401) {
         setActionError(null);
         setConflictBanner(null);
+        setConflictRecovery(null);
         markSessionExpired();
         return;
       }
       if (info?.errorCode && STALE_TICKET_ERROR_CODES.has(info.errorCode)) {
         setActionError(null);
+        setConflictRecovery(null);
         const conflictMessage = resolveCounterErrorMessage(caught, QUEUE_CONFLICT_FALLBACK_MESSAGE);
         setConflictBanner(`Phiếu ${ticket.ticketCode}: ${conflictMessage}`);
         pendingConflictRef.current = {
@@ -752,7 +792,18 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
         return;
       }
       setConflictBanner(null);
-      setActionError(resolveCounterErrorMessage(caught, TRANSITION_ERROR_FALLBACK));
+      const message = resolveCounterErrorMessage(caught, TRANSITION_ERROR_FALLBACK);
+      setActionError(message);
+      if (
+        info?.errorCode &&
+        (info.errorCode === 'QUEUE_010' ||
+          info.errorCode === 'QUEUE_013' ||
+          info.errorCode === 'QUEUE_014') &&
+        ticket.providerId?.trim() &&
+        (ticket.status === 'WAITING' || ticket.status === 'CALLING')
+      ) {
+        setConflictRecovery({ ticketId: ticket.id, reason: message });
+      }
       if (info?.errorCode && RESERVATION_CONFLICT_ERROR_CODES.has(info.errorCode)) {
         refresh();
       }
@@ -895,6 +946,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
               );
               announce(`Đã đánh dấu vắng mặt phiếu ${ticket.ticketCode}.`, 'polite');
             }
+            setConflictRecovery((current) => (current?.ticketId === ticket.id ? null : current));
             setConflictBanner(null);
             pendingConflictRef.current = null;
           } catch (caught) {
@@ -959,6 +1011,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                 ...(providerId !== null ? { providerId } : {}),
               });
               setSelectedProviderId(null);
+              setConflictRecovery((current) => (current?.ticketId === ticket.id ? null : current));
               setConflictBanner(null);
               pendingConflictRef.current = null;
               announce(`Đang phục vụ phiếu ${ticket.ticketCode}.`, 'polite');
@@ -1024,13 +1077,252 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     }
   }, [activeNoShowConfirmTicket, isMutationInFlight, handleTicketTransition]);
 
+  const board = snapshot?.board;
+  const waitingTickets = useMemo(
+    () => (board ? getStatusColumnTickets(board.waitingTickets, 'WAITING') : EMPTY_TICKETS),
+    [board]
+  );
+  const eligibleWaitingCount = useMemo(
+    () => waitingTickets.filter((ticket) => !isWaitingTicketLocked(ticket)).length,
+    [waitingTickets]
+  );
+
+  const reassignmentBlocksByTicketId = useMemo<Record<string, TicketReassignmentBlockState>>(() => {
+    const blocks: Record<string, TicketReassignmentBlockState> = {};
+    for (const ticket of [...waitingTickets, ...callingTickets]) {
+      const state = evaluateTicketReassignmentBlock({
+        ticket,
+        servicePoints,
+        evaluation: reservationEvaluation,
+        conflictTicketId: conflictRecovery?.ticketId ?? null,
+        conflictReason: conflictRecovery?.reason ?? null,
+      });
+      if (state.isBlocked) {
+        blocks[ticket.id] = state;
+      }
+    }
+    return blocks;
+  }, [waitingTickets, callingTickets, servicePoints, reservationEvaluation, conflictRecovery]);
+
+  const activeReassignmentTicket = useMemo(() => {
+    if (!reassignmentTarget) {
+      return null;
+    }
+    const isReassignInFlight =
+      (pendingAction?.type === 'reassign' || pendingAction?.type === 'immediate-intake') &&
+      pendingAction.ticketId === reassignmentTarget.ticket.id;
+    if (isReassignInFlight) {
+      return reassignmentTarget.ticket;
+    }
+    return (
+      callingTickets.find((ticket) => ticket.id === reassignmentTarget.ticket.id) ??
+      waitingTickets.find((ticket) => ticket.id === reassignmentTarget.ticket.id) ??
+      null
+    );
+  }, [reassignmentTarget, pendingAction, callingTickets, waitingTickets]);
+
+  const activeReassignmentBlockedReason = activeReassignmentTicket
+    ? (reassignmentBlocksByTicketId[activeReassignmentTicket.id]?.reason ??
+      reassignmentTarget?.blockedReason ??
+      null)
+    : null;
+
+  const actionErrorRecoveryTicket = useMemo(() => {
+    if (!conflictRecovery) {
+      return null;
+    }
+    const found =
+      callingTickets.find((ticket) => ticket.id === conflictRecovery.ticketId) ??
+      waitingTickets.find((ticket) => ticket.id === conflictRecovery.ticketId) ??
+      null;
+    return found?.providerId?.trim() ? found : null;
+  }, [conflictRecovery, callingTickets, waitingTickets]);
+
+  const handleOpenReassignment = useCallback(
+    (ticket: CounterBoardTicket) => {
+      if (isMutationInFlight) {
+        return;
+      }
+      reassignmentSessionKeyRef.current += 1;
+      setReassignmentError(null);
+      setReassignmentReasonError(null);
+      setReassignmentTarget({
+        ticket,
+        blockedReason: reassignmentBlocksByTicketId[ticket.id]?.reason ?? null,
+        sessionKey: reassignmentSessionKeyRef.current,
+      });
+    },
+    [isMutationInFlight, reassignmentBlocksByTicketId]
+  );
+
+  const handleCancelReassignment = useCallback(() => {
+    if (isMutationInFlight) {
+      return;
+    }
+    setReassignmentTarget(null);
+    setReassignmentError(null);
+    setReassignmentReasonError(null);
+  }, [isMutationInFlight]);
+
+  const handleReassignmentMutationError = useCallback(
+    (caught: unknown, ticket: CounterBoardTicket, fallback: string) => {
+      const info = readCounterErrorInfo(caught);
+      if (info?.status === 401) {
+        setReassignmentTarget(null);
+        setReassignmentError(null);
+        setReassignmentReasonError(null);
+        setActionError(null);
+        setConflictBanner(null);
+        setConflictRecovery(null);
+        markSessionExpired();
+        return;
+      }
+      if (info?.errorCode && STALE_TICKET_ERROR_CODES.has(info.errorCode)) {
+        setReassignmentTarget(null);
+        setReassignmentError(null);
+        setReassignmentReasonError(null);
+        setActionError(null);
+        setConflictRecovery(null);
+        const conflictMessage = resolveCounterErrorMessage(caught, QUEUE_CONFLICT_FALLBACK_MESSAGE);
+        setConflictBanner(`Phiếu ${ticket.ticketCode}: ${conflictMessage}`);
+        pendingConflictRef.current = {
+          ticketId: ticket.id,
+          ticketCode: ticket.ticketCode,
+          expectedStatus: ticket.status,
+          snapshotAtConflict: snapshot,
+        };
+        refresh();
+        return;
+      }
+      if (info?.fieldErrors?.reason) {
+        setReassignmentReasonError(info.fieldErrors.reason);
+        setReassignmentError(null);
+        return;
+      }
+      setReassignmentError(resolveCounterErrorMessage(caught, fallback));
+      if (info?.errorCode && RESERVATION_CONFLICT_ERROR_CODES.has(info.errorCode)) {
+        refresh();
+      }
+    },
+    [markSessionExpired, refresh, snapshot]
+  );
+
+  const handleConfirmReassign = useCallback(
+    async (payload: ReassignmentSubmissionPayload) => {
+      if (!activeReassignmentTicket || isMutationInFlight) {
+        return;
+      }
+      const ticket = activeReassignmentTicket;
+      setReassignmentError(null);
+      setReassignmentReasonError(null);
+      setReassignmentPendingMode('reassign');
+      setPendingAction({ type: 'reassign', ticketId: ticket.id });
+      try {
+        await runMutation(async () => {
+          try {
+            const expectedVersion = ticket.version ?? undefined;
+            const updated = await reassignTicketServicePoint(ticket.id, {
+              ...payload,
+              ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+            });
+            setConflictRecovery((current) => (current?.ticketId === ticket.id ? null : current));
+            setActionError(null);
+            setConflictBanner(null);
+            pendingConflictRef.current = null;
+            setReassignmentTarget(null);
+            if (updated.providerId && selectedProviderId === updated.providerId) {
+              setSelectedProviderId(null);
+            }
+            const message = payload.autoRoute
+              ? `Đã chuyển phiếu ${updated.ticketCode} sang Tự động cân bằng.`
+              : `Đã chuyển phiếu ${updated.ticketCode} sang ${updated.providerName?.trim() || 'Điểm phục vụ mới'}.`;
+            pushToast(message);
+          } catch (caught) {
+            handleReassignmentMutationError(caught, ticket, REASSIGNMENT_ERROR_FALLBACK);
+          }
+        });
+      } finally {
+        setPendingAction(null);
+        setReassignmentPendingMode(null);
+      }
+    },
+    [
+      activeReassignmentTicket,
+      isMutationInFlight,
+      runMutation,
+      selectedProviderId,
+      pushToast,
+      handleReassignmentMutationError,
+    ]
+  );
+
+  const handleConfirmImmediateIntake = useCallback(
+    async (payload: ReassignmentSubmissionPayload) => {
+      if (!activeReassignmentTicket || isMutationInFlight) {
+        return;
+      }
+      const ticket = activeReassignmentTicket;
+      const label = normalizeCounterCallLabel(callLabel);
+      setReassignmentError(null);
+      setReassignmentReasonError(null);
+      setReassignmentPendingMode('immediate-intake');
+      setPendingAction({ type: 'immediate-intake', ticketId: ticket.id });
+      try {
+        await runMutation(async () => {
+          try {
+            const expectedVersion = ticket.version ?? undefined;
+            const updated = await immediateIntakeTicket(ticket.id, {
+              ...payload,
+              ...(label ? { counterLabel: label } : {}),
+              ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+            });
+            if (label) {
+              saveCallLabel(label);
+            }
+            if (localClaim?.ticketId === updated.id) {
+              clearCounterLocalClaim(tenantCode, userId);
+            }
+            setSelectedProviderId(null);
+            setConflictRecovery((current) => (current?.ticketId === ticket.id ? null : current));
+            setActionError(null);
+            setConflictBanner(null);
+            pendingConflictRef.current = null;
+            setReassignmentTarget(null);
+            pushToast(`Đã chuyển và tiếp nhận phục vụ phiếu ${updated.ticketCode}.`);
+          } catch (caught) {
+            handleReassignmentMutationError(caught, ticket, IMMEDIATE_INTAKE_ERROR_FALLBACK);
+          }
+        });
+      } finally {
+        setPendingAction(null);
+        setReassignmentPendingMode(null);
+      }
+    },
+    [
+      activeReassignmentTicket,
+      isMutationInFlight,
+      callLabel,
+      runMutation,
+      saveCallLabel,
+      localClaim,
+      tenantCode,
+      userId,
+      pushToast,
+      handleReassignmentMutationError,
+    ]
+  );
+
   useEffect(() => {
     if (!shortcutsEnabled) {
       return;
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (sessionExpired || activeNoShowConfirmTicket !== null) {
+      if (
+        sessionExpired ||
+        activeNoShowConfirmTicket !== null ||
+        activeReassignmentTicket !== null
+      ) {
         return;
       }
       const shortcut = resolveCounterShortcut(event, document.activeElement);
@@ -1106,6 +1398,7 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     shortcutsEnabled,
     sessionExpired,
     activeNoShowConfirmTicket,
+    activeReassignmentTicket,
     selectedService,
     isMutationInFlight,
     serverClockOffsetMs,
@@ -1126,16 +1419,6 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
     : services.length > 0 && !selectedService
       ? 'Dịch vụ đang chọn không còn hoạt động. Vui lòng chọn dịch vụ khác.'
       : null;
-
-  const board = snapshot?.board;
-  const waitingTickets = useMemo(
-    () => (board ? getStatusColumnTickets(board.waitingTickets, 'WAITING') : EMPTY_TICKETS),
-    [board]
-  );
-  const eligibleWaitingCount = useMemo(
-    () => waitingTickets.filter((ticket) => !isWaitingTicketLocked(ticket)).length,
-    [waitingTickets]
-  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-nt-paper" data-testid="counter-console">
@@ -1184,7 +1467,21 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
             )}
             {actionError && (
               <Alert variant="destructive" data-testid="action-error-banner">
-                <AlertDescription>{actionError}</AlertDescription>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <AlertDescription>{actionError}</AlertDescription>
+                  {actionErrorRecoveryTicket && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      data-testid="action-error-reassign-button"
+                      disabled={isMutationInFlight}
+                      onClick={() => handleOpenReassignment(actionErrorRecoveryTicket)}
+                    >
+                      Chuyển Điểm phục vụ
+                    </Button>
+                  )}
+                </div>
               </Alert>
             )}
             {!snapshot && isRefreshing ? (
@@ -1211,6 +1508,8 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
                     onServe={handleServe}
                     onComplete={handleComplete}
                     onNoShow={handleNoShow}
+                    onReassign={handleOpenReassignment}
+                    reassignmentBlocksByTicketId={reassignmentBlocksByTicketId}
                     registerCallingCard={registerCallingCard}
                     highlightedCallingTicketId={highlightedCallingTicketId}
                     selectedServingTicketId={activeSelectedServingTicketId}
@@ -1309,6 +1608,30 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
           if (ticketId && focusCallingCard(ticketId)) {
             event.preventDefault();
           }
+        }}
+      />
+      <CounterTicketReassignmentDialog
+        open={activeReassignmentTicket !== null}
+        sessionKey={reassignmentTarget?.sessionKey ?? 0}
+        ticket={activeReassignmentTicket}
+        blockedReason={activeReassignmentBlockedReason}
+        servicePoints={servicePoints}
+        evaluation={reservationEvaluation}
+        isPending={
+          activeReassignmentTicket !== null &&
+          (pendingAction?.type === 'reassign' || pendingAction?.type === 'immediate-intake') &&
+          pendingAction.ticketId === activeReassignmentTicket.id
+        }
+        pendingMode={reassignmentPendingMode}
+        errorMessage={reassignmentError}
+        reasonError={reassignmentReasonError}
+        onReasonChange={() => setReassignmentReasonError(null)}
+        onCancel={handleCancelReassignment}
+        onConfirmReassign={(payload) => {
+          void handleConfirmReassign(payload);
+        }}
+        onConfirmImmediateIntake={(payload) => {
+          void handleConfirmImmediateIntake(payload);
         }}
       />
     </div>

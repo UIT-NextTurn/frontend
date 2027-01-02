@@ -12,14 +12,21 @@ import {
   fetchCounterAppointments,
   fetchCounterReceptionPoints,
   fetchCounterRescheduleSlots,
+  immediateIntakeAppointment,
   issueDeskWalkIn,
+  reassignAppointmentServicePoint,
   rescheduleCounterAppointment,
   type CounterAppointmentsResult,
 } from './counter-intake-api';
 import { CounterIntakeScreen, type CounterIntakeScreenProps } from './counter-intake-screen';
 import type { CounterReceptionPoint } from './counter-intake.schema';
-import { CounterApiError, fetchCounterServices } from './counter-api';
-import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
+import { CounterApiError, fetchCounterServices, fetchCounterSnapshot } from './counter-api';
+import type {
+  CounterAppointment,
+  CounterService,
+  CounterSnapshot,
+  CounterTicket,
+} from './counter-snapshot.schema';
 import {
   COUNTER_RECEPTION_POINT_STORAGE_KEY,
   readRememberedReceptionPointId,
@@ -32,6 +39,7 @@ jest.mock('./counter-api', () => {
   return {
     ...actual,
     fetchCounterServices: jest.fn(),
+    fetchCounterSnapshot: jest.fn(),
   };
 });
 
@@ -44,6 +52,8 @@ jest.mock('./counter-intake-api', () => ({
   cancelCounterAppointment: jest.fn(),
   rescheduleCounterAppointment: jest.fn(),
   fetchCounterRescheduleSlots: jest.fn(),
+  reassignAppointmentServicePoint: jest.fn(),
+  immediateIntakeAppointment: jest.fn(),
 }));
 
 const mockedFetchPoints = fetchCounterReceptionPoints as jest.MockedFunction<
@@ -51,6 +61,9 @@ const mockedFetchPoints = fetchCounterReceptionPoints as jest.MockedFunction<
 >;
 const mockedFetchServices = fetchCounterServices as jest.MockedFunction<
   typeof fetchCounterServices
+>;
+const mockedFetchSnapshot = fetchCounterSnapshot as jest.MockedFunction<
+  typeof fetchCounterSnapshot
 >;
 const mockedFetchAppointments = fetchCounterAppointments as jest.MockedFunction<
   typeof fetchCounterAppointments
@@ -65,6 +78,12 @@ const mockedReschedule = rescheduleCounterAppointment as jest.MockedFunction<
 >;
 const mockedFetchSlots = fetchCounterRescheduleSlots as jest.MockedFunction<
   typeof fetchCounterRescheduleSlots
+>;
+const mockedReassign = reassignAppointmentServicePoint as jest.MockedFunction<
+  typeof reassignAppointmentServicePoint
+>;
+const mockedImmediateIntake = immediateIntakeAppointment as jest.MockedFunction<
+  typeof immediateIntakeAppointment
 >;
 
 const TODAY = toTenantWorkDate();
@@ -310,11 +329,48 @@ async function waitForRows() {
   await screen.findByTestId('appointment-row-APT-20261220-0001');
 }
 
+function makeSnapshot(overrides: Partial<CounterSnapshot> = {}): CounterSnapshot {
+  return {
+    board: {
+      workDate: TODAY,
+      serviceId: null,
+      waitingTickets: [],
+      callingTickets: [],
+      servingTickets: [],
+      completedTickets: [],
+      servicePoints: [
+        {
+          staffId: 'sp-1',
+          staffCode: 'SP-01',
+          fullName: 'Bác sĩ Lan',
+          busyServingCount: 0,
+          servedCountToday: 1,
+          available: true,
+        },
+        {
+          staffId: 'sp-2',
+          staffCode: 'SP-02',
+          fullName: 'Bác sĩ Minh',
+          busyServingCount: 1,
+          servedCountToday: 3,
+          available: false,
+        },
+      ],
+    },
+    appointments,
+    tickets: [],
+    serverTimeUtc: '2026-12-20T09:00:00Z',
+    tenantTimeZone: 'UTC',
+    ...overrides,
+  };
+}
+
 describe('CounterIntakeScreen', () => {
   beforeEach(() => {
     window.localStorage.clear();
     mockedFetchPoints.mockResolvedValue(points);
     mockedFetchServices.mockResolvedValue(services);
+    mockedFetchSnapshot.mockResolvedValue(makeSnapshot());
     mockedFetchAppointments.mockResolvedValue({
       appointments,
       tenantTimeZone: 'UTC',
@@ -334,6 +390,23 @@ describe('CounterIntakeScreen', () => {
         slotId: 'slot-1',
         slotStart: '10:00:00',
         slotEnd: '10:30:00',
+      })
+    );
+    mockedReassign.mockResolvedValue(
+      makeAppointment({
+        id: 'apt-1',
+        appointmentCode: 'APT-20261220-0001',
+        requestedProviderId: 'sp-1',
+        requestedProviderName: 'Bác sĩ Lan',
+      })
+    );
+    mockedImmediateIntake.mockResolvedValue(
+      makeTicket({
+        id: 't-imm',
+        ticketCode: 'A-099',
+        status: 'SERVING',
+        providerId: 'sp-1',
+        providerName: 'Bác sĩ Lan',
       })
     );
   });
@@ -1442,5 +1515,179 @@ describe('CounterIntakeScreen', () => {
     expect(
       within(row).queryByRole('option', { name: /10:00:00 - 10:30:00/ })
     ).not.toBeInTheDocument();
+  });
+
+  it('displays live busy and absent appointed Service Point availability on lookup and intake panels', async () => {
+    const user = userEvent.setup();
+    const appointedAppointments: CounterAppointment[] = [
+      makeAppointment({
+        id: 'apt-busy',
+        appointmentCode: 'APT-20261220-0010',
+        requestedProviderId: 'sp-2',
+        requestedProviderName: 'Bác sĩ Minh',
+      }),
+      makeAppointment({
+        id: 'apt-missing',
+        appointmentCode: 'APT-20261220-0011',
+        requestedProviderId: 'sp-9',
+        requestedProviderName: 'Phòng C302',
+      }),
+    ];
+    mockedFetchAppointments.mockResolvedValue({
+      appointments: appointedAppointments,
+      tenantTimeZone: 'UTC',
+    });
+    mockedFetchSnapshot.mockResolvedValue(makeSnapshot({ appointments: appointedAppointments }));
+
+    renderScreen();
+    await screen.findByTestId('appointment-row-APT-20261220-0010');
+
+    const busyBadge = await screen.findByTestId('appointment-provider-availability-apt-busy');
+    expect(busyBadge).toHaveAttribute('data-availability-state', 'busy');
+    expect(busyBadge).toHaveTextContent('Bác sĩ Minh: Điểm phục vụ đang bận');
+
+    const missingBadge = screen.getByTestId('appointment-provider-availability-apt-missing');
+    expect(missingBadge).toHaveAttribute('data-availability-state', 'missing');
+    expect(missingBadge).toHaveTextContent('Phòng C302: Điểm phục vụ vắng mặt');
+
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+    await user.type(screen.getByLabelText('Mã lịch hẹn hoặc mã QR lịch hẹn'), 'APT-20261220-0010');
+
+    const intakeCard = await screen.findByTestId('intake-matched-availability');
+    expect(intakeCard).toHaveAttribute('data-availability-state', 'busy');
+    expect(intakeCard).toHaveTextContent('Bác sĩ Minh: Điểm phục vụ đang bận');
+    expect(within(intakeCard).getByRole('button', { name: 'Tiếp nhận ngay' })).toBeDisabled();
+    expect(screen.getByTestId('counter-intake-screen').textContent).not.toMatch(
+      /\b(Specialist|Provider)\b/i
+    );
+  });
+
+  it('requires explicit customer consent before reassigning and forwards alternative or auto-route with reason', async () => {
+    const user = userEvent.setup();
+    const busyApt = makeAppointment({
+      id: 'apt-busy',
+      appointmentCode: 'APT-20261220-0010',
+      requestedProviderId: 'sp-2',
+      requestedProviderName: 'Bác sĩ Minh',
+    });
+    mockedFetchAppointments.mockResolvedValue({
+      appointments: [busyApt],
+      tenantTimeZone: 'UTC',
+    });
+    mockedFetchSnapshot.mockResolvedValue(makeSnapshot({ appointments: [busyApt] }));
+    mockedReassign.mockResolvedValueOnce(
+      makeAppointment({
+        ...busyApt,
+        requestedProviderId: 'sp-1',
+        requestedProviderName: 'Bác sĩ Lan',
+      })
+    );
+
+    renderScreen();
+    const row = await screen.findByTestId('appointment-row-APT-20261220-0010');
+    await user.click(within(row).getByRole('button', { name: 'Chuyển Điểm phục vụ' }));
+
+    const targetSelect = within(row).getByLabelText('Điểm phục vụ thay thế hoặc Tự động cân bằng');
+    await user.selectOptions(targetSelect, 'sp-1');
+    await user.click(within(row).getByRole('button', { name: 'Xác nhận chuyển Điểm phục vụ' }));
+
+    expect(within(row).getByTestId('row-reassign-validation-apt-busy')).toHaveTextContent(
+      'Vui lòng xác nhận khách hàng đã đồng ý trước khi chuyển Điểm phục vụ.'
+    );
+    expect(mockedReassign).not.toHaveBeenCalled();
+
+    await user.click(within(row).getByLabelText('Khách hàng đã đồng ý chuyển Điểm phục vụ'));
+    await user.type(
+      within(row).getByLabelText('Lý do chuyển Điểm phục vụ (không bắt buộc)'),
+      'Khách đồng ý chuyển sang bác sĩ Lan'
+    );
+    await user.click(within(row).getByRole('button', { name: 'Xác nhận chuyển Điểm phục vụ' }));
+
+    await waitFor(() => {
+      expect(mockedReassign).toHaveBeenCalledWith('apt-busy', {
+        providerId: 'sp-1',
+        reason: 'Khách đồng ý chuyển sang bác sĩ Lan',
+      });
+    });
+    expect(await screen.findByTestId('intake-reassignment-notice')).toHaveTextContent(
+      'APT-20261220-0010'
+    );
+  });
+
+  it('supports atomic Immediate Intake into SERVING when appointed Service Point is idle', async () => {
+    const user = userEvent.setup();
+    const idleApt = makeAppointment({
+      id: 'apt-idle',
+      appointmentCode: 'APT-20261220-0020',
+      requestedProviderId: 'sp-1',
+      requestedProviderName: 'Bác sĩ Lan',
+    });
+    mockedFetchAppointments.mockResolvedValue({
+      appointments: [idleApt],
+      tenantTimeZone: 'UTC',
+    });
+    mockedFetchSnapshot.mockResolvedValue(makeSnapshot({ appointments: [idleApt] }));
+
+    renderScreen();
+    await screen.findByTestId('appointment-row-APT-20261220-0020');
+    await user.selectOptions(screen.getByLabelText('Điểm tiếp đón'), 'rp-1');
+
+    const row = screen.getByTestId('appointment-row-APT-20261220-0020');
+    const immediateButton = within(row).getByRole('button', { name: 'Tiếp nhận ngay' });
+    await waitFor(() => {
+      expect(immediateButton).not.toHaveAttribute('aria-disabled', 'true');
+    });
+    await user.click(immediateButton);
+
+    await waitFor(() => {
+      expect(mockedImmediateIntake).toHaveBeenCalledWith({
+        appointmentId: 'apt-idle',
+        providerId: 'sp-1',
+      });
+    });
+    const issued = await screen.findByTestId('intake-issued-ticket');
+    expect(issued).toHaveTextContent('Đã tiếp nhận ngay vào phục vụ');
+    expect(issued).toHaveTextContent('A-099');
+    expect(issued).toHaveTextContent('Đang phục vụ');
+  });
+
+  it('handles concurrent conflict on reassignment with banner and snapshot refresh without wiping form state', async () => {
+    const user = userEvent.setup();
+    const busyApt = makeAppointment({
+      id: 'apt-conflict',
+      appointmentCode: 'APT-20261220-0030',
+      requestedProviderId: 'sp-2',
+      requestedProviderName: 'Bác sĩ Minh',
+    });
+    mockedFetchAppointments.mockResolvedValue({
+      appointments: [busyApt],
+      tenantTimeZone: 'UTC',
+    });
+    mockedFetchSnapshot.mockResolvedValue(makeSnapshot({ appointments: [busyApt] }));
+    mockedReassign.mockRejectedValueOnce(
+      makeApiError(409, 'QUEUE_CONFLICT', 'Điểm phục vụ vừa được gán cho khách khác.')
+    );
+
+    renderScreen();
+    const row = await screen.findByTestId('appointment-row-APT-20261220-0030');
+    await user.click(within(row).getByRole('button', { name: 'Chuyển Điểm phục vụ' }));
+
+    const targetSelect = within(row).getByLabelText('Điểm phục vụ thay thế hoặc Tự động cân bằng');
+    const consentBox = within(row).getByLabelText('Khách hàng đã đồng ý chuyển Điểm phục vụ');
+    const reasonInput = within(row).getByLabelText('Lý do chuyển Điểm phục vụ (không bắt buộc)');
+
+    await user.selectOptions(targetSelect, '__auto__');
+    await user.click(consentBox);
+    await user.type(reasonInput, 'Khách vội');
+    await user.click(within(row).getByRole('button', { name: 'Xác nhận chuyển Điểm phục vụ' }));
+
+    const banner = await screen.findByTestId('intake-conflict-banner');
+    expect(banner).toHaveTextContent('Điểm phục vụ vừa được gán cho khách khác.');
+    await waitFor(() => {
+      expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+    expect(targetSelect).toHaveValue('__auto__');
+    expect(consentBox).toBeChecked();
+    expect(reasonInput).toHaveValue('Khách vội');
   });
 });

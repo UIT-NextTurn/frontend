@@ -2,19 +2,25 @@ import type { CounterReceptionPoint } from './counter-intake.schema';
 import {
   buildDeskAppointmentPayload,
   buildTicketRecoveryHref,
+  canImmediateIntakeAppointment,
   filterCounterAppointments,
   filterTodayCounterAppointments,
+  findMatchingAppointmentByInput,
+  isCounterConcurrencyConflict,
   isLikelyAppointmentQrToken,
+  listEligibleReassignmentServicePoints,
   normalizeAppointmentStatusFilter,
   readCounterIntakeError,
   readIntakeErrorMetaString,
   resolveActiveReceptionPoint,
+  resolveAppointedServicePointAvailability,
   resolveAppointmentCheckInBlockReason,
   resolveLateCheckInServiceId,
   resolveWalkInServiceId,
   selectActiveReceptionPoints,
 } from './counter-intake-view';
-import type { CounterAppointment } from './counter-snapshot.schema';
+import type { CounterReservationEvaluation } from './counter-appointment-reservation';
+import type { CounterAppointment, CounterServicePointLoad } from './counter-snapshot.schema';
 
 function makePoint(overrides: Partial<CounterReceptionPoint> = {}): CounterReceptionPoint {
   return {
@@ -266,5 +272,208 @@ describe('counter-intake-view', () => {
       '/pk-alpha/tickets/recover?customerPhone=0901234567'
     );
     expect(buildTicketRecoveryHref('pk-alpha', {})).toBe('/pk-alpha/tickets/recover');
+  });
+
+  it('evaluates live availability of an appointed Service Point and ignores its own reservation lock', () => {
+    const emptyEval: CounterReservationEvaluation = {
+      todayWorkDate: '2026-12-20',
+      reservationsByProviderId: {},
+      commitmentsByProviderId: {},
+    };
+    const idleSp: CounterServicePointLoad = {
+      staffId: 'sp-1',
+      staffCode: 'SP-01',
+      fullName: 'Bác sĩ Lan',
+      busyServingCount: 0,
+      servedCountToday: 2,
+      available: true,
+    };
+    const busySp: CounterServicePointLoad = {
+      staffId: 'sp-2',
+      staffCode: 'SP-02',
+      fullName: 'Bác sĩ Minh',
+      busyServingCount: 1,
+      servedCountToday: 4,
+      available: false,
+    };
+    const unappointed = makeAppointment({ requestedProviderId: null });
+    const appointedIdle = makeAppointment({
+      id: 'apt-idle',
+      requestedProviderId: 'sp-1',
+      requestedProviderName: 'Bác sĩ Lan',
+    });
+    const appointedBusy = makeAppointment({
+      id: 'apt-busy',
+      requestedProviderId: 'sp-2',
+      requestedProviderName: 'Bác sĩ Minh',
+    });
+    const appointedMissing = makeAppointment({
+      id: 'apt-miss',
+      requestedProviderId: 'sp-9',
+      requestedProviderName: 'Phòng C302',
+    });
+
+    expect(
+      resolveAppointedServicePointAvailability(unappointed, [idleSp], emptyEval, true).state
+    ).toBe('none');
+    expect(
+      resolveAppointedServicePointAvailability(appointedIdle, [idleSp], emptyEval, false).state
+    ).toBe('unknown');
+
+    const ownReservationEval: CounterReservationEvaluation = {
+      ...emptyEval,
+      reservationsByProviderId: {
+        'sp-1': {
+          appointmentId: 'apt-idle',
+          providerId: 'sp-1',
+          slotStartMs: 1000,
+          slotStartLabel: '09:00',
+          windowStartMs: 0,
+          windowEndMs: 2000,
+        },
+      },
+    };
+    const availIdle = resolveAppointedServicePointAvailability(
+      appointedIdle,
+      [idleSp],
+      ownReservationEval,
+      true
+    );
+    expect(availIdle.state).toBe('available');
+    expect(availIdle.isAvailable).toBe(true);
+    expect(availIdle.needsReassignment).toBe(false);
+
+    const otherReservationEval: CounterReservationEvaluation = {
+      ...emptyEval,
+      reservationsByProviderId: {
+        'sp-1': {
+          appointmentId: 'apt-other',
+          providerId: 'sp-1',
+          slotStartMs: 1000,
+          slotStartLabel: '09:15',
+          windowStartMs: 0,
+          windowEndMs: 2000,
+        },
+      },
+    };
+    const availReserved = resolveAppointedServicePointAvailability(
+      appointedIdle,
+      [idleSp],
+      otherReservationEval,
+      true
+    );
+    expect(availReserved.state).toBe('reserved');
+    expect(availReserved.needsReassignment).toBe(true);
+    expect(availReserved.reservationSlotLabel).toBe('09:15');
+
+    const availBusy = resolveAppointedServicePointAvailability(
+      appointedBusy,
+      [busySp],
+      emptyEval,
+      true
+    );
+    expect(availBusy.state).toBe('busy');
+    expect(availBusy.isAvailable).toBe(false);
+    expect(availBusy.needsReassignment).toBe(true);
+
+    const availMissing = resolveAppointedServicePointAvailability(
+      appointedMissing,
+      [idleSp, busySp],
+      emptyEval,
+      true
+    );
+    expect(availMissing.state).toBe('missing');
+    expect(availMissing.isAvailable).toBe(false);
+    expect(availMissing.needsReassignment).toBe(true);
+  });
+
+  it('lists eligible reassignment Service Points and checks Immediate Intake eligibility', () => {
+    const emptyEval: CounterReservationEvaluation = {
+      todayWorkDate: '2026-12-20',
+      reservationsByProviderId: {},
+      commitmentsByProviderId: {},
+    };
+    const sp1: CounterServicePointLoad = {
+      staffId: 'sp-1',
+      staffCode: 'SP-01',
+      fullName: 'Bác sĩ Lan',
+      busyServingCount: 0,
+      servedCountToday: 1,
+      available: true,
+    };
+    const sp2: CounterServicePointLoad = {
+      staffId: 'sp-2',
+      staffCode: 'SP-02',
+      fullName: 'Bác sĩ Minh',
+      busyServingCount: 0,
+      servedCountToday: 2,
+      available: true,
+    };
+    const eligible = listEligibleReassignmentServicePoints([sp1, sp2], emptyEval, 'sp-1');
+    expect(eligible.map((item) => item.providerId)).toEqual(['sp-2']);
+
+    const point = makePoint();
+    const appointed = makeAppointment({ requestedProviderId: 'sp-1' });
+    const availOk = resolveAppointedServicePointAvailability(appointed, [sp1], emptyEval, true);
+    const availMissing = resolveAppointedServicePointAvailability(
+      appointed,
+      [sp2],
+      emptyEval,
+      true
+    );
+
+    expect(canImmediateIntakeAppointment(appointed, availOk, eligible, point)).toEqual({
+      eligible: true,
+      reason: null,
+      targetMode: 'appointed',
+    });
+    expect(canImmediateIntakeAppointment(appointed, availMissing, eligible, point).eligible).toBe(
+      false
+    );
+    expect(
+      canImmediateIntakeAppointment(
+        makeAppointment({ requestedProviderId: null }),
+        resolveAppointedServicePointAvailability(
+          makeAppointment({ requestedProviderId: null }),
+          [sp2],
+          emptyEval,
+          true
+        ),
+        eligible,
+        point
+      )
+    ).toEqual({
+      eligible: true,
+      reason: null,
+      targetMode: 'pool',
+    });
+    expect(
+      canImmediateIntakeAppointment(
+        makeAppointment({ requestedProviderId: null }),
+        resolveAppointedServicePointAvailability(
+          makeAppointment({ requestedProviderId: null }),
+          [],
+          emptyEval,
+          true
+        ),
+        [],
+        point
+      ).eligible
+    ).toBe(false);
+  });
+
+  it('matches typed Appointment input and identifies concurrency conflicts', () => {
+    const apt = makeAppointment({ id: 'apt-9', appointmentCode: 'APT-20261220-0009' });
+    expect(findMatchingAppointmentByInput('apt-20261220-0009', [apt])).toBe(apt);
+    expect(findMatchingAppointmentByInput('apt-9', [apt])).toBe(apt);
+    expect(findMatchingAppointmentByInput('   ', [apt])).toBeNull();
+    expect(findMatchingAppointmentByInput('MISSING', [apt])).toBeNull();
+
+    expect(isCounterConcurrencyConflict({ status: 409 })).toBe(true);
+    expect(isCounterConcurrencyConflict({ status: 400, errorCode: 'PROVIDER_UNAVAILABLE' })).toBe(
+      true
+    );
+    expect(isCounterConcurrencyConflict({ status: 400, errorCode: 'SYS_002' })).toBe(false);
+    expect(isCounterConcurrencyConflict(null)).toBe(false);
   });
 });

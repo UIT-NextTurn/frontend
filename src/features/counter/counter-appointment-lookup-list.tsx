@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, RefreshCw } from 'lucide-react';
+import { CalendarCheck, RefreshCw, Zap, ArrowRightLeft } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -22,20 +22,27 @@ import {
   fetchCounterRescheduleSlots,
   rescheduleCounterAppointment,
 } from './counter-intake-api';
+import type { CounterReservationEvaluation } from './counter-appointment-reservation';
+import { CounterAppointmentReassignmentPanel } from './counter-appointment-reassignment-panel';
+import { IMMEDIATE_INTAKE_COPY, REASSIGNMENT_COPY } from './counter-intake-copy';
 import {
   COUNTER_APPOINTMENT_STATUSES,
   COUNTER_APPOINTMENT_STATUS_LABELS,
   type CounterReceptionPoint,
 } from './counter-intake.schema';
 import {
+  canImmediateIntakeAppointment,
   filterCounterAppointments,
   filterTodayCounterAppointments,
+  listEligibleReassignmentServicePoints,
   normalizeAppointmentStatusFilter,
+  resolveAppointedServicePointAvailability,
   resolveAppointmentCheckInBlockReason,
 } from './counter-intake-view';
 import { resolveCounterErrorMessage } from './counter-queue-view';
 import { CounterApiError } from './counter-request';
-import type { CounterAppointment } from './counter-snapshot.schema';
+import type { CounterAppointment, CounterServicePointLoad } from './counter-snapshot.schema';
+import type { ReassignAppointmentProviderRequest } from './counter-transition.schema';
 
 const counterAppointmentLookupQueryKeys = {
   allRescheduleSlots: (tenantSlug: string) =>
@@ -45,10 +52,18 @@ const counterAppointmentLookupQueryKeys = {
 };
 
 const EMPTY_SLOTS: TimeSlot[] = [];
+const EMPTY_SERVICE_POINTS: CounterServicePointLoad[] = [];
+const EMPTY_RESERVATION_EVALUATION: CounterReservationEvaluation = {
+  todayWorkDate: '',
+  reservationsByProviderId: {},
+  commitmentsByProviderId: {},
+};
+
+export type ReassignAppointmentOutcome = { ok: true } | { ok: false; error: string };
 
 interface RowActionState {
   appointmentId: string;
-  kind: 'cancel' | 'reschedule';
+  kind: 'cancel' | 'reschedule' | 'reassign';
 }
 
 interface RowFeedbackState {
@@ -59,6 +74,8 @@ interface RowFeedbackState {
 
 const MANAGE_APPOINTMENT_BLOCK_REASON =
   'Chỉ lịch hẹn đã xác nhận mới có thể hủy hoặc đổi khung giờ.';
+const REASSIGN_APPOINTMENT_BLOCK_REASON =
+  'Chỉ lịch hẹn đã xác nhận mới có thể chuyển Điểm phục vụ.';
 
 export interface CounterAppointmentLookupListProps {
   tenantSlug: string;
@@ -68,8 +85,17 @@ export interface CounterAppointmentLookupListProps {
   appointmentsError: string | null;
   selectedPoint: CounterReceptionPoint | null;
   isSubmittingAppointment: boolean;
+  servicePoints?: CounterServicePointLoad[];
+  reservationEvaluation?: CounterReservationEvaluation;
+  snapshotLoaded?: boolean;
+  isImmediateIntakeBusy?: boolean;
   onRefreshAppointments: () => void;
   onRowCheckIn: (appointment: CounterAppointment) => void;
+  onImmediateIntake?: (appointment: CounterAppointment) => void;
+  onReassignAppointment?: (
+    appointment: CounterAppointment,
+    input: ReassignAppointmentProviderRequest
+  ) => Promise<ReassignAppointmentOutcome>;
   onAppointmentUpdated: (appointment: CounterAppointment) => void;
 }
 
@@ -85,8 +111,14 @@ export function CounterAppointmentLookupList({
   appointmentsError,
   selectedPoint,
   isSubmittingAppointment,
+  servicePoints = EMPTY_SERVICE_POINTS,
+  reservationEvaluation = EMPTY_RESERVATION_EVALUATION,
+  snapshotLoaded = false,
+  isImmediateIntakeBusy = false,
   onRefreshAppointments,
   onRowCheckIn,
+  onImmediateIntake,
+  onReassignAppointment,
   onAppointmentUpdated,
 }: CounterAppointmentLookupListProps) {
   const [urlQuery, setUrlQuery] = useQueryState(
@@ -105,6 +137,7 @@ export function CounterAppointmentLookupList({
   const [rowFeedback, setRowFeedback] = useState<RowFeedbackState | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState('');
   const [rescheduleValidationError, setRescheduleValidationError] = useState<string | null>(null);
+  const [reassignError, setReassignError] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -175,6 +208,7 @@ export function CounterAppointmentLookupList({
       queryKey: counterAppointmentLookupQueryKeys.allRescheduleSlots(tenantSlug),
     });
     setRescheduleValidationError(null);
+    setReassignError(null);
     setActiveRowAction(null);
   };
 
@@ -183,9 +217,47 @@ export function CounterAppointmentLookupList({
       queryKey: counterAppointmentLookupQueryKeys.allRescheduleSlots(tenantSlug),
     });
     setRescheduleValidationError(null);
+    setReassignError(null);
     setActiveRowAction({ appointmentId: appointment.id, kind: 'cancel' });
     setCancelReason('');
     setRowFeedback(null);
+  };
+
+  const openReassign = (appointment: CounterAppointment) => {
+    void queryClient.cancelQueries({
+      queryKey: counterAppointmentLookupQueryKeys.allRescheduleSlots(tenantSlug),
+    });
+    setRescheduleValidationError(null);
+    setReassignError(null);
+    setActiveRowAction({ appointmentId: appointment.id, kind: 'reassign' });
+    setRowFeedback(null);
+  };
+
+  const handleConfirmReassign = async (
+    appointment: CounterAppointment,
+    input: ReassignAppointmentProviderRequest
+  ) => {
+    if (!onReassignAppointment) {
+      return;
+    }
+    setRowBusyId(appointment.id);
+    setReassignError(null);
+    setRowFeedback(null);
+    try {
+      const outcome = await onReassignAppointment(appointment, input);
+      if (outcome.ok) {
+        closeRowAction();
+        setRowFeedback({
+          appointmentId: appointment.id,
+          kind: 'success',
+          message: `Đã chuyển Điểm phục vụ cho lịch hẹn ${appointment.appointmentCode}.`,
+        });
+      } else {
+        setReassignError(outcome.error);
+      }
+    } finally {
+      setRowBusyId(null);
+    }
   };
 
   const openReschedule = (appointment: CounterAppointment) => {
@@ -387,8 +459,33 @@ export function CounterAppointmentLookupList({
           const canManage = appointment.status === 'CONFIRMED';
           const manageBlocked = !canManage;
           const manageUnavailable = manageBlocked || rowBusyId !== null;
+          const availability = resolveAppointedServicePointAvailability(
+            appointment,
+            servicePoints,
+            reservationEvaluation,
+            snapshotLoaded
+          );
+          const eligibleAlternatives = listEligibleReassignmentServicePoints(
+            servicePoints,
+            reservationEvaluation,
+            availability.providerId
+          );
+          const immediateEligibility = canImmediateIntakeAppointment(
+            appointment,
+            availability,
+            eligibleAlternatives,
+            selectedPoint
+          );
+          const immediateUnavailable =
+            !immediateEligibility.eligible || isImmediateIntakeBusy || isSubmittingAppointment;
           const rowAction =
             activeRowAction?.appointmentId === appointment.id ? activeRowAction : null;
+          const availabilityBadgeClass =
+            availability.state === 'available'
+              ? 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink'
+              : availability.state === 'none' || availability.state === 'unknown'
+                ? 'border-nt-rule bg-nt-surface text-nt-ink-muted'
+                : 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink';
           return (
             <li
               key={appointment.id}
@@ -404,6 +501,20 @@ export function CounterAppointmentLookupList({
                     <span className="rounded-nt-control border border-nt-rule bg-nt-surface px-2 py-0.5 text-xs font-semibold text-nt-ink-muted">
                       {COUNTER_APPOINTMENT_STATUS_LABELS[appointment.status]}
                     </span>
+                    {availability.providerId ? (
+                      <span
+                        data-testid={`appointment-provider-availability-${appointment.id}`}
+                        data-availability-state={availability.state}
+                        className={cn(
+                          'rounded-nt-control border px-2 py-0.5 text-xs font-semibold',
+                          availabilityBadgeClass
+                        )}
+                      >
+                        {availability.providerName
+                          ? `${availability.providerName}: ${availability.label}`
+                          : availability.label}
+                      </span>
+                    ) : null}
                   </div>
                   <p className="mt-1 text-sm font-medium text-nt-ink">
                     {appointment.customerName ?? 'Khách chưa có tên'}
@@ -438,6 +549,57 @@ export function CounterAppointmentLookupList({
                       <span>Check-in nhanh</span>
                     </Button>
                   </Tooltip>
+                  {onImmediateIntake ? (
+                    <Tooltip
+                      content={immediateEligibility.reason}
+                      disabled={immediateEligibility.eligible}
+                      testId={`appointment-immediate-tooltip-${appointment.id}`}
+                    >
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-disabled={immediateUnavailable ? 'true' : undefined}
+                        onClick={(event) => {
+                          if (immediateUnavailable) {
+                            event.preventDefault();
+                            return;
+                          }
+                          onImmediateIntake(appointment);
+                        }}
+                        className="gap-1.5 bg-nt-surface text-xs"
+                      >
+                        <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{IMMEDIATE_INTAKE_COPY.triggerLabel}</span>
+                      </Button>
+                    </Tooltip>
+                  ) : null}
+                  {onReassignAppointment ? (
+                    <Tooltip
+                      content={REASSIGN_APPOINTMENT_BLOCK_REASON}
+                      disabled={!manageBlocked}
+                      testId={`appointment-reassign-tooltip-${appointment.id}`}
+                    >
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-expanded={rowAction?.kind === 'reassign'}
+                        aria-disabled={manageUnavailable ? 'true' : undefined}
+                        onClick={(event) => {
+                          if (manageUnavailable) {
+                            event.preventDefault();
+                            return;
+                          }
+                          openReassign(appointment);
+                        }}
+                        className="gap-1.5 bg-nt-surface text-xs"
+                      >
+                        <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{REASSIGNMENT_COPY.triggerLabel}</span>
+                      </Button>
+                    </Tooltip>
+                  ) : null}
                   <Tooltip
                     content={MANAGE_APPOINTMENT_BLOCK_REASON}
                     disabled={!manageBlocked}
@@ -486,6 +648,19 @@ export function CounterAppointmentLookupList({
                   </Tooltip>
                 </div>
               </div>
+
+              {rowAction?.kind === 'reassign' ? (
+                <CounterAppointmentReassignmentPanel
+                  appointment={appointment}
+                  availability={availability}
+                  eligibleServicePoints={eligibleAlternatives}
+                  isSubmitting={rowBusyId === appointment.id}
+                  errorMessage={reassignError}
+                  idPrefix="row-reassign"
+                  onConfirm={(input) => handleConfirmReassign(appointment, input)}
+                  onCancel={closeRowAction}
+                />
+              ) : null}
 
               {rowAction?.kind === 'cancel' ? (
                 <div
