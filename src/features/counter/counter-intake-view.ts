@@ -291,14 +291,12 @@ export interface AppointedServicePointAvailability {
   reservationSlotLabel: string | null;
 }
 
-const EMPTY_CONFLICT_ERROR_CODES = new Set([
-  'QUEUE_CONFLICT',
-  'VERSION_CONFLICT',
-  'TICKET_CONFLICT',
-  'APPT_CONFLICT',
-  'PROVIDER_UNAVAILABLE',
-  'SERVICE_POINT_UNAVAILABLE',
-  'TICKET_015',
+const CONCURRENCY_CONFLICT_ERROR_CODES = new Set([
+  'QUEUE_009',
+  'QUEUE_010',
+  'QUEUE_012',
+  'QUEUE_013',
+  'QUEUE_014',
 ]);
 
 /**
@@ -464,7 +462,8 @@ export function canImmediateIntakeAppointment(
   appointment: CounterAppointment,
   availability: AppointedServicePointAvailability,
   eligiblePoolServicePoints: ServicePointDockItem[],
-  selectedPoint: CounterReceptionPoint | null
+  selectedPoint: CounterReceptionPoint | null,
+  snapshotLoaded = true
 ): ImmediateIntakeEligibility {
   const checkInBlock = resolveAppointmentCheckInBlockReason(appointment, selectedPoint);
   if (checkInBlock) {
@@ -472,12 +471,27 @@ export function canImmediateIntakeAppointment(
   }
 
   if (appointment.requestedProviderId?.trim()) {
+    if (!snapshotLoaded || availability.state === 'unknown') {
+      return {
+        eligible: false,
+        reason: IMMEDIATE_INTAKE_COPY.loadingReason,
+        targetMode: null,
+      };
+    }
     if (availability.isAvailable) {
       return { eligible: true, reason: null, targetMode: 'appointed' };
     }
     return {
       eligible: false,
       reason: IMMEDIATE_INTAKE_COPY.appointedUnavailableReason,
+      targetMode: null,
+    };
+  }
+
+  if (!snapshotLoaded) {
+    return {
+      eligible: false,
+      reason: IMMEDIATE_INTAKE_COPY.loadingReason,
       targetMode: null,
     };
   }
@@ -515,16 +529,15 @@ export function findMatchingAppointmentByInput(
 }
 
 /**
- * Detects concurrent state conflicts from reassignment or Immediate Intake API
- * responses so the UI can show a localized banner and refresh the snapshot
- * without wiping Counter Staff form context.
+ * Detects concurrent Service Point or ticket-version conflicts from
+ * reassignment or Immediate Intake API responses so the UI can show a
+ * localized banner and refresh the snapshot without wiping Counter Staff form
+ * context. Domain 409s such as `QUEUE_006` are excluded so callers handle them
+ * through their dedicated rule-error panels.
  */
 export function isCounterConcurrencyConflict(info: CounterIntakeErrorInfo | null): boolean {
   if (!info) {
     return false;
   }
-  if (info.status === 409) {
-    return true;
-  }
-  return info.errorCode !== undefined && EMPTY_CONFLICT_ERROR_CODES.has(info.errorCode);
+  return info.errorCode !== undefined && CONCURRENCY_CONFLICT_ERROR_CODES.has(info.errorCode);
 }

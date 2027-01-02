@@ -3441,7 +3441,7 @@ describe('CounterConsole', () => {
       );
       await user.click(
         within(dialog).getByRole('checkbox', {
-          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ phụ trách',
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
         })
       );
 
@@ -3563,7 +3563,7 @@ describe('CounterConsole', () => {
       await user.click(within(dialog).getByRole('radio', { name: /Tự động cân bằng/i }));
       await user.click(
         within(dialog).getByRole('checkbox', {
-          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ phụ trách',
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
         })
       );
       expect(screen.getByTestId('confirm-immediate-intake-button')).toBeDisabled();
@@ -3702,7 +3702,7 @@ describe('CounterConsole', () => {
       );
       await user.click(
         within(dialog).getByRole('checkbox', {
-          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ phụ trách',
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
         })
       );
       await user.click(screen.getByTestId('confirm-immediate-intake-button'));
@@ -3792,7 +3792,7 @@ describe('CounterConsole', () => {
       await user.type(within(dialog).getByLabelText(/Lý do chuyển Điểm phục vụ/i), 'Ghi chú');
       await user.click(
         within(dialog).getByRole('checkbox', {
-          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ phụ trách',
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
         })
       );
 
@@ -3862,7 +3862,7 @@ describe('CounterConsole', () => {
       await user.click(within(dialog).getByRole('radio', { name: /Tự động cân bằng/i }));
       await user.click(
         within(dialog).getByRole('checkbox', {
-          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ phụ trách',
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
         })
       );
 

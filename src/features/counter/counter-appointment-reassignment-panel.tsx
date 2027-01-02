@@ -50,13 +50,26 @@ export function CounterAppointmentReassignmentPanel({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const targetSelectId = `${idPrefix}-target-${appointment.id}`;
+  const targetErrorId = `${idPrefix}-target-error-${appointment.id}`;
   const consentCheckboxId = `${idPrefix}-consent-${appointment.id}`;
   const reasonTextareaId = `${idPrefix}-reason-${appointment.id}`;
+
+  const isTargetValid =
+    !selectedTarget ||
+    selectedTarget === AUTO_ROUTE_SENTINEL ||
+    eligibleServicePoints.some((item) => item.providerId === selectedTarget);
+  const isStaleTarget = Boolean(selectedTarget) && !isTargetValid;
 
   const handleSubmit = async () => {
     const target = selectedTarget.trim();
     if (!target) {
       setValidationError(REASSIGNMENT_COPY.selectionRequiredError);
+      return;
+    }
+    if (isStaleTarget) {
+      setValidationError(
+        'Điểm phục vụ đã chọn hiện không còn khả dụng. Vui lòng chọn Điểm phục vụ khác hoặc Tự động cân bằng.'
+      );
       return;
     }
     if (!customerConsented) {
@@ -111,6 +124,8 @@ export function CounterAppointmentReassignmentPanel({
         <Select
           id={targetSelectId}
           aria-label={REASSIGNMENT_COPY.targetLabel}
+          aria-invalid={isStaleTarget ? 'true' : undefined}
+          aria-describedby={isStaleTarget ? targetErrorId : undefined}
           value={selectedTarget}
           onChange={(event) => {
             setSelectedTarget(event.target.value);
@@ -123,6 +138,11 @@ export function CounterAppointmentReassignmentPanel({
         >
           <option value="">{REASSIGNMENT_COPY.targetPlaceholder}</option>
           <option value={AUTO_ROUTE_SENTINEL}>{REASSIGNMENT_COPY.autoRouteOption}</option>
+          {isStaleTarget ? (
+            <option value={selectedTarget} disabled>
+              Lựa chọn trước đó (không còn khả dụng)
+            </option>
+          ) : null}
           {eligibleServicePoints.map((item) =>
             item.providerId ? (
               <option key={item.providerId} value={item.providerId}>
@@ -131,6 +151,17 @@ export function CounterAppointmentReassignmentPanel({
             ) : null
           )}
         </Select>
+        {isStaleTarget ? (
+          <p
+            id={targetErrorId}
+            role="alert"
+            data-testid={`${idPrefix}-target-stale-${appointment.id}`}
+            className="text-xs font-medium text-nt-crimson-ink"
+          >
+            Điểm phục vụ đã chọn hiện không còn khả dụng. Vui lòng chọn Điểm phục vụ khác hoặc Tự
+            động cân bằng.
+          </p>
+        ) : null}
         {eligibleServicePoints.length === 0 ? (
           <p className="text-xs text-nt-ink-muted">{REASSIGNMENT_COPY.noAlternativesHint}</p>
         ) : null}
@@ -193,7 +224,7 @@ export function CounterAppointmentReassignmentPanel({
         <Button
           type="button"
           size="sm"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isStaleTarget}
           onClick={() => void handleSubmit()}
           className="gap-1.5 text-xs"
         >

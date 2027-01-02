@@ -25,6 +25,11 @@ describe('counter-intake-errors', () => {
     ['CHECKIN_003', 400, 'tạm ngưng'],
     ['CHECKIN_005', 400, 'hết hạn'],
     ['QUEUE_006', 409, 'đã có phiếu thứ tự đang hoạt động trong hàng đợi'],
+    ['QUEUE_009', 409, 'đang bận'],
+    ['QUEUE_010', 409, 'không khả dụng'],
+    ['QUEUE_012', 409, 'đã được thay đổi'],
+    ['QUEUE_013', 409, 'Không thể tự ý thay đổi'],
+    ['QUEUE_014', 409, 'hiện không khả dụng'],
     ['TICKET_001', 404, 'Không tìm thấy phiếu thứ tự trong hàng đợi hiện tại'],
     ['TICKET_002', 400, 'Trạng thái phiếu thứ tự đã thay đổi'],
     ['TICKET_010', 400, 'tạm ngưng tiếp nhận'],
@@ -151,6 +156,11 @@ describe('counter-intake-errors', () => {
       ['APPT_017', 400, 'Điểm phục vụ'],
       ['CAL_013', 404, 'không còn khả dụng'],
       ['CAL_014', 409, 'chọn khung giờ trống khác'],
+      ['QUEUE_009', 409, 'đang bận'],
+      ['QUEUE_010', 409, 'không khả dụng'],
+      ['QUEUE_012', 409, 'đã được thay đổi'],
+      ['QUEUE_013', 409, 'Không thể tự ý thay đổi'],
+      ['QUEUE_014', 409, 'hiện không khả dụng'],
     ] as const)(
       'maps %s to Counter Staff-appropriate Vietnamese copy without leaking Customer copy or raw codes',
       (errorCode, upstreamStatus, expectedFragment) => {

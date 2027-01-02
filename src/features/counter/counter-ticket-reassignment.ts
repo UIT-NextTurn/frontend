@@ -85,6 +85,12 @@ export function evaluateTicketReassignmentBlock(
   }
 
   const servicePoint = servicePoints.find((candidate) => candidate.staffId?.trim() === providerId);
+  if (!servicePoint && servicePoints.length > 0) {
+    return {
+      isBlocked: true,
+      reason: 'Không tìm thấy Điểm phục vụ đặt hẹn trong ca trực hiện tại.',
+    };
+  }
   if (servicePoint && servicePoint.available !== true) {
     return {
       isBlocked: true,

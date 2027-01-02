@@ -201,7 +201,7 @@ export function CounterAppointmentIntakePanel({
     reset({ appointmentInput });
   }, [selectedPointId, appointmentInput, reset]);
 
-  const busy = isSubmitting || isFormSubmitting || isImmediateIntakeBusy;
+  const busy = isSubmitting || isFormSubmitting || isImmediateIntakeBusy || isReassigning;
   const isReassignOpen = matchedAppointment !== null && reassignOpenForId === matchedAppointment.id;
   const matchedBadgeClass =
     matchedAvailability?.state === 'available'
@@ -218,7 +218,7 @@ export function CounterAppointmentIntakePanel({
     const outcome = await onReassignAppointment(matchedAppointment, input);
     if (outcome.ok) {
       setReassignOpenForId(null);
-    } else {
+    } else if (outcome.error) {
       setReassignError(outcome.error);
     }
   };

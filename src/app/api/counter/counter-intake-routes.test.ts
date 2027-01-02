@@ -1838,6 +1838,44 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
       expect(JSON.parse(String(init?.body))).toEqual({ qrToken: 'qr-1', autoRoute: true });
     });
 
+    it('resolves receptionQrToken from receptionPointId and retries once on CHECKIN_005', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr({ qrToken: 'qr-token-1' })))
+        .mockResolvedValueOnce(backendError('CHECKIN_005', 'Expired QR token', 400))
+        .mockResolvedValueOnce(backendOk(makeQr({ qrToken: 'qr-token-2' })))
+        .mockResolvedValueOnce(
+          backendOk({ ...ticket, status: 'SERVING', receptionPointId: 'rp-1' })
+        );
+
+      const response = await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          appointmentId: 'apt-1',
+          receptionPointId: 'rp-1',
+          providerId: 'sp-1',
+        })
+      );
+
+      expect(response.status).toBe(201);
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
+      expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+        `${BACKEND_ORIGIN}/api/v1/check-in/reception-points/rp-1/qr`
+      );
+      expect(JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body))).toEqual({
+        appointmentId: 'apt-1',
+        providerId: 'sp-1',
+        receptionQrToken: 'qr-token-1',
+      });
+      expect(fetchSpy.mock.calls[2]?.[0]).toBe(
+        `${BACKEND_ORIGIN}/api/v1/check-in/reception-points/rp-1/qr`
+      );
+      expect(JSON.parse(String(fetchSpy.mock.calls[3]?.[1]?.body))).toEqual({
+        appointmentId: 'apt-1',
+        providerId: 'sp-1',
+        receptionQrToken: 'qr-token-2',
+      });
+    });
+
     it('requires appointmentId or qrToken before upstream', async () => {
       const fetchSpy = jest.spyOn(global, 'fetch');
 

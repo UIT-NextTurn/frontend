@@ -59,7 +59,7 @@ const EMPTY_RESERVATION_EVALUATION: CounterReservationEvaluation = {
   commitmentsByProviderId: {},
 };
 
-export type ReassignAppointmentOutcome = { ok: true } | { ok: false; error: string };
+export type ReassignAppointmentOutcome = { ok: true } | { ok: false; error: string | null };
 
 interface RowActionState {
   appointmentId: string;
@@ -86,9 +86,11 @@ export interface CounterAppointmentLookupListProps {
   selectedPoint: CounterReceptionPoint | null;
   isSubmittingAppointment: boolean;
   servicePoints?: CounterServicePointLoad[];
+  servicePointsByServiceId?: Record<string, CounterServicePointLoad[]>;
   reservationEvaluation?: CounterReservationEvaluation;
   snapshotLoaded?: boolean;
   isImmediateIntakeBusy?: boolean;
+  isReassigning?: boolean;
   onRefreshAppointments: () => void;
   onRowCheckIn: (appointment: CounterAppointment) => void;
   onImmediateIntake?: (appointment: CounterAppointment) => void;
@@ -112,9 +114,11 @@ export function CounterAppointmentLookupList({
   selectedPoint,
   isSubmittingAppointment,
   servicePoints = EMPTY_SERVICE_POINTS,
+  servicePointsByServiceId,
   reservationEvaluation = EMPTY_RESERVATION_EVALUATION,
   snapshotLoaded = false,
   isImmediateIntakeBusy = false,
+  isReassigning = false,
   onRefreshAppointments,
   onRowCheckIn,
   onImmediateIntake,
@@ -233,11 +237,14 @@ export function CounterAppointmentLookupList({
     setRowFeedback(null);
   };
 
+  const anyMutationBusy =
+    isSubmittingAppointment || isImmediateIntakeBusy || isReassigning || rowBusyId !== null;
+
   const handleConfirmReassign = async (
     appointment: CounterAppointment,
     input: ReassignAppointmentProviderRequest
   ) => {
-    if (!onReassignAppointment) {
+    if (!onReassignAppointment || anyMutationBusy) {
       return;
     }
     setRowBusyId(appointment.id);
@@ -252,7 +259,7 @@ export function CounterAppointmentLookupList({
           kind: 'success',
           message: `Đã chuyển Điểm phục vụ cho lịch hẹn ${appointment.appointmentCode}.`,
         });
-      } else {
+      } else if (outcome.error) {
         setReassignError(outcome.error);
       }
     } finally {
@@ -288,6 +295,9 @@ export function CounterAppointmentLookupList({
   };
 
   const handleCancelAppointment = async (appointment: CounterAppointment) => {
+    if (anyMutationBusy) {
+      return;
+    }
     setRowBusyId(appointment.id);
     setRowFeedback(null);
     try {
@@ -314,6 +324,9 @@ export function CounterAppointmentLookupList({
   };
 
   const handleRescheduleAppointment = async (appointment: CounterAppointment) => {
+    if (anyMutationBusy) {
+      return;
+    }
     if (!selectedSlotId) {
       setRescheduleValidationError('Vui lòng chọn khung giờ mới.');
       return;
@@ -455,18 +468,31 @@ export function CounterAppointmentLookupList({
             selectedPoint
           );
           const checkInBlocked = checkInBlockReason !== null;
-          const checkInUnavailable = checkInBlocked || isSubmittingAppointment;
+          const checkInUnavailable = checkInBlocked || anyMutationBusy;
           const canManage = appointment.status === 'CONFIRMED';
           const manageBlocked = !canManage;
-          const manageUnavailable = manageBlocked || rowBusyId !== null;
+          const manageUnavailable = manageBlocked || anyMutationBusy;
+          const appointmentServiceId = appointment.serviceId?.trim() || '';
+          const hasServiceMap = servicePointsByServiceId !== undefined;
+          const rowServicePoints = hasServiceMap
+            ? appointmentServiceId
+              ? (servicePointsByServiceId[appointmentServiceId] ?? EMPTY_SERVICE_POINTS)
+              : EMPTY_SERVICE_POINTS
+            : servicePoints;
+          const rowSnapshotLoaded = hasServiceMap
+            ? Boolean(
+                appointmentServiceId &&
+                Object.prototype.hasOwnProperty.call(servicePointsByServiceId, appointmentServiceId)
+              )
+            : snapshotLoaded;
           const availability = resolveAppointedServicePointAvailability(
             appointment,
-            servicePoints,
+            rowServicePoints,
             reservationEvaluation,
-            snapshotLoaded
+            rowSnapshotLoaded
           );
           const eligibleAlternatives = listEligibleReassignmentServicePoints(
-            servicePoints,
+            rowServicePoints,
             reservationEvaluation,
             availability.providerId
           );
@@ -474,10 +500,10 @@ export function CounterAppointmentLookupList({
             appointment,
             availability,
             eligibleAlternatives,
-            selectedPoint
+            selectedPoint,
+            rowSnapshotLoaded
           );
-          const immediateUnavailable =
-            !immediateEligibility.eligible || isImmediateIntakeBusy || isSubmittingAppointment;
+          const immediateUnavailable = !immediateEligibility.eligible || anyMutationBusy;
           const rowAction =
             activeRowAction?.appointmentId === appointment.id ? activeRowAction : null;
           const availabilityBadgeClass =

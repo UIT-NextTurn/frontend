@@ -1642,6 +1642,7 @@ describe('CounterIntakeScreen', () => {
     await waitFor(() => {
       expect(mockedImmediateIntake).toHaveBeenCalledWith({
         appointmentId: 'apt-idle',
+        receptionPointId: 'rp-1',
         providerId: 'sp-1',
       });
     });
@@ -1665,7 +1666,7 @@ describe('CounterIntakeScreen', () => {
     });
     mockedFetchSnapshot.mockResolvedValue(makeSnapshot({ appointments: [busyApt] }));
     mockedReassign.mockRejectedValueOnce(
-      makeApiError(409, 'QUEUE_CONFLICT', 'Điểm phục vụ vừa được gán cho khách khác.')
+      makeApiError(409, 'QUEUE_010', 'Điểm phục vụ vừa được gán cho khách khác.')
     );
 
     renderScreen();
@@ -1683,11 +1684,177 @@ describe('CounterIntakeScreen', () => {
 
     const banner = await screen.findByTestId('intake-conflict-banner');
     expect(banner).toHaveTextContent('Điểm phục vụ vừa được gán cho khách khác.');
+    expect(within(row).queryByTestId('row-reassign-error-apt-conflict')).not.toBeInTheDocument();
     await waitFor(() => {
       expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThanOrEqual(2);
     });
     expect(targetSelect).toHaveValue('__auto__');
     expect(consentBox).toBeChecked();
     expect(reasonInput).toHaveValue('Khách vội');
+  });
+
+  it('fetches Service Point workloads per distinct serviceId so availability does not rely on the unscoped board', async () => {
+    const svc1Apt = makeAppointment({
+      id: 'apt-svc1',
+      appointmentCode: 'APT-20261220-0041',
+      serviceId: 'svc-1',
+      requestedProviderId: 'sp-1',
+      requestedProviderName: 'Bác sĩ Lan',
+    });
+    const svc2Apt = makeAppointment({
+      id: 'apt-svc2',
+      appointmentCode: 'APT-20261220-0042',
+      serviceId: 'svc-2',
+      serviceName: 'Tư vấn',
+      requestedProviderId: 'sp-2',
+      requestedProviderName: 'Bác sĩ Minh',
+    });
+    mockedFetchAppointments.mockResolvedValue({
+      appointments: [svc1Apt, svc2Apt],
+      tenantTimeZone: 'UTC',
+    });
+    mockedFetchSnapshot.mockImplementation(async (serviceId) => {
+      if (serviceId === 'svc-1') {
+        return makeSnapshot({
+          board: {
+            workDate: TODAY,
+            serviceId: 'svc-1',
+            waitingTickets: [],
+            callingTickets: [],
+            servingTickets: [],
+            completedTickets: [],
+            servicePoints: [
+              {
+                staffId: 'sp-1',
+                staffCode: 'SP-01',
+                fullName: 'Bác sĩ Lan',
+                busyServingCount: 0,
+                servedCountToday: 1,
+                available: true,
+              },
+            ],
+          },
+          appointments: [svc1Apt, svc2Apt],
+        });
+      }
+      if (serviceId === 'svc-2') {
+        return makeSnapshot({
+          board: {
+            workDate: TODAY,
+            serviceId: 'svc-2',
+            waitingTickets: [],
+            callingTickets: [],
+            servingTickets: [],
+            completedTickets: [],
+            servicePoints: [
+              {
+                staffId: 'sp-2',
+                staffCode: 'SP-02',
+                fullName: 'Bác sĩ Minh',
+                busyServingCount: 1,
+                servedCountToday: 2,
+                available: false,
+              },
+            ],
+          },
+          appointments: [svc1Apt, svc2Apt],
+        });
+      }
+      return makeSnapshot({
+        board: {
+          workDate: TODAY,
+          serviceId: null,
+          waitingTickets: [],
+          callingTickets: [],
+          servingTickets: [],
+          completedTickets: [],
+          servicePoints: [],
+        },
+        appointments: [svc1Apt, svc2Apt],
+      });
+    });
+
+    renderScreen();
+
+    const badge1 = await screen.findByTestId('appointment-provider-availability-apt-svc1');
+    const badge2 = await screen.findByTestId('appointment-provider-availability-apt-svc2');
+    await waitFor(() => {
+      expect(badge1).toHaveAttribute('data-availability-state', 'available');
+      expect(badge2).toHaveAttribute('data-availability-state', 'busy');
+    });
+    expect(mockedFetchSnapshot).toHaveBeenCalledWith(null, expect.anything());
+    expect(mockedFetchSnapshot).toHaveBeenCalledWith('svc-1', expect.anything());
+    expect(mockedFetchSnapshot).toHaveBeenCalledWith('svc-2', expect.anything());
+  });
+
+  it('marks a previously selected reassignment target as stale after snapshot refresh removes it', async () => {
+    const user = userEvent.setup();
+    const busyApt = makeAppointment({
+      id: 'apt-stale',
+      appointmentCode: 'APT-20261220-0050',
+      requestedProviderId: 'sp-2',
+      requestedProviderName: 'Bác sĩ Minh',
+    });
+    mockedFetchAppointments.mockResolvedValue({
+      appointments: [busyApt],
+      tenantTimeZone: 'UTC',
+    });
+    let sp1Available = true;
+    mockedFetchSnapshot.mockImplementation(async (serviceId) => {
+      if (serviceId === 'svc-1') {
+        return makeSnapshot({
+          board: {
+            workDate: TODAY,
+            serviceId: 'svc-1',
+            waitingTickets: [],
+            callingTickets: [],
+            servingTickets: [],
+            completedTickets: [],
+            servicePoints: [
+              {
+                staffId: 'sp-1',
+                staffCode: 'SP-01',
+                fullName: 'Bác sĩ Lan',
+                busyServingCount: sp1Available ? 0 : 1,
+                servedCountToday: 1,
+                available: sp1Available,
+              },
+              {
+                staffId: 'sp-2',
+                staffCode: 'SP-02',
+                fullName: 'Bác sĩ Minh',
+                busyServingCount: 1,
+                servedCountToday: 2,
+                available: false,
+              },
+            ],
+          },
+          appointments: [busyApt],
+        });
+      }
+      return makeSnapshot({ appointments: [busyApt] });
+    });
+    mockedReassign.mockImplementationOnce(async () => {
+      sp1Available = false;
+      throw makeApiError(409, 'QUEUE_010', 'Điểm phục vụ vừa trở nên bận.');
+    });
+
+    renderScreen();
+    const row = await screen.findByTestId('appointment-row-APT-20261220-0050');
+    await user.click(within(row).getByRole('button', { name: 'Chuyển Điểm phục vụ' }));
+
+    const targetSelect = within(row).getByLabelText('Điểm phục vụ thay thế hoặc Tự động cân bằng');
+    await user.selectOptions(targetSelect, 'sp-1');
+    await user.click(within(row).getByLabelText('Khách hàng đã đồng ý chuyển Điểm phục vụ'));
+    await user.click(within(row).getByRole('button', { name: 'Xác nhận chuyển Điểm phục vụ' }));
+
+    await waitFor(() => {
+      expect(targetSelect).toHaveAttribute('aria-invalid', 'true');
+    });
+    const staleAlert = within(row).getByTestId('row-reassign-target-stale-apt-stale');
+    expect(targetSelect).toHaveAttribute('aria-describedby', staleAlert.id);
+    expect(
+      within(row).getByRole('button', { name: 'Xác nhận chuyển Điểm phục vụ' })
+    ).toBeDisabled();
   });
 });

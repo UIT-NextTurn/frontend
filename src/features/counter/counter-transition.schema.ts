@@ -164,10 +164,18 @@ export const immediateIntakeTicketRequestSchema = z
 
 export type ImmediateIntakeTicketRequest = z.input<typeof immediateIntakeTicketRequestSchema>;
 
+const optionalReceptionPointIdSchema = z
+  .string({ error: 'Điểm tiếp đón không hợp lệ.' })
+  .trim()
+  .max(100, 'Điểm tiếp đón không hợp lệ.')
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value : undefined));
+
 export const immediateIntakeAppointmentRequestSchema = z
   .object({
     appointmentId: optionalAppointmentRefSchema,
     qrToken: optionalAppointmentQrTokenSchema,
+    receptionPointId: optionalReceptionPointIdSchema,
     receptionQrToken: optionalReceptionQrTokenSchema,
     ...immediateIntakeSelectionShape,
     expectedVersion: versionSchema.optional(),

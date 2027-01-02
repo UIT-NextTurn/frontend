@@ -1397,6 +1397,27 @@ describe('/api/counter BFF routes', () => {
       });
     });
 
+    it('accepts an empty request body and rejects malformed JSON with 400', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ ...ticketData, status: 'SERVING' }));
+
+      const emptyResponse = await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', ''),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(emptyResponse.status).toBe(200);
+      expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({});
+
+      const badResponse = await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', '{invalid'),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(badResponse.status).toBe(400);
+      await expect(badResponse.json()).resolves.toMatchObject({ errorCode: 'SYS_002' });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
     it('returns 502 when the immediate intake response ticket is malformed', async () => {
       jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk({ id: 't-1' }));
 

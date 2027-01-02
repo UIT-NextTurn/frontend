@@ -167,6 +167,18 @@ export async function handleTicketProviderReassignRequest(
   return buildTicketSuccessResponse(result.payload);
 }
 
+async function readOptionalJsonBody(request: Request): Promise<unknown | null> {
+  const rawText = await request.text();
+  if (rawText.trim().length === 0) {
+    return {};
+  }
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Handles `POST /api/counter/queue/tickets/{id}/immediate-intake` by admitting
  * a `WAITING` or `CALLING` Queue Ticket straight into `SERVING` with optimistic
@@ -182,7 +194,10 @@ export async function handleTicketImmediateIntakeRequest(
     return auth.response;
   }
 
-  const rawBody = await readCounterJsonBody(request);
+  const rawBody = await readOptionalJsonBody(request);
+  if (rawBody === null) {
+    return buildBffErrorResponse(400, 'SYS_002', INVALID_REQUEST_MESSAGE);
+  }
   const parsed = immediateIntakeTicketRequestSchema.safeParse(rawBody);
   if (!parsed.success) {
     return buildCounterValidationErrorResponse(parsed.error, INVALID_REQUEST_MESSAGE);

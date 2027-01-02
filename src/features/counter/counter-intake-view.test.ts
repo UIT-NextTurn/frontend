@@ -457,9 +457,41 @@ describe('counter-intake-view', () => {
           true
         ),
         [],
-        point
+        point,
+        true
       ).eligible
     ).toBe(false);
+    expect(
+      canImmediateIntakeAppointment(
+        appointed,
+        resolveAppointedServicePointAvailability(appointed, [], emptyEval, false),
+        [],
+        point,
+        false
+      )
+    ).toEqual({
+      eligible: false,
+      reason: 'Đang kiểm tra trạng thái Điểm phục vụ...',
+      targetMode: null,
+    });
+    expect(
+      canImmediateIntakeAppointment(
+        makeAppointment({ requestedProviderId: null }),
+        resolveAppointedServicePointAvailability(
+          makeAppointment({ requestedProviderId: null }),
+          [],
+          emptyEval,
+          false
+        ),
+        [],
+        point,
+        false
+      )
+    ).toEqual({
+      eligible: false,
+      reason: 'Đang kiểm tra trạng thái Điểm phục vụ...',
+      targetMode: null,
+    });
   });
 
   it('matches typed Appointment input and identifies concurrency conflicts', () => {
@@ -469,10 +501,11 @@ describe('counter-intake-view', () => {
     expect(findMatchingAppointmentByInput('   ', [apt])).toBeNull();
     expect(findMatchingAppointmentByInput('MISSING', [apt])).toBeNull();
 
-    expect(isCounterConcurrencyConflict({ status: 409 })).toBe(true);
-    expect(isCounterConcurrencyConflict({ status: 400, errorCode: 'PROVIDER_UNAVAILABLE' })).toBe(
-      true
-    );
+    for (const code of ['QUEUE_009', 'QUEUE_010', 'QUEUE_012', 'QUEUE_013', 'QUEUE_014']) {
+      expect(isCounterConcurrencyConflict({ status: 409, errorCode: code })).toBe(true);
+    }
+    expect(isCounterConcurrencyConflict({ status: 409, errorCode: 'QUEUE_006' })).toBe(false);
+    expect(isCounterConcurrencyConflict({ status: 409 })).toBe(false);
     expect(isCounterConcurrencyConflict({ status: 400, errorCode: 'SYS_002' })).toBe(false);
     expect(isCounterConcurrencyConflict(null)).toBe(false);
   });

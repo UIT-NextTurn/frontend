@@ -98,10 +98,9 @@ describe('consensual Service Point reassignment payload schemas', () => {
   });
 
   it.each([
-    ['ticket', reassignTicketProviderRequestSchema],
-    ['appointment', reassignAppointmentProviderRequestSchema],
-  ])('rejects %s reassignment with neither target nor auto-route', (label, schema) => {
-    expect(label.length).toBeGreaterThan(0);
+    { kind: 'ticket', schema: reassignTicketProviderRequestSchema },
+    { kind: 'appointment', schema: reassignAppointmentProviderRequestSchema },
+  ])('rejects $kind reassignment with neither target nor auto-route', ({ schema }) => {
     const parsed = schema.safeParse({});
 
     expect(parsed.success).toBe(false);
@@ -114,10 +113,9 @@ describe('consensual Service Point reassignment payload schemas', () => {
   });
 
   it.each([
-    ['ticket', reassignTicketProviderRequestSchema],
-    ['appointment', reassignAppointmentProviderRequestSchema],
-  ])('rejects %s reassignment that combines a target and auto-route', (label, schema) => {
-    expect(label.length).toBeGreaterThan(0);
+    { kind: 'ticket', schema: reassignTicketProviderRequestSchema },
+    { kind: 'appointment', schema: reassignAppointmentProviderRequestSchema },
+  ])('rejects $kind reassignment that combines a target and auto-route', ({ schema }) => {
     const parsed = schema.safeParse({ providerId: 'sp-1', autoRoute: true });
 
     expect(parsed.success).toBe(false);
@@ -187,9 +185,14 @@ describe('immediate intake payload schemas', () => {
     expect(
       immediateIntakeAppointmentRequestSchema.parse({
         qrToken: ' qr-1 ',
+        receptionPointId: ' rp-1 ',
         receptionQrToken: ' reception-qr-1 ',
       })
-    ).toEqual({ qrToken: 'qr-1', receptionQrToken: 'reception-qr-1' });
+    ).toEqual({
+      qrToken: 'qr-1',
+      receptionPointId: 'rp-1',
+      receptionQrToken: 'reception-qr-1',
+    });
   });
 
   it('rejects Appointment immediate intake that combines a target and auto-route', () => {

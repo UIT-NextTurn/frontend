@@ -38,6 +38,7 @@ export const IMMEDIATE_INTAKE_COPY = {
   triggerLabel: 'Tiếp nhận ngay',
   submittingLabel: 'Đang tiếp nhận...',
   successTitle: 'Đã tiếp nhận ngay vào phục vụ',
+  loadingReason: 'Đang kiểm tra trạng thái Điểm phục vụ...',
   unavailableReason: 'Hiện không có Điểm phục vụ khả dụng để tiếp nhận ngay.',
   appointedUnavailableReason:
     'Điểm phục vụ đã đặt hiện không khả dụng. Vui lòng check-in vào hàng đợi hoặc chuyển Điểm phục vụ trước.',

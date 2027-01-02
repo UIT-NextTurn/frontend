@@ -798,19 +798,60 @@ export async function handleCounterAppointmentImmediateIntakeRequest(
     return buildCounterValidationErrorResponse(parsed.error, INVALID_REQUEST_MESSAGE);
   }
 
-  const { counterStaffId, ...intakeBody } = parsed.data;
-  const forwardBody: Record<string, unknown> = { ...intakeBody };
+  const { counterStaffId, receptionPointId, ...intakeBody } = parsed.data;
+  const baseBody: Record<string, unknown> = { ...intakeBody };
   if (auth.session.primaryRole === 'TENANT_ADMIN' && counterStaffId !== undefined) {
-    forwardBody.counterStaffId = counterStaffId;
+    baseBody.counterStaffId = counterStaffId;
   }
 
-  const result = await proxyCounterBackend({
-    path: '/api/v1/queue/immediate-intake',
-    method: 'POST',
-    accessToken: auth.accessToken,
-    tenantCode: auth.tenantCode,
-    body: forwardBody,
-  });
+  let result: ProxyCounterBackendResult;
+  if (!parsed.data.receptionQrToken && receptionPointId) {
+    const pointGuard = enforceReceptionPointSelection(receptionPointId);
+    if (!pointGuard.ok) {
+      return pointGuard.response;
+    }
+
+    const firstQr = await fetchFreshReceptionQr(auth, pointGuard.receptionPointId);
+    if (!firstQr.ok) {
+      return firstQr.response;
+    }
+
+    result = await proxyCounterBackend({
+      path: '/api/v1/queue/immediate-intake',
+      method: 'POST',
+      accessToken: auth.accessToken,
+      tenantCode: auth.tenantCode,
+      body: {
+        ...baseBody,
+        receptionQrToken: firstQr.receptionQrToken,
+      },
+    });
+
+    if (!result.ok && readBackendErrorCode(result.payload) === 'CHECKIN_005') {
+      const refreshedQr = await fetchFreshReceptionQr(auth, pointGuard.receptionPointId);
+      if (!refreshedQr.ok) {
+        return refreshedQr.response;
+      }
+      result = await proxyCounterBackend({
+        path: '/api/v1/queue/immediate-intake',
+        method: 'POST',
+        accessToken: auth.accessToken,
+        tenantCode: auth.tenantCode,
+        body: {
+          ...baseBody,
+          receptionQrToken: refreshedQr.receptionQrToken,
+        },
+      });
+    }
+  } else {
+    result = await proxyCounterBackend({
+      path: '/api/v1/queue/immediate-intake',
+      method: 'POST',
+      accessToken: auth.accessToken,
+      tenantCode: auth.tenantCode,
+      body: baseBody,
+    });
+  }
   if (!result.ok) {
     return buildDeskIssuanceFailureResponse(result, 'appointment');
   }

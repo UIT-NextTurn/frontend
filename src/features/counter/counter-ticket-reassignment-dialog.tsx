@@ -19,6 +19,7 @@ import { focusRing } from '@/lib/focus-ring';
 import { cn } from '@/lib/utils';
 
 import type { CounterReservationEvaluation } from './counter-appointment-reservation';
+import { REASSIGNMENT_COPY } from './counter-intake-copy';
 import { AUTO_BALANCE_LABEL } from './counter-service-point-dispatch';
 import type { CounterBoardTicket, CounterServicePointLoad } from './counter-snapshot.schema';
 import { buildReassignmentServicePointOptions } from './counter-ticket-reassignment';
@@ -109,6 +110,8 @@ function ReassignmentDialogBody({
   const selectedOptionValid =
     selection === AUTO_SELECTION_VALUE ||
     options.some((option) => option.providerId === selection && option.eligible);
+  const isStaleSelection =
+    selection !== null && selection !== AUTO_SELECTION_VALUE && !selectedOptionValid;
 
   const canReassign = !isPending && consentConfirmed && selectedOptionValid;
   const canImmediateIntake = canReassign && eligibleCount > 0;
@@ -125,7 +128,7 @@ function ReassignmentDialogBody({
   return (
     <>
       <DialogHeader className="pr-10">
-        <DialogTitle>Chuyển Điểm phục vụ phụ trách</DialogTitle>
+        <DialogTitle>{REASSIGNMENT_COPY.heading}</DialogTitle>
         <DialogDescription>
           Phiếu{' '}
           <span className="font-tabular font-mono font-semibold text-nt-ink">
@@ -241,6 +244,17 @@ function ReassignmentDialogBody({
           </div>
         </fieldset>
 
+        {isStaleSelection && (
+          <p
+            role="alert"
+            data-testid="reassignment-stale-selection-note"
+            className="text-xs font-medium text-nt-crimson-ink"
+          >
+            Điểm phục vụ đã chọn trước đó hiện không còn khả dụng. Vui lòng chọn Điểm phục vụ khác
+            hoặc {AUTO_BALANCE_LABEL}.
+          </p>
+        )}
+
         {eligibleCount === 0 && (
           <p
             data-testid="reassignment-no-eligible-note"
@@ -254,7 +268,7 @@ function ReassignmentDialogBody({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="reassign-reason-input" className="text-xs font-semibold text-nt-ink">
-              Lý do chuyển Điểm phục vụ (không bắt buộc)
+              {REASSIGNMENT_COPY.reasonLabel}
             </Label>
             <span className="font-tabular font-mono text-[11px] text-nt-ink-subtle">
               {reason.length}/{MAX_REASSIGN_REASON_LENGTH}
@@ -294,9 +308,7 @@ function ReassignmentDialogBody({
             onChange={(event) => setConsentConfirmed(event.target.checked)}
             className={cn('mt-0.5 h-4 w-4 accent-nt-brand', focusRing())}
           />
-          <span className="font-medium leading-snug">
-            Khách hàng đã đồng ý chuyển Điểm phục vụ phụ trách
-          </span>
+          <span className="font-medium leading-snug">{REASSIGNMENT_COPY.consentLabel}</span>
         </label>
       </div>
 
@@ -319,10 +331,10 @@ function ReassignmentDialogBody({
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <span>Đang chuyển…</span>
+              <span>{REASSIGNMENT_COPY.submittingLabel}</span>
             </>
           ) : (
-            'Xác nhận chuyển Điểm phục vụ'
+            REASSIGNMENT_COPY.confirmLabel
           )}
         </Button>
         <Button

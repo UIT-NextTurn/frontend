@@ -199,6 +199,27 @@ describe('evaluateTicketReassignmentBlock', () => {
       })
     ).toEqual({ isBlocked: false, reason: null });
   });
+
+  it('blocks an appointed CALLING ticket when its Service Point is absent from a non-empty roster', () => {
+    expect(
+      evaluateTicketReassignmentBlock({
+        ticket: {
+          id: 't-call',
+          status: 'CALLING',
+          providerId: 'sp-off-shift',
+          providerName: 'Bác sĩ Mai',
+          callEligible: null,
+          callIneligibilityReason: null,
+        },
+        servicePoints: [makeServicePoint({ staffId: 'sp-lan', available: true })],
+        evaluation: emptyEvaluation(),
+        conflictTicketId: null,
+      })
+    ).toEqual({
+      isBlocked: true,
+      reason: 'Không tìm thấy Điểm phục vụ đặt hẹn trong ca trực hiện tại.',
+    });
+  });
 });
 
 describe('buildReassignmentServicePointOptions', () => {
