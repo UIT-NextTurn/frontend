@@ -51,7 +51,7 @@ export async function requireCounterSession(
 
 export interface ProxyCounterBackendInput {
   path: string;
-  method: 'GET' | 'POST' | 'PUT';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH';
   accessToken: string;
   tenantCode: string;
   query?: Record<string, string | undefined>;

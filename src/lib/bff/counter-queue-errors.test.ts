@@ -42,6 +42,8 @@ describe('counter queue error mapping', () => {
     { code: 'QUEUE_010', status: 409 },
     { code: 'QUEUE_011', status: 400 },
     { code: 'QUEUE_012', status: 409 },
+    { code: 'QUEUE_013', status: 409 },
+    { code: 'QUEUE_014', status: 409 },
     { code: 'COUNTER_007', status: 409 },
     { code: 'SYS_002', status: 400 },
     { code: 'SYS_006', status: 400 },
@@ -67,6 +69,28 @@ describe('counter queue error mapping', () => {
       expect(body.message.toLowerCase()).not.toContain('chuyên viên');
     }
   );
+
+  it('maps backend reservation-conflict codes to localized copy mentioning reservation without raw codes', async () => {
+    for (const code of ['QUEUE_010', 'QUEUE_013', 'QUEUE_014'] as const) {
+      const response = buildCounterQueueErrorResponse({
+        upstreamStatus: 409,
+        payload: {
+          success: false,
+          errorCode: code,
+          message: 'Chuyên viên được chọn hiện không khả dụng hoặc đang phục vụ khách khác.',
+        },
+      });
+      const body = (await response.json()) as { errorCode: string; message: string };
+
+      expect(response.status).toBe(409);
+      expect(body.errorCode).toBe(code);
+      expect(body.message).toBe(COUNTER_QUEUE_ERROR_MESSAGES[code]);
+      expect(body.message).toContain('Điểm phục vụ');
+      expect(body.message).toContain('lịch hẹn');
+      expect(body.message.toLowerCase()).not.toContain('chuyên viên');
+      expect(body.message).not.toMatch(INTERNAL_CODE_PATTERN);
+    }
+  });
 
   it.each([
     {

@@ -98,6 +98,12 @@ const COARSE_CLOCK_INTERVAL_MS = 15_000;
 const TOAST_DURATION_MS = 6_000;
 const CALLING_HIGHLIGHT_DURATION_MS = 2_500;
 const STALE_TICKET_ERROR_CODES = new Set(['QUEUE_012', 'TICKET_001', 'TICKET_002']);
+const RESERVATION_CONFLICT_ERROR_CODES = new Set([
+  'QUEUE_009',
+  'QUEUE_010',
+  'QUEUE_013',
+  'QUEUE_014',
+]);
 
 function subscribeCounterStorage(onStoreChange: () => void): () => void {
   window.addEventListener('storage', onStoreChange);
@@ -747,6 +753,9 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
       }
       setConflictBanner(null);
       setActionError(resolveCounterErrorMessage(caught, TRANSITION_ERROR_FALLBACK));
+      if (info?.errorCode && RESERVATION_CONFLICT_ERROR_CODES.has(info.errorCode)) {
+        refresh();
+      }
     },
     [markSessionExpired, refresh, snapshot]
   );
@@ -816,6 +825,9 @@ export function CounterConsole({ tenantCode, userId }: CounterConsoleProps) {
           }
           setConflictBanner(null);
           setActionError(resolveCounterErrorMessage(caught, CALL_NEXT_ERROR_FALLBACK));
+          if (info?.errorCode && RESERVATION_CONFLICT_ERROR_CODES.has(info.errorCode)) {
+            refresh();
+          }
         }
       });
     } finally {

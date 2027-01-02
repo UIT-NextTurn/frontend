@@ -4,7 +4,9 @@ import {
   CounterApiError,
   fetchCounterServices,
   fetchCounterSnapshot,
+  immediateIntakeTicket,
   markTicketNoShow,
+  reassignTicketServicePoint,
   recallTicket,
   serveTicket,
 } from './counter-api';
@@ -512,5 +514,116 @@ describe('counter client API', () => {
       'Không thể kết nối đến máy chủ. Vui lòng thử lại.'
     );
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('reassigns a Queue Ticket Service Point through PATCH with the OpenAPI payload', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        data: { ...snapshotPayload, status: 'WAITING', version: 3, providerId: 'sp-2' },
+      })
+    );
+
+    const ticket = await reassignTicketServicePoint('t 1', {
+      providerId: 'sp-2',
+      reason: 'Điểm phục vụ đang bận',
+      expectedVersion: 2,
+    });
+
+    expect(ticket).toMatchObject({ id: 't-1', providerId: 'sp-2', version: 3 });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/counter/queue/tickets/t%201/provider',
+      expect.objectContaining({
+        method: 'PATCH',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      })
+    );
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+      providerId: 'sp-2',
+      reason: 'Điểm phục vụ đang bận',
+      expectedVersion: 2,
+    });
+  });
+
+  it('immediately admits a Queue Ticket through its intake route with optimistic version', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        data: { ...snapshotPayload, status: 'SERVING', version: 4, providerId: 'sp-2' },
+      })
+    );
+
+    const ticket = await immediateIntakeTicket('t 1', { autoRoute: true, expectedVersion: 3 });
+
+    expect(ticket).toMatchObject({ id: 't-1', status: 'SERVING', version: 4 });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/counter/queue/tickets/t%201/immediate-intake',
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+      autoRoute: true,
+      expectedVersion: 3,
+    });
+  });
+
+  it('surfaces reassignment and immediate intake conflicts with status and error code', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'QUEUE_012',
+            message: 'Phiếu thứ tự đã được thay đổi bởi thao tác khác.',
+          },
+          409
+        )
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'QUEUE_010',
+            message: 'Điểm phục vụ được chọn hiện không khả dụng.',
+          },
+          409
+        )
+      );
+
+    await expect(
+      reassignTicketServicePoint('t-1', { providerId: 'sp-2', expectedVersion: 1 })
+    ).rejects.toMatchObject({
+      name: 'CounterApiError',
+      status: 409,
+      errorCode: 'QUEUE_012',
+    });
+
+    await expect(immediateIntakeTicket('t-1', { providerId: 'sp-2' })).rejects.toMatchObject({
+      status: 409,
+      errorCode: 'QUEUE_010',
+    });
+  });
+
+  it('maps reassignment and immediate intake failures to plain Vietnamese fallbacks', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('bad', { status: 500 }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { id: 't-1' } }));
+
+    await expect(reassignTicketServicePoint('t-1', { autoRoute: true })).rejects.toMatchObject({
+      status: 500,
+      message: 'Không thể chuyển Điểm phục vụ phụ trách. Vui lòng thử lại.',
+    });
+
+    await expect(immediateIntakeTicket('t-1', { autoRoute: true })).rejects.toThrow(
+      'Không thể đọc thông tin phiếu thứ tự sau khi cập nhật. Vui lòng làm mới bảng điều phối.'
+    );
+
+    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(immediateIntakeTicket('t-1', { autoRoute: true })).rejects.toThrow(
+      'Không thể kết nối đến máy chủ. Vui lòng thử lại.'
+    );
   });
 });

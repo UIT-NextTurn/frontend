@@ -18,6 +18,10 @@ import {
   type CounterTicket,
 } from '@/features/counter/counter-snapshot.schema';
 import {
+  immediateIntakeAppointmentRequestSchema,
+  reassignAppointmentProviderRequestSchema,
+} from '@/features/counter/counter-transition.schema';
+import {
   buildCounterValidationErrorResponse,
   proxyCounterBackend,
   readCounterJsonBody,
@@ -363,10 +367,10 @@ async function executeDeskIssuance(
   return { ok: true, ticket: parsedTicket.data };
 }
 
-function buildTicketSuccessResponse(ticket: CounterTicket): NextResponse {
+function buildTicketSuccessResponse(ticket: CounterTicket, status = 200): NextResponse {
   return NextResponse.json(
     { success: true, data: ticket },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    { status, headers: { 'Cache-Control': 'no-store' } }
   );
 }
 
@@ -724,4 +728,100 @@ export async function handleCounterAppointmentRescheduleRequest(
   }
 
   return buildAppointmentSuccessResponse(appointment.data);
+}
+
+/**
+ * Handles `PATCH /api/counter/appointments/{id}/provider` for Consensual
+ * Service Point Reassignment of a `CONFIRMED` Appointment before check-in,
+ * forwarding the optional operational reason and recording the audit trail
+ * upstream.
+ */
+export async function handleCounterAppointmentProviderReassignRequest(
+  request: Request,
+  context: CounterRouteContext
+): Promise<NextResponse> {
+  const auth = await requireCounterSession(request, { requireCsrf: true });
+  if (!auth.ok) {
+    return auth.response;
+  }
+
+  const { id } = await context.params;
+  const appointmentId = id.trim();
+  if (!appointmentId) {
+    return buildBffErrorResponse(400, 'SYS_002', INVALID_APPOINTMENT_ID_MESSAGE);
+  }
+
+  const rawBody = await readCounterJsonBody(request);
+  const parsed = reassignAppointmentProviderRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return buildCounterValidationErrorResponse(parsed.error, INVALID_REQUEST_MESSAGE);
+  }
+
+  const result = await proxyCounterBackend({
+    path: `/api/v1/appointments/${encodeURIComponent(appointmentId)}/provider`,
+    method: 'PATCH',
+    accessToken: auth.accessToken,
+    tenantCode: auth.tenantCode,
+    body: parsed.data,
+  });
+  if (!result.ok) {
+    return buildIntakeProxyFailureResponse(result, buildCounterAppointmentMutationErrorResponse);
+  }
+
+  const reassignedEnvelope = parseBackendSuccessEnvelope(result.payload);
+  const reassigned = counterAppointmentSchema.safeParse(reassignedEnvelope?.data);
+  if (!reassigned.success) {
+    return buildBffErrorResponse(502, 'SYS_005', INVALID_APPOINTMENT_RESPONSE_MESSAGE);
+  }
+
+  return buildAppointmentSuccessResponse(reassigned.data);
+}
+
+/**
+ * Handles `POST /api/counter/intake/immediate-intake`: atomically checks in an
+ * arriving Booking Customer and admits them straight into `SERVING` on an
+ * explicit or auto-routed Service Point, preserving the Appointment-to-Queue
+ * Ticket linkage. Mirrors the upstream `201 Created` response and reuses the
+ * desk intake failure mapping so check-in window rules stay consistent.
+ */
+export async function handleCounterAppointmentImmediateIntakeRequest(
+  request: Request
+): Promise<NextResponse> {
+  const auth = await requireCounterSession(request, { requireCsrf: true });
+  if (!auth.ok) {
+    return auth.response;
+  }
+
+  const rawBody = await readCounterJsonBody(request);
+  const parsed = immediateIntakeAppointmentRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return buildCounterValidationErrorResponse(parsed.error, INVALID_REQUEST_MESSAGE);
+  }
+
+  const { counterStaffId, ...intakeBody } = parsed.data;
+  const forwardBody: Record<string, unknown> = { ...intakeBody };
+  if (auth.session.primaryRole === 'TENANT_ADMIN' && counterStaffId !== undefined) {
+    forwardBody.counterStaffId = counterStaffId;
+  }
+
+  const result = await proxyCounterBackend({
+    path: '/api/v1/queue/immediate-intake',
+    method: 'POST',
+    accessToken: auth.accessToken,
+    tenantCode: auth.tenantCode,
+    body: forwardBody,
+  });
+  if (!result.ok) {
+    return buildDeskIssuanceFailureResponse(result, 'appointment');
+  }
+
+  const intakeEnvelope = parseBackendSuccessEnvelope(result.payload);
+  const ticket = counterTicketSchema.safeParse(
+    intakeEnvelope ? intakeEnvelope.data : result.payload
+  );
+  if (!ticket.success) {
+    return buildBffErrorResponse(502, 'SYS_005', INVALID_TICKET_RESPONSE_MESSAGE);
+  }
+
+  return buildTicketSuccessResponse(ticket.data, 201);
 }

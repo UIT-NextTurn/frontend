@@ -2,6 +2,7 @@ import type { CounterReservationEvaluation } from './counter-appointment-reserva
 import {
   APPOINTED_SERVICE_POINT_LOCK_MESSAGE,
   AUTO_BALANCE_LABEL,
+  NO_AVAILABLE_SERVICE_POINT_MESSAGE,
   SELECTED_SERVICE_POINT_UNAVAILABLE_MESSAGE,
   SERVICE_POINT_DOCK_TITLE,
   buildReservationBlockedMessage,
@@ -107,6 +108,9 @@ describe('counter service point dispatch helpers', () => {
     expect(SERVICE_POINT_DOCK_TITLE).toBe('Điểm phục vụ khả dụng');
     expect(APPOINTED_SERVICE_POINT_LOCK_MESSAGE).toBe('Phiếu đặt hẹn khóa chọn Điểm phục vụ.');
     expect(SELECTED_SERVICE_POINT_UNAVAILABLE_MESSAGE).toContain('Điểm phục vụ đang chọn');
+    expect(NO_AVAILABLE_SERVICE_POINT_MESSAGE).toBe(
+      'Hiện không có Điểm phục vụ khả dụng để tiếp nhận khách. Vui lòng đợi một lượt phục vụ hoàn tất hoặc thử lại sau.'
+    );
     expect(buildReservationBlockedMessage('10:00')).toBe(
       'Điểm phục vụ sắp có lịch hẹn 10:00 - chọn người khác hoặc Tự động cân bằng'
     );
@@ -191,6 +195,41 @@ describe('counter service point dispatch helpers', () => {
       key: 'service-point-6',
       fullName: 'Chưa ghi nhận',
       selectable: false,
+    });
+  });
+
+  it('prefers the appointed commitment state when a reservation and commitment share a Service Point', () => {
+    const evaluation = makeEvaluation({
+      reservationsByProviderId: { 'sp-lan': makeReservation({ providerId: 'sp-lan' }) },
+      commitmentsByProviderId: {
+        'sp-lan': makeCommitment({ providerId: 'sp-lan', status: 'WAITING' }),
+      },
+    });
+    const items = buildServicePointDockItems({
+      servicePoints: [makeServicePoint()],
+      evaluation,
+      selectedProviderId: null,
+      isOverrideLocked: false,
+    });
+
+    expect(items[0]).toMatchObject({
+      state: 'committed',
+      available: false,
+      selectable: false,
+      reservationLabel: null,
+      commitmentLabel: 'Đang giữ chỗ cho lịch hẹn',
+    });
+    expect(
+      resolveExplicitServicePoint({
+        providerId: 'sp-lan',
+        servicePoints: [makeServicePoint()],
+        evaluation,
+      })
+    ).toEqual({
+      ok: false,
+      reason: 'unavailable',
+      providerId: 'sp-lan',
+      message: SELECTED_SERVICE_POINT_UNAVAILABLE_MESSAGE,
     });
   });
 
@@ -340,6 +379,62 @@ describe('counter service point dispatch helpers', () => {
       providerId: 'sp-off',
       message: SELECTED_SERVICE_POINT_UNAVAILABLE_MESSAGE,
     });
+  });
+
+  it('blocks auto-balanced Walk-in serve when no Service Point is effectively available', () => {
+    const evaluation = makeEvaluation({
+      reservationsByProviderId: {
+        'sp-reserved': makeReservation({ providerId: 'sp-reserved' }),
+      },
+      commitmentsByProviderId: {
+        'sp-committed': makeCommitment({ providerId: 'sp-committed', status: 'WAITING' }),
+      },
+    });
+    const unavailableServicePoints = [
+      makeServicePoint({ staffId: 'sp-off', available: false }),
+      makeServicePoint({ staffId: 'sp-reserved' }),
+      makeServicePoint({ staffId: 'sp-committed' }),
+    ];
+
+    expect(
+      resolveServeDispatch({
+        ticket: { providerId: null },
+        selectedProviderId: null,
+        servicePoints: unavailableServicePoints,
+        evaluation,
+      })
+    ).toEqual({
+      kind: 'blocked',
+      reason: 'unavailable',
+      providerId: null,
+      message: NO_AVAILABLE_SERVICE_POINT_MESSAGE,
+    });
+
+    expect(
+      resolveServeDispatch({
+        ticket: { providerId: null },
+        selectedProviderId: null,
+        servicePoints: [],
+        evaluation: makeEvaluation(),
+      })
+    ).toEqual({
+      kind: 'blocked',
+      reason: 'unavailable',
+      providerId: null,
+      message: NO_AVAILABLE_SERVICE_POINT_MESSAGE,
+    });
+
+    expect(
+      resolveServeDispatch({
+        ticket: { providerId: null },
+        selectedProviderId: null,
+        servicePoints: [
+          ...unavailableServicePoints,
+          makeServicePoint({ staffId: 'sp-free', available: true }),
+        ],
+        evaluation,
+      })
+    ).toEqual({ kind: 'auto' });
   });
 
   it('describes the selected Service Point issue only when blocked', () => {

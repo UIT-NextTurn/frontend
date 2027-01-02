@@ -43,6 +43,8 @@ export const COUNTER_INTAKE_ERROR_MESSAGES: Record<string, string> = {
     'Nền tảng cấp phiếu thứ tự đang xử lý nhiều yêu cầu cùng lúc. Vui lòng thử lại sau giây lát.',
   TICKET_017:
     'Cơ sở đã đạt hạn ngạch phát hành phiếu thứ tự trong ngày hôm nay. Vui lòng liên hệ quản trị viên cơ sở để nâng hạn ngạch.',
+  QUEUE_006:
+    'Lịch hẹn này đã có phiếu thứ tự đang hoạt động trong hàng đợi. Vui lòng kiểm tra lại danh sách hàng đợi.',
   SERVICE_MISMATCH_WITH_RECEPTION:
     'Dịch vụ đã chọn không khớp với Điểm tiếp đón. Vui lòng chọn dịch vụ gắn với Điểm tiếp đón.',
 };

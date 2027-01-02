@@ -43,7 +43,7 @@ export interface CounterAppointmentReservationLock {
 export interface CounterAppointedCommitment {
   ticketId: string;
   providerId: string;
-  status: 'CALLING' | 'SERVING';
+  status: 'WAITING' | 'CALLING' | 'SERVING';
 }
 
 export interface CounterReservationEvaluation {
@@ -162,8 +162,8 @@ function isNewerReservationCandidate(
  * A `CONFIRMED` Appointment locks its `requestedProviderId` during
  * `[slotStart - max(15m, T_standard + 1m), slotStart + 10m)` until a linked
  * Queue Ticket enters `CALLING`, `SERVING`, `COMPLETED`, or `NO_SHOW`.
- * Appointed Queue Tickets in `CALLING` or `SERVING` keep their Service Point
- * committed until `COMPLETED` or `NO_SHOW`.
+ * Appointed Queue Tickets in `WAITING`, `CALLING`, or `SERVING` keep their
+ * Service Point committed until `COMPLETED` or `NO_SHOW`.
  */
 export function evaluateCounterReservations(
   input: CounterReservationEvaluationInput
@@ -265,7 +265,7 @@ export function evaluateCounterReservations(
     if (ticket.customerType !== 'APPOINTMENT' && !ticket.appointmentId?.trim()) {
       continue;
     }
-    if (ticket.status !== 'CALLING' && ticket.status !== 'SERVING') {
+    if (ticket.status !== 'WAITING' && ticket.status !== 'CALLING' && ticket.status !== 'SERVING') {
       continue;
     }
     if (commitmentsByProviderId[providerId]) {

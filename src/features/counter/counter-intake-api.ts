@@ -10,6 +10,10 @@ import {
   type CounterReceptionQr,
 } from './counter-intake.schema';
 import { requestCounterJson } from './counter-request';
+import type {
+  ImmediateIntakeAppointmentRequest,
+  ReassignAppointmentProviderRequest,
+} from './counter-transition.schema';
 import {
   counterAppointmentSchema,
   counterTicketSchema,
@@ -25,6 +29,10 @@ const DEFAULT_WALKIN_ERROR = 'Không thể phát hành phiếu vãng lai. Vui l�
 const DEFAULT_APPOINTMENTS_ERROR = 'Không thể tải danh sách lịch hẹn. Vui lòng thử lại.';
 const DEFAULT_CANCEL_ERROR = 'Không thể hủy lịch hẹn. Vui lòng thử lại.';
 const DEFAULT_RESCHEDULE_ERROR = 'Không thể đổi khung giờ lịch hẹn. Vui lòng thử lại.';
+const DEFAULT_APPOINTMENT_REASSIGNMENT_ERROR =
+  'Không thể chuyển Điểm phục vụ cho lịch hẹn. Vui lòng thử lại.';
+const DEFAULT_IMMEDIATE_INTAKE_ERROR =
+  'Không thể tiếp nhận ngay khách đặt lịch vào phục vụ. Vui lòng thử lại.';
 const DEFAULT_SLOTS_ERROR = 'Không thể tải khung giờ trống. Vui lòng thử lại.';
 
 const INVALID_POINTS_ERROR = 'Dữ liệu Điểm tiếp đón trả về không hợp lệ. Vui lòng thử lại.';
@@ -308,6 +316,49 @@ export async function fetchCounterRescheduleSlots(
   const parsed = slotsEnvelopeSchema.safeParse(payload);
   if (!parsed.success) {
     throw new Error(INVALID_SLOTS_ERROR);
+  }
+  return parsed.data.data;
+}
+
+/**
+ * Consensually reassigns a `CONFIRMED` Appointment's Service Point before
+ * check-in through `PATCH /api/counter/appointments/{id}/provider`, forwarding
+ * the optional operational reason upstream for the audit trail.
+ */
+export async function reassignAppointmentServicePoint(
+  appointmentId: string,
+  input: ReassignAppointmentProviderRequest
+): Promise<CounterAppointment> {
+  const payload = await requestCounterJson(
+    `/api/counter/appointments/${encodeURIComponent(appointmentId.trim())}/provider`,
+    undefined,
+    DEFAULT_APPOINTMENT_REASSIGNMENT_ERROR,
+    { method: 'PATCH', body: input }
+  );
+  const parsed = appointmentEnvelopeSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new Error(INVALID_APPOINTMENTS_ERROR);
+  }
+  return parsed.data.data;
+}
+
+/**
+ * Atomically checks in an arriving Booking Customer and admits them straight
+ * into `SERVING` through `POST /api/counter/intake/immediate-intake`, keeping
+ * the Appointment-to-Queue Ticket linkage.
+ */
+export async function immediateIntakeAppointment(
+  input: ImmediateIntakeAppointmentRequest
+): Promise<CounterTicket> {
+  const payload = await requestCounterJson(
+    '/api/counter/intake/immediate-intake',
+    undefined,
+    DEFAULT_IMMEDIATE_INTAKE_ERROR,
+    { method: 'POST', body: input }
+  );
+  const parsed = ticketEnvelopeSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new Error(INVALID_TICKET_ERROR);
   }
   return parsed.data.data;
 }

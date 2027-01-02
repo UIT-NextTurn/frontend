@@ -632,6 +632,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
         callingTickets: currentSnapshot.board.callingTickets.map((ticket) =>
           ticket.id === 't-call-1' ? { ...ticket, recallCount: 3 } : ticket
         ),
@@ -1045,6 +1046,12 @@ describe('CounterConsole', () => {
 
   it('shows a plain Vietnamese error banner without retrying on QUEUE_010', async () => {
     const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
+      },
+    });
     mockedServe.mockRejectedValueOnce(
       makeApiError(409, 'QUEUE_010', 'Chuyên viên được chọn hiện không khả dụng.')
     );
@@ -1063,6 +1070,98 @@ describe('CounterConsole', () => {
       );
     });
     expect(screen.getByTestId('action-error-banner')).not.toHaveTextContent('QUEUE_010');
+    expect(mockedServe).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks auto-balanced Walk-in serve without calling the API when no Service Point is effectively available', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint({ available: false })],
+      },
+    });
+    renderConsole();
+
+    const item = await screen.findByTestId('service-point-sp-lan');
+    expect(item).toHaveAttribute('data-state', 'unavailable');
+
+    await user.click(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+        name: 'Tiếp nhận phục vụ',
+      })
+    );
+
+    expect(screen.getByTestId('action-error-banner')).toHaveTextContent(
+      'Hiện không có Điểm phục vụ khả dụng để tiếp nhận khách. Vui lòng đợi một lượt phục vụ hoàn tất hoặc thử lại sau.'
+    );
+    expect(mockedServe).not.toHaveBeenCalled();
+    expect(screen.getByTestId('service-point-auto')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows a WAITING appointed ticket Service Point as committed and unselectable in the dock', async () => {
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
+      },
+      tickets: [
+        makeTicketResponse({
+          id: 't-wait-appointed',
+          ticketCode: 'D-001',
+          status: 'WAITING',
+          customerType: 'APPOINTMENT',
+          providerId: 'sp-lan',
+          providerName: 'Bác sĩ Lan',
+          appointmentId: 'apt-1',
+        }),
+      ],
+    });
+    renderConsole();
+
+    const item = await screen.findByTestId('service-point-sp-lan');
+    expect(item).toHaveAttribute('data-state', 'committed');
+    expect(item).toBeDisabled();
+    expect(within(item).getByText('Đang giữ chỗ cho lịch hẹn')).toBeInTheDocument();
+    expect(within(item).getByText('Không khả dụng')).toBeInTheDocument();
+  });
+
+  it('refreshes the snapshot on 409 QUEUE_010 without clearing the desk Service, Call Label, or selection', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
+      },
+    });
+    mockedServe.mockRejectedValueOnce(
+      makeApiError(409, 'QUEUE_010', 'Chuyên viên được chọn hiện không khả dụng.')
+    );
+    renderConsole();
+    await screen.findByTestId('service-point-sp-lan');
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Phòng 305');
+    await user.click(screen.getByTestId('service-point-sp-lan'));
+    const callsBefore = mockedFetchSnapshot.mock.calls.length;
+
+    await user.click(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+        name: 'Tiếp nhận phục vụ',
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('action-error-banner')).toHaveTextContent(
+        'Điểm phục vụ được chọn hiện không khả dụng.'
+      );
+    });
+    await waitFor(() => {
+      expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+    expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    expect(screen.getByLabelText('Quầy phục vụ')).toHaveValue('Phòng 305');
+    expect(screen.getByTestId('service-point-sp-lan')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('service-point-auto')).toHaveAttribute('aria-pressed', 'false');
     expect(mockedServe).toHaveBeenCalledTimes(1);
   });
 
@@ -1928,6 +2027,7 @@ describe('CounterConsole', () => {
         ],
         servingTickets: [],
         completedTickets: [],
+        servicePoints: [makeServicePoint()],
       },
     });
     renderConsole();
@@ -2014,6 +2114,12 @@ describe('CounterConsole', () => {
     writeCounterLocalClaim('pk-alpha', 'user-1', {
       ticketId: 't-call-2',
       counterStaffId: 'cs-1',
+    });
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
+      },
     });
     renderConsole();
     await screen.findByTestId('calling-card-t-call-2');
@@ -2909,6 +3015,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
         callingTickets: [
           makeTicket({
             id: 't-call-1',

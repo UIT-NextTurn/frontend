@@ -11,6 +11,8 @@ import {
 import { requestCounterJson } from './counter-request';
 import type {
   CallNextRequest,
+  ImmediateIntakeTicketRequest,
+  ReassignTicketProviderRequest,
   ServeTicketRequest,
   TicketTransitionRequest,
 } from './counter-transition.schema';
@@ -20,6 +22,9 @@ export { CounterApiError } from './counter-request';
 const DEFAULT_SNAPSHOT_ERROR = 'Không thể tải bảng điều phối. Vui lòng thử lại.';
 const DEFAULT_SERVICES_ERROR = 'Không thể tải danh mục dịch vụ. Vui lòng thử lại.';
 const DEFAULT_MUTATION_ERROR = 'Không thể thực hiện thao tác. Vui lòng thử lại.';
+const DEFAULT_REASSIGNMENT_ERROR = 'Không thể chuyển Điểm phục vụ phụ trách. Vui lòng thử lại.';
+const DEFAULT_IMMEDIATE_INTAKE_ERROR =
+  'Không thể tiếp nhận ngay khách vào phục vụ. Vui lòng thử lại.';
 const INVALID_SNAPSHOT_ERROR = 'Dữ liệu bảng điều phối trả về không hợp lệ. Vui lòng thử lại.';
 const INVALID_SERVICES_ERROR = 'Dữ liệu danh mục dịch vụ trả về không hợp lệ. Vui lòng thử lại.';
 const INVALID_TICKET_ERROR =
@@ -88,6 +93,20 @@ async function postCounterTicket(url: string, body: unknown): Promise<CounterTic
   return parsed.data.data;
 }
 
+async function sendCounterTicketRequest(
+  url: string,
+  method: 'POST' | 'PATCH',
+  body: unknown,
+  fallbackMessage: string
+): Promise<CounterTicket> {
+  const payload = await requestCounterJson(url, undefined, fallbackMessage, { method, body });
+  const parsed = ticketEnvelopeSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new Error(INVALID_TICKET_ERROR);
+  }
+  return parsed.data.data;
+}
+
 /**
  * Calls `POST /api/counter/queue/call-next` with the selected Service and
  * trimmed Call Label, returning the newly called Queue Ticket.
@@ -147,5 +166,39 @@ export async function markTicketNoShow(
   return postCounterTicket(
     `/api/counter/queue/tickets/${encodeURIComponent(ticketId)}/no-show`,
     input
+  );
+}
+
+/**
+ * Calls `PATCH /api/counter/queue/tickets/{id}/provider` for Consensual Service
+ * Point Reassignment of a `WAITING` or `CALLING` Queue Ticket, forwarding
+ * `expectedVersion` and the optional operational reason.
+ */
+export async function reassignTicketServicePoint(
+  ticketId: string,
+  input: ReassignTicketProviderRequest
+): Promise<CounterTicket> {
+  return sendCounterTicketRequest(
+    `/api/counter/queue/tickets/${encodeURIComponent(ticketId.trim())}/provider`,
+    'PATCH',
+    input,
+    DEFAULT_REASSIGNMENT_ERROR
+  );
+}
+
+/**
+ * Calls `POST /api/counter/queue/tickets/{id}/immediate-intake` to admit a
+ * `WAITING` or `CALLING` Queue Ticket straight into `SERVING` with
+ * `expectedVersion` forwarding.
+ */
+export async function immediateIntakeTicket(
+  ticketId: string,
+  input: ImmediateIntakeTicketRequest
+): Promise<CounterTicket> {
+  return sendCounterTicketRequest(
+    `/api/counter/queue/tickets/${encodeURIComponent(ticketId.trim())}/immediate-intake`,
+    'POST',
+    input,
+    DEFAULT_IMMEDIATE_INTAKE_ERROR
   );
 }

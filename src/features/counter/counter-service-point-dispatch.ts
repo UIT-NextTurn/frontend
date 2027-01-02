@@ -7,6 +7,8 @@ export const AUTO_BALANCE_LABEL = 'Tự động cân bằng';
 export const SERVICE_POINT_DOCK_TITLE = 'Điểm phục vụ khả dụng';
 export const SELECTED_SERVICE_POINT_UNAVAILABLE_MESSAGE =
   'Điểm phục vụ đang chọn hiện không khả dụng - chọn Điểm phục vụ khác hoặc Tự động cân bằng.';
+export const NO_AVAILABLE_SERVICE_POINT_MESSAGE =
+  'Hiện không có Điểm phục vụ khả dụng để tiếp nhận khách. Vui lòng đợi một lượt phục vụ hoàn tất hoặc thử lại sau.';
 export const APPOINTED_SERVICE_POINT_LOCK_MESSAGE = 'Phiếu đặt hẹn khóa chọn Điểm phục vụ.';
 
 export type ServicePointDockState = 'available' | 'unavailable' | 'reserved' | 'committed';
@@ -51,7 +53,7 @@ export type ServeDispatchResolution =
   | {
       kind: 'blocked';
       reason: 'reserved' | 'unavailable';
-      providerId: string;
+      providerId: string | null;
       message: string;
       timeLabel?: string;
     };
@@ -65,6 +67,27 @@ export interface ResolveServeDispatchInput {
 
 export function buildReservationBlockedMessage(timeLabel: string): string {
   return `Điểm phục vụ sắp có lịch hẹn ${timeLabel} - chọn người khác hoặc Tự động cân bằng`;
+}
+
+function resolveServicePointDockState(
+  servicePoint: CounterServicePointLoad,
+  evaluation: CounterReservationEvaluation
+): ServicePointDockState {
+  const providerId = servicePoint.staffId?.trim() || null;
+  const reservation = providerId ? evaluation.reservationsByProviderId[providerId] : undefined;
+  const commitment = providerId ? evaluation.commitmentsByProviderId[providerId] : undefined;
+  const boardAvailable = servicePoint.available === true;
+
+  if (commitment) {
+    return 'committed';
+  }
+  if (reservation) {
+    return 'reserved';
+  }
+  if (!boardAvailable) {
+    return 'unavailable';
+  }
+  return 'available';
 }
 
 /**
@@ -82,18 +105,7 @@ export function buildServicePointDockItems(
     const commitment = providerId
       ? input.evaluation.commitmentsByProviderId[providerId]
       : undefined;
-    const boardAvailable = servicePoint.available === true;
-
-    let state: ServicePointDockState;
-    if (reservation) {
-      state = 'reserved';
-    } else if (commitment) {
-      state = 'committed';
-    } else if (!boardAvailable) {
-      state = 'unavailable';
-    } else {
-      state = 'available';
-    }
+    const state = resolveServicePointDockState(servicePoint, input.evaluation);
 
     const available = state === 'available';
     const selected = providerId !== null && providerId === input.selectedProviderId;
@@ -107,7 +119,8 @@ export function buildServicePointDockItems(
       selectable: providerId !== null && available && !input.isOverrideLocked,
       selected,
       availabilityLabel: available ? 'Khả dụng' : 'Không khả dụng',
-      reservationLabel: reservation ? `Sắp có lịch hẹn ${reservation.slotStartLabel}` : null,
+      reservationLabel:
+        reservation && !commitment ? `Sắp có lịch hẹn ${reservation.slotStartLabel}` : null,
       commitmentLabel: commitment ? 'Đang giữ chỗ cho lịch hẹn' : null,
       busyServingCount: servicePoint.busyServingCount ?? 0,
       servedCountToday: servicePoint.servedCountToday ?? 0,
@@ -122,6 +135,16 @@ export function buildServicePointDockItems(
 export function resolveExplicitServicePoint(
   input: ResolveExplicitServicePointInput
 ): ExplicitServicePointIssue {
+  const committed = input.evaluation.commitmentsByProviderId[input.providerId];
+  if (committed) {
+    return {
+      ok: false,
+      reason: 'unavailable',
+      providerId: input.providerId,
+      message: SELECTED_SERVICE_POINT_UNAVAILABLE_MESSAGE,
+    };
+  }
+
   const reservation = input.evaluation.reservationsByProviderId[input.providerId];
   if (reservation) {
     return {
@@ -136,8 +159,7 @@ export function resolveExplicitServicePoint(
   const servicePoint = input.servicePoints.find(
     (candidate) => candidate.staffId?.trim() === input.providerId
   );
-  const committed = input.evaluation.commitmentsByProviderId[input.providerId];
-  if (!servicePoint || servicePoint.available !== true || committed) {
+  if (!servicePoint || servicePoint.available !== true) {
     return {
       ok: false,
       reason: 'unavailable',
@@ -153,7 +175,8 @@ export function resolveExplicitServicePoint(
  * Resolves the `providerId` to send on `serve` under ADR-0004:
  * appointed tickets always send their appointed Service Point; walk-ins send
  * an explicit selection after action-time validation or omit `providerId` for
- * automatic balancing.
+ * automatic balancing, which requires at least one effectively available
+ * Service Point on the board before issuing a `serve` request.
  */
 export function resolveServeDispatch(input: ResolveServeDispatchInput): ServeDispatchResolution {
   const appointedProviderId = input.ticket.providerId?.trim();
@@ -163,6 +186,17 @@ export function resolveServeDispatch(input: ResolveServeDispatchInput): ServeDis
 
   const selectedProviderId = input.selectedProviderId?.trim();
   if (!selectedProviderId) {
+    const hasAvailableServicePoint = input.servicePoints.some(
+      (servicePoint) => resolveServicePointDockState(servicePoint, input.evaluation) === 'available'
+    );
+    if (!hasAvailableServicePoint) {
+      return {
+        kind: 'blocked',
+        reason: 'unavailable',
+        providerId: null,
+        message: NO_AVAILABLE_SERVICE_POINT_MESSAGE,
+      };
+    }
     return { kind: 'auto' };
   }
 
