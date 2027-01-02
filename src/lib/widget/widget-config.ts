@@ -252,7 +252,8 @@ function resolveBackendUrl(explicit?: string): string | null {
  * Fetches non-secret Widget configuration from
  * `GET /api/v1/public/tenants/{tenantCode}/widget-config` with a short
  * server-side TTL cache (`WIDGET_CONFIG_CACHE_TTL_MS`). Falls back to optional
- * `WIDGET_TENANTS_CONFIG` only when backend URL is unset or unreachable.
+ * `WIDGET_TENANTS_CONFIG` only outside production when backend URL is unset or
+ * unreachable.
  */
 export async function fetchWidgetTenantPublicConfig(
   tenantSlug: string,
@@ -266,10 +267,11 @@ export async function fetchWidgetTenantPublicConfig(
   const originOptions = options.originOptions ?? {};
   const rawFallbackConfig = options.rawFallbackConfig ?? process.env.WIDGET_TENANTS_CONFIG;
   const hasFallbackConfig = rawFallbackConfig !== undefined && rawFallbackConfig.trim() !== '';
+  const allowStaticFallback = process.env.NODE_ENV !== 'production' && hasFallbackConfig;
   const backendUrl = resolveBackendUrl(options.backendUrl);
 
   if (!backendUrl) {
-    if (hasFallbackConfig) {
+    if (allowStaticFallback) {
       return resolvePublicConfigFromFallback(tenantCode, rawFallbackConfig, originOptions);
     }
     return { ok: false, reason: 'backend_unavailable' };
@@ -299,7 +301,7 @@ export async function fetchWidgetTenantPublicConfig(
       }
     );
   } catch {
-    if (hasFallbackConfig) {
+    if (allowStaticFallback) {
       return resolvePublicConfigFromFallback(tenantCode, rawFallbackConfig, originOptions);
     }
     return { ok: false, reason: 'backend_unavailable' };

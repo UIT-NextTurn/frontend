@@ -458,6 +458,77 @@ describe('TenantWidgetSetupScreen', () => {
     expect(screen.queryByText('nt_sec_rotated_once_0123456789')).not.toBeInTheDocument();
   });
 
+  it('rotates the Widget Secret Key on a previously unconfigured tenant and transitions the UI to configured', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            tenantId: 't-2',
+            tenantCode: 'pk-beta',
+            widgetApiKey: 'nt_pub_beta_001',
+            widgetSecretKey: 'nt_sec_beta_rotated_once_0123456789',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    render(
+      <TenantWidgetSetupScreen
+        setup={{
+          ...UNCONFIGURED_SETUP,
+          widgetApiKey: 'nt_pub_beta_001',
+          allowedOrigins: ['https://portal.business.vn'],
+          domains: [
+            {
+              id: 'dom-beta-1',
+              domainName: 'https://portal.business.vn',
+              normalizedOrigin: 'https://portal.business.vn',
+              createdAt: '2026-12-20T09:00:00',
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Chưa cấu hình tích hợp nhúng');
+    expect(screen.queryByTestId('widget-iframe-snippet')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xoay khóa bí mật Widget' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Đã kích hoạt bởi hỗ trợ nền tảng');
+    });
+    expect(screen.getByText('Đã cấp phát - lưu trữ bảo mật phía máy chủ')).toBeInTheDocument();
+    expect(screen.getByTestId('widget-iframe-snippet')).toBeInTheDocument();
+    expect(screen.getByTestId('widget-rotated-secret')).toHaveTextContent(
+      'nt_sec_beta_rotated_once_0123456789'
+    );
+  });
+
+  it('disables removing fallback Allowed Origin rows without a domain id so raw origins are never sent to DELETE', () => {
+    const fetchSpy = jest.spyOn(global, 'fetch');
+    render(
+      <TenantWidgetSetupScreen
+        setup={{
+          ...CONFIGURED_SETUP,
+          allowedOrigins: ['https://portal.business.vn'],
+          domains: [],
+        }}
+      />
+    );
+
+    const originsTable = screen.getByRole('table', { name: 'Tên miền được phép nhúng' });
+    expect(within(originsTable).getByText('https://portal.business.vn')).toBeInTheDocument();
+    const removeButton = within(originsTable).getByRole('button', {
+      name: 'Gỡ tên miền https://portal.business.vn',
+    });
+    expect(removeButton).toBeDisabled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('clears a rotated secret when navigating to another tenant setup', async () => {
     const user = userEvent.setup();
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(

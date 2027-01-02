@@ -22,11 +22,11 @@ import {
   AppointmentBookingScreen,
   type BookingCompletionResult,
 } from '@/features/booking/appointment-booking-screen';
+import { verifyDelegatedBookingOtp } from '@/features/booking/booking-client';
 import { verifyCustomerOtp } from '@/features/customer-auth/customer-otp-client';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
 import { EmailOtpSheet } from '@/features/customer-auth/email-otp-sheet';
 import { ServiceDiscoveryScreen } from '@/features/discovery/service-discovery-screen';
-import { normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
 
 import {
   logoutWidgetSession,
@@ -39,6 +39,7 @@ import {
   parseWidgetLogoutMessage,
   parseWidgetSsoInitMessage,
   postWidgetHostMessage,
+  resolveAllowedWidgetOrigin,
   resolveReadyTargetOrigins,
   WIDGET_PROTOCOL_VERSION,
   type WidgetOutboundMessage,
@@ -229,7 +230,8 @@ export function WidgetShell({
       if (targetOrigin) {
         postWidgetHostMessage(
           targetOrigin,
-          buildWidgetBookingCompletedMessage(tenantSlug, result.appointment)
+          buildWidgetBookingCompletedMessage(tenantSlug, result.appointment),
+          allowedOrigins
         );
       }
 
@@ -238,7 +240,7 @@ export function WidgetShell({
         appointmentCode: result.appointment.appointmentCode,
       });
     },
-    [targetResolution, tenantSlug]
+    [allowedOrigins, targetResolution, tenantSlug]
   );
 
   useEffect(() => {
@@ -260,16 +262,20 @@ export function WidgetShell({
       const measured = Math.ceil(entries[0]?.contentRect.height ?? element.scrollHeight);
       if (measured > 0 && measured !== lastPostedHeightRef.current) {
         lastPostedHeightRef.current = measured;
-        postWidgetHostMessage(resizeTarget, {
-          protocol: WIDGET_PROTOCOL_VERSION,
-          type: 'NEXTTURN_WIDGET_RESIZE',
-          height: measured,
-        });
+        postWidgetHostMessage(
+          resizeTarget,
+          {
+            protocol: WIDGET_PROTOCOL_VERSION,
+            type: 'NEXTTURN_WIDGET_RESIZE',
+            height: measured,
+          },
+          allowedOrigins
+        );
       }
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [state.phase, targetResolution]);
+  }, [allowedOrigins, state.phase, targetResolution]);
 
   useEffect(() => {
     return subscribeWidgetSessionExpired(tenantSlug, (reason) => {
@@ -298,11 +304,11 @@ export function WidgetShell({
     function postToHostTargets(message: WidgetOutboundMessage) {
       const verifiedOrigin = verifiedHostOriginRef.current;
       if (verifiedOrigin) {
-        postWidgetHostMessage(verifiedOrigin, message);
+        postWidgetHostMessage(verifiedOrigin, message, allowedOrigins);
         return;
       }
       for (const targetOrigin of resolvedTargets) {
-        postWidgetHostMessage(targetOrigin, message);
+        postWidgetHostMessage(targetOrigin, message, allowedOrigins);
       }
     }
 
@@ -327,15 +333,19 @@ export function WidgetShell({
         });
       } catch {
         if (cancelled) return;
-        postWidgetHostMessage(hostOrigin, {
-          protocol: WIDGET_PROTOCOL_VERSION,
-          type: 'NEXTTURN_WIDGET_AUTH_RESULT',
-          handshakeId: currentHandshakeId,
-          ok: false,
-          sessionMode: null,
-          errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
-          retryable: true,
-        });
+        postWidgetHostMessage(
+          hostOrigin,
+          {
+            protocol: WIDGET_PROTOCOL_VERSION,
+            type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+            handshakeId: currentHandshakeId,
+            ok: false,
+            sessionMode: null,
+            errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+            retryable: true,
+          },
+          allowedOrigins
+        );
         setState({
           phase: 'error',
           message: DEFAULT_CONNECT_ERROR_COPY,
@@ -364,15 +374,19 @@ export function WidgetShell({
         const retryable = isRetryableWidgetError(errorCode);
 
         clearWidgetClosureToken(tenantSlug);
-        postWidgetHostMessage(hostOrigin, {
-          protocol: WIDGET_PROTOCOL_VERSION,
-          type: 'NEXTTURN_WIDGET_AUTH_RESULT',
-          handshakeId: currentHandshakeId,
-          ok: false,
-          sessionMode: null,
-          errorCode,
-          retryable,
-        });
+        postWidgetHostMessage(
+          hostOrigin,
+          {
+            protocol: WIDGET_PROTOCOL_VERSION,
+            type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+            handshakeId: currentHandshakeId,
+            ok: false,
+            sessionMode: null,
+            errorCode,
+            retryable,
+          },
+          allowedOrigins
+        );
 
         if (errorCode === 'WIDGET_ORIGIN_UNTRUSTED') {
           verifiedHostOriginRef.current = null;
@@ -388,15 +402,19 @@ export function WidgetShell({
       const parsedSuccess = ssoSuccessResponseSchema.safeParse(rawJson);
       if (!parsedSuccess.success) {
         clearWidgetClosureToken(tenantSlug);
-        postWidgetHostMessage(hostOrigin, {
-          protocol: WIDGET_PROTOCOL_VERSION,
-          type: 'NEXTTURN_WIDGET_AUTH_RESULT',
-          handshakeId: currentHandshakeId,
-          ok: false,
-          sessionMode: null,
-          errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
-          retryable: true,
-        });
+        postWidgetHostMessage(
+          hostOrigin,
+          {
+            protocol: WIDGET_PROTOCOL_VERSION,
+            type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+            handshakeId: currentHandshakeId,
+            ok: false,
+            sessionMode: null,
+            errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+            retryable: true,
+          },
+          allowedOrigins
+        );
         setState({
           phase: 'error',
           message: DEFAULT_CONNECT_ERROR_COPY,
@@ -412,15 +430,19 @@ export function WidgetShell({
 
       if (cancelled) return;
 
-      postWidgetHostMessage(hostOrigin, {
-        protocol: WIDGET_PROTOCOL_VERSION,
-        type: 'NEXTTURN_WIDGET_AUTH_RESULT',
-        handshakeId: currentHandshakeId,
-        ok: true,
-        sessionMode,
-        errorCode: null,
-        retryable: false,
-      });
+      postWidgetHostMessage(
+        hostOrigin,
+        {
+          protocol: WIDGET_PROTOCOL_VERSION,
+          type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+          handshakeId: currentHandshakeId,
+          ok: true,
+          sessionMode,
+          errorCode: null,
+          retryable: false,
+        },
+        allowedOrigins
+      );
 
       setShowOtpFallback(false);
       setOtpFallbackSession(null);
@@ -434,13 +456,9 @@ export function WidgetShell({
 
       const logoutMessage = parseWidgetLogoutMessage(event.data);
       if (logoutMessage) {
-        const normalizedOrigin = normalizeWidgetOrigin(event.origin);
+        const normalizedOrigin = resolveAllowedWidgetOrigin(event.origin, allowedOrigins);
         const verifiedOrigin = verifiedHostOriginRef.current;
-        if (
-          !normalizedOrigin ||
-          !allowedOrigins.includes(normalizedOrigin) ||
-          (verifiedOrigin !== null && normalizedOrigin !== verifiedOrigin)
-        ) {
+        if (!normalizedOrigin || (verifiedOrigin !== null && normalizedOrigin !== verifiedOrigin)) {
           return;
         }
 
@@ -466,8 +484,8 @@ export function WidgetShell({
         return;
       }
 
-      const normalizedOrigin = normalizeWidgetOrigin(event.origin);
-      if (!normalizedOrigin || !allowedOrigins.includes(normalizedOrigin)) {
+      const normalizedOrigin = resolveAllowedWidgetOrigin(event.origin, allowedOrigins);
+      if (!normalizedOrigin) {
         clearHandshakeTimers();
         clearWidgetClosureToken(tenantSlug);
         verifiedHostOriginRef.current = null;
@@ -671,6 +689,13 @@ export function WidgetShell({
         initialServiceId={viewState.serviceId}
         presentation="widget"
         initialSelfSession={otpFallbackSession}
+        onVerifyDelegatedOtp={(payload) => {
+          const fallbackWidgetOrigin =
+            resolveSingleTargetOrigin(verifiedHostOriginRef.current, targetResolution) ?? undefined;
+          return verifyDelegatedBookingOtp(payload, {
+            widgetHostOrigin: fallbackWidgetOrigin,
+          });
+        }}
         onBookingCompleted={handleBookingCompleted}
       />
     );

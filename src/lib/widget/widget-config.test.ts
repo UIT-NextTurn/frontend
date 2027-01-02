@@ -376,6 +376,42 @@ describe('widget-config', () => {
     });
   });
 
+  it('fails closed in production instead of falling back to WIDGET_TENANTS_CONFIG when backend URL is missing or unreachable', async () => {
+    const env = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    try {
+      delete process.env.NEXTTURN_BACKEND_URL;
+      process.env.WIDGET_TENANTS_CONFIG = validConfigJson;
+
+      expect(await fetchWidgetTenantPublicConfig('pk-alpha')).toEqual({
+        ok: false,
+        reason: 'backend_unavailable',
+      });
+      expect(await getWidgetTenantPublicConfig('pk-alpha')).toEqual({
+        configured: false,
+        widgetApiKey: null,
+        allowedOrigins: [],
+        hasSecret: false,
+      });
+
+      process.env.NEXTTURN_BACKEND_URL = 'https://backend.internal:8080';
+      jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('offline'));
+      expect(await fetchWidgetTenantPublicConfig('pk-alpha')).toEqual({
+        ok: false,
+        reason: 'backend_unavailable',
+      });
+      expect(await getWidgetTenantPublicConfig('pk-alpha')).toEqual({
+        configured: false,
+        widgetApiKey: null,
+        allowedOrigins: [],
+        hasSecret: false,
+      });
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+    }
+  });
+
   it('marks DB responses with invalid origins or missing key/secret as unconfigured', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(

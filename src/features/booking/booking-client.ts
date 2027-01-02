@@ -511,12 +511,16 @@ export async function sendDelegatedBookingOtp(
 
 /**
  * Verifies a 6-digit recipient Email OTP and mints the 15-minute `nt_booking_contact`
- * assertion without modifying the initiating Customer session.
+ * assertion without modifying the initiating Customer session. When called from a
+ * Widget fallback flow, `widgetHostOrigin` identifies the embedded host so the BFF
+ * can return the closure-header token for cross-site iframe contexts.
  */
 export async function verifyDelegatedBookingOtp(
-  payload: EmailOtpVerifyPayload
+  payload: EmailOtpVerifyPayload,
+  options: { widgetHostOrigin?: string } = {}
 ): Promise<CustomerSessionPublic> {
   return verifyEmailOtpRequest('/api/auth/customer/booking-contact/otp/verify', payload, {
     handleWidgetClosureToken: false,
+    widgetHostOrigin: options.widgetHostOrigin,
   });
 }

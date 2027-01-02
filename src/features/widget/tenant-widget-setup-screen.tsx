@@ -119,12 +119,12 @@ function TenantWidgetSetupContent({ setup }: TenantWidgetSetupScreenProps) {
       config.domains.length > 0
         ? config.domains.map((domain) => ({
             key: domain.id,
-            id: domain.id,
+            id: domain.id as string | null,
             origin: domain.normalizedOrigin ?? domain.domainName,
           }))
         : config.allowedOrigins.map((origin) => ({
             key: origin,
-            id: origin,
+            id: null,
             origin,
           })),
     [config.domains, config.allowedOrigins]
@@ -250,6 +250,7 @@ function TenantWidgetSetupContent({ setup }: TenantWidgetSetupScreenProps) {
 
       setConfig((previous) => ({
         ...previous,
+        configured: Boolean(rotated.widgetApiKey) && previous.allowedOrigins.length > 0,
         widgetApiKey: rotated.widgetApiKey,
         hasSecret: true,
       }));
@@ -578,14 +579,17 @@ function TenantWidgetSetupContent({ setup }: TenantWidgetSetupScreenProps) {
                           variant="danger-wash"
                           size="sm"
                           aria-label={`Gỡ tên miền ${row.origin}`}
-                          disabled={removingDomainId === row.id}
-                          onClick={() =>
+                          disabled={row.id === null || removingDomainId === row.id}
+                          onClick={() => {
+                            if (row.id === null) {
+                              return;
+                            }
                             void handleRemoveOrigin({
                               id: row.id,
                               domainName: row.origin,
                               normalizedOrigin: row.origin,
-                            })
-                          }
+                            });
+                          }}
                         >
                           <Trash className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                           {removingDomainId === row.id ? 'Đang gỡ…' : 'Gỡ'}

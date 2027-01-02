@@ -281,16 +281,24 @@ describe('booking-client', () => {
       expect.objectContaining({ method: 'POST' })
     );
 
-    const verifyRes = await verifyDelegatedBookingOtp({
-      tenantCode: 'pk-alpha',
-      email: 'ban@example.vn',
-      otp: '123456',
-    });
+    const verifyRes = await verifyDelegatedBookingOtp(
+      {
+        tenantCode: 'pk-alpha',
+        email: 'ban@example.vn',
+        otp: '123456',
+      },
+      { widgetHostOrigin: 'http://localhost:3100' }
+    );
     expect(verifyRes.verifiedEmail).toBe('ban@example.vn');
     expect(fetchSpy).toHaveBeenNthCalledWith(
       2,
       '/api/auth/customer/booking-contact/otp/verify',
-      expect.objectContaining({ method: 'POST' })
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'X-NextTurn-Widget-Origin': 'http://localhost:3100',
+        }),
+      })
     );
 
     const holdRes = await holdBookingSlot('pk-alpha', 'slot-1', { bookingMode: 'delegated' });

@@ -304,6 +304,94 @@ describe('WidgetShell', () => {
     );
   });
 
+  it('accepts an explicitly registered http://localhost:3100 host origin under NODE_ENV production', async () => {
+    const env = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    try {
+      const localhostOrigin = 'http://localhost:3100';
+      setDocumentReferrer(`${localhostOrigin}/embed`);
+      const postMessageSpy = jest
+        .spyOn(window.parent, 'postMessage')
+        .mockImplementation(() => undefined);
+
+      const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation((input) => {
+        const url = String(input);
+        if (url === '/api/widget/pk-alpha/sso') {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: { ephemeralToken: 'v1.localhost.token' },
+            })
+          );
+        }
+        if (url.startsWith('/api/widget/pk-alpha/session')) {
+          return Promise.resolve(
+            jsonResponse(
+              { success: false, errorCode: 'WIDGET_SESSION_EXPIRED', message: 'No cookie' },
+              401
+            )
+          );
+        }
+        if (url.endsWith('/services')) {
+          return Promise.resolve(jsonResponse({ success: true, data: [] }));
+        }
+        if (url.endsWith('/calendar-settings')) {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                minLeadTimeHours: 1,
+                maxAdvanceBookingDays: 14,
+                cancellationDeadlineHours: 6,
+              },
+            })
+          );
+        }
+        return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+      });
+
+      renderWidgetShell({ allowedOrigins: [localhostOrigin] });
+
+      expect(postMessageSpy).toHaveBeenCalledTimes(1);
+      const [readyMsg, readyTargetOrigin] = postMessageSpy.mock.calls[0] ?? [];
+      expect(readyTargetOrigin).toBe(localhostOrigin);
+      const handshakeId = (readyMsg as { handshakeId: string }).handshakeId;
+
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: localhostOrigin,
+            data: {
+              protocol: 'nextturn.widget.v1',
+              type: 'NEXTTURN_WIDGET_SSO_INIT',
+              handshakeId,
+              payload: { widgetApiKey: 'nt_pub_alpha' },
+            },
+          })
+        );
+      });
+
+      await waitFor(() => {
+        expect(postMessageSpy).toHaveBeenCalledTimes(2);
+      });
+      expect(postMessageSpy.mock.calls[1]?.[0]).toMatchObject({
+        type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+        ok: true,
+        sessionMode: 'memory',
+      });
+      expect(postMessageSpy.mock.calls[1]?.[1]).toBe(localhostOrigin);
+      const ssoCall = fetchSpy.mock.calls.find(
+        ([url]) => String(url) === '/api/widget/pk-alpha/sso'
+      );
+      expect(JSON.parse(String(ssoCall?.[1]?.body))).toMatchObject({
+        hostOrigin: localhostOrigin,
+      });
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+    }
+  });
+
   it('retains closure token in memory mode when GET /session probe returns 401', async () => {
     const postMessageSpy = jest
       .spyOn(window.parent, 'postMessage')
