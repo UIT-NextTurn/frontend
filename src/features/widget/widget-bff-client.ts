@@ -2,12 +2,14 @@ import { z } from 'zod';
 
 import {
   clearWidgetClosureToken,
+  getWidgetBookingContactToken,
   getWidgetClosureToken,
   getWidgetLookupAttestation,
 } from './widget-session-closure';
 
 const WIDGET_SESSION_HEADER_NAME = 'X-NextTurn-Widget-Session';
 const WIDGET_LOOKUP_ATTESTATION_HEADER_NAME = 'X-NextTurn-Lookup-Attestation';
+const WIDGET_BOOKING_CONTACT_HEADER_NAME = 'X-NextTurn-Booking-Contact';
 
 export type WidgetSessionExpiredReason = 'session_expired' | 'cookie_missing';
 
@@ -81,6 +83,10 @@ export function buildWidgetBffHeaders(
     if (attestationToken) {
       headers.set(WIDGET_LOOKUP_ATTESTATION_HEADER_NAME, attestationToken);
     }
+  }
+  const bookingContactToken = getWidgetBookingContactToken(tenantSlug);
+  if (bookingContactToken) {
+    headers.set(WIDGET_BOOKING_CONTACT_HEADER_NAME, bookingContactToken);
   }
   return headers;
 }

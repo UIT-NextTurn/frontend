@@ -38,7 +38,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ tenantSlug: string; slotId: string }> }
 ) {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }
@@ -93,6 +93,7 @@ export async function POST(
     const assertionResult = await getServerBookingContactAssertion({
       tenantCode: parsedTenant.data,
       secretConfig,
+      request,
     });
     if (!assertionResult.ok) {
       return buildBffErrorResponse(
@@ -116,6 +117,7 @@ export async function POST(
         const assertionResult = await getServerBookingContactAssertion({
           tenantCode: parsedTenant.data,
           secretConfig,
+          request,
         });
         if (!assertionResult.ok) {
           if (widgetLookup.status !== 'absent') {

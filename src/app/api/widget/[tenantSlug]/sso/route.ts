@@ -52,7 +52,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * `nt_widget_session` + `ephemeralToken`.
  */
 export async function POST(request: Request, context: WidgetRouteContext) {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }

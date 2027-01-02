@@ -13,7 +13,10 @@ import {
   customerSessionPublicSchema,
 } from '@/features/customer-auth/customer-otp.schema';
 import { widgetFetch } from '@/features/widget/widget-bff-client';
-import { setWidgetLookupAttestation } from '@/features/widget/widget-session-closure';
+import {
+  setWidgetBookingContactToken,
+  setWidgetLookupAttestation,
+} from '@/features/widget/widget-session-closure';
 
 import {
   bookingErrorEnvelopeSchema,
@@ -484,6 +487,10 @@ export async function createBookingAppointment(
       parsed.data.data.appointment.appointmentCode,
       parsed.data.data.lookupAttestationToken
     );
+  }
+
+  if (payload.bookingMode === 'delegated') {
+    setWidgetBookingContactToken(tenantSlug, null);
   }
 
   return {

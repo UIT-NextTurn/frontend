@@ -15,6 +15,7 @@ import {
   type BookingContactAssertion,
   clearBookingContactAssertion,
   getServerBookingContactAssertion,
+  isCrossSiteBookingContactRequest,
   markBookingContactAssertionConsumed,
   toPublicBookingContactSession,
 } from '@/lib/auth/booking-contact-assertion';
@@ -55,7 +56,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ tenantSlug: string }> }
 ) {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }
@@ -159,6 +160,7 @@ export async function POST(
       tenantCode,
       expectedEmail: input.customerEmail,
       secretConfig,
+      request,
     });
 
     if (!assertionResult.ok) {
@@ -178,7 +180,9 @@ export async function POST(
           ? 'Phiên xác minh người nhận đã được sử dụng. Vui lòng xác minh lại email người nhận.'
           : 'Vui lòng xác minh email người nhận trước khi đặt lịch hẹn.';
       const errorResponse = buildBffErrorResponse(401, 'AUTH_008', errorMessage);
-      clearBookingContactAssertion(errorResponse, tenantCode);
+      clearBookingContactAssertion(errorResponse, tenantCode, {
+        crossSite: isCrossSiteBookingContactRequest(request),
+      });
       return errorResponse;
     }
 
@@ -322,7 +326,9 @@ export async function POST(
   );
 
   if (shouldClearDelegatedAssertion) {
-    clearBookingContactAssertion(response, tenantCode);
+    clearBookingContactAssertion(response, tenantCode, {
+      crossSite: isCrossSiteBookingContactRequest(request),
+    });
   } else if (preparedPhoneUpdate) {
     applyCustomerSessionUpdate(response, preparedPhoneUpdate);
   }

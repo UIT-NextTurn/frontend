@@ -163,7 +163,7 @@ export async function handleCustomerOtpSend(
   request: Request,
   options: CustomerOtpSendRouteOptions
 ): Promise<NextResponse> {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }
@@ -303,7 +303,7 @@ export async function handleCustomerOtpVerify<TWidgetState = null>(
   request: Request,
   options: CustomerOtpVerifyRouteOptions<TWidgetState>
 ): Promise<NextResponse> {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }

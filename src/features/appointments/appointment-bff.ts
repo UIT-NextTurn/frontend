@@ -4,9 +4,11 @@ import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 
 import {
+  BOOKING_CONTACT_HEADER_NAME,
   type BookingContactAssertion,
   clearBookingContactAssertion,
   getBookingContactCookieName,
+  isCrossSiteBookingContactRequest,
   verifyBookingContactAssertion,
 } from '@/lib/auth/booking-contact-assertion';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
@@ -185,6 +187,7 @@ export interface AuthorizeAppointmentMutationInput {
   attestation?: LookupAttestation | null;
   explicitCustomerPhone?: string;
   secretConfig?: CustomerSessionSecretConfig;
+  request?: Request;
 }
 
 /**
@@ -199,8 +202,13 @@ export async function authorizeAppointmentMutation(
   const cookieStore = await cookies();
   const parsedTenant = tenantCodeSchema.safeParse(input.tenantCode);
   const rawBookingContactCookie = parsedTenant.success
-    ? cookieStore.get(getBookingContactCookieName(parsedTenant.data))?.value
+    ? cookieStore.get(getBookingContactCookieName(parsedTenant.data))?.value?.trim()
     : undefined;
+  const rawBookingContactHeader = input.request?.headers.get(BOOKING_CONTACT_HEADER_NAME)?.trim();
+  const rawBookingContactToken = rawBookingContactCookie || rawBookingContactHeader || undefined;
+  const crossSiteCookieOptions = {
+    crossSite: isCrossSiteBookingContactRequest(input.request),
+  };
   const appointmentEmail = input.appointment.customerEmail?.trim().toLowerCase() ?? '';
   const hasCodeAndPhoneProof = Boolean(
     (input.attestation && input.attestation.customerPhone === input.appointment.customerPhone) ||
@@ -233,7 +241,7 @@ export async function authorizeAppointmentMutation(
       return { ok: false, response: buildAppointmentNotFoundResponse() };
     }
 
-    const assertionResult = await verifyBookingContactAssertion(rawBookingContactCookie, {
+    const assertionResult = await verifyBookingContactAssertion(rawBookingContactToken, {
       tenantCode: input.tenantCode,
       secretConfig: input.secretConfig,
     });
@@ -244,22 +252,22 @@ export async function authorizeAppointmentMutation(
         verificationPurpose: 'delegated_manage',
       });
       if (assertionResult.reason === 'replayed' || assertionResult.reason === 'expired') {
-        clearBookingContactAssertion(response, input.tenantCode);
+        clearBookingContactAssertion(response, input.tenantCode, crossSiteCookieOptions);
       }
       return { ok: false, response };
     }
 
     if (assertionResult.assertion.verifiedEmail.trim().toLowerCase() !== appointmentEmail) {
       const notFound = buildAppointmentNotFoundResponse();
-      clearBookingContactAssertion(notFound, input.tenantCode);
+      clearBookingContactAssertion(notFound, input.tenantCode, crossSiteCookieOptions);
       return { ok: false, response: notFound };
     }
 
     return { ok: true, assertionToConsume: assertionResult.assertion };
   }
 
-  if (rawBookingContactCookie?.trim()) {
-    const assertionResult = await verifyBookingContactAssertion(rawBookingContactCookie, {
+  if (rawBookingContactToken) {
+    const assertionResult = await verifyBookingContactAssertion(rawBookingContactToken, {
       tenantCode: input.tenantCode,
       secretConfig: input.secretConfig,
     });
@@ -270,7 +278,7 @@ export async function authorizeAppointmentMutation(
         verificationPurpose: 'delegated_manage',
       });
       if (assertionResult.reason === 'replayed' || assertionResult.reason === 'expired') {
-        clearBookingContactAssertion(response, input.tenantCode);
+        clearBookingContactAssertion(response, input.tenantCode, crossSiteCookieOptions);
       }
       return { ok: false, response };
     }
@@ -280,7 +288,7 @@ export async function authorizeAppointmentMutation(
       assertionResult.assertion.verifiedEmail.trim().toLowerCase() !== appointmentEmail
     ) {
       const notFound = buildAppointmentNotFoundResponse();
-      clearBookingContactAssertion(notFound, input.tenantCode);
+      clearBookingContactAssertion(notFound, input.tenantCode, crossSiteCookieOptions);
       return { ok: false, response: notFound };
     }
 

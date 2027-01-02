@@ -8,6 +8,7 @@ import { mapBookingBackendError } from '@/features/booking/booking-bff-errors';
 import { bookingPolicyEnvelopeSchema } from '@/features/discovery/discovery.schemas';
 import {
   clearBookingContactAssertion,
+  isCrossSiteBookingContactRequest,
   markBookingContactAssertionConsumed,
 } from '@/lib/auth/booking-contact-assertion';
 import { enforceCsrfProtection } from '@/lib/bff/csrf';
@@ -145,7 +146,9 @@ export interface AppointmentMutationRouteInput<TBody extends { customerPhone?: s
 export async function executeAppointmentMutation<TBody extends { customerPhone?: string }>(
   options: AppointmentMutationRouteInput<TBody>
 ): Promise<NextResponse> {
-  const csrfFailure = enforceCsrfProtection(options.request);
+  const csrfFailure = enforceCsrfProtection(options.request, {
+    allowEmbeddedCrossSiteIframe: true,
+  });
   if (csrfFailure) {
     return csrfFailure;
   }
@@ -246,6 +249,7 @@ export async function executeAppointmentMutation<TBody extends { customerPhone?:
     attestation: credentials.attestation,
     explicitCustomerPhone: parsedInput.data.customerPhone,
     secretConfig,
+    request: options.request,
   });
   if (!authResult.ok) {
     return authResult.response;
@@ -349,7 +353,9 @@ export async function executeAppointmentMutation<TBody extends { customerPhone?:
 
   if (authResult.assertionToConsume) {
     markBookingContactAssertionConsumed(authResult.assertionToConsume);
-    clearBookingContactAssertion(response, tenantCode);
+    clearBookingContactAssertion(response, tenantCode, {
+      crossSite: isCrossSiteBookingContactRequest(options.request),
+    });
   }
 
   return response;

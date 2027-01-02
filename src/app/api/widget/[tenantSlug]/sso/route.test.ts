@@ -134,12 +134,36 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     expect(badOrigin.status).toBe(403);
     expect(await badOrigin.json()).toMatchObject({ errorCode: 'SYS_009' });
 
-    const crossSite = await POST(
+    const crossSiteBadOrigin = await POST(
+      makeSsoRequest(buildSignedBody(), { origin: HOST_ORIGIN, 'sec-fetch-site': 'cross-site' }),
+      { params: Promise.resolve({ tenantSlug: 'pk-alpha' }) }
+    );
+    expect(crossSiteBadOrigin.status).toBe(403);
+    expect(await crossSiteBadOrigin.json()).toMatchObject({ errorCode: 'SYS_009' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('accepts Sec-Fetch-Site: cross-site when Origin strictly matches the NextTurn request origin', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            userId: 'usr-cross-site',
+            accessToken: 'eyJ.real.token',
+            refreshToken: 'eyJ.real.refresh',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const response = await POST(
       makeSsoRequest(buildSignedBody(), { 'sec-fetch-site': 'cross-site' }),
       { params: Promise.resolve({ tenantSlug: 'pk-alpha' }) }
     );
-    expect(crossSite.status).toBe(403);
-    expect(fetchSpy).not.toHaveBeenCalled();
+
+    expect(response.status).toBe(200);
   });
 
   it('rejects untrusted hostOrigin or hostOrigin !== originDomain with 403 WIDGET_ORIGIN_UNTRUSTED', async () => {

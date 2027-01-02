@@ -131,6 +131,60 @@ describe('validateCsrfHeaders', () => {
       });
     }
   );
+
+  it.each(['same-origin', 'same-site', 'cross-site'])(
+    'accepts Sec-Fetch-Site %s when allowEmbeddedCrossSiteIframe is true and Origin matches',
+    (secFetchSite) => {
+      const result = validateCsrfHeaders(
+        makeRequest('https://app.nextturn.vn/api/widget/pk-alpha/sso', {
+          origin: 'https://app.nextturn.vn',
+          'sec-fetch-site': secFetchSite,
+        }),
+        { allowEmbeddedCrossSiteIframe: true }
+      );
+
+      expect(result).toEqual({
+        ok: true,
+        origin: 'https://app.nextturn.vn',
+      });
+    }
+  );
+
+  it('rejects missing or mismatched Origin even when allowEmbeddedCrossSiteIframe is true', () => {
+    expect(
+      validateCsrfHeaders(
+        makeRequest('https://app.nextturn.vn/api/widget/pk-alpha/sso', {
+          'sec-fetch-site': 'cross-site',
+        }),
+        { allowEmbeddedCrossSiteIframe: true }
+      )
+    ).toEqual({ ok: false, reason: 'missing_origin' });
+
+    expect(
+      validateCsrfHeaders(
+        makeRequest('https://app.nextturn.vn/api/widget/pk-alpha/sso', {
+          origin: 'https://evil.example',
+          'sec-fetch-site': 'cross-site',
+        }),
+        { allowEmbeddedCrossSiteIframe: true }
+      )
+    ).toEqual({ ok: false, reason: 'origin_mismatch' });
+  });
+
+  it.each(['none', ''])(
+    'rejects invalid Sec-Fetch-Site %s even when allowEmbeddedCrossSiteIframe is true',
+    (secFetchSite) => {
+      expect(
+        validateCsrfHeaders(
+          makeRequest('https://app.nextturn.vn/api/widget/pk-alpha/sso', {
+            origin: 'https://app.nextturn.vn',
+            'sec-fetch-site': secFetchSite,
+          }),
+          { allowEmbeddedCrossSiteIframe: true }
+        )
+      ).toEqual({ ok: false, reason: 'invalid_sec_fetch_site' });
+    }
+  );
 });
 
 describe('enforceCsrfProtection', () => {
@@ -140,6 +194,18 @@ describe('enforceCsrfProtection', () => {
         origin: 'http://localhost:3000',
         'sec-fetch-site': 'same-origin',
       })
+    );
+
+    expect(blocked).toBeNull();
+  });
+
+  it('allows matching Origin with Sec-Fetch-Site cross-site when allowEmbeddedCrossSiteIframe is true', () => {
+    const blocked = enforceCsrfProtection(
+      makeRequest('https://app.nextturn.vn/api/widget/pk-alpha/sso', {
+        origin: 'https://app.nextturn.vn',
+        'sec-fetch-site': 'cross-site',
+      }),
+      { allowEmbeddedCrossSiteIframe: true }
     );
 
     expect(blocked).toBeNull();

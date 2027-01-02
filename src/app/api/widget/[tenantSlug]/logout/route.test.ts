@@ -72,11 +72,23 @@ describe('POST /api/widget/[tenantSlug]/logout', () => {
     expect(badOrigin.status).toBe(403);
     expect(await badOrigin.json()).toMatchObject({ errorCode: 'SYS_009' });
 
-    const crossSite = await POST(
-      makeLogoutRequest('pk-alpha', { 'sec-fetch-site': 'cross-site' }),
+    const crossSiteBadOrigin = await POST(
+      makeLogoutRequest('pk-alpha', {
+        origin: 'https://evil.example',
+        'sec-fetch-site': 'cross-site',
+      }),
       { params: Promise.resolve({ tenantSlug: 'pk-alpha' }) }
     );
-    expect(crossSite.status).toBe(403);
+    expect(crossSiteBadOrigin.status).toBe(403);
+    expect(await crossSiteBadOrigin.json()).toMatchObject({ errorCode: 'SYS_009' });
+  });
+
+  it('allows Sec-Fetch-Site: cross-site when Origin strictly matches the request origin', async () => {
+    const response = await POST(makeLogoutRequest('pk-alpha', { 'sec-fetch-site': 'cross-site' }), {
+      params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
+    });
+
+    expect(response.status).toBe(200);
   });
 
   it('revokes nt_widget_session cookie sessionId until expiresAt and expires nt_widget_session with Max-Age=0 without touching customer/staff cookies', async () => {

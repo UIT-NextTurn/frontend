@@ -12,11 +12,13 @@ import {
   type CustomerSessionPublic,
 } from '@/features/customer-auth/customer-otp.schema';
 import { getCustomerSessionSecretConfig, type CustomerSessionSecretConfig } from '@/lib/env';
+import { WIDGET_SESSION_HEADER_NAME } from '@/lib/widget/widget-session';
 
 import { computeLedgerScope } from './customer-session';
 import { signSignedToken, verifySignedToken } from './signed-token';
 
 export const BOOKING_CONTACT_COOKIE_NAME = 'nt_booking_contact';
+export const BOOKING_CONTACT_HEADER_NAME = 'x-nextturn-booking-contact';
 const BOOKING_CONTACT_DOMAIN = 'nt.booking-contact.v1' as const;
 export const BOOKING_CONTACT_TTL_SECONDS = 15 * 60;
 const BOOKING_CONTACT_VERSION = 1 as const;
@@ -60,6 +62,37 @@ export interface VerifyBookingContactAssertionOptions {
   expectedEmail?: string;
   now?: Date;
   secretConfig?: CustomerSessionSecretConfig;
+  request?: Request;
+}
+
+export interface BookingContactCookieOptions {
+  /**
+   * Emits a partitioned cross-site cookie (`SameSite=None; Secure; Partitioned`)
+   * for third-party Business `<iframe>` embeds while standalone web keeps `SameSite=Lax`.
+   */
+  crossSite?: boolean;
+}
+
+/**
+ * Detects whether a request originates from an embedded cross-site Widget
+ * `<iframe>` context that requires partitioned `SameSite=None; Secure` cookies
+ * and/or header token fallback.
+ */
+export function isCrossSiteBookingContactRequest(request?: Request): boolean {
+  if (!request) {
+    return false;
+  }
+  const secFetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
+  if (secFetchSite === 'cross-site' || secFetchSite === 'same-site') {
+    return true;
+  }
+  if (request.headers.get(WIDGET_SESSION_HEADER_NAME)?.trim()) {
+    return true;
+  }
+  if (request.headers.get('x-nextturn-widget-origin')?.trim()) {
+    return true;
+  }
+  return false;
 }
 
 export type BookingContactVerifyFailureReason =
@@ -98,7 +131,17 @@ function resolveSecretConfig(
   return secretConfig ?? getCustomerSessionSecretConfig();
 }
 
-function getBookingContactCookieOptions() {
+function getBookingContactCookieOptions(options: BookingContactCookieOptions = {}) {
+  if (options.crossSite) {
+    return {
+      httpOnly: true,
+      sameSite: 'none' as const,
+      path: '/',
+      secure: true,
+      partitioned: true,
+    };
+  }
+
   return {
     httpOnly: true,
     sameSite: 'lax' as const,
@@ -179,10 +222,11 @@ export async function prepareBookingContactAssertion(
  */
 export function setBookingContactAssertionCookie(
   response: NextResponse,
-  prepared: PreparedBookingContactAssertion
+  prepared: PreparedBookingContactAssertion,
+  options: BookingContactCookieOptions = {}
 ): void {
   response.cookies.set(prepared.cookieName, prepared.signedValue, {
-    ...getBookingContactCookieOptions(),
+    ...getBookingContactCookieOptions(options),
     maxAge: BOOKING_CONTACT_TTL_SECONDS,
   });
 }
@@ -194,10 +238,11 @@ export function setBookingContactAssertionCookie(
  */
 export async function issueBookingContactAssertion(
   response: NextResponse,
-  input: IssueBookingContactAssertionInput
+  input: IssueBookingContactAssertionInput,
+  options: BookingContactCookieOptions = {}
 ): Promise<BookingContactAssertion> {
   const prepared = await prepareBookingContactAssertion(input);
-  setBookingContactAssertionCookie(response, prepared);
+  setBookingContactAssertionCookie(response, prepared, options);
   return prepared.assertion;
 }
 
@@ -258,8 +303,9 @@ export async function getServerBookingContactAssertion(
     return { ok: false, reason: 'invalid' };
   }
   const cookieStore = await cookies();
-  const rawCookie = cookieStore.get(getBookingContactCookieName(parsedTenant.data))?.value;
-  return verifyBookingContactAssertion(rawCookie, options);
+  const rawCookie = cookieStore.get(getBookingContactCookieName(parsedTenant.data))?.value?.trim();
+  const rawHeader = options.request?.headers.get(BOOKING_CONTACT_HEADER_NAME)?.trim();
+  return verifyBookingContactAssertion(rawCookie || rawHeader || undefined, options);
 }
 
 /**
@@ -288,9 +334,13 @@ export function markBookingContactAssertionConsumed(
  * Expires the tenant-scoped `nt_booking_contact_<tenantCode>` cookie on
  * the outgoing BFF response.
  */
-export function clearBookingContactAssertion(response: NextResponse, tenantCode: string): void {
+export function clearBookingContactAssertion(
+  response: NextResponse,
+  tenantCode: string,
+  options: BookingContactCookieOptions = {}
+): void {
   response.cookies.set(getBookingContactCookieName(tenantCode), '', {
-    ...getBookingContactCookieOptions(),
+    ...getBookingContactCookieOptions(options),
     maxAge: 0,
     expires: new Date(0),
   });

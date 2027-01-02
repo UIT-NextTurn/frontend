@@ -22,7 +22,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ tenantSlug: string; slotId: string }> }
 ) {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }

@@ -317,4 +317,46 @@ describe('POST /api/auth/customer/booking-contact/otp/verify', () => {
       remainingAttempts: 0,
     });
   });
+
+  it('issues partitioned SameSite=None Secure cookie and bookingContactToken on cross-site iframe verify', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            userId: 'recipient-iframe-2',
+            accessToken: 'eyJ.recipient.real.token',
+            refreshToken: 'eyJ.recipient.refresh',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const res = await POST(
+      makeVerifyRequest(
+        { tenantCode: 'pk-alpha', email: 'ban@example.vn', otp: '654321' },
+        { 'sec-fetch-site': 'cross-site' }
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const contactCookie = res.headers
+      .getSetCookie()
+      .find((item) => item.startsWith(`${getBookingContactCookieName('pk-alpha')}=`));
+    expect(contactCookie).toBeDefined();
+    expect(contactCookie).toContain('HttpOnly');
+    expect(contactCookie).toContain('SameSite=none');
+    expect(contactCookie).toContain('Secure');
+    expect(contactCookie).toContain('Partitioned');
+
+    const body = await res.json();
+    expect(typeof body.data.bookingContactToken).toBe('string');
+    const verified = await verifyBookingContactAssertion(body.data.bookingContactToken, {
+      tenantCode: 'pk-alpha',
+      expectedEmail: 'ban@example.vn',
+      secretConfig: parseCustomerSessionSecret(SECRET_V1),
+    });
+    expect(verified.ok).toBe(true);
+  });
 });
