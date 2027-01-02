@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapPin, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -10,31 +10,44 @@ import { Select } from '@/components/ui/select';
 import { CardListSkeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePortalSessionGuard } from '@/features/auth/portal-session-guard';
-import { DEFAULT_TENANT_TIMEZONE } from '@/lib/bff/server-clock';
+import { DEFAULT_TENANT_TIMEZONE, toTenantWorkDate } from '@/lib/bff/server-clock';
 
 import {
   CounterAppointmentIntakePanel,
   type AppointmentPanelState,
 } from './counter-appointment-intake-panel';
-import { CounterAppointmentLookupList } from './counter-appointment-lookup-list';
+import {
+  CounterAppointmentLookupList,
+  type ReassignAppointmentOutcome,
+} from './counter-appointment-lookup-list';
+import { evaluateCounterReservations } from './counter-appointment-reservation';
 import { CounterSessionExpiredCard } from './counter-session-expired-card';
 import { CounterWalkInIntakePanel } from './counter-walk-in-intake-panel';
-import { fetchCounterServices } from './counter-api';
+import { fetchCounterServices, fetchCounterSnapshot } from './counter-api';
 import {
   checkInDeskAppointment,
   fetchCounterAppointments,
   fetchCounterReceptionPoints,
+  immediateIntakeAppointment,
+  reassignAppointmentServicePoint,
   type CounterAppointmentsResult,
 } from './counter-intake-api';
+import { COUNTER_INTAKE_CONFLICT_FALLBACK, IMMEDIATE_INTAKE_COPY } from './counter-intake-copy';
 import {
   DESK_MISSING_RECEPTION_POINT_MESSAGE,
   type CounterReceptionPoint,
 } from './counter-intake.schema';
 import {
   buildDeskAppointmentPayload,
+  canImmediateIntakeAppointment,
+  filterTodayCounterAppointments,
+  findMatchingAppointmentByInput,
+  isCounterConcurrencyConflict,
+  listEligibleReassignmentServicePoints,
   readCounterIntakeError,
   readIntakeErrorMetaString,
   resolveActiveReceptionPoint,
+  resolveAppointedServicePointAvailability,
   resolveLateCheckInServiceId,
   selectActiveReceptionPoints,
   type DeskAppointmentAttemptReference,
@@ -44,7 +57,14 @@ import {
   readRememberedReceptionPointId,
   writeRememberedReceptionPointId,
 } from './counter-reception-storage';
-import type { CounterAppointment, CounterService, CounterTicket } from './counter-snapshot.schema';
+import type {
+  CounterAppointment,
+  CounterService,
+  CounterServicePointLoad,
+  CounterSnapshot,
+  CounterTicket,
+} from './counter-snapshot.schema';
+import type { ReassignAppointmentProviderRequest } from './counter-transition.schema';
 
 type IntakeTab = 'appointment' | 'walkin';
 
@@ -53,11 +73,18 @@ const counterIntakeQueryKeys = {
     ['counter', 'intake', tenantCode, 'reception-points'] as const,
   services: (tenantCode: string) => ['counter', 'intake', tenantCode, 'services'] as const,
   appointments: (tenantCode: string) => ['counter', 'intake', tenantCode, 'appointments'] as const,
+  snapshot: (tenantCode: string) => ['counter', 'intake', tenantCode, 'snapshot'] as const,
+  servicePointsByService: (tenantCode: string, serviceIds: readonly string[]) =>
+    ['counter', 'intake', tenantCode, 'service-points-by-service', serviceIds] as const,
 };
+
+const SNAPSHOT_REFRESH_INTERVAL_MS = 10_000;
 
 const EMPTY_RECEPTION_POINTS: CounterReceptionPoint[] = [];
 const EMPTY_SERVICES: CounterService[] = [];
 const EMPTY_APPOINTMENTS: CounterAppointment[] = [];
+const EMPTY_SERVICE_POINTS: CounterServicePointLoad[] = [];
+const EMPTY_TICKETS: CounterTicket[] = [];
 
 const APPOINTMENT_CHECKIN_RULE_ERROR_CODES = new Set([
   'SERVICE_MISMATCH_WITH_RECEPTION',
@@ -66,7 +93,7 @@ const APPOINTMENT_CHECKIN_RULE_ERROR_CODES = new Set([
 ]);
 
 interface IssuedNotice {
-  kind: IntakeTab;
+  kind: IntakeTab | 'immediate';
   ticket: CounterTicket;
 }
 
@@ -104,11 +131,16 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
 
   const [appointmentInput, setAppointmentInput] = useState('');
   const [isSubmittingAppointment, setIsSubmittingAppointment] = useState(false);
+  const [isSubmittingImmediateIntake, setIsSubmittingImmediateIntake] = useState(false);
+  const [isReassigning, setIsReassigning] = useState(false);
+  const [conflictBanner, setConflictBanner] = useState<string | null>(null);
+  const [reassignmentNotice, setReassignmentNotice] = useState<string | null>(null);
   const [lastAppointmentAttempt, setLastAppointmentAttempt] =
     useState<DeskAppointmentAttemptReference | null>(null);
   const [appointmentFieldError, setAppointmentFieldError] = useState<string | null>(null);
   const [appointmentPanel, setAppointmentPanel] = useState<AppointmentPanelState | null>(null);
   const [walkInServiceId, setWalkInServiceId] = useState('');
+  const mutationInFlightRef = useRef(false);
 
   const queriesEnabled = !guardSessionExpired && !manualSessionExpired;
 
@@ -136,49 +168,22 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
     refetchOnWindowFocus: false,
   });
 
-  const hasQuery401 =
-    (receptionPointsQuery.errorUpdatedAt > clearedErrorAt &&
-      readCounterIntakeError(receptionPointsQuery.error)?.status === 401) ||
-    (servicesQuery.errorUpdatedAt > clearedErrorAt &&
-      readCounterIntakeError(servicesQuery.error)?.status === 401) ||
-    (appointmentsQuery.errorUpdatedAt > clearedErrorAt &&
-      readCounterIntakeError(appointmentsQuery.error)?.status === 401);
-
-  const sessionExpired = guardSessionExpired || manualSessionExpired || hasQuery401;
-
-  useEffect(() => {
-    if (hasQuery401) {
-      markSessionExpired();
-    }
-  }, [hasQuery401, markSessionExpired]);
+  const snapshotQuery = useQuery<CounterSnapshot, Error>({
+    queryKey: counterIntakeQueryKeys.snapshot(tenantCode),
+    queryFn: ({ signal }) => fetchCounterSnapshot(null, signal),
+    enabled: queriesEnabled,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchInterval: queriesEnabled ? SNAPSHOT_REFRESH_INTERVAL_MS : false,
+  });
 
   const receptionPoints = receptionPointsQuery.data ?? EMPTY_RECEPTION_POINTS;
   const services = servicesQuery.data ?? EMPTY_SERVICES;
   const appointments = appointmentsQuery.data?.appointments ?? EMPTY_APPOINTMENTS;
-  const tenantTimeZone = appointmentsQuery.data?.tenantTimeZone ?? DEFAULT_TENANT_TIMEZONE;
-  const isLoadingPoints = receptionPointsQuery.isFetching;
-  const isLoadingAppointments = appointmentsQuery.isFetching;
-  const pointsError =
-    receptionPointsQuery.error && receptionPointsQuery.errorUpdatedAt > clearedErrorAt
-      ? resolveCounterErrorMessage(
-          receptionPointsQuery.error,
-          'Không thể tải danh sách Điểm tiếp đón. Vui lòng thử lại.'
-        )
-      : null;
-  const servicesError =
-    servicesQuery.error && servicesQuery.errorUpdatedAt > clearedErrorAt
-      ? resolveCounterErrorMessage(
-          servicesQuery.error,
-          'Không thể tải danh mục dịch vụ. Vui lòng thử lại.'
-        )
-      : null;
-  const appointmentsError =
-    appointmentsQuery.error && appointmentsQuery.errorUpdatedAt > clearedErrorAt
-      ? resolveCounterErrorMessage(
-          appointmentsQuery.error,
-          'Không thể tải danh sách lịch hẹn. Vui lòng thử lại.'
-        )
-      : null;
+  const tenantTimeZone =
+    appointmentsQuery.data?.tenantTimeZone ??
+    snapshotQuery.data?.tenantTimeZone ??
+    DEFAULT_TENANT_TIMEZONE;
 
   const activeReceptionPoints = useMemo(
     () => selectActiveReceptionPoints(receptionPoints),
@@ -206,11 +211,143 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
   }, [candidatePointId, receptionPointsQuery.isSuccess, selectedPoint, tenantCode, userId]);
 
   const scopedServiceId = selectedPoint?.serviceId?.trim() || null;
+
+  const matchedAppointment = useMemo(
+    () => findMatchingAppointmentByInput(appointmentInput, appointments),
+    [appointmentInput, appointments]
+  );
+
+  const todayWorkDate = toTenantWorkDate(undefined, tenantTimeZone);
+  const workloadServiceIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (scopedServiceId) {
+      ids.add(scopedServiceId);
+    }
+    const matchedServiceId = matchedAppointment?.serviceId?.trim();
+    if (matchedServiceId) {
+      ids.add(matchedServiceId);
+    }
+    const todayAppointments = filterTodayCounterAppointments(appointments, todayWorkDate);
+    for (const appointment of todayAppointments) {
+      if (appointment.status !== 'CONFIRMED') {
+        continue;
+      }
+      const serviceId = appointment.serviceId?.trim();
+      if (serviceId) {
+        ids.add(serviceId);
+      }
+    }
+    return Array.from(ids).sort();
+  }, [appointments, matchedAppointment?.serviceId, scopedServiceId, todayWorkDate]);
+
+  const servicePointWorkloadsQuery = useQuery<Record<string, CounterServicePointLoad[]>, Error>({
+    queryKey: counterIntakeQueryKeys.servicePointsByService(tenantCode, workloadServiceIds),
+    queryFn: async ({ signal }) => {
+      const entries = await Promise.all(
+        workloadServiceIds.map(async (serviceId) => {
+          const snapshot = await fetchCounterSnapshot(serviceId, signal);
+          return [serviceId, snapshot.board.servicePoints] as const;
+        })
+      );
+      return Object.fromEntries(entries);
+    },
+    enabled: queriesEnabled && workloadServiceIds.length > 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchInterval:
+      queriesEnabled && workloadServiceIds.length > 0 ? SNAPSHOT_REFRESH_INTERVAL_MS : false,
+  });
+
+  const hasQuery401 =
+    (receptionPointsQuery.errorUpdatedAt > clearedErrorAt &&
+      readCounterIntakeError(receptionPointsQuery.error)?.status === 401) ||
+    (servicesQuery.errorUpdatedAt > clearedErrorAt &&
+      readCounterIntakeError(servicesQuery.error)?.status === 401) ||
+    (appointmentsQuery.errorUpdatedAt > clearedErrorAt &&
+      readCounterIntakeError(appointmentsQuery.error)?.status === 401) ||
+    (snapshotQuery.errorUpdatedAt > clearedErrorAt &&
+      readCounterIntakeError(snapshotQuery.error)?.status === 401) ||
+    (servicePointWorkloadsQuery.errorUpdatedAt > clearedErrorAt &&
+      readCounterIntakeError(servicePointWorkloadsQuery.error)?.status === 401);
+
+  const sessionExpired = guardSessionExpired || manualSessionExpired || hasQuery401;
+
+  useEffect(() => {
+    if (hasQuery401) {
+      markSessionExpired();
+    }
+  }, [hasQuery401, markSessionExpired]);
+
+  const servicePointsByServiceId = useMemo(
+    () => servicePointWorkloadsQuery.data ?? {},
+    [servicePointWorkloadsQuery.data]
+  );
+  const servicePoints = snapshotQuery.data?.board.servicePoints ?? EMPTY_SERVICE_POINTS;
+  const snapshotTickets = snapshotQuery.data?.tickets ?? EMPTY_TICKETS;
+  const snapshotLoaded = snapshotQuery.isSuccess && snapshotQuery.data !== undefined;
+  const snapshotNowMs = useMemo(() => {
+    const serverTime = snapshotQuery.data?.serverTimeUtc;
+    if (serverTime) {
+      const parsed = Date.parse(serverTime);
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+    return snapshotQuery.dataUpdatedAt > 0 ? snapshotQuery.dataUpdatedAt : 0;
+  }, [snapshotQuery.data?.serverTimeUtc, snapshotQuery.dataUpdatedAt]);
+  const reservationEvaluation = useMemo(
+    () =>
+      evaluateCounterReservations({
+        appointments:
+          appointments.length > 0 ? appointments : (snapshotQuery.data?.appointments ?? []),
+        services,
+        tickets: snapshotTickets,
+        nowMs: snapshotNowMs,
+        timeZone: tenantTimeZone,
+      }),
+    [
+      appointments,
+      services,
+      snapshotQuery.data?.appointments,
+      snapshotTickets,
+      snapshotNowMs,
+      tenantTimeZone,
+    ]
+  );
+  const isLoadingPoints = receptionPointsQuery.isFetching;
+  const isLoadingAppointments = appointmentsQuery.isFetching;
+  const pointsError =
+    receptionPointsQuery.error && receptionPointsQuery.errorUpdatedAt > clearedErrorAt
+      ? resolveCounterErrorMessage(
+          receptionPointsQuery.error,
+          'Không thể tải danh sách Điểm tiếp đón. Vui lòng thử lại.'
+        )
+      : null;
+  const servicesError =
+    servicesQuery.error && servicesQuery.errorUpdatedAt > clearedErrorAt
+      ? resolveCounterErrorMessage(
+          servicesQuery.error,
+          'Không thể tải danh mục dịch vụ. Vui lòng thử lại.'
+        )
+      : null;
+  const appointmentsError =
+    appointmentsQuery.error && appointmentsQuery.errorUpdatedAt > clearedErrorAt
+      ? resolveCounterErrorMessage(
+          appointmentsQuery.error,
+          'Không thể tải danh sách lịch hẹn. Vui lòng thử lại.'
+        )
+      : null;
+
   const activeServices = useMemo(() => selectActiveServices(services), [services]);
 
   const loadReceptionPoints = () => receptionPointsQuery.refetch();
   const loadServices = () => servicesQuery.refetch();
   const loadAppointments = () => appointmentsQuery.refetch();
+  const loadSnapshot = () =>
+    Promise.all([
+      snapshotQuery.refetch(),
+      ...(workloadServiceIds.length > 0 ? [servicePointWorkloadsQuery.refetch()] : []),
+    ]);
 
   const handleRetrySession = () => {
     setManualSessionExpired(false);
@@ -219,7 +356,9 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
         Date.now(),
         receptionPointsQuery.errorUpdatedAt,
         servicesQuery.errorUpdatedAt,
-        appointmentsQuery.errorUpdatedAt
+        appointmentsQuery.errorUpdatedAt,
+        snapshotQuery.errorUpdatedAt,
+        servicePointWorkloadsQuery.errorUpdatedAt
       )
     );
     clearSessionExpired();
@@ -227,6 +366,8 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
       receptionPointsQuery.refetch(),
       servicesQuery.refetch(),
       appointmentsQuery.refetch(),
+      snapshotQuery.refetch(),
+      ...(workloadServiceIds.length > 0 ? [servicePointWorkloadsQuery.refetch()] : []),
     ]);
   };
 
@@ -328,6 +469,10 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
     attempt: DeskAppointmentAttemptReference,
     pointId: string
   ) => {
+    if (mutationInFlightRef.current) {
+      return;
+    }
+    mutationInFlightRef.current = true;
     setIsSubmittingAppointment(true);
     setAppointmentPanel(null);
     setAppointmentFieldError(null);
@@ -344,6 +489,7 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
     } catch (caught) {
       handleAppointmentFailure(caught, attempt);
     } finally {
+      mutationInFlightRef.current = false;
       setIsSubmittingAppointment(false);
     }
   };
@@ -400,6 +546,148 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
         };
       }
     );
+  };
+
+  const matchedServiceId = matchedAppointment?.serviceId?.trim() || '';
+  const matchedServicePoints = matchedServiceId
+    ? (servicePointsByServiceId[matchedServiceId] ?? EMPTY_SERVICE_POINTS)
+    : EMPTY_SERVICE_POINTS;
+  const matchedSnapshotLoaded = Boolean(
+    matchedServiceId &&
+    Object.prototype.hasOwnProperty.call(servicePointsByServiceId, matchedServiceId)
+  );
+  const matchedAvailability = useMemo(
+    () =>
+      matchedAppointment
+        ? resolveAppointedServicePointAvailability(
+            matchedAppointment,
+            matchedServicePoints,
+            reservationEvaluation,
+            matchedSnapshotLoaded
+          )
+        : null,
+    [matchedAppointment, matchedServicePoints, matchedSnapshotLoaded, reservationEvaluation]
+  );
+  const matchedEligibleServicePoints = useMemo(
+    () =>
+      matchedAvailability
+        ? listEligibleReassignmentServicePoints(
+            matchedServicePoints,
+            reservationEvaluation,
+            matchedAvailability.providerId
+          )
+        : [],
+    [matchedAvailability, matchedServicePoints, reservationEvaluation]
+  );
+  const matchedImmediateEligibility = useMemo(
+    () =>
+      matchedAppointment && matchedAvailability
+        ? canImmediateIntakeAppointment(
+            matchedAppointment,
+            matchedAvailability,
+            matchedEligibleServicePoints,
+            selectedPoint,
+            matchedSnapshotLoaded
+          )
+        : null,
+    [
+      matchedAppointment,
+      matchedAvailability,
+      matchedEligibleServicePoints,
+      matchedSnapshotLoaded,
+      selectedPoint,
+    ]
+  );
+
+  const handleReassignAppointment = async (
+    appointment: CounterAppointment,
+    input: ReassignAppointmentProviderRequest
+  ): Promise<ReassignAppointmentOutcome> => {
+    if (mutationInFlightRef.current) {
+      return { ok: false, error: 'Đang xử lý thao tác khác. Vui lòng đợi hoàn tất.' };
+    }
+    mutationInFlightRef.current = true;
+    setIsReassigning(true);
+    setConflictBanner(null);
+    setReassignmentNotice(null);
+    try {
+      const updated = await reassignAppointmentServicePoint(appointment.id, input);
+      applyUpdatedAppointment(updated);
+      setReassignmentNotice(`Đã chuyển Điểm phục vụ cho lịch hẹn ${appointment.appointmentCode}.`);
+      void Promise.all([loadAppointments(), loadSnapshot()]);
+      return { ok: true };
+    } catch (caught) {
+      const info = readCounterIntakeError(caught);
+      if (info?.status === 401) {
+        setManualSessionExpired(true);
+        markSessionExpired();
+      }
+      const isConflict = isCounterConcurrencyConflict(info);
+      const message = resolveCounterErrorMessage(
+        caught,
+        isConflict
+          ? COUNTER_INTAKE_CONFLICT_FALLBACK
+          : 'Không thể chuyển Điểm phục vụ cho lịch hẹn. Vui lòng thử lại.'
+      );
+      if (isConflict) {
+        setConflictBanner(message);
+        void Promise.all([loadSnapshot(), loadAppointments()]);
+        return { ok: false, error: null };
+      }
+      return { ok: false, error: message };
+    } finally {
+      mutationInFlightRef.current = false;
+      setIsReassigning(false);
+    }
+  };
+
+  const handleImmediateIntake = async (appointment: CounterAppointment) => {
+    if (!selectedPoint) {
+      setAppointmentPanel({
+        kind: 'general',
+        message: DESK_MISSING_RECEPTION_POINT_MESSAGE,
+      });
+      return;
+    }
+    if (mutationInFlightRef.current) {
+      return;
+    }
+    mutationInFlightRef.current = true;
+    setIsSubmittingImmediateIntake(true);
+    setConflictBanner(null);
+    setReassignmentNotice(null);
+    setAppointmentPanel(null);
+    setAppointmentFieldError(null);
+    setIssuedNotice(null);
+    const providerId = appointment.requestedProviderId?.trim();
+    const attempt: DeskAppointmentAttemptReference = { appointmentId: appointment.id };
+    setLastAppointmentAttempt(attempt);
+    try {
+      const ticket = await immediateIntakeAppointment({
+        appointmentId: appointment.id,
+        receptionPointId: selectedPoint.id,
+        ...(providerId ? { providerId } : { autoRoute: true }),
+      });
+      setIssuedNotice({ kind: 'immediate', ticket });
+      setAppointmentInput('');
+      void Promise.all([loadAppointments(), loadSnapshot()]);
+    } catch (caught) {
+      const info = readCounterIntakeError(caught);
+      if (info?.status === 401) {
+        setManualSessionExpired(true);
+        markSessionExpired();
+        return;
+      }
+      if (isCounterConcurrencyConflict(info)) {
+        setConflictBanner(resolveCounterErrorMessage(caught, COUNTER_INTAKE_CONFLICT_FALLBACK));
+        void Promise.all([loadSnapshot(), loadAppointments()]);
+        return;
+      }
+      handleAppointmentFailure(caught, attempt);
+    } finally {
+      mutationInFlightRef.current = false;
+      setIsSubmittingImmediateIntake(false);
+    }
   };
 
   if (sessionExpired) {
@@ -510,17 +798,34 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
 
       <div className="flex-1 overflow-y-auto">
         <div className="space-y-4 p-4">
+          {conflictBanner ? (
+            <Alert variant="destructive" role="alert" data-testid="intake-conflict-banner">
+              <AlertTitle>Cần kiểm tra lại trạng thái Điểm phục vụ</AlertTitle>
+              <AlertDescription>{conflictBanner}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {reassignmentNotice ? (
+            <Alert variant="success" role="status" data-testid="intake-reassignment-notice">
+              <AlertTitle>Đã cập nhật Điểm phục vụ</AlertTitle>
+              <AlertDescription>{reassignmentNotice}</AlertDescription>
+            </Alert>
+          ) : null}
+
           {issuedNotice ? (
             <Alert variant="success" role="status" data-testid="intake-issued-ticket">
               <AlertTitle>
-                {issuedNotice.kind === 'appointment'
-                  ? 'Đã check-in lịch hẹn'
-                  : 'Đã phát hành phiếu vãng lai'}
+                {issuedNotice.kind === 'immediate'
+                  ? IMMEDIATE_INTAKE_COPY.successTitle
+                  : issuedNotice.kind === 'appointment'
+                    ? 'Đã check-in lịch hẹn'
+                    : 'Đã phát hành phiếu vãng lai'}
               </AlertTitle>
               <AlertDescription>
                 Phiếu thứ tự{' '}
                 <strong className="font-tabular">{issuedNotice.ticket.ticketCode}</strong> —{' '}
                 {issuedNotice.ticket.serviceName ?? 'Dịch vụ tại quầy'}
+                {issuedNotice.kind === 'immediate' ? ' (Đang phục vụ)' : ''}
                 {issuedNotice.ticket.receptionPointName
                   ? ` tại ${issuedNotice.ticket.receptionPointName}`
                   : ''}
@@ -606,6 +911,14 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
                     isSubmitting={isSubmittingAppointment}
                     fieldError={appointmentFieldError}
                     panel={appointmentPanel}
+                    matchedAppointment={matchedAppointment}
+                    matchedAvailability={matchedAvailability}
+                    eligibleServicePoints={matchedEligibleServicePoints}
+                    immediateEligibility={matchedImmediateEligibility}
+                    isImmediateIntakeBusy={isSubmittingImmediateIntake}
+                    isReassigning={isReassigning}
+                    onImmediateIntake={(appointment) => void handleImmediateIntake(appointment)}
+                    onReassignAppointment={handleReassignAppointment}
                     onSubmit={handleAppointmentFormSubmit}
                     onRetry={handleRetryAppointment}
                     onSwitchToWalkIn={handleSwitchToWalkIn}
@@ -644,8 +957,19 @@ export function CounterIntakeScreen({ tenantSlug, tenantCode, userId }: CounterI
               appointmentsError={appointmentsError}
               selectedPoint={selectedPoint}
               isSubmittingAppointment={isSubmittingAppointment}
-              onRefreshAppointments={() => void loadAppointments()}
+              servicePoints={servicePoints}
+              servicePointsByServiceId={servicePointsByServiceId}
+              reservationEvaluation={reservationEvaluation}
+              snapshotLoaded={snapshotLoaded}
+              isImmediateIntakeBusy={isSubmittingImmediateIntake}
+              isReassigning={isReassigning}
+              onRefreshAppointments={() => {
+                void loadAppointments();
+                void loadSnapshot();
+              }}
               onRowCheckIn={handleRowAppointmentCheckIn}
+              onImmediateIntake={(appointment) => void handleImmediateIntake(appointment)}
+              onReassignAppointment={handleReassignAppointment}
               onAppointmentUpdated={applyUpdatedAppointment}
             />
           </div>

@@ -108,6 +108,37 @@ describe('CounterServicePointDock', () => {
     expect(committed).toBeDisabled();
   });
 
+  it('keeps a Service Point committed to a WAITING appointed ticket disabled and unselectable', async () => {
+    const user = userEvent.setup();
+    const onSelectProvider = jest.fn();
+    const waitingEvaluation: CounterReservationEvaluation = {
+      todayWorkDate: '2026-12-20',
+      reservationsByProviderId: {},
+      commitmentsByProviderId: {
+        'sp-lan': { ticketId: 't-wait', providerId: 'sp-lan', status: 'WAITING' },
+      },
+    };
+    render(
+      <CounterServicePointDock
+        {...buildProps({
+          servicePoints: [makeServicePoint()],
+          evaluation: waitingEvaluation,
+          onSelectProvider,
+        })}
+      />
+    );
+
+    const item = screen.getByTestId('service-point-sp-lan');
+    expect(item).toHaveAttribute('data-state', 'committed');
+    expect(item).toHaveAttribute('data-selected', 'false');
+    expect(item).toBeDisabled();
+    expect(within(item).getByText('Không khả dụng')).toBeInTheDocument();
+    expect(within(item).getByText('Đang giữ chỗ cho lịch hẹn')).toBeInTheDocument();
+
+    await user.click(item);
+    expect(onSelectProvider).not.toHaveBeenCalled();
+  });
+
   it('defaults to automatic balancing and selects or clears an explicit Service Point', async () => {
     const user = userEvent.setup();
     const onSelectProvider = jest.fn();

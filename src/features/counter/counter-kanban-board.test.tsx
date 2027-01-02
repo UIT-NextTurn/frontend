@@ -858,4 +858,95 @@ describe('CounterKanbanBoard', () => {
       'normal'
     );
   });
+
+  it('shows Chuyển Điểm phục vụ recovery action only on blocked appointed WAITING and CALLING cards', async () => {
+    const user = userEvent.setup();
+    const onReassign = jest.fn();
+    const onServe = jest.fn();
+
+    const blockedWaiting = makeTicket({
+      id: 't-wait-blocked',
+      ticketCode: 'D-010',
+      status: 'WAITING',
+      customerType: 'APPOINTMENT',
+      providerId: 'sp-lan',
+      providerName: 'Bác sĩ Lan',
+      callEligible: false,
+      callIneligibilityReason: 'Điểm phục vụ đặt hẹn đang bận',
+    });
+    const unblockedWaiting = makeTicket({
+      id: 't-wait-ok',
+      ticketCode: 'D-011',
+      status: 'WAITING',
+      customerType: 'APPOINTMENT',
+      providerId: 'sp-minh',
+      providerName: 'Bác sĩ Minh',
+      callEligible: true,
+    });
+    const blockedCalling = makeTicket({
+      id: 't-call-blocked',
+      ticketCode: 'B-010',
+      status: 'CALLING',
+      customerType: 'APPOINTMENT',
+      providerId: 'sp-lan',
+      providerName: 'Bác sĩ Lan',
+      counterStaffId: 'cs-1',
+    });
+    const walkInCalling = makeTicket({
+      id: 't-call-walk',
+      ticketCode: 'B-011',
+      status: 'CALLING',
+      customerType: 'WALK_IN',
+      counterStaffId: 'cs-1',
+    });
+
+    render(
+      <CounterKanbanBoard
+        {...buildBoardProps({
+          waitingTickets: [blockedWaiting, unblockedWaiting],
+          callingTickets: [blockedCalling, walkInCalling],
+          onReassign,
+          onServe,
+          reassignmentBlocksByTicketId: {
+            't-wait-blocked': {
+              isBlocked: true,
+              reason: 'Điểm phục vụ đặt hẹn đang bận',
+            },
+            't-call-blocked': {
+              isBlocked: true,
+              reason: 'Điểm phục vụ đặt hẹn hiện đang bận hoặc không khả dụng.',
+            },
+          },
+        })}
+      />
+    );
+
+    const waitingCard = screen.getByTestId('waiting-card-t-wait-blocked');
+    expect(waitingCard.className).toContain('cursor-not-allowed');
+    expect(within(waitingCard).getByText('Đặt hẹn: Bác sĩ Lan')).toBeInTheDocument();
+    const waitingReassignButton = within(waitingCard).getByRole('button', {
+      name: 'Chuyển Điểm phục vụ',
+    });
+    await user.click(waitingReassignButton);
+    expect(onReassign).toHaveBeenCalledWith(blockedWaiting);
+
+    expect(
+      within(screen.getByTestId('waiting-card-t-wait-ok')).queryByRole('button', {
+        name: 'Chuyển Điểm phục vụ',
+      })
+    ).not.toBeInTheDocument();
+
+    const callingCard = screen.getByTestId('calling-card-t-call-blocked');
+    await user.click(within(callingCard).getByRole('button', { name: 'Chuyển Điểm phục vụ' }));
+    expect(onReassign).toHaveBeenCalledWith(blockedCalling);
+
+    await user.click(within(callingCard).getByRole('button', { name: 'Tiếp nhận phục vụ' }));
+    expect(onServe).toHaveBeenCalledWith(blockedCalling);
+
+    expect(
+      within(screen.getByTestId('calling-card-t-call-walk')).queryByRole('button', {
+        name: 'Chuyển Điểm phục vụ',
+      })
+    ).not.toBeInTheDocument();
+  });
 });

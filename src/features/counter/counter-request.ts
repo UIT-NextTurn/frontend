@@ -67,7 +67,7 @@ function refreshCounterSession(): Promise<boolean> {
 }
 
 export interface CounterJsonRequestOptions {
-  method?: 'GET' | 'POST' | 'PUT';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
   body?: unknown;
 }
 

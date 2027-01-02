@@ -11,7 +11,9 @@ import {
   completeTicket,
   fetchCounterServices,
   fetchCounterSnapshot,
+  immediateIntakeTicket,
   markTicketNoShow,
+  reassignTicketServicePoint,
   recallTicket,
   serveTicket,
 } from './counter-api';
@@ -45,6 +47,8 @@ jest.mock('./counter-api', () => ({
   serveTicket: jest.fn(),
   completeTicket: jest.fn(),
   markTicketNoShow: jest.fn(),
+  reassignTicketServicePoint: jest.fn(),
+  immediateIntakeTicket: jest.fn(),
 }));
 
 const mockedFetchSnapshot = fetchCounterSnapshot as jest.MockedFunction<
@@ -58,6 +62,12 @@ const mockedRecall = recallTicket as jest.MockedFunction<typeof recallTicket>;
 const mockedServe = serveTicket as jest.MockedFunction<typeof serveTicket>;
 const mockedComplete = completeTicket as jest.MockedFunction<typeof completeTicket>;
 const mockedNoShow = markTicketNoShow as jest.MockedFunction<typeof markTicketNoShow>;
+const mockedReassign = reassignTicketServicePoint as jest.MockedFunction<
+  typeof reassignTicketServicePoint
+>;
+const mockedImmediateIntake = immediateIntakeTicket as jest.MockedFunction<
+  typeof immediateIntakeTicket
+>;
 
 const services: CounterService[] = [
   {
@@ -632,6 +642,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
         callingTickets: currentSnapshot.board.callingTickets.map((ticket) =>
           ticket.id === 't-call-1' ? { ...ticket, recallCount: 3 } : ticket
         ),
@@ -1045,6 +1056,12 @@ describe('CounterConsole', () => {
 
   it('shows a plain Vietnamese error banner without retrying on QUEUE_010', async () => {
     const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
+      },
+    });
     mockedServe.mockRejectedValueOnce(
       makeApiError(409, 'QUEUE_010', 'Chuyên viên được chọn hiện không khả dụng.')
     );
@@ -1063,6 +1080,98 @@ describe('CounterConsole', () => {
       );
     });
     expect(screen.getByTestId('action-error-banner')).not.toHaveTextContent('QUEUE_010');
+    expect(mockedServe).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks auto-balanced Walk-in serve without calling the API when no Service Point is effectively available', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint({ available: false })],
+      },
+    });
+    renderConsole();
+
+    const item = await screen.findByTestId('service-point-sp-lan');
+    expect(item).toHaveAttribute('data-state', 'unavailable');
+
+    await user.click(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+        name: 'Tiếp nhận phục vụ',
+      })
+    );
+
+    expect(screen.getByTestId('action-error-banner')).toHaveTextContent(
+      'Hiện không có Điểm phục vụ khả dụng để tiếp nhận khách. Vui lòng đợi một lượt phục vụ hoàn tất hoặc thử lại sau.'
+    );
+    expect(mockedServe).not.toHaveBeenCalled();
+    expect(screen.getByTestId('service-point-auto')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows a WAITING appointed ticket Service Point as committed and unselectable in the dock', async () => {
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
+      },
+      tickets: [
+        makeTicketResponse({
+          id: 't-wait-appointed',
+          ticketCode: 'D-001',
+          status: 'WAITING',
+          customerType: 'APPOINTMENT',
+          providerId: 'sp-lan',
+          providerName: 'Bác sĩ Lan',
+          appointmentId: 'apt-1',
+        }),
+      ],
+    });
+    renderConsole();
+
+    const item = await screen.findByTestId('service-point-sp-lan');
+    expect(item).toHaveAttribute('data-state', 'committed');
+    expect(item).toBeDisabled();
+    expect(within(item).getByText('Đang giữ chỗ cho lịch hẹn')).toBeInTheDocument();
+    expect(within(item).getByText('Không khả dụng')).toBeInTheDocument();
+  });
+
+  it('refreshes the snapshot on 409 QUEUE_010 without clearing the desk Service, Call Label, or selection', async () => {
+    const user = userEvent.setup();
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
+      },
+    });
+    mockedServe.mockRejectedValueOnce(
+      makeApiError(409, 'QUEUE_010', 'Chuyên viên được chọn hiện không khả dụng.')
+    );
+    renderConsole();
+    await screen.findByTestId('service-point-sp-lan');
+
+    await user.type(screen.getByLabelText('Quầy phục vụ'), 'Phòng 305');
+    await user.click(screen.getByTestId('service-point-sp-lan'));
+    const callsBefore = mockedFetchSnapshot.mock.calls.length;
+
+    await user.click(
+      within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', {
+        name: 'Tiếp nhận phục vụ',
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('action-error-banner')).toHaveTextContent(
+        'Điểm phục vụ được chọn hiện không khả dụng.'
+      );
+    });
+    await waitFor(() => {
+      expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+    expect(screen.getByLabelText('Dịch vụ đang phụ trách')).toHaveValue('svc-1');
+    expect(screen.getByLabelText('Quầy phục vụ')).toHaveValue('Phòng 305');
+    expect(screen.getByTestId('service-point-sp-lan')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('service-point-auto')).toHaveAttribute('aria-pressed', 'false');
     expect(mockedServe).toHaveBeenCalledTimes(1);
   });
 
@@ -1928,6 +2037,7 @@ describe('CounterConsole', () => {
         ],
         servingTickets: [],
         completedTickets: [],
+        servicePoints: [makeServicePoint()],
       },
     });
     renderConsole();
@@ -2014,6 +2124,12 @@ describe('CounterConsole', () => {
     writeCounterLocalClaim('pk-alpha', 'user-1', {
       ticketId: 't-call-2',
       counterStaffId: 'cs-1',
+    });
+    currentSnapshot = makeSnapshot({
+      board: {
+        ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
+      },
     });
     renderConsole();
     await screen.findByTestId('calling-card-t-call-2');
@@ -2909,6 +3025,7 @@ describe('CounterConsole', () => {
     currentSnapshot = makeSnapshot({
       board: {
         ...makeSnapshot().board,
+        servicePoints: [makeServicePoint()],
         callingTickets: [
           makeTicket({
             id: 't-call-1',
@@ -3185,5 +3302,580 @@ describe('CounterConsole', () => {
     expect(
       within(screen.getByTestId('calling-card-t-call-1')).getByRole('button', { name: 'Vắng mặt' })
     ).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  describe('Consensual Service Point Reassignment and Immediate Intake', () => {
+    it('preserves appointed providerId on serve, surfaces recovery after 409 QUEUE_010, and reassigns with consent and reason', async () => {
+      const user = userEvent.setup();
+      const appointedCall = makeTicket({
+        id: 't-call-app',
+        ticketCode: 'B-010',
+        status: 'CALLING',
+        customerType: 'APPOINTMENT',
+        counterStaffId: 'cs-1',
+        counterStaffName: 'Lê Minh',
+        counterLabel: 'Quầy 02',
+        providerId: 'sp-lan',
+        providerName: 'Bác sĩ Lan',
+        version: 4,
+      });
+
+      currentSnapshot = makeSnapshot({
+        board: {
+          workDate: '2026-12-20',
+          serviceId: 'svc-1',
+          waitingTickets: [],
+          callingTickets: [appointedCall],
+          servingTickets: [],
+          completedTickets: [],
+          servicePoints: [
+            makeServicePoint({ staffId: 'sp-lan', fullName: 'Bác sĩ Lan', available: true }),
+            makeServicePoint({
+              staffId: 'sp-minh',
+              staffCode: 'SP-02',
+              fullName: 'Bác sĩ Minh',
+              available: true,
+            }),
+          ],
+        },
+        tickets: [
+          makeTicketResponse({
+            id: 't-call-app',
+            ticketCode: 'B-010',
+            status: 'CALLING',
+            customerType: 'APPOINTMENT',
+            providerId: 'sp-lan',
+            providerName: 'Bác sĩ Lan',
+            appointmentId: 'apt-1',
+            version: 4,
+          }),
+        ],
+      });
+
+      mockedServe.mockRejectedValueOnce(
+        makeApiError(409, 'QUEUE_010', 'Chuyên viên được chọn hiện không khả dụng.')
+      );
+      mockedReassign.mockImplementationOnce(async () => {
+        currentSnapshot = makeSnapshot({
+          board: {
+            ...currentSnapshot.board,
+            callingTickets: [
+              {
+                ...appointedCall,
+                providerId: 'sp-minh',
+                providerName: 'Bác sĩ Minh',
+                version: 5,
+              },
+            ],
+            servicePoints: [
+              makeServicePoint({ staffId: 'sp-lan', fullName: 'Bác sĩ Lan', available: false }),
+              makeServicePoint({
+                staffId: 'sp-minh',
+                staffCode: 'SP-02',
+                fullName: 'Bác sĩ Minh',
+                available: true,
+              }),
+            ],
+          },
+          tickets: [
+            makeTicketResponse({
+              id: 't-call-app',
+              ticketCode: 'B-010',
+              status: 'CALLING',
+              customerType: 'APPOINTMENT',
+              providerId: 'sp-minh',
+              providerName: 'Bác sĩ Minh',
+              appointmentId: 'apt-1',
+              version: 5,
+            }),
+          ],
+        });
+        return makeTicketResponse({
+          id: 't-call-app',
+          ticketCode: 'B-010',
+          status: 'CALLING',
+          customerType: 'APPOINTMENT',
+          providerId: 'sp-minh',
+          providerName: 'Bác sĩ Minh',
+          appointmentId: 'apt-1',
+          version: 5,
+        });
+      });
+
+      renderConsole();
+      const card = await screen.findByTestId('calling-card-t-call-app');
+      await user.click(within(card).getByRole('button', { name: 'Tiếp nhận phục vụ' }));
+
+      await waitFor(() => {
+        expect(mockedServe).toHaveBeenCalledWith('t-call-app', {
+          expectedVersion: 4,
+          providerId: 'sp-lan',
+        });
+      });
+
+      const banner = await screen.findByTestId('action-error-banner');
+      expect(banner).toHaveTextContent('Điểm phục vụ được chọn hiện không khả dụng.');
+
+      const callsBeforeReassign = mockedFetchSnapshot.mock.calls.length;
+      await user.click(within(banner).getByRole('button', { name: 'Chuyển Điểm phục vụ' }));
+
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('Điểm phục vụ');
+      expect(dialog.textContent).not.toMatch(/Specialist|Provider|Chuyên viên/i);
+
+      const confirmReassign = screen.getByTestId('confirm-reassign-button');
+      const confirmImmediate = screen.getByTestId('confirm-immediate-intake-button');
+      expect(confirmReassign).toBeDisabled();
+      expect(confirmImmediate).toBeDisabled();
+
+      // Suppresses console shortcuts while dialog is open
+      await user.keyboard('{Alt>}s{/Alt}');
+      expect(mockedServe).toHaveBeenCalledTimes(1);
+
+      await user.click(within(dialog).getByRole('radio', { name: /Bác sĩ Minh/i }));
+      expect(confirmReassign).toBeDisabled();
+
+      await user.type(
+        within(dialog).getByLabelText(/Lý do chuyển Điểm phục vụ/i),
+        'Khách đồng ý đổi sang Bác sĩ Minh'
+      );
+      await user.click(
+        within(dialog).getByRole('checkbox', {
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
+        })
+      );
+
+      expect(confirmReassign).toBeEnabled();
+      expect(confirmImmediate).toBeEnabled();
+
+      await user.click(confirmReassign);
+
+      await waitFor(() => {
+        expect(mockedReassign).toHaveBeenCalledWith('t-call-app', {
+          providerId: 'sp-minh',
+          reason: 'Khách đồng ý đổi sang Bác sĩ Minh',
+          expectedVersion: 4,
+        });
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBeforeReassign);
+      });
+      await waitFor(() => {
+        expect(
+          within(screen.getByTestId('calling-card-t-call-app')).getByText('Đặt hẹn: Bác sĩ Minh')
+        ).toBeInTheDocument();
+      });
+      expect(screen.getByTestId('service-point-sp-minh')).toHaveAttribute(
+        'data-state',
+        'committed'
+      );
+    });
+
+    it('reassigns a blocked appointed WAITING ticket to pooled auto-routing and refreshes the board', async () => {
+      const user = userEvent.setup();
+      const waitingAppointed = makeTicket({
+        id: 't-wait-app',
+        ticketCode: 'D-010',
+        status: 'WAITING',
+        customerType: 'APPOINTMENT',
+        providerId: 'sp-lan',
+        providerName: 'Bác sĩ Lan',
+        callEligible: false,
+        callIneligibilityReason: 'Điểm phục vụ đặt hẹn đang bận',
+        version: 3,
+      });
+
+      currentSnapshot = makeSnapshot({
+        board: {
+          workDate: '2026-12-20',
+          serviceId: 'svc-1',
+          waitingTickets: [waitingAppointed],
+          callingTickets: [],
+          servingTickets: [],
+          completedTickets: [],
+          servicePoints: [
+            makeServicePoint({ staffId: 'sp-lan', fullName: 'Bác sĩ Lan', available: false }),
+          ],
+        },
+        tickets: [
+          makeTicketResponse({
+            id: 't-wait-app',
+            ticketCode: 'D-010',
+            status: 'WAITING',
+            customerType: 'APPOINTMENT',
+            providerId: 'sp-lan',
+            providerName: 'Bác sĩ Lan',
+            appointmentId: 'apt-10',
+            version: 3,
+          }),
+        ],
+      });
+
+      mockedReassign.mockImplementationOnce(async () => {
+        currentSnapshot = makeSnapshot({
+          board: {
+            ...currentSnapshot.board,
+            waitingTickets: [
+              {
+                ...waitingAppointed,
+                providerId: null,
+                providerName: null,
+                callEligible: true,
+                callIneligibilityReason: null,
+                version: 4,
+              },
+            ],
+          },
+          tickets: [
+            makeTicketResponse({
+              id: 't-wait-app',
+              ticketCode: 'D-010',
+              status: 'WAITING',
+              customerType: 'APPOINTMENT',
+              providerId: null,
+              providerName: null,
+              appointmentId: 'apt-10',
+              version: 4,
+            }),
+          ],
+        });
+        return makeTicketResponse({
+          id: 't-wait-app',
+          ticketCode: 'D-010',
+          status: 'WAITING',
+          customerType: 'APPOINTMENT',
+          providerId: null,
+          providerName: null,
+          appointmentId: 'apt-10',
+          version: 4,
+        });
+      });
+
+      renderConsole();
+      const card = await screen.findByTestId('waiting-card-t-wait-app');
+      await user.click(within(card).getByRole('button', { name: 'Chuyển Điểm phục vụ' }));
+
+      const dialog = await screen.findByRole('dialog');
+      // No eligible Service Point is idle -> Immediate Intake disabled with note
+      await user.click(within(dialog).getByRole('radio', { name: /Tự động cân bằng/i }));
+      await user.click(
+        within(dialog).getByRole('checkbox', {
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
+        })
+      );
+      expect(screen.getByTestId('confirm-immediate-intake-button')).toBeDisabled();
+      expect(screen.getByTestId('confirm-reassign-button')).toBeEnabled();
+
+      await user.click(screen.getByTestId('confirm-reassign-button'));
+      await waitFor(() => {
+        expect(mockedReassign).toHaveBeenCalledWith('t-wait-app', {
+          autoRoute: true,
+          expectedVersion: 3,
+        });
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('waiting-card-t-wait-app')).toHaveAttribute(
+          'data-locked',
+          'false'
+        );
+      });
+    });
+
+    it('admits a blocked appointed CALLING ticket via Immediate Intake and syncs Kanban, dock, and Active Desk strip', async () => {
+      const user = userEvent.setup();
+      writeCounterLocalClaim('pk-alpha', 'user-1', {
+        ticketId: 't-call-app',
+        counterStaffId: 'cs-1',
+      });
+      const appointedCall = makeTicket({
+        id: 't-call-app',
+        ticketCode: 'B-020',
+        status: 'CALLING',
+        customerType: 'APPOINTMENT',
+        counterStaffId: 'cs-1',
+        counterStaffName: 'Lê Minh',
+        counterLabel: 'Quầy 02',
+        providerId: 'sp-lan',
+        providerName: 'Bác sĩ Lan',
+        version: 6,
+      });
+
+      currentSnapshot = makeSnapshot({
+        board: {
+          workDate: '2026-12-20',
+          serviceId: 'svc-1',
+          waitingTickets: [],
+          callingTickets: [appointedCall],
+          servingTickets: [],
+          completedTickets: [],
+          servicePoints: [
+            makeServicePoint({ staffId: 'sp-lan', fullName: 'Bác sĩ Lan', available: false }),
+            makeServicePoint({
+              staffId: 'sp-minh',
+              staffCode: 'SP-02',
+              fullName: 'Bác sĩ Minh',
+              available: true,
+            }),
+          ],
+        },
+        tickets: [
+          makeTicketResponse({
+            id: 't-call-app',
+            ticketCode: 'B-020',
+            status: 'CALLING',
+            customerType: 'APPOINTMENT',
+            providerId: 'sp-lan',
+            providerName: 'Bác sĩ Lan',
+            appointmentId: 'apt-20',
+            version: 6,
+          }),
+        ],
+      });
+
+      mockedImmediateIntake.mockImplementationOnce(async () => {
+        currentSnapshot = makeSnapshot({
+          board: {
+            workDate: '2026-12-20',
+            serviceId: 'svc-1',
+            waitingTickets: [],
+            callingTickets: [],
+            servingTickets: [
+              {
+                ...appointedCall,
+                status: 'SERVING',
+                providerId: 'sp-minh',
+                providerName: 'Bác sĩ Minh',
+                servedAt: '2026-12-20 10:05:00',
+                version: 7,
+              },
+            ],
+            completedTickets: [],
+            servicePoints: [
+              makeServicePoint({ staffId: 'sp-lan', fullName: 'Bác sĩ Lan', available: false }),
+              makeServicePoint({
+                staffId: 'sp-minh',
+                staffCode: 'SP-02',
+                fullName: 'Bác sĩ Minh',
+                busyServingCount: 1,
+                available: false,
+              }),
+            ],
+          },
+          tickets: [
+            makeTicketResponse({
+              id: 't-call-app',
+              ticketCode: 'B-020',
+              status: 'SERVING',
+              customerType: 'APPOINTMENT',
+              providerId: 'sp-minh',
+              providerName: 'Bác sĩ Minh',
+              appointmentId: 'apt-20',
+              version: 7,
+            }),
+          ],
+        });
+        return makeTicketResponse({
+          id: 't-call-app',
+          ticketCode: 'B-020',
+          status: 'SERVING',
+          customerType: 'APPOINTMENT',
+          providerId: 'sp-minh',
+          providerName: 'Bác sĩ Minh',
+          appointmentId: 'apt-20',
+          version: 7,
+        });
+      });
+
+      renderConsole();
+      const card = await screen.findByTestId('calling-card-t-call-app');
+      await user.type(screen.getByLabelText('Quầy phục vụ'), 'Quầy 05');
+      await user.click(within(card).getByRole('button', { name: 'Chuyển Điểm phục vụ' }));
+
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('radio', { name: /Bác sĩ Minh/i }));
+      await user.type(
+        within(dialog).getByLabelText(/Lý do chuyển Điểm phục vụ/i),
+        'Bác sĩ Lan bận kéo dài'
+      );
+      await user.click(
+        within(dialog).getByRole('checkbox', {
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
+        })
+      );
+      await user.click(screen.getByTestId('confirm-immediate-intake-button'));
+
+      await waitFor(() => {
+        expect(mockedImmediateIntake).toHaveBeenCalledWith('t-call-app', {
+          providerId: 'sp-minh',
+          reason: 'Bác sĩ Lan bận kéo dài',
+          counterLabel: 'Quầy 05',
+          expectedVersion: 6,
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('serving-card-t-call-app')).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId('calling-card-t-call-app')).not.toBeInTheDocument();
+      expect(screen.getByTestId('active-ticket-spotlight')).toHaveAttribute(
+        'data-spotlight-status',
+        'SERVING'
+      );
+      expect(screen.getByTestId('active-ticket-spotlight')).toHaveTextContent(
+        'Điểm phục vụ: Bác sĩ Minh'
+      );
+      expect(screen.getByTestId('service-point-sp-minh')).toHaveAttribute(
+        'data-state',
+        'committed'
+      );
+      expect(readCounterLocalClaim('pk-alpha', 'user-1')).toBeNull();
+    });
+
+    it('keeps dialog open and refreshes eligible Service Points on 409 QUEUE_010 during reassignment', async () => {
+      const user = userEvent.setup();
+      const waitingAppointed = makeTicket({
+        id: 't-wait-conflict',
+        ticketCode: 'D-030',
+        status: 'WAITING',
+        customerType: 'APPOINTMENT',
+        providerId: 'sp-lan',
+        providerName: 'Bác sĩ Lan',
+        callEligible: false,
+        callIneligibilityReason: 'Điểm phục vụ đặt hẹn đang bận',
+        version: 2,
+      });
+
+      currentSnapshot = makeSnapshot({
+        board: {
+          workDate: '2026-12-20',
+          serviceId: 'svc-1',
+          waitingTickets: [waitingAppointed],
+          callingTickets: [],
+          servingTickets: [],
+          completedTickets: [],
+          servicePoints: [
+            makeServicePoint({ staffId: 'sp-lan', fullName: 'Bác sĩ Lan', available: false }),
+            makeServicePoint({
+              staffId: 'sp-minh',
+              staffCode: 'SP-02',
+              fullName: 'Bác sĩ Minh',
+              available: true,
+            }),
+          ],
+        },
+        tickets: [
+          makeTicketResponse({
+            id: 't-wait-conflict',
+            ticketCode: 'D-030',
+            status: 'WAITING',
+            customerType: 'APPOINTMENT',
+            providerId: 'sp-lan',
+            providerName: 'Bác sĩ Lan',
+            version: 2,
+          }),
+        ],
+      });
+
+      mockedReassign.mockRejectedValueOnce(
+        makeApiError(409, 'QUEUE_010', 'Chuyên viên đã chọn vừa nhận khách khác.')
+      );
+
+      renderConsole();
+      const card = await screen.findByTestId('waiting-card-t-wait-conflict');
+      await user.click(within(card).getByRole('button', { name: 'Chuyển Điểm phục vụ' }));
+
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('radio', { name: /Bác sĩ Minh/i }));
+      await user.type(within(dialog).getByLabelText(/Lý do chuyển Điểm phục vụ/i), 'Ghi chú');
+      await user.click(
+        within(dialog).getByRole('checkbox', {
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
+        })
+      );
+
+      const callsBefore = mockedFetchSnapshot.mock.calls.length;
+      await user.click(screen.getByTestId('confirm-reassign-button'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('reassignment-dialog-error')).toHaveTextContent(
+          'Điểm phục vụ đã chọn vừa nhận khách khác.'
+        );
+      });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/Lý do chuyển Điểm phục vụ/i)).toHaveValue('Ghi chú');
+      await waitFor(() => {
+        expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBefore);
+      });
+    });
+
+    it('closes dialog, shows conflict banner, and refreshes snapshot on 409 QUEUE_012 stale version', async () => {
+      const user = userEvent.setup();
+      const waitingAppointed = makeTicket({
+        id: 't-wait-stale',
+        ticketCode: 'D-040',
+        status: 'WAITING',
+        customerType: 'APPOINTMENT',
+        providerId: 'sp-lan',
+        providerName: 'Bác sĩ Lan',
+        callEligible: false,
+        callIneligibilityReason: 'Điểm phục vụ đặt hẹn đang bận',
+        version: 2,
+      });
+
+      currentSnapshot = makeSnapshot({
+        board: {
+          workDate: '2026-12-20',
+          serviceId: 'svc-1',
+          waitingTickets: [waitingAppointed],
+          callingTickets: [],
+          servingTickets: [],
+          completedTickets: [],
+          servicePoints: [
+            makeServicePoint({ staffId: 'sp-lan', fullName: 'Bác sĩ Lan', available: false }),
+          ],
+        },
+        tickets: [
+          makeTicketResponse({
+            id: 't-wait-stale',
+            ticketCode: 'D-040',
+            status: 'WAITING',
+            customerType: 'APPOINTMENT',
+            providerId: 'sp-lan',
+            providerName: 'Bác sĩ Lan',
+            version: 2,
+          }),
+        ],
+      });
+
+      mockedReassign.mockRejectedValueOnce(
+        makeApiError(409, 'QUEUE_012', 'Phiếu thứ tự đã được thay đổi bởi thao tác khác.')
+      );
+
+      renderConsole();
+      const card = await screen.findByTestId('waiting-card-t-wait-stale');
+      await user.click(within(card).getByRole('button', { name: 'Chuyển Điểm phục vụ' }));
+
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('radio', { name: /Tự động cân bằng/i }));
+      await user.click(
+        within(dialog).getByRole('checkbox', {
+          name: 'Khách hàng đã đồng ý chuyển Điểm phục vụ',
+        })
+      );
+
+      const callsBefore = mockedFetchSnapshot.mock.calls.length;
+      await user.click(screen.getByTestId('confirm-reassign-button'));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(screen.getByTestId('conflict-banner')).toHaveTextContent('Phiếu D-040');
+      await waitFor(() => {
+        expect(mockedFetchSnapshot.mock.calls.length).toBeGreaterThan(callsBefore);
+      });
+    });
   });
 });

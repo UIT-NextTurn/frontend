@@ -5,6 +5,8 @@ import { NextResponse } from 'next/server';
 import { counterTicketSchema } from '@/features/counter/counter-snapshot.schema';
 import {
   callNextRequestSchema,
+  immediateIntakeTicketRequestSchema,
+  reassignTicketProviderRequestSchema,
   serveTicketRequestSchema,
   ticketTransitionRequestSchema,
 } from '@/features/counter/counter-transition.schema';
@@ -114,6 +116,111 @@ export async function handleTicketTransitionRequest(
     accessToken: auth.accessToken,
     tenantCode: auth.tenantCode,
     body: parsed.data,
+  });
+
+  if (!result.ok) {
+    return buildCounterProxyErrorResponse(result);
+  }
+
+  return buildTicketSuccessResponse(result.payload);
+}
+
+/**
+ * Handles `PATCH /api/counter/queue/tickets/{id}/provider` for Consensual
+ * Service Point Reassignment of a `WAITING` or `CALLING` Queue Ticket, mapping
+ * stale-version and unavailable-Service-Point conflicts to localized
+ * envelopes.
+ */
+export async function handleTicketProviderReassignRequest(
+  request: Request,
+  context: CounterTicketRouteContext
+): Promise<NextResponse> {
+  const auth = await requireCounterSession(request, { requireCsrf: true });
+  if (!auth.ok) {
+    return auth.response;
+  }
+
+  const rawBody = await readCounterJsonBody(request);
+  const parsed = reassignTicketProviderRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return buildCounterValidationErrorResponse(parsed.error, INVALID_REQUEST_MESSAGE);
+  }
+
+  const { id } = await context.params;
+  const ticketId = id.trim();
+  if (!ticketId) {
+    return buildBffErrorResponse(400, 'SYS_002', INVALID_TICKET_ID_MESSAGE);
+  }
+
+  const result = await proxyCounterBackend({
+    path: `/api/v1/queue/tickets/${encodeURIComponent(ticketId)}/provider`,
+    method: 'PATCH',
+    accessToken: auth.accessToken,
+    tenantCode: auth.tenantCode,
+    body: parsed.data,
+  });
+
+  if (!result.ok) {
+    return buildCounterProxyErrorResponse(result);
+  }
+
+  return buildTicketSuccessResponse(result.payload);
+}
+
+async function readOptionalJsonBody(request: Request): Promise<unknown | null> {
+  const rawText = await request.text();
+  if (rawText.trim().length === 0) {
+    return {};
+  }
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Handles `POST /api/counter/queue/tickets/{id}/immediate-intake` by admitting
+ * a `WAITING` or `CALLING` Queue Ticket straight into `SERVING` with optimistic
+ * version forwarding. `counterStaffId` overrides are forwarded only for
+ * `TENANT_ADMIN` callers, mirroring `call-next`.
+ */
+export async function handleTicketImmediateIntakeRequest(
+  request: Request,
+  context: CounterTicketRouteContext
+): Promise<NextResponse> {
+  const auth = await requireCounterSession(request, { requireCsrf: true });
+  if (!auth.ok) {
+    return auth.response;
+  }
+
+  const rawBody = await readOptionalJsonBody(request);
+  if (rawBody === null) {
+    return buildBffErrorResponse(400, 'SYS_002', INVALID_REQUEST_MESSAGE);
+  }
+  const parsed = immediateIntakeTicketRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return buildCounterValidationErrorResponse(parsed.error, INVALID_REQUEST_MESSAGE);
+  }
+
+  const { id } = await context.params;
+  const ticketId = id.trim();
+  if (!ticketId) {
+    return buildBffErrorResponse(400, 'SYS_002', INVALID_TICKET_ID_MESSAGE);
+  }
+
+  const { counterStaffId, ...intakeBody } = parsed.data;
+  const forwardBody: Record<string, unknown> = { ...intakeBody };
+  if (auth.session.primaryRole === 'TENANT_ADMIN' && counterStaffId !== undefined) {
+    forwardBody.counterStaffId = counterStaffId;
+  }
+
+  const result = await proxyCounterBackend({
+    path: `/api/v1/queue/tickets/${encodeURIComponent(ticketId)}/immediate-intake`,
+    method: 'POST',
+    accessToken: auth.accessToken,
+    tenantCode: auth.tenantCode,
+    body: forwardBody,
   });
 
   if (!result.ok) {

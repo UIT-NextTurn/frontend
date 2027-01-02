@@ -26,7 +26,7 @@ function CustomerTypeBadge({ ticket }: { ticket: CounterBoardTicket }) {
 }
 
 export interface PendingCounterAction {
-  type: 'call-next' | 'recall' | 'serve' | 'complete' | 'no-show';
+  type: 'call-next' | 'recall' | 'serve' | 'complete' | 'no-show' | 'reassign' | 'immediate-intake';
   ticketId?: string;
 }
 
@@ -38,9 +38,12 @@ export interface CallingTicketCardProps {
   isBusy: boolean;
   pendingAction?: PendingCounterAction | null;
   serverNowMs?: number;
+  isReassignBlocked?: boolean;
+  blockedReason?: string | null;
   onRecall: (ticket: CounterBoardTicket) => void;
   onServe: (ticket: CounterBoardTicket) => void;
   onNoShow: (ticket: CounterBoardTicket) => void;
+  onReassign?: (ticket: CounterBoardTicket) => void;
   registerRef?: (ticketId: string, element: HTMLDivElement | null) => void;
   shortcutsEnabled?: boolean;
 }
@@ -58,9 +61,12 @@ export function CallingTicketCard({
   isBusy,
   pendingAction = null,
   serverNowMs = Number.NaN,
+  isReassignBlocked = false,
+  blockedReason = null,
   onRecall,
   onServe,
   onNoShow,
+  onReassign,
   registerRef,
   shortcutsEnabled = true,
 }: CallingTicketCardProps) {
@@ -143,6 +149,15 @@ export function CallingTicketCard({
             className="mt-2 rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-2 py-1 text-xs font-medium text-nt-brand"
           >
             Đặt hẹn: {appointedProviderName}
+          </p>
+        )}
+
+        {isReassignBlocked && blockedReason && (
+          <p
+            data-testid={`calling-blocked-reason-${ticket.id}`}
+            className="mt-2 rounded-nt-control border border-nt-amber-border bg-nt-amber-wash px-2 py-1 text-[11px] font-medium text-nt-amber-ink"
+          >
+            {blockedReason}
           </p>
         )}
       </div>
@@ -258,6 +273,20 @@ export function CallingTicketCard({
               )}
             </Button>
           </Tooltip>
+
+          {isReassignBlocked && onReassign && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid={`calling-reassign-${ticket.id}`}
+              disabled={isBusy}
+              onClick={() => onReassign(ticket)}
+              className="w-full cursor-pointer"
+            >
+              Chuyển Điểm phục vụ
+            </Button>
+          )}
         </div>
       </div>
     </div>
@@ -407,16 +436,32 @@ export function ServingTicketCard({
 
 export interface WaitingTicketCardProps {
   ticket: CounterBoardTicket;
+  isReassignBlocked?: boolean;
+  blockedReason?: string | null;
+  isBusy?: boolean;
+  onReassign?: (ticket: CounterBoardTicket) => void;
 }
 
 /**
  * WAITING column card. Preserves backend priority order, marks APPOINTMENT
- * cards with the 3px pine-teal stripe and Đặt hẹn badge, and visually disables
- * cards only when the backend supplies `callEligible=false`.
+ * cards with the 3px pine-teal stripe and Đặt hẹn badge, visually disables
+ * cards only when the backend supplies `callEligible=false`, and surfaces an
+ * explicit recovery button when an appointed ticket is blocked.
  */
-export function WaitingTicketCard({ ticket }: WaitingTicketCardProps) {
+export function WaitingTicketCard({
+  ticket,
+  isReassignBlocked = false,
+  blockedReason = null,
+  isBusy = false,
+  onReassign,
+}: WaitingTicketCardProps) {
   const locked = isWaitingTicketLocked(ticket);
   const appointment = ticket.customerType === 'APPOINTMENT';
+  const appointedProviderName = ticket.providerId
+    ? ticket.providerName?.trim() || 'Chưa phân công'
+    : null;
+  const effectiveBlockedReason =
+    blockedReason && blockedReason !== ticket.callIneligibilityReason ? blockedReason : null;
 
   return (
     <div
@@ -448,10 +493,42 @@ export function WaitingTicketCard({ ticket }: WaitingTicketCardProps) {
 
       <div className="mt-2 space-y-1 text-xs text-nt-ink-muted">
         {ticket.waitingMinutes !== null && <p>Đã chờ {ticket.waitingMinutes} phút</p>}
+        {appointedProviderName && isReassignBlocked && (
+          <p
+            data-testid="waiting-appointed-provider"
+            className="rounded-nt-control border border-nt-brand-border bg-nt-brand-wash px-2 py-1 font-medium text-nt-brand"
+          >
+            Đặt hẹn: {appointedProviderName}
+          </p>
+        )}
         {locked && ticket.callIneligibilityReason && (
           <p className="font-medium text-nt-crimson-ink">{ticket.callIneligibilityReason}</p>
         )}
+        {effectiveBlockedReason && isReassignBlocked && (
+          <p
+            data-testid={`waiting-blocked-reason-${ticket.id}`}
+            className="font-medium text-nt-amber-ink"
+          >
+            {effectiveBlockedReason}
+          </p>
+        )}
       </div>
+
+      {isReassignBlocked && onReassign && (
+        <div className="mt-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid={`waiting-reassign-${ticket.id}`}
+            disabled={isBusy}
+            onClick={() => onReassign(ticket)}
+            className="w-full cursor-pointer"
+          >
+            Chuyển Điểm phục vụ
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

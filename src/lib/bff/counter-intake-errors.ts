@@ -8,6 +8,15 @@ import {
   mapCounterDomainErrorEnvelope,
   type BuildCounterDomainErrorOptions,
 } from './counter-domain-errors';
+import { COUNTER_QUEUE_ERROR_MESSAGES } from './counter-queue-errors';
+
+const SHARED_QUEUE_REASSIGNMENT_ERROR_MESSAGES: Record<string, string> = {
+  QUEUE_009: COUNTER_QUEUE_ERROR_MESSAGES.QUEUE_009,
+  QUEUE_010: COUNTER_QUEUE_ERROR_MESSAGES.QUEUE_010,
+  QUEUE_012: COUNTER_QUEUE_ERROR_MESSAGES.QUEUE_012,
+  QUEUE_013: COUNTER_QUEUE_ERROR_MESSAGES.QUEUE_013,
+  QUEUE_014: COUNTER_QUEUE_ERROR_MESSAGES.QUEUE_014,
+};
 
 const BOOKING_DOMAIN_ERROR_MESSAGES: Record<string, string> = Object.fromEntries(
   Object.entries(BOOKING_DOMAIN_ERROR_CATALOG).map(([code, entry]) => [code, entry.message])
@@ -43,6 +52,9 @@ export const COUNTER_INTAKE_ERROR_MESSAGES: Record<string, string> = {
     'Nền tảng cấp phiếu thứ tự đang xử lý nhiều yêu cầu cùng lúc. Vui lòng thử lại sau giây lát.',
   TICKET_017:
     'Cơ sở đã đạt hạn ngạch phát hành phiếu thứ tự trong ngày hôm nay. Vui lòng liên hệ quản trị viên cơ sở để nâng hạn ngạch.',
+  QUEUE_006:
+    'Lịch hẹn này đã có phiếu thứ tự đang hoạt động trong hàng đợi. Vui lòng kiểm tra lại danh sách hàng đợi.',
+  ...SHARED_QUEUE_REASSIGNMENT_ERROR_MESSAGES,
   SERVICE_MISMATCH_WITH_RECEPTION:
     'Dịch vụ đã chọn không khớp với Điểm tiếp đón. Vui lòng chọn dịch vụ gắn với Điểm tiếp đón.',
 };
@@ -86,6 +98,7 @@ export const COUNTER_APPOINTMENT_MUTATION_ERROR_MESSAGES: Record<string, string>
   APPT_003:
     'Ngày hẹn nằm ngoài phạm vi mở lịch của cơ sở. Vui lòng chọn khung giờ trong phạm vi lịch mở.',
   APPT_007: 'Lịch hẹn đã quá thời hạn hủy hoặc đổi theo quy định của cơ sở nên không thể thay đổi.',
+  ...SHARED_QUEUE_REASSIGNMENT_ERROR_MESSAGES,
 };
 
 /**

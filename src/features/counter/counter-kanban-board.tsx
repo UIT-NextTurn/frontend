@@ -15,6 +15,7 @@ import {
 } from './counter-queue-view';
 import type { CounterLocalClaim } from './counter-queue-storage';
 import type { CounterBoardTicket, CounterService, CounterTicket } from './counter-snapshot.schema';
+import type { TicketReassignmentBlockState } from './counter-ticket-reassignment';
 import { resolveTicketStandardDuration } from './counter-workstation-timing';
 
 export type { PendingCounterAction } from './counter-ticket-cards';
@@ -33,6 +34,8 @@ export interface CounterKanbanBoardProps {
   onServe: (ticket: CounterBoardTicket) => void;
   onComplete: (ticket: CounterBoardTicket) => void;
   onNoShow: (ticket: CounterBoardTicket) => void;
+  onReassign?: (ticket: CounterBoardTicket) => void;
+  reassignmentBlocksByTicketId?: Record<string, TicketReassignmentBlockState>;
   registerCallingCard?: (ticketId: string, element: HTMLDivElement | null) => void;
   highlightedCallingTicketId?: string | null;
   selectedServingTicketId?: string | null;
@@ -75,6 +78,7 @@ function BoardColumn({ id, title, count, emptyMessage, children }: BoardColumnPr
 
 const EMPTY_SERVICES: CounterService[] = [];
 const EMPTY_FULL_TICKETS: CounterTicket[] = [];
+const EMPTY_REASSIGNMENT_BLOCKS: Record<string, TicketReassignmentBlockState> = {};
 
 /**
  * Primary 3-column Kanban board (Đang gọi, Đang phục vụ, Đang chờ). Contains
@@ -94,6 +98,8 @@ export const CounterKanbanBoard = memo(function CounterKanbanBoard({
   onServe,
   onComplete,
   onNoShow,
+  onReassign,
+  reassignmentBlocksByTicketId = EMPTY_REASSIGNMENT_BLOCKS,
   registerCallingCard,
   highlightedCallingTicketId = null,
   selectedServingTicketId = null,
@@ -135,23 +141,29 @@ export const CounterKanbanBoard = memo(function CounterKanbanBoard({
         count={calling.length}
         emptyMessage="Chưa có phiếu đang gọi"
       >
-        {calling.map((ticket) => (
-          <CallingTicketCard
-            key={ticket.id}
-            ticket={ticket}
-            isClaimed={isCallingTicketClaimed(ticket, localClaim)}
-            isHighlighted={highlightedCallingTicketId === ticket.id}
-            deskCallLabel={deskCallLabel}
-            isBusy={isBusy}
-            pendingAction={pendingAction}
-            serverNowMs={serverNowMs}
-            onRecall={onRecall}
-            onServe={onServe}
-            onNoShow={onNoShow}
-            registerRef={registerCallingCard}
-            shortcutsEnabled={shortcutsEnabled}
-          />
-        ))}
+        {calling.map((ticket) => {
+          const blockState = reassignmentBlocksByTicketId[ticket.id];
+          return (
+            <CallingTicketCard
+              key={ticket.id}
+              ticket={ticket}
+              isClaimed={isCallingTicketClaimed(ticket, localClaim)}
+              isHighlighted={highlightedCallingTicketId === ticket.id}
+              deskCallLabel={deskCallLabel}
+              isBusy={isBusy}
+              pendingAction={pendingAction}
+              serverNowMs={serverNowMs}
+              isReassignBlocked={Boolean(blockState?.isBlocked)}
+              blockedReason={blockState?.reason ?? null}
+              onRecall={onRecall}
+              onServe={onServe}
+              onNoShow={onNoShow}
+              onReassign={onReassign}
+              registerRef={registerCallingCard}
+              shortcutsEnabled={shortcutsEnabled}
+            />
+          );
+        })}
       </BoardColumn>
 
       <BoardColumn
@@ -188,9 +200,19 @@ export const CounterKanbanBoard = memo(function CounterKanbanBoard({
         count={waiting.length}
         emptyMessage="Hàng chờ trống"
       >
-        {waiting.map((ticket) => (
-          <WaitingTicketCard key={ticket.id} ticket={ticket} />
-        ))}
+        {waiting.map((ticket) => {
+          const blockState = reassignmentBlocksByTicketId[ticket.id];
+          return (
+            <WaitingTicketCard
+              key={ticket.id}
+              ticket={ticket}
+              isReassignBlocked={Boolean(blockState?.isBlocked)}
+              blockedReason={blockState?.reason ?? null}
+              isBusy={isBusy}
+              onReassign={onReassign}
+            />
+          );
+        })}
       </BoardColumn>
     </div>
   );

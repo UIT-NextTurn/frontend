@@ -1,6 +1,16 @@
 import { isRecord } from '@/lib/sse/projection';
 
-import type { CounterAppointment, CounterAppointmentStatus } from './counter-snapshot.schema';
+import type { CounterReservationEvaluation } from './counter-appointment-reservation';
+import { APPOINTED_SP_STATUS_LABELS, IMMEDIATE_INTAKE_COPY } from './counter-intake-copy';
+import type {
+  CounterAppointment,
+  CounterAppointmentStatus,
+  CounterServicePointLoad,
+} from './counter-snapshot.schema';
+import {
+  buildServicePointDockItems,
+  type ServicePointDockItem,
+} from './counter-service-point-dispatch';
 import {
   COUNTER_APPOINTMENT_STATUSES,
   type CounterAppointmentStatusFilter,
@@ -265,4 +275,269 @@ export function buildTicketRecoveryHref(
   const query = search.toString();
   const base = `/${encodeURIComponent(tenantSlug)}/tickets/recover`;
   return query ? `${base}?${query}` : base;
+}
+
+export type AppointedServicePointAvailabilityState =
+  'none' | 'available' | 'reserved' | 'committed' | 'busy' | 'unavailable' | 'missing' | 'unknown';
+
+export interface AppointedServicePointAvailability {
+  state: AppointedServicePointAvailabilityState;
+  providerId: string | null;
+  providerName: string | null;
+  label: string;
+  detail: string | null;
+  isAvailable: boolean;
+  needsReassignment: boolean;
+  reservationSlotLabel: string | null;
+}
+
+const CONCURRENCY_CONFLICT_ERROR_CODES = new Set([
+  'QUEUE_009',
+  'QUEUE_010',
+  'QUEUE_012',
+  'QUEUE_013',
+  'QUEUE_014',
+]);
+
+/**
+ * Evaluates live availability of an Appointment's `requestedProviderId` using
+ * the shared board Service Point load list and reservation evaluation. An
+ * Appointment's own reservation lock does not mark its appointed Service Point
+ * as blocked for itself.
+ */
+export function resolveAppointedServicePointAvailability(
+  appointment: CounterAppointment,
+  servicePoints: CounterServicePointLoad[],
+  evaluation: CounterReservationEvaluation,
+  snapshotLoaded: boolean
+): AppointedServicePointAvailability {
+  const providerId = appointment.requestedProviderId?.trim() || null;
+  if (!providerId) {
+    return {
+      state: 'none',
+      providerId: null,
+      providerName: null,
+      label: APPOINTED_SP_STATUS_LABELS.none,
+      detail: null,
+      isAvailable: true,
+      needsReassignment: false,
+      reservationSlotLabel: null,
+    };
+  }
+
+  const fallbackName =
+    appointment.requestedProviderName?.trim() ||
+    appointment.requestedProviderCode?.trim() ||
+    providerId;
+
+  if (!snapshotLoaded) {
+    return {
+      state: 'unknown',
+      providerId,
+      providerName: fallbackName,
+      label: APPOINTED_SP_STATUS_LABELS.unknown,
+      detail: null,
+      isAvailable: false,
+      needsReassignment: false,
+      reservationSlotLabel: null,
+    };
+  }
+
+  const servicePoint = servicePoints.find((candidate) => candidate.staffId?.trim() === providerId);
+  if (!servicePoint) {
+    return {
+      state: 'missing',
+      providerId,
+      providerName: fallbackName,
+      label: APPOINTED_SP_STATUS_LABELS.missing,
+      detail: 'Không tìm thấy Điểm phục vụ đã đặt trong ca trực hiện tại.',
+      isAvailable: false,
+      needsReassignment: true,
+      reservationSlotLabel: null,
+    };
+  }
+
+  const providerName =
+    servicePoint.fullName?.trim() ||
+    appointment.requestedProviderName?.trim() ||
+    servicePoint.staffCode?.trim() ||
+    fallbackName;
+
+  const commitment = evaluation.commitmentsByProviderId[providerId];
+  if (commitment) {
+    return {
+      state: 'committed',
+      providerId,
+      providerName,
+      label: APPOINTED_SP_STATUS_LABELS.committed,
+      detail: 'Điểm phục vụ đang được giữ cho một lượt đặt lịch khác.',
+      isAvailable: false,
+      needsReassignment: true,
+      reservationSlotLabel: null,
+    };
+  }
+
+  const reservation = evaluation.reservationsByProviderId[providerId];
+  if (reservation && reservation.appointmentId !== appointment.id) {
+    return {
+      state: 'reserved',
+      providerId,
+      providerName,
+      label: APPOINTED_SP_STATUS_LABELS.reserved,
+      detail: `Sắp có lịch hẹn khác lúc ${reservation.slotStartLabel}.`,
+      isAvailable: false,
+      needsReassignment: true,
+      reservationSlotLabel: reservation.slotStartLabel,
+    };
+  }
+
+  if ((servicePoint.busyServingCount ?? 0) > 0) {
+    return {
+      state: 'busy',
+      providerId,
+      providerName,
+      label: APPOINTED_SP_STATUS_LABELS.busy,
+      detail: `Đang phục vụ ${servicePoint.busyServingCount} lượt khách.`,
+      isAvailable: false,
+      needsReassignment: true,
+      reservationSlotLabel: null,
+    };
+  }
+
+  if (servicePoint.available !== true) {
+    return {
+      state: 'unavailable',
+      providerId,
+      providerName,
+      label: APPOINTED_SP_STATUS_LABELS.unavailable,
+      detail: 'Điểm phục vụ hiện không sẵn sàng tiếp nhận khách.',
+      isAvailable: false,
+      needsReassignment: true,
+      reservationSlotLabel: null,
+    };
+  }
+
+  return {
+    state: 'available',
+    providerId,
+    providerName,
+    label: APPOINTED_SP_STATUS_LABELS.available,
+    detail: null,
+    isAvailable: true,
+    needsReassignment: false,
+    reservationSlotLabel: null,
+  };
+}
+
+/**
+ * Returns effectively available Service Points eligible as Consensual Service
+ * Point Reassignment targets, excluding the current appointed Service Point.
+ */
+export function listEligibleReassignmentServicePoints(
+  servicePoints: CounterServicePointLoad[],
+  evaluation: CounterReservationEvaluation,
+  excludeProviderId: string | null
+): ServicePointDockItem[] {
+  const excluded = excludeProviderId?.trim() || null;
+  return buildServicePointDockItems({
+    servicePoints,
+    evaluation,
+    selectedProviderId: null,
+    isOverrideLocked: false,
+  }).filter((item) => item.available && item.providerId !== null && item.providerId !== excluded);
+}
+
+export interface ImmediateIntakeEligibility {
+  eligible: boolean;
+  reason: string | null;
+  targetMode: 'appointed' | 'pool' | null;
+}
+
+/**
+ * Determines whether a `CONFIRMED` Appointment can be atomically admitted into
+ * `SERVING` via Immediate Intake under the current Reception Point and live
+ * Service Point availability.
+ */
+export function canImmediateIntakeAppointment(
+  appointment: CounterAppointment,
+  availability: AppointedServicePointAvailability,
+  eligiblePoolServicePoints: ServicePointDockItem[],
+  selectedPoint: CounterReceptionPoint | null,
+  snapshotLoaded = true
+): ImmediateIntakeEligibility {
+  const checkInBlock = resolveAppointmentCheckInBlockReason(appointment, selectedPoint);
+  if (checkInBlock) {
+    return { eligible: false, reason: checkInBlock, targetMode: null };
+  }
+
+  if (appointment.requestedProviderId?.trim()) {
+    if (!snapshotLoaded || availability.state === 'unknown') {
+      return {
+        eligible: false,
+        reason: IMMEDIATE_INTAKE_COPY.loadingReason,
+        targetMode: null,
+      };
+    }
+    if (availability.isAvailable) {
+      return { eligible: true, reason: null, targetMode: 'appointed' };
+    }
+    return {
+      eligible: false,
+      reason: IMMEDIATE_INTAKE_COPY.appointedUnavailableReason,
+      targetMode: null,
+    };
+  }
+
+  if (!snapshotLoaded) {
+    return {
+      eligible: false,
+      reason: IMMEDIATE_INTAKE_COPY.loadingReason,
+      targetMode: null,
+    };
+  }
+
+  if (eligiblePoolServicePoints.length > 0) {
+    return { eligible: true, reason: null, targetMode: 'pool' };
+  }
+  return {
+    eligible: false,
+    reason: IMMEDIATE_INTAKE_COPY.unavailableReason,
+    targetMode: null,
+  };
+}
+
+/**
+ * Matches a typed Appointment code or id against loaded facility Appointments
+ * so the intake form can preview live appointed Service Point availability.
+ */
+export function findMatchingAppointmentByInput(
+  rawInput: string,
+  appointments: CounterAppointment[]
+): CounterAppointment | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed || isLikelyAppointmentQrToken(trimmed)) {
+    return null;
+  }
+  const normalized = trimmed.toLowerCase();
+  return (
+    appointments.find(
+      (appointment) =>
+        appointment.id === trimmed ||
+        appointment.appointmentCode.trim().toLowerCase() === normalized
+    ) ?? null
+  );
+}
+
+/**
+ * Detects concurrent Service Point or ticket-version conflicts from
+ * reassignment or Immediate Intake API responses so the UI can show a
+ * localized banner and refresh the snapshot without wiping Counter Staff form
+ * context. Domain 409s such as `QUEUE_006` are excluded so callers handle them
+ * through their dedicated rule-error panels.
+ */
+export function isCounterConcurrencyConflict(info: CounterIntakeErrorInfo | null): boolean {
+  if (!info) {
+    return false;
+  }
+  return info.errorCode !== undefined && CONCURRENCY_CONFLICT_ERROR_CODES.has(info.errorCode);
 }

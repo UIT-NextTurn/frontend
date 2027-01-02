@@ -1,8 +1,16 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CircleExclamationPoint, CalendarCheck, Clock, Footprints, RefreshCw } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import {
+  ArrowRightLeft,
+  CircleExclamationPoint,
+  CalendarCheck,
+  Clock,
+  Footprints,
+  RefreshCw,
+  Zap,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -10,13 +18,24 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { formatBackendTimestamp } from '@/lib/bff/timestamp';
+import { cn } from '@/lib/utils';
 
+import { CounterAppointmentReassignmentPanel } from './counter-appointment-reassignment-panel';
+import { IMMEDIATE_INTAKE_COPY, REASSIGNMENT_COPY } from './counter-intake-copy';
+import type {
+  AppointedServicePointAvailability,
+  ImmediateIntakeEligibility,
+} from './counter-intake-view';
 import {
   counterAppointmentFormSchema,
   type CounterAppointmentFormInput,
   type CounterAppointmentFormOutput,
   type CounterReceptionPoint,
 } from './counter-intake.schema';
+import type { ReassignAppointmentOutcome } from './counter-appointment-lookup-list';
+import type { ServicePointDockItem } from './counter-service-point-dispatch';
+import type { CounterAppointment } from './counter-snapshot.schema';
+import type { ReassignAppointmentProviderRequest } from './counter-transition.schema';
 
 function formatCheckInWindowTimestamp(value: string | null | undefined): string | null {
   if (!value) {
@@ -102,6 +121,17 @@ export interface CounterAppointmentIntakePanelProps {
   isSubmitting: boolean;
   fieldError: string | null;
   panel: AppointmentPanelState | null;
+  matchedAppointment?: CounterAppointment | null;
+  matchedAvailability?: AppointedServicePointAvailability | null;
+  eligibleServicePoints?: ServicePointDockItem[];
+  immediateEligibility?: ImmediateIntakeEligibility | null;
+  isImmediateIntakeBusy?: boolean;
+  isReassigning?: boolean;
+  onImmediateIntake?: (appointment: CounterAppointment) => void;
+  onReassignAppointment?: (
+    appointment: CounterAppointment,
+    input: ReassignAppointmentProviderRequest
+  ) => Promise<ReassignAppointmentOutcome>;
   onSubmit: (appointmentInput: string) => void | Promise<void>;
   onRetry: () => void;
   onSwitchToWalkIn: (preselectedServiceId?: string | null) => void;
@@ -119,11 +149,21 @@ export function CounterAppointmentIntakePanel({
   isSubmitting,
   fieldError,
   panel,
+  matchedAppointment = null,
+  matchedAvailability = null,
+  eligibleServicePoints = [],
+  immediateEligibility = null,
+  isImmediateIntakeBusy = false,
+  isReassigning = false,
+  onImmediateIntake,
+  onReassignAppointment,
   onSubmit,
   onRetry,
   onSwitchToWalkIn,
   onReloadReceptionPoints,
 }: CounterAppointmentIntakePanelProps) {
+  const [reassignOpenForId, setReassignOpenForId] = useState<string | null>(null);
+  const [reassignError, setReassignError] = useState<string | null>(null);
   const {
     control,
     handleSubmit,
@@ -161,7 +201,27 @@ export function CounterAppointmentIntakePanel({
     reset({ appointmentInput });
   }, [selectedPointId, appointmentInput, reset]);
 
-  const busy = isSubmitting || isFormSubmitting;
+  const busy = isSubmitting || isFormSubmitting || isImmediateIntakeBusy || isReassigning;
+  const isReassignOpen = matchedAppointment !== null && reassignOpenForId === matchedAppointment.id;
+  const matchedBadgeClass =
+    matchedAvailability?.state === 'available'
+      ? 'border-nt-moss-border bg-nt-moss-wash text-nt-moss-ink'
+      : matchedAvailability?.state === 'none' || matchedAvailability?.state === 'unknown'
+        ? 'border-nt-rule bg-nt-surface text-nt-ink-muted'
+        : 'border-nt-amber-border bg-nt-amber-wash text-nt-amber-ink';
+
+  const handleConfirmReassign = async (input: ReassignAppointmentProviderRequest) => {
+    if (!matchedAppointment || !onReassignAppointment) {
+      return;
+    }
+    setReassignError(null);
+    const outcome = await onReassignAppointment(matchedAppointment, input);
+    if (outcome.ok) {
+      setReassignOpenForId(null);
+    } else if (outcome.error) {
+      setReassignError(outcome.error);
+    }
+  };
 
   return (
     <>
@@ -217,6 +277,95 @@ export function CounterAppointmentIntakePanel({
           <span>{busy ? 'Đang check-in...' : 'Check-in lịch hẹn'}</span>
         </Button>
       </form>
+
+      {matchedAppointment && matchedAvailability ? (
+        <div
+          data-testid="intake-matched-availability"
+          data-availability-state={matchedAvailability.state}
+          className="space-y-2.5 rounded-nt-control border border-nt-rule bg-nt-paper p-3 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-nt-ink">
+              Lịch hẹn <span className="font-tabular">{matchedAppointment.appointmentCode}</span>
+              {matchedAppointment.customerName ? ` — ${matchedAppointment.customerName}` : ''}
+            </p>
+            <span
+              className={cn(
+                'rounded-nt-control border px-2 py-0.5 font-semibold',
+                matchedBadgeClass
+              )}
+            >
+              {matchedAvailability.providerName
+                ? `${matchedAvailability.providerName}: ${matchedAvailability.label}`
+                : matchedAvailability.label}
+            </span>
+          </div>
+          {matchedAvailability.detail ? (
+            <p className="text-nt-amber-ink">{matchedAvailability.detail}</p>
+          ) : null}
+          {matchedAppointment.status === 'CONFIRMED' ? (
+            <div className="flex flex-wrap gap-2">
+              {onImmediateIntake && immediateEligibility ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!immediateEligibility.eligible || busy}
+                  onClick={() => onImmediateIntake(matchedAppointment)}
+                  className="gap-1.5 bg-nt-surface text-xs"
+                >
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {isImmediateIntakeBusy
+                      ? IMMEDIATE_INTAKE_COPY.submittingLabel
+                      : IMMEDIATE_INTAKE_COPY.triggerLabel}
+                  </span>
+                </Button>
+              ) : null}
+              {onReassignAppointment ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-expanded={isReassignOpen}
+                  disabled={busy || isReassigning}
+                  onClick={() => {
+                    setReassignError(null);
+                    setReassignOpenForId((current) =>
+                      current === matchedAppointment.id ? null : matchedAppointment.id
+                    );
+                  }}
+                  className="gap-1.5 bg-nt-surface text-xs"
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{REASSIGNMENT_COPY.triggerLabel}</span>
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {matchedAppointment.status === 'CONFIRMED' &&
+          immediateEligibility &&
+          !immediateEligibility.eligible &&
+          immediateEligibility.reason ? (
+            <p className="text-nt-ink-muted">{immediateEligibility.reason}</p>
+          ) : null}
+          {isReassignOpen ? (
+            <CounterAppointmentReassignmentPanel
+              appointment={matchedAppointment}
+              availability={matchedAvailability}
+              eligibleServicePoints={eligibleServicePoints}
+              isSubmitting={isReassigning}
+              errorMessage={reassignError}
+              idPrefix="intake-reassign"
+              onConfirm={handleConfirmReassign}
+              onCancel={() => {
+                setReassignError(null);
+                setReassignOpenForId(null);
+              }}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       {panel?.kind === 'early' ? (
         <div

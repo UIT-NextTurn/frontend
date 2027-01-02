@@ -11,6 +11,8 @@ import { POST as postIntakeWalkIn } from './intake/walk-in/route';
 import { GET as getAppointments } from './appointments/route';
 import { POST as postAppointmentCancel } from './appointments/[id]/cancel/route';
 import { PUT as putAppointmentReschedule } from './appointments/[id]/reschedule/route';
+import { PATCH as patchAppointmentProvider } from './appointments/[id]/provider/route';
+import { POST as postIntakeImmediateIntake } from './intake/immediate-intake/route';
 
 const mockCookieGet = jest.fn();
 const BACKEND_ORIGIN = 'http://backend.local:8080';
@@ -78,7 +80,7 @@ function backendError(errorCode: string, message: string, status = 400, data?: u
   );
 }
 
-function mutationRequest(path: string, method: 'POST' | 'PUT', body?: unknown): Request {
+function mutationRequest(path: string, method: 'POST' | 'PUT' | 'PATCH', body?: unknown): Request {
   return new Request(`${LOCAL_ORIGIN}${path}`, {
     method,
     headers: {
@@ -226,6 +228,25 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
               newSlotId: 'slot-2',
             }),
             { params: Promise.resolve({ id: 'apt-1' }) }
+          ),
+      },
+      {
+        name: 'appointment-provider',
+        invoke: () =>
+          patchAppointmentProvider(
+            mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', {
+              providerId: 'sp-1',
+            }),
+            { params: Promise.resolve({ id: 'apt-1' }) }
+          ),
+      },
+      {
+        name: 'intake/immediate-intake',
+        invoke: () =>
+          postIntakeImmediateIntake(
+            mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+              appointmentId: 'APT-1',
+            })
           ),
       },
     ];
@@ -1578,6 +1599,405 @@ describe('/api/counter intake, Reception Point, and Appointment BFF routes', () 
           newSlotId: 'slot-2',
         }),
         { params: Promise.resolve({ id: 'apt-1' }) }
+      );
+      expect(response.status).toBe(502);
+      await expect(response.json()).resolves.toMatchObject({ errorCode: 'SYS_001' });
+    });
+  });
+
+  describe('PATCH /api/counter/appointments/[id]/provider', () => {
+    it('forwards the consensual reassignment payload to the backend provider endpoint', async () => {
+      const reassigned = { ...appointment, requestedProviderId: 'sp-2' };
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk(reassigned));
+
+      const response = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/apt%201/provider', 'PATCH', {
+          providerId: ' sp-2 ',
+          reason: ' Điểm phục vụ hiện tại đang bận ',
+          expectedVersion: 3,
+          unknownField: 'dropped',
+        }),
+        { params: Promise.resolve({ id: 'apt 1' }) }
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0] ?? [];
+      expect(url).toBe(`${BACKEND_ORIGIN}/api/v1/appointments/apt%201/provider`);
+      expect(init?.method).toBe('PATCH');
+      expect(headersOf(init).get('authorization')).toBe('Bearer counter-jwt');
+      expect(headersOf(init).get('x-tenant-code')).toBe('pk-alpha');
+      expect(headersOf(init).get('content-type')).toBe('application/json');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        providerId: 'sp-2',
+        reason: 'Điểm phục vụ hiện tại đang bận',
+      });
+      await expect(response.json()).resolves.toMatchObject({
+        success: true,
+        data: { id: 'apt-1', requestedProviderId: 'sp-2' },
+      });
+    });
+
+    it('forwards pooled auto-routing without an explicit Service Point', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ ...appointment, requestedProviderId: null }));
+
+      const response = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', { autoRoute: true }),
+        { params: Promise.resolve({ id: 'apt-1' }) }
+      );
+
+      expect(response.status).toBe(200);
+      const [, init] = fetchSpy.mock.calls[0] ?? [];
+      expect(JSON.parse(String(init?.body))).toEqual({ autoRoute: true });
+    });
+
+    it('rejects ambiguous selections, blank ids, and malformed bodies before upstream', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+
+      const ambiguous = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', {
+          providerId: 'sp-2',
+          autoRoute: true,
+        }),
+        { params: Promise.resolve({ id: 'apt-1' }) }
+      );
+      expect(ambiguous.status).toBe(400);
+      await expect(ambiguous.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'SYS_002',
+        data: { providerId: 'Không thể vừa chọn Điểm phục vụ thay thế vừa bật Tự động cân bằng.' },
+      });
+
+      const missingSelection = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', {}),
+        { params: Promise.resolve({ id: 'apt-1' }) }
+      );
+      expect(missingSelection.status).toBe(400);
+
+      const blankId = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/%20/provider', 'PATCH', { providerId: 'sp-2' }),
+        { params: Promise.resolve({ id: '   ' }) }
+      );
+      expect(blankId.status).toBe(400);
+
+      const malformed = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', '{not-json'),
+        { params: Promise.resolve({ id: 'apt-1' }) }
+      );
+      expect(malformed.status).toBe(400);
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects a cross-origin PATCH with 403 before upstream', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      const request = mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', {
+        providerId: 'sp-2',
+      });
+      request.headers.set('origin', 'https://attacker.example');
+
+      const response = await patchAppointmentProvider(request, {
+        params: Promise.resolve({ id: 'apt-1' }),
+      });
+
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'SYS_009',
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('maps APPT_013 and QUEUE_010 conflicts without leaking raw codes', async () => {
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(
+          backendError(
+            'APPT_013',
+            'Chỉ cuộc hẹn đang ở trạng thái Đã xác nhận (CONFIRMED) mới được phép thay đổi.',
+            400
+          )
+        );
+
+      let response = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', {
+          providerId: 'sp-2',
+        }),
+        { params: Promise.resolve({ id: 'apt-1' }) }
+      );
+      expect(response.status).toBe(400);
+      let body = (await response.json()) as { errorCode: string; message: string };
+      expect(body.errorCode).toBe('APPT_013');
+      expect(body.message).not.toContain('APPT_013');
+      expect(body.message).toContain('không ở trạng thái cho phép thay đổi');
+
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(
+          backendError(
+            'QUEUE_010',
+            'Chuyên viên được chọn hiện không khả dụng, không thuộc ca trực hoặc đang phục vụ khách khác.',
+            409
+          )
+        );
+      response = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', {
+          providerId: 'sp-2',
+        }),
+        { params: Promise.resolve({ id: 'apt-1' }) }
+      );
+      expect(response.status).toBe(409);
+      body = (await response.json()) as { errorCode: string; message: string };
+      expect(body.errorCode).toBe('QUEUE_010');
+      expect(body.message.toLowerCase()).toContain('điểm phục vụ');
+      expect(body.message.toLowerCase()).not.toContain('chuyên viên');
+      expect(body.message).not.toContain('QUEUE_010');
+    });
+
+    it('returns 502 on malformed responses and maps network failures', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk({ id: 'apt-1' }));
+      let response = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', {
+          providerId: 'sp-2',
+        }),
+        { params: Promise.resolve({ id: 'apt-1' }) }
+      );
+      expect(response.status).toBe(502);
+
+      jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('offline'));
+      response = await patchAppointmentProvider(
+        mutationRequest('/api/counter/appointments/apt-1/provider', 'PATCH', {
+          providerId: 'sp-2',
+        }),
+        { params: Promise.resolve({ id: 'apt-1' }) }
+      );
+      expect(response.status).toBe(502);
+      await expect(response.json()).resolves.toMatchObject({ errorCode: 'SYS_001' });
+    });
+  });
+
+  describe('POST /api/counter/intake/immediate-intake', () => {
+    it('atomically checks in and admits the Appointment into SERVING with 201', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(
+          backendOk({ ...ticket, status: 'SERVING', appointmentId: 'apt-1', providerId: 'sp-2' })
+        );
+
+      const response = await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          appointmentId: ' APT-20261220-0001 ',
+          receptionQrToken: ' reception-token ',
+          providerId: ' sp-2 ',
+          reason: ' Khách đến đúng giờ ',
+          counterLabel: ' Quầy 01 ',
+          expectedVersion: 2,
+          unknownField: 'dropped',
+        })
+      );
+
+      expect(response.status).toBe(201);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0] ?? [];
+      expect(url).toBe(`${BACKEND_ORIGIN}/api/v1/queue/immediate-intake`);
+      expect(init?.method).toBe('POST');
+      expect(headersOf(init).get('authorization')).toBe('Bearer counter-jwt');
+      expect(headersOf(init).get('x-tenant-code')).toBe('pk-alpha');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        appointmentId: 'APT-20261220-0001',
+        receptionQrToken: 'reception-token',
+        providerId: 'sp-2',
+        reason: 'Khách đến đúng giờ',
+        counterLabel: 'Quầy 01',
+        expectedVersion: 2,
+      });
+      await expect(response.json()).resolves.toMatchObject({
+        success: true,
+        data: { id: 't-1', status: 'SERVING', appointmentId: 'apt-1' },
+      });
+    });
+
+    it('forwards pooled auto-routing for the arriving Appointment', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ ...ticket, status: 'SERVING' }));
+
+      const response = await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          qrToken: 'qr-1',
+          autoRoute: true,
+        })
+      );
+
+      expect(response.status).toBe(201);
+      const [, init] = fetchSpy.mock.calls[0] ?? [];
+      expect(JSON.parse(String(init?.body))).toEqual({ qrToken: 'qr-1', autoRoute: true });
+    });
+
+    it('resolves receptionQrToken from receptionPointId and retries once on CHECKIN_005', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk(makeQr({ qrToken: 'qr-token-1' })))
+        .mockResolvedValueOnce(backendError('CHECKIN_005', 'Expired QR token', 400))
+        .mockResolvedValueOnce(backendOk(makeQr({ qrToken: 'qr-token-2' })))
+        .mockResolvedValueOnce(
+          backendOk({ ...ticket, status: 'SERVING', receptionPointId: 'rp-1' })
+        );
+
+      const response = await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          appointmentId: 'apt-1',
+          receptionPointId: 'rp-1',
+          providerId: 'sp-1',
+        })
+      );
+
+      expect(response.status).toBe(201);
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
+      expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+        `${BACKEND_ORIGIN}/api/v1/check-in/reception-points/rp-1/qr`
+      );
+      expect(JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body))).toEqual({
+        appointmentId: 'apt-1',
+        providerId: 'sp-1',
+        receptionQrToken: 'qr-token-1',
+      });
+      expect(fetchSpy.mock.calls[2]?.[0]).toBe(
+        `${BACKEND_ORIGIN}/api/v1/check-in/reception-points/rp-1/qr`
+      );
+      expect(JSON.parse(String(fetchSpy.mock.calls[3]?.[1]?.body))).toEqual({
+        appointmentId: 'apt-1',
+        providerId: 'sp-1',
+        receptionQrToken: 'qr-token-2',
+      });
+    });
+
+    it('requires appointmentId or qrToken before upstream', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+
+      const response = await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', { autoRoute: true })
+      );
+
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'SYS_002',
+        data: { appointmentId: 'Vui lòng nhập mã lịch hẹn hoặc mã QR lịch hẹn.' },
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects a cross-origin intake request with 403 before upstream', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      const request = mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+        appointmentId: 'APT-1',
+      });
+      request.headers.set('origin', 'https://attacker.example');
+
+      const response = await postIntakeImmediateIntake(request);
+
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'SYS_009',
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('maps check-in window and active-ticket conflicts with recovery metadata', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        backendError('TICKET_012', 'Too early for check-in', 400, {
+          slotStartAt: '2026-12-20T09:00:00',
+          earliestCheckInAt: '08:45:00',
+        })
+      );
+
+      let response = await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(400);
+      let body = (await response.json()) as {
+        errorCode: string;
+        message: string;
+        meta?: { earliestCheckInAt?: string };
+      };
+      expect(body.errorCode).toBe('TICKET_012');
+      expect(body.message).not.toContain('TICKET_012');
+      expect(body.meta?.earliestCheckInAt).toBe('08:45:00');
+
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(
+          backendError('QUEUE_006', 'Customer already holds an active ticket in this queue', 409)
+        );
+      response = await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(409);
+      body = (await response.json()) as {
+        errorCode: string;
+        message: string;
+        meta?: { earliestCheckInAt?: string };
+      };
+      expect(body.errorCode).toBe('QUEUE_006');
+      expect(body.message).not.toContain('QUEUE_006');
+      expect(body.message).toContain('phiếu thứ tự');
+    });
+
+    it('forwards counterStaffId overrides only for TENANT_ADMIN callers', async () => {
+      stubSession({ userId: 'ta-1', primaryRole: 'TENANT_ADMIN', roles: ['TENANT_ADMIN'] });
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(backendOk({ ...ticket, status: 'SERVING' }));
+
+      await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          appointmentId: 'APT-1',
+          counterStaffId: 'staff-9',
+        })
+      );
+
+      expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+        appointmentId: 'APT-1',
+        counterStaffId: 'staff-9',
+      });
+
+      stubSession();
+      await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          appointmentId: 'APT-1',
+          counterStaffId: 'staff-9',
+        })
+      );
+
+      expect(JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body))).toEqual({
+        appointmentId: 'APT-1',
+      });
+    });
+
+    it('returns 502 on malformed responses and maps network failures', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk({ id: 't-1' }));
+      let response = await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          appointmentId: 'APT-1',
+        })
+      );
+      expect(response.status).toBe(502);
+
+      jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('offline'));
+      response = await postIntakeImmediateIntake(
+        mutationRequest('/api/counter/intake/immediate-intake', 'POST', {
+          appointmentId: 'APT-1',
+        })
       );
       expect(response.status).toBe(502);
       await expect(response.json()).resolves.toMatchObject({ errorCode: 'SYS_001' });

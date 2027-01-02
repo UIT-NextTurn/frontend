@@ -241,6 +241,16 @@ test.describe('Counter Staff Portal E2E', () => {
         version: 2,
       }),
     ];
+    counterState.specialists = [
+      {
+        staffId: 'sp-1',
+        staffCode: 'SP-01',
+        fullName: 'Bác sĩ Lan',
+        busyServingCount: 0,
+        servedCountToday: 1,
+        available: true,
+      },
+    ];
     counterState.conflictTicketIds.add('tkt-c1');
     counterState.onConflictRefetchState.set('tkt-c1', 'SERVING');
 

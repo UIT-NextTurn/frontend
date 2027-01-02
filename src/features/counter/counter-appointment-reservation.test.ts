@@ -398,7 +398,7 @@ describe('counter appointment reservation helpers', () => {
     expect(evaluation.reservationsByProviderId['sp-lan']?.appointmentId).toBe('apt-a');
   });
 
-  it('commits Service Points held by CALLING or SERVING Tickets until terminal states', () => {
+  it('commits Service Points held by WAITING, CALLING, or SERVING Tickets until terminal states', () => {
     const evaluation = evaluateCounterReservations({
       appointments: [],
       services: [],
@@ -418,7 +418,62 @@ describe('counter appointment reservation helpers', () => {
     expect(evaluation.commitmentsByProviderId).toEqual({
       'sp-calling': { ticketId: 't-calling', providerId: 'sp-calling', status: 'CALLING' },
       'sp-serving': { ticketId: 't-serving', providerId: 'sp-serving', status: 'SERVING' },
+      'sp-waiting': { ticketId: 't-waiting', providerId: 'sp-waiting', status: 'WAITING' },
     });
+  });
+
+  it('keeps an appointed WAITING ticket committed and the Service Point unselectable until COMPLETED or NO_SHOW', () => {
+    const appointmentTicket = makeTicket({
+      id: 't-wait-appointed',
+      providerId: 'sp-lan',
+      status: 'WAITING',
+      customerType: 'APPOINTMENT',
+    });
+    const waitingEvaluation = evaluateCounterReservations({
+      appointments: [],
+      services: [],
+      tickets: [appointmentTicket],
+      nowMs: UTC_1000,
+    });
+
+    expect(waitingEvaluation.commitmentsByProviderId['sp-lan']).toEqual({
+      ticketId: 't-wait-appointed',
+      providerId: 'sp-lan',
+      status: 'WAITING',
+    });
+    const items = buildServicePointDockItems({
+      servicePoints: [
+        {
+          staffId: 'sp-lan',
+          staffCode: 'SP-01',
+          fullName: 'Bác sĩ Lan',
+          busyServingCount: 0,
+          servedCountToday: 0,
+          available: true,
+        },
+      ],
+      evaluation: waitingEvaluation,
+      selectedProviderId: null,
+      isOverrideLocked: false,
+    });
+    expect(items[0]).toMatchObject({
+      providerId: 'sp-lan',
+      state: 'committed',
+      available: false,
+      selectable: false,
+      availabilityLabel: 'Không khả dụng',
+      commitmentLabel: 'Đang giữ chỗ cho lịch hẹn',
+    });
+
+    for (const status of ['COMPLETED', 'NO_SHOW'] as const) {
+      const terminalEvaluation = evaluateCounterReservations({
+        appointments: [],
+        services: [],
+        tickets: [{ ...appointmentTicket, status }],
+        nowMs: UTC_1000,
+      });
+      expect(terminalEvaluation.commitmentsByProviderId).toEqual({});
+    }
   });
 
   it('does not label WALK_IN tickets as appointment holds even when they carry a providerId', () => {
@@ -621,7 +676,7 @@ describe('counter appointment reservation helpers', () => {
     expect(evaluation.reservationsByProviderId['sp-1']).toBeUndefined();
     expect(evaluation.reservationsByProviderId['sp-2']?.appointmentId).toBe('apt-2');
     expect(evaluation.reservationsByProviderId['sp-3']?.appointmentId).toBe('apt-3');
-    // First 50 tickets with CALLING (index % 4 === 0) or SERVING (index % 4 === 1) commit 26 providers.
-    expect(Object.keys(evaluation.commitmentsByProviderId)).toHaveLength(26);
+    // First 50 tickets with CALLING, SERVING, or WAITING (appointment-linked) commit all 50 providers.
+    expect(Object.keys(evaluation.commitmentsByProviderId)).toHaveLength(50);
   });
 });

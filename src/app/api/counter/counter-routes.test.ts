@@ -15,6 +15,8 @@ import { POST as postRecall } from './queue/tickets/[id]/recall/route';
 import { POST as postServe } from './queue/tickets/[id]/serve/route';
 import { POST as postComplete } from './queue/tickets/[id]/complete/route';
 import { POST as postNoShow } from './queue/tickets/[id]/no-show/route';
+import { PATCH as patchTicketProvider } from './queue/tickets/[id]/provider/route';
+import { POST as postTicketImmediateIntake } from './queue/tickets/[id]/immediate-intake/route';
 
 const mockCookieGet = jest.fn();
 const BACKEND_ORIGIN = 'http://backend.local:8080';
@@ -73,10 +75,11 @@ function backendOk(data: unknown, headers: Record<string, string> = {}) {
 function mutationRequest(
   path: string,
   body: unknown,
-  headers: Record<string, string> = {}
+  headers: Record<string, string> = {},
+  method: 'POST' | 'PATCH' = 'POST'
 ): Request {
   return new Request(`${LOCAL_ORIGIN}${path}`, {
-    method: 'POST',
+    method,
     headers: {
       'content-type': 'application/json',
       Origin: LOCAL_ORIGIN,
@@ -156,7 +159,7 @@ describe('/api/counter BFF routes', () => {
   });
 
   describe('strict route surface', () => {
-    it('exposes exactly the five queue transition routes', () => {
+    it('exposes exactly the seven queue routes', () => {
       const routeRoot = join(process.cwd(), 'src/app/api/counter/queue');
       const routeFiles = listFiles(routeRoot)
         .filter((file) => file.endsWith('route.ts'))
@@ -166,7 +169,9 @@ describe('/api/counter BFF routes', () => {
       expect(routeFiles).toEqual([
         'call-next/route.ts',
         'tickets/[id]/complete/route.ts',
+        'tickets/[id]/immediate-intake/route.ts',
         'tickets/[id]/no-show/route.ts',
+        'tickets/[id]/provider/route.ts',
         'tickets/[id]/recall/route.ts',
         'tickets/[id]/serve/route.ts',
       ]);
@@ -222,6 +227,29 @@ describe('/api/counter BFF routes', () => {
         invoke: () =>
           postNoShow(
             mutationRequest('/api/counter/queue/tickets/t-1/no-show', { expectedVersion: 2 }),
+            { params: Promise.resolve({ id: 't-1' }) }
+          ),
+      },
+      {
+        name: 'ticket-provider',
+        invoke: () =>
+          patchTicketProvider(
+            mutationRequest(
+              '/api/counter/queue/tickets/t-1/provider',
+              { providerId: 'staff-1', expectedVersion: 2 },
+              {},
+              'PATCH'
+            ),
+            { params: Promise.resolve({ id: 't-1' }) }
+          ),
+      },
+      {
+        name: 'ticket-immediate-intake',
+        invoke: () =>
+          postTicketImmediateIntake(
+            mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', {
+              expectedVersion: 2,
+            }),
             { params: Promise.resolve({ id: 't-1' }) }
           ),
       },
@@ -1009,6 +1037,399 @@ describe('/api/counter BFF routes', () => {
       const body = (await response.json()) as { errorCode: string; message: string };
       expect(body.errorCode).toBe('QUEUE_008');
       expect(body.message).not.toContain('QUEUE_008');
+    });
+  });
+
+  describe('PATCH /api/counter/queue/tickets/[id]/provider', () => {
+    it('forwards the OpenAPI reassignment payload to the backend provider endpoint', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(
+          backendOk({ ...ticketData, status: 'WAITING', version: 3, providerId: 'sp-2' })
+        );
+
+      const response = await patchTicketProvider(
+        mutationRequest(
+          '/api/counter/queue/tickets/t%201/provider',
+          {
+            providerId: ' sp-2 ',
+            reason: ' Điểm phục vụ đang bận ',
+            expectedVersion: 2,
+            unknownField: 'dropped',
+          },
+          {},
+          'PATCH'
+        ),
+        { params: Promise.resolve({ id: 't 1' }) }
+      );
+
+      expect(response.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0] ?? [];
+      expect(url).toBe(`${BACKEND_ORIGIN}/api/v1/queue/tickets/t%201/provider`);
+      expect(init?.method).toBe('PATCH');
+      expect(headersOf(init).get('authorization')).toBe('Bearer counter-jwt');
+      expect(headersOf(init).get('x-tenant-code')).toBe('pk-alpha');
+      expect(headersOf(init).get('content-type')).toBe('application/json');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        providerId: 'sp-2',
+        reason: 'Điểm phục vụ đang bận',
+        expectedVersion: 2,
+      });
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      await expect(response.json()).resolves.toMatchObject({
+        success: true,
+        data: { id: 't-1', version: 3, providerId: 'sp-2' },
+      });
+    });
+
+    it('forwards a pooled auto-routing request without an explicit Service Point', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ ...ticketData, providerId: null }));
+
+      const response = await patchTicketProvider(
+        mutationRequest(
+          '/api/counter/queue/tickets/t-1/provider',
+          { autoRoute: true },
+          {},
+          'PATCH'
+        ),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+
+      expect(response.status).toBe(200);
+      const [, init] = fetchSpy.mock.calls[0] ?? [];
+      expect(JSON.parse(String(init?.body))).toEqual({ autoRoute: true });
+    });
+
+    it('rejects an ambiguous reassignment selection with SYS_002 before upstream', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+
+      const both = await patchTicketProvider(
+        mutationRequest(
+          '/api/counter/queue/tickets/t-1/provider',
+          { providerId: 'sp-2', autoRoute: true },
+          {},
+          'PATCH'
+        ),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(both.status).toBe(400);
+      await expect(both.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'SYS_002',
+        data: { providerId: 'Không thể vừa chọn Điểm phục vụ thay thế vừa bật Tự động cân bằng.' },
+      });
+
+      const neither = await patchTicketProvider(
+        mutationRequest('/api/counter/queue/tickets/t-1/provider', {}, {}, 'PATCH'),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(neither.status).toBe(400);
+      await expect(neither.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'SYS_002',
+        data: { providerId: 'Vui lòng chọn Điểm phục vụ thay thế hoặc bật Tự động cân bằng.' },
+      });
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects a cross-origin PATCH with 403 before upstream', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      const request = mutationRequest(
+        '/api/counter/queue/tickets/t-1/provider',
+        { providerId: 'sp-2' },
+        { Origin: 'https://attacker.example' },
+        'PATCH'
+      );
+
+      const response = await patchTicketProvider(request, {
+        params: Promise.resolve({ id: 't-1' }),
+      });
+
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'SYS_009',
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects blank ticket ids and malformed bodies before upstream', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+
+      const blankId = await patchTicketProvider(
+        mutationRequest(
+          '/api/counter/queue/tickets/%20/provider',
+          { providerId: 'sp-2' },
+          {},
+          'PATCH'
+        ),
+        { params: Promise.resolve({ id: '   ' }) }
+      );
+      expect(blankId.status).toBe(400);
+      await expect(blankId.json()).resolves.toMatchObject({
+        success: false,
+        errorCode: 'SYS_002',
+      });
+
+      const malformed = await patchTicketProvider(
+        mutationRequest('/api/counter/queue/tickets/t-1/provider', '{bad-json', {}, 'PATCH'),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(malformed.status).toBe(400);
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('maps QUEUE_012 and QUEUE_010 conflicts to plain Vietnamese recovery copy', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'QUEUE_012',
+            message: 'Trạng thái phiếu vé đã bị thay đổi bởi thao tác khác.',
+          },
+          409
+        )
+      );
+
+      let response = await patchTicketProvider(
+        mutationRequest(
+          '/api/counter/queue/tickets/t-1/provider',
+          { providerId: 'sp-2', expectedVersion: 1 },
+          {},
+          'PATCH'
+        ),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(response.status).toBe(409);
+      let body = (await response.json()) as { errorCode: string; message: string };
+      expect(body.errorCode).toBe('QUEUE_012');
+      expect(body.message).not.toContain('QUEUE_012');
+      expect(body.message).toContain('Phiếu thứ tự');
+
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'QUEUE_010',
+            message: 'Chuyên viên được chọn hiện không khả dụng.',
+          },
+          409
+        )
+      );
+      response = await patchTicketProvider(
+        mutationRequest(
+          '/api/counter/queue/tickets/t-1/provider',
+          { providerId: 'sp-2' },
+          {},
+          'PATCH'
+        ),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(response.status).toBe(409);
+      body = (await response.json()) as { errorCode: string; message: string };
+      expect(body.errorCode).toBe('QUEUE_010');
+      expect(body.message.toLowerCase()).toContain('điểm phục vụ');
+      expect(body.message.toLowerCase()).not.toContain('chuyên viên');
+    });
+
+    it('returns 502 when the reassigned ticket payload is malformed', async () => {
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ id: '', ticketCode: '', status: 'BOGUS' }));
+
+      const response = await patchTicketProvider(
+        mutationRequest(
+          '/api/counter/queue/tickets/t-1/provider',
+          { providerId: 'sp-2' },
+          {},
+          'PATCH'
+        ),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+
+      expect(response.status).toBe(502);
+      await expect(response.json()).resolves.toMatchObject({ errorCode: 'SYS_005' });
+    });
+  });
+
+  describe('POST /api/counter/queue/tickets/[id]/immediate-intake', () => {
+    it('forwards the immediate intake selection and optimistic version', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(
+          backendOk({ ...ticketData, status: 'SERVING', version: 4, providerId: 'sp-2' })
+        );
+
+      const response = await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t%201/immediate-intake', {
+          providerId: ' sp-2 ',
+          reason: ' Khách đến đúng giờ ',
+          counterLabel: 'Quầy 01',
+          expectedVersion: 3,
+        }),
+        { params: Promise.resolve({ id: 't 1' }) }
+      );
+
+      expect(response.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0] ?? [];
+      expect(url).toBe(`${BACKEND_ORIGIN}/api/v1/queue/tickets/t%201/immediate-intake`);
+      expect(init?.method).toBe('POST');
+      expect(headersOf(init).get('authorization')).toBe('Bearer counter-jwt');
+      expect(headersOf(init).get('x-tenant-code')).toBe('pk-alpha');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        providerId: 'sp-2',
+        reason: 'Khách đến đúng giờ',
+        counterLabel: 'Quầy 01',
+        expectedVersion: 3,
+      });
+      await expect(response.json()).resolves.toMatchObject({
+        success: true,
+        data: { id: 't-1', status: 'SERVING', providerId: 'sp-2' },
+      });
+    });
+
+    it('rejects a cross-origin intake request with 403 before upstream', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      const request = mutationRequest(
+        '/api/counter/queue/tickets/t-1/immediate-intake',
+        { expectedVersion: 3 },
+        { Origin: 'https://attacker.example' }
+      );
+
+      const response = await postTicketImmediateIntake(request, {
+        params: Promise.resolve({ id: 't-1' }),
+      });
+
+      expect(response.status).toBe(403);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('maps QUEUE_009 and TICKET_002 conflicts without leaking raw codes', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'QUEUE_009',
+            message: 'Hiện toàn bộ chuyên viên phụ trách dịch vụ Khám tổng quát đang bận.',
+          },
+          409
+        )
+      );
+
+      let response = await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', {
+          expectedVersion: 3,
+        }),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(response.status).toBe(409);
+      let body = (await response.json()) as { errorCode: string; message: string };
+      expect(body.errorCode).toBe('QUEUE_009');
+      expect(body.message).not.toContain('QUEUE_009');
+      expect(body.message.toLowerCase()).toContain('điểm phục vụ');
+      expect(body.message.toLowerCase()).not.toContain('chuyên viên');
+
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'TICKET_002',
+            message: 'Không thể tiếp nhận ngay vé [A-001] từ trạng thái SERVING sang SERVING.',
+          },
+          400
+        )
+      );
+      response = await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', {
+          expectedVersion: 3,
+        }),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(response.status).toBe(400);
+      body = (await response.json()) as { errorCode: string; message: string };
+      expect(body.errorCode).toBe('TICKET_002');
+      expect(body.message).not.toContain('TICKET_002');
+      expect(body.message).toContain('Trạng thái phiếu thứ tự đã thay đổi');
+    });
+
+    it('forwards counterStaffId overrides only for TENANT_ADMIN callers', async () => {
+      stubSession({
+        userId: 'ta-1',
+        email: 'admin@pk-alpha.vn',
+        fullName: 'Nguyễn Văn An',
+        primaryRole: 'TENANT_ADMIN',
+        roles: ['TENANT_ADMIN'],
+      });
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(backendOk({ ...ticketData, status: 'SERVING' }));
+
+      await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', {
+          counterStaffId: 'staff-9',
+          expectedVersion: 3,
+        }),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+
+      expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+        counterStaffId: 'staff-9',
+        expectedVersion: 3,
+      });
+
+      stubSession();
+      await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', {
+          counterStaffId: 'staff-9',
+          expectedVersion: 3,
+        }),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+
+      expect(JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body))).toEqual({
+        expectedVersion: 3,
+      });
+    });
+
+    it('accepts an empty request body and rejects malformed JSON with 400', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(backendOk({ ...ticketData, status: 'SERVING' }));
+
+      const emptyResponse = await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', ''),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(emptyResponse.status).toBe(200);
+      expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({});
+
+      const badResponse = await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', '{invalid'),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+      expect(badResponse.status).toBe(400);
+      await expect(badResponse.json()).resolves.toMatchObject({ errorCode: 'SYS_002' });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns 502 when the immediate intake response ticket is malformed', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(backendOk({ id: 't-1' }));
+
+      const response = await postTicketImmediateIntake(
+        mutationRequest('/api/counter/queue/tickets/t-1/immediate-intake', {
+          expectedVersion: 3,
+        }),
+        { params: Promise.resolve({ id: 't-1' }) }
+      );
+
+      expect(response.status).toBe(502);
+      await expect(response.json()).resolves.toMatchObject({ errorCode: 'SYS_005' });
     });
   });
 });

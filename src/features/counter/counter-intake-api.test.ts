@@ -5,7 +5,9 @@ import {
   fetchCounterReceptionPoints,
   fetchCounterReceptionQr,
   fetchCounterRescheduleSlots,
+  immediateIntakeAppointment,
   issueDeskWalkIn,
+  reassignAppointmentServicePoint,
   rescheduleCounterAppointment,
 } from './counter-intake-api';
 
@@ -368,5 +370,128 @@ describe('counter intake client API', () => {
       fetchSpy.mockResolvedValueOnce(jsonResponse({ success: true, data: { bad: true } }));
       await expect(testCase.run()).rejects.toThrow(testCase.message);
     }
+  });
+
+  it('reassigns an Appointment Service Point through PATCH with the OpenAPI payload', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, data: { ...appointment, requestedProviderId: 'sp-2' } })
+      );
+
+    const reassigned = await reassignAppointmentServicePoint('apt 1', {
+      providerId: 'sp-2',
+      reason: 'Điểm phục vụ hiện tại đang bận',
+    });
+
+    expect(reassigned).toMatchObject({ id: 'apt-1', requestedProviderId: 'sp-2' });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/counter/appointments/apt%201/provider',
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      })
+    );
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+      providerId: 'sp-2',
+      reason: 'Điểm phục vụ hiện tại đang bận',
+    });
+  });
+
+  it('immediately admits an arriving Appointment through its intake route', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        data: { ...ticket, status: 'SERVING', appointmentId: 'apt-1' },
+      })
+    );
+
+    const admitted = await immediateIntakeAppointment({
+      appointmentId: 'APT-20261220-0001',
+      providerId: 'sp-2',
+      receptionQrToken: 'reception-token',
+      counterLabel: 'Quầy 01',
+    });
+
+    expect(admitted).toMatchObject({ id: 't-1', status: 'SERVING', appointmentId: 'apt-1' });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/counter/intake/immediate-intake',
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+      appointmentId: 'APT-20261220-0001',
+      providerId: 'sp-2',
+      receptionQrToken: 'reception-token',
+      counterLabel: 'Quầy 01',
+    });
+  });
+
+  it('surfaces reassignment and immediate intake conflicts with code and meta', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'QUEUE_010',
+            message: 'Điểm phục vụ được chọn hiện không khả dụng.',
+          },
+          409
+        )
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            errorCode: 'TICKET_012',
+            message: 'Chưa đến thời điểm check-in cho lịch hẹn này.',
+            meta: { earliestCheckInAt: '08:45:00' },
+          },
+          400
+        )
+      );
+
+    await expect(
+      reassignAppointmentServicePoint('apt-1', { providerId: 'sp-2' })
+    ).rejects.toMatchObject({
+      name: 'CounterApiError',
+      status: 409,
+      errorCode: 'QUEUE_010',
+    });
+
+    await expect(
+      immediateIntakeAppointment({ appointmentId: 'APT-1', autoRoute: true })
+    ).rejects.toMatchObject({
+      status: 400,
+      errorCode: 'TICKET_012',
+      meta: { earliestCheckInAt: '08:45:00' },
+    });
+  });
+
+  it('maps reassignment and immediate intake failures to plain Vietnamese fallbacks', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('not-json', { status: 502 }))
+      .mockResolvedValueOnce(new Response('not-json', { status: 503 }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { bad: true } }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { bad: true } }));
+
+    await expect(
+      reassignAppointmentServicePoint('apt-1', { autoRoute: true })
+    ).rejects.toMatchObject({
+      status: 502,
+      message: 'Không thể chuyển Điểm phục vụ cho lịch hẹn. Vui lòng thử lại.',
+    });
+    await expect(immediateIntakeAppointment({ appointmentId: 'APT-1' })).rejects.toMatchObject({
+      status: 503,
+      message: 'Không thể tiếp nhận ngay khách đặt lịch vào phục vụ. Vui lòng thử lại.',
+    });
+
+    await expect(reassignAppointmentServicePoint('apt-1', { autoRoute: true })).rejects.toThrow(
+      'Dữ liệu lịch hẹn trả về không hợp lệ. Vui lòng thử lại.'
+    );
+    await expect(immediateIntakeAppointment({ appointmentId: 'APT-1' })).rejects.toThrow(
+      'Không thể đọc thông tin phiếu thứ tự sau khi phát hành. Vui lòng thử lại.'
+    );
   });
 });
