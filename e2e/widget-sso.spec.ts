@@ -292,6 +292,19 @@ test.describe('Widget SSO Cookie-Blocked Fallback, Timers, Logout, and Recovery 
     await expect(widgetFrame.getByText('Khám tổng quát')).toBeVisible({ timeout: 15000 });
     await expect(widgetFrame.getByText('Phòng khám Alpha')).toBeVisible();
 
+    await expect
+      .poll(
+        async () => {
+          const msgs = await page.evaluate(
+            () =>
+              (window as unknown as { __widgetMessages: ObservedWidgetMessage[] }).__widgetMessages
+          );
+          return msgs.some((msg) => msg.type === 'NEXTTURN_WIDGET_AUTH_RESULT');
+        },
+        { timeout: 10_000 }
+      )
+      .toBe(true);
+
     const firstAuthMessages = await page.evaluate(() => {
       return (window as unknown as { __widgetMessages: ObservedWidgetMessage[] }).__widgetMessages;
     });
@@ -381,6 +394,19 @@ test.describe('Widget SSO Cookie-Blocked Fallback, Timers, Logout, and Recovery 
 
     const widgetFrame = page.frameLocator('#nextturn-widget');
     await expect(widgetFrame.getByText('Khám tổng quát')).toBeVisible({ timeout: 10_000 });
+
+    await expect
+      .poll(
+        async () => {
+          const msgs = await page.evaluate(
+            () =>
+              (window as unknown as { __widgetMessages: ObservedWidgetMessage[] }).__widgetMessages
+          );
+          return msgs.filter((msg) => msg.type === 'NEXTTURN_WIDGET_READY').length;
+        },
+        { timeout: 10_000 }
+      )
+      .toBe(2);
 
     const retryMessages = await page.evaluate(
       () => (window as unknown as { __widgetMessages: ObservedWidgetMessage[] }).__widgetMessages

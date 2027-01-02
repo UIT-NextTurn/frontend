@@ -9,6 +9,7 @@ import type {
   MockBackendState,
   MockLobbyDisplayRecord,
   MockServiceRecord,
+  MockWidgetConfigRecord,
   StartE2eServersOptions,
 } from './mock-backend-types';
 import { createMockPublicRoutes } from './mock-public-routes';
@@ -27,6 +28,8 @@ export type {
   MockRouteHandler,
   MockServiceRecord,
   MockSpecialistRecord,
+  MockWidgetConfigRecord,
+  MockWidgetDomainRecord,
   StartE2eServersOptions,
 } from './mock-backend-types';
 
@@ -58,6 +61,29 @@ function createEmptyLobbyDisplay(): MockLobbyDisplayRecord {
   };
 }
 
+function createDefaultWidgetConfigs(): Map<string, MockWidgetConfigRecord> {
+  return new Map([
+    [
+      'pk-alpha',
+      {
+        tenantId: 't-alpha',
+        tenantCode: 'pk-alpha',
+        tenantName: 'Phòng khám Alpha',
+        widgetApiKey: E2E_WIDGET_API_KEY,
+        widgetSecretKey: E2E_WIDGET_SECRET_KEY,
+        domains: [
+          {
+            id: 'dom-alpha-1',
+            domainName: E2E_WIDGET_HOST_ORIGIN,
+            normalizedOrigin: E2E_WIDGET_HOST_ORIGIN,
+            createdAt: '2026-12-01T08:00:00Z',
+          },
+        ],
+      },
+    ],
+  ]);
+}
+
 function createInitialMockState(): MockBackendState {
   return {
     platformAdminOutage: false,
@@ -65,6 +91,9 @@ function createInitialMockState(): MockBackendState {
     refreshCalls: 0,
     logoutCalls: 0,
     widgetSsoCalls: 0,
+    widgetSsoPayloads: [],
+    widgetConfigs: createDefaultWidgetConfigs(),
+    usedWidgetNonces: new Set(),
     appointments: new Map(),
     appointmentSeq: 0,
     services: createDefaultServices(),
@@ -81,6 +110,7 @@ function createInitialMockState(): MockBackendState {
     otpSendCalls: [],
     otpVerifyCalls: [],
     holdCalls: [],
+    releaseCalls: [],
     createAppointmentCalls: [],
     appointmentLookupFailCodes: new Set(),
     appointmentLookupCalls: [],
@@ -113,6 +143,9 @@ function resetMockState(state: MockBackendState): void {
   state.refreshCalls = 0;
   state.logoutCalls = 0;
   state.widgetSsoCalls = 0;
+  state.widgetSsoPayloads = [];
+  state.widgetConfigs = createDefaultWidgetConfigs();
+  state.usedWidgetNonces.clear();
   state.appointments.clear();
   state.appointmentSeq = 0;
   state.services = createDefaultServices();
@@ -129,6 +162,7 @@ function resetMockState(state: MockBackendState): void {
   state.otpSendCalls = [];
   state.otpVerifyCalls = [];
   state.holdCalls = [];
+  state.releaseCalls = [];
   state.createAppointmentCalls = [];
   state.appointmentLookupFailCodes.clear();
   state.appointmentLookupCalls = [];
@@ -404,15 +438,6 @@ export async function startE2eServers(
         ...process.env,
         NEXTTURN_BACKEND_URL: mockUrl,
         CUSTOMER_SESSION_SECRET: process.env.CUSTOMER_SESSION_SECRET ?? E2E_CUSTOMER_SESSION_SECRET,
-        WIDGET_TENANTS_CONFIG:
-          process.env.WIDGET_TENANTS_CONFIG ??
-          JSON.stringify({
-            'pk-alpha': {
-              widgetApiKey: E2E_WIDGET_API_KEY,
-              widgetSecretKey: E2E_WIDGET_SECRET_KEY,
-              allowedOrigins: [E2E_WIDGET_HOST_ORIGIN],
-            },
-          }),
         ...(options.env ?? {}),
       },
       stdio: 'pipe',

@@ -688,9 +688,9 @@ function TenantWidgetSetupContent({ setup }: TenantWidgetSetupScreenProps) {
                 sau 2500 ms nếu trang chủ chưa phản hồi.
               </li>
               <li>
-                Trang chủ lắng nghe sự kiện <code className="font-mono text-xs">message</code>, kiểm
-                tra <code className="font-mono text-xs">event.origin</code> thuộc Allowed Origin và{' '}
-                <code className="font-mono text-xs">handshakeId</code> khớp, rồi gửi{' '}
+                Trang chủ lắng nghe sự kiện <code className="font-mono text-xs">postMessage</code>,
+                kiểm tra <code className="font-mono text-xs">event.origin</code> thuộc Allowed
+                Origin và <code className="font-mono text-xs">handshakeId</code> khớp, rồi gửi{' '}
                 <code className="font-mono text-xs">NEXTTURN_WIDGET_SSO_INIT</code> về origin của
                 Widget với{' '}
                 <code className="font-mono text-xs">{`{ protocol: 'nextturn.widget.v1', type: 'NEXTTURN_WIDGET_SSO_INIT', handshakeId, payload }`}</code>
