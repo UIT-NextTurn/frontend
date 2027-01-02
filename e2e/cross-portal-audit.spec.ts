@@ -1105,13 +1105,10 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     });
     routes.push('/pk-alpha/widget');
 
-    // Widget post-OTP fallback state renders real interactive Widget booking controls.
+    // Widget plain-iframe Email OTP fallback renders real interactive Widget booking controls.
     const widgetFallbackPage = await context.newPage();
     await widgetFallbackPage.setViewportSize(DESKTOP_VIEWPORT);
-    await widgetFallbackPage.clock.install();
     await widgetFallbackPage.goto(`${servers.baseUrl}/${TENANT_SLUG}/widget`);
-    await widgetFallbackPage.clock.runFor(8_200);
-    await widgetFallbackPage.clock.resume();
     await expect(
       widgetFallbackPage.getByRole('button', { name: 'Xác thực bằng email' })
     ).toBeVisible({ timeout: 15_000 });
@@ -1734,17 +1731,17 @@ test.describe('Cross-Portal Accessibility, Glossary Copy, and Design Token Audit
     });
     await scanCurrentDom('/register (pending approval confirmation)');
 
-    // Widget timeout recovery state in an isolated page with a deterministic clock.
+    // Widget plain-iframe state in an isolated page: Service browsing with Email OTP prompt.
     const widgetPage = await context.newPage();
-    await widgetPage.clock.install();
     await widgetPage.goto(`${servers.baseUrl}/${TENANT_SLUG}/widget`);
-    await widgetPage.clock.runFor(8_200);
-    await widgetPage.clock.resume();
+    await expect(
+      widgetPage.getByRole('heading', { level: 1, name: 'Chọn dịch vụ đặt hẹn' })
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(widgetPage.getByRole('button', { name: 'Xác thực bằng email' })).toBeVisible();
     await expect(
       widgetPage.getByRole('heading', { name: 'Không thể kết nối phiên tài khoản', exact: true })
-    ).toBeVisible({ timeout: 15_000 });
-    await expect(widgetPage.locator('main [role="alert"]').first()).toBeVisible();
-    await scanCurrentDom('/pk-alpha/widget (timeout recovery)', widgetPage);
+    ).toHaveCount(0);
+    await scanCurrentDom('/pk-alpha/widget (plain iframe)', widgetPage);
     await widgetPage.close();
 
     // End-user confirmation and feedback error recovery states.

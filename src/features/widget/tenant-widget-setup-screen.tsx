@@ -10,6 +10,7 @@ import {
   Info,
   KeyRound,
   Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -296,6 +297,120 @@ export function TenantWidgetSetupScreen({ setup }: TenantWidgetSetupScreenProps)
               hợp tiện ích.
             </p>
           )}
+        </ArchitecturalPaneContent>
+      </ArchitecturalPane>
+
+      <ArchitecturalPane data-testid="widget-sso-docs">
+        <ArchitecturalPaneHeader>
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-nt-brand" strokeWidth={1.5} aria-hidden="true" />
+            <ArchitecturalPaneTitle>Tài liệu kết nối SSO cho trang chủ</ArchitecturalPaneTitle>
+          </div>
+          <ArchitecturalPaneDescription>
+            Bắt tay <code className="font-mono text-xs">nextturn.widget.v1</code> qua{' '}
+            <code className="font-mono text-xs">postMessage</code> và ký 8 trường định danh bằng
+            HMAC-SHA256 để truyền phiên của khách hàng vào Widget.
+          </ArchitecturalPaneDescription>
+        </ArchitecturalPaneHeader>
+        <ArchitecturalPaneContent className="space-y-5 text-sm leading-[1.55]">
+          <section className="space-y-2" aria-labelledby="widget-sso-handshake-heading">
+            <h3 id="widget-sso-handshake-heading" className="text-sm font-semibold text-nt-ink">
+              Quy trình bắt tay postMessage
+            </h3>
+            <ol className="list-decimal space-y-2 pl-5 text-nt-ink-muted">
+              <li>
+                Khi trang chủ tải khung nhúng trỏ tới{' '}
+                <code className="font-mono text-xs text-nt-ink">/{setup.tenantSlug}/widget</code>,
+                Widget gửi <code className="font-mono text-xs">NEXTTURN_WIDGET_READY</code> qua{' '}
+                <code className="font-mono text-xs">postMessage</code> tới từng Allowed Origin đã
+                đăng ký (hoặc chính xác origin của trang chủ) kèm{' '}
+                <code className="font-mono text-xs">tenantSlug</code>,{' '}
+                <code className="font-mono text-xs">handshakeId</code> và{' '}
+                <code className="font-mono text-xs">ts</code>. Tin nhắn này được gửi lặp lại một lần
+                sau 2500 ms nếu trang chủ chưa phản hồi.
+              </li>
+              <li>
+                Trang chủ lắng nghe sự kiện <code className="font-mono text-xs">message</code>, kiểm
+                tra <code className="font-mono text-xs">event.origin</code> thuộc Allowed Origin và{' '}
+                <code className="font-mono text-xs">handshakeId</code> khớp, rồi gửi{' '}
+                <code className="font-mono text-xs">NEXTTURN_WIDGET_SSO_INIT</code> về origin của
+                Widget với{' '}
+                <code className="font-mono text-xs">{`{ protocol: 'nextturn.widget.v1', type: 'NEXTTURN_WIDGET_SSO_INIT', handshakeId, payload }`}</code>
+                .
+              </li>
+              <li>
+                Widget gọi máy chủ xác minh chữ ký rồi trả{' '}
+                <code className="font-mono text-xs">NEXTTURN_WIDGET_AUTH_RESULT</code> gồm{' '}
+                <code className="font-mono text-xs">handshakeId</code>,{' '}
+                <code className="font-mono text-xs">ok</code>,{' '}
+                <code className="font-mono text-xs">sessionMode</code>,{' '}
+                <code className="font-mono text-xs">errorCode</code> và{' '}
+                <code className="font-mono text-xs">retryable</code>.
+              </li>
+              <li>
+                Trang chủ gửi <code className="font-mono text-xs">NEXTTURN_WIDGET_LOGOUT</code> khi
+                khách hàng đăng xuất. Widget cũng gửi{' '}
+                <code className="font-mono text-xs">NEXTTURN_WIDGET_REAUTH_REQUIRED</code>,{' '}
+                <code className="font-mono text-xs">NEXTTURN_WIDGET_BOOKING_COMPLETED</code> và{' '}
+                <code className="font-mono text-xs">NEXTTURN_WIDGET_RESIZE</code> cho trang chủ.
+              </li>
+              <li>
+                Nếu trang chủ không phản hồi, khách hàng vẫn xem được danh sách dịch vụ và xác thực
+                bằng Email OTP ngay trong Widget.
+              </li>
+            </ol>
+          </section>
+
+          <section className="space-y-2" aria-labelledby="widget-sso-hmac-heading">
+            <h3 id="widget-sso-hmac-heading" className="text-sm font-semibold text-nt-ink">
+              Dữ liệu định danh và chữ ký HMAC-SHA256
+            </h3>
+            <p className="text-nt-ink-muted">
+              Chuỗi 8 trường theo đúng thứ tự sau, nối bằng dấu{' '}
+              <code className="font-mono text-xs text-nt-ink">|</code>:
+            </p>
+            <pre
+              data-testid="widget-sso-canonical-string"
+              className="overflow-x-auto rounded-nt-instrument border border-nt-rule bg-nt-well p-4 font-mono text-xs leading-relaxed text-nt-ink"
+            >
+              <code>
+                widgetApiKey|externalMemberId|email|phoneNumber|fullName|timestamp|originDomain|nonce
+              </code>
+            </pre>
+            <p className="text-nt-ink-muted">
+              Dùng Khóa bí mật Widget ở máy chủ doanh nghiệp để tạo chữ ký HMAC-SHA256 từ chuỗi trên
+              và gửi trong trường <code className="font-mono text-xs">signature</code> (dạng hex 64
+              ký tự hoặc Base64).
+            </p>
+            <ul className="list-disc space-y-2 pl-5 text-nt-ink-muted">
+              <li>
+                <code className="font-mono text-xs">widgetApiKey</code>: Mã tích hợp Widget công
+                khai của cơ sở.
+              </li>
+              <li>
+                <code className="font-mono text-xs">externalMemberId</code> và{' '}
+                <code className="font-mono text-xs">fullName</code>: mã thành viên và họ tên khách
+                hàng do trang chủ doanh nghiệp gửi lên.
+              </li>
+              <li>
+                <code className="font-mono text-xs">email</code> và{' '}
+                <code className="font-mono text-xs">phoneNumber</code>: thông tin liên hệ của khách
+                hàng; cần có ít nhất một trường.
+              </li>
+              <li>
+                <code className="font-mono text-xs">timestamp</code>: mốc thời gian dạng giây epoch,
+                lệch tối đa 300 giây so với máy chủ.
+              </li>
+              <li>
+                <code className="font-mono text-xs">originDomain</code>: đúng Allowed Origin của
+                trang chủ và khớp <code className="font-mono text-xs">event.origin</code>.
+              </li>
+              <li>
+                <code className="font-mono text-xs">nonce</code>: chuỗi ngẫu nhiên 16 đến 128 ký tự
+                URL-safe, chỉ dùng một lần cho mỗi yêu cầu.
+              </li>
+            </ul>
+          </section>
         </ArchitecturalPaneContent>
       </ArchitecturalPane>
 

@@ -244,6 +244,12 @@ describe('WidgetShell', () => {
 
     const handshakeId = (readyMsg as { handshakeId: string }).handshakeId;
 
+    // Service discovery is already browsable while the host SSO handshake is pending
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Chọn dịch vụ đặt hẹn' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác thực bằng email' })).toBeInTheDocument();
+
     await act(async () => {
       window.dispatchEvent(
         new MessageEvent('message', {
@@ -407,16 +413,33 @@ describe('WidgetShell', () => {
       .spyOn(window.parent, 'postMessage')
       .mockImplementation(() => undefined);
 
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-      jsonResponse(
-        {
-          success: false,
-          errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
-          message: 'Không thể kết nối phiên tài khoản lúc này. Vui lòng thử lại sau.',
-        },
-        503
-      )
-    );
+    jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              success: false,
+              errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+              message: 'Không thể kết nối phiên tài khoản lúc này. Vui lòng thử lại sau.',
+            },
+            503
+          )
+        );
+      }
+      if (url.endsWith('/services')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [] }));
+      }
+      if (url.endsWith('/calendar-settings')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 1, maxAdvanceBookingDays: 14, cancellationDeadlineHours: 6 },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
 
     renderWidgetShell();
     const handshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string }).handshakeId;
@@ -469,6 +492,35 @@ describe('WidgetShell', () => {
       )
     ).toBeInTheDocument();
 
+    let failSso = true;
+    jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        return failSso
+          ? Promise.reject(new Error('Network down'))
+          : Promise.resolve(
+              jsonResponse({ success: true, data: { ephemeralToken: 'v1.retry.token' } })
+            );
+      }
+      if (url.startsWith('/api/widget/pk-alpha/session')) {
+        return Promise.resolve(
+          jsonResponse({ success: false, errorCode: 'WIDGET_SESSION_EXPIRED' }, 401)
+        );
+      }
+      if (url.endsWith('/services')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [] }));
+      }
+      if (url.endsWith('/calendar-settings')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 1, maxAdvanceBookingDays: 14, cancellationDeadlineHours: 6 },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     rerender(
       <QueryClientProvider client={queryClient}>
@@ -490,9 +542,6 @@ describe('WidgetShell', () => {
     const firstHandshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string })
       .handshakeId;
 
-    // Network failure triggers retryable error state
-    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Network down'));
-
     await act(async () => {
       window.dispatchEvent(
         new MessageEvent('message', {
@@ -508,6 +557,7 @@ describe('WidgetShell', () => {
     });
 
     const retryButton = await screen.findByRole('button', { name: 'Thử kết nối lại' });
+    failSso = false;
     await act(async () => {
       retryButton.click();
     });
@@ -621,16 +671,33 @@ describe('WidgetShell', () => {
       .spyOn(window.parent, 'postMessage')
       .mockImplementation(() => undefined);
 
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-      jsonResponse(
-        {
-          success: false,
-          errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
-          message: 'Blocked',
-        },
-        403
-      )
-    );
+    jest.spyOn(global, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/widget/pk-alpha/sso') {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              success: false,
+              errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
+              message: 'Blocked',
+            },
+            403
+          )
+        );
+      }
+      if (url.endsWith('/services')) {
+        return Promise.resolve(jsonResponse({ success: true, data: [] }));
+      }
+      if (url.endsWith('/calendar-settings')) {
+        return Promise.resolve(
+          jsonResponse({
+            success: true,
+            data: { minLeadTimeHours: 1, maxAdvanceBookingDays: 14, cancellationDeadlineHours: 6 },
+          })
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
 
     renderWidgetShell();
     const handshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string }).handshakeId;
@@ -772,16 +839,62 @@ describe('WidgetShell', () => {
     }
   });
 
-  it('enters WIDGET_HANDSHAKE_TIMEOUT at 8000 ms on trusted origin with retry and inline Email OTP fallback', async () => {
+  it('lets End-users browse Services and open inline Email OTP immediately in a plain iframe without waiting for the 8000 ms destructive timeout banner', () => {
     jest.useFakeTimers();
     try {
       const postMessageSpy = jest
         .spyOn(window.parent, 'postMessage')
         .mockImplementation(() => undefined);
 
+      jest.spyOn(global, 'fetch').mockImplementation((input) => {
+        const url = String(input);
+        if (url.endsWith('/services')) {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: [
+                {
+                  id: 'svc-1',
+                  serviceCode: 'SVC-001',
+                  serviceName: 'Khám tổng quát',
+                  standardDuration: 30,
+                  price: 200000,
+                  status: 'ACTIVE',
+                },
+              ],
+            })
+          );
+        }
+        if (url.endsWith('/calendar-settings')) {
+          return Promise.resolve(
+            jsonResponse({
+              success: true,
+              data: {
+                minLeadTimeHours: 2,
+                maxAdvanceBookingDays: 30,
+                cancellationDeadlineHours: 12,
+              },
+            })
+          );
+        }
+        return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+      });
+
       renderWidgetShell();
       const firstHandshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string })
         .handshakeId;
+
+      // Plain iframe End-users can browse Services and start Email OTP from the start
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Chọn dịch vụ đặt hẹn' })
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Đang kết nối phiên đặt lịch...')).not.toBeInTheDocument();
+      const otpTrigger = screen.getByRole('button', { name: 'Xác thực bằng email' });
+      expect(otpTrigger).toBeInTheDocument();
+
+      fireEvent.click(otpTrigger);
+      expect(screen.getByRole('region', { name: 'Xác minh email để giữ chỗ' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Email nhận mã')).toBeInTheDocument();
 
       act(() => {
         jest.advanceTimersByTime(2500);
@@ -791,17 +904,12 @@ describe('WidgetShell', () => {
       act(() => {
         jest.advanceTimersByTime(5499);
       });
-      expect(
-        screen.queryByText('Không thể kết nối phiên tài khoản từ trang chủ.')
-      ).not.toBeInTheDocument();
+      expect(postMessageSpy).toHaveBeenCalledTimes(2);
 
       act(() => {
         jest.advanceTimersByTime(1);
       });
 
-      expect(
-        screen.getByText('Không thể kết nối phiên tài khoản từ trang chủ.')
-      ).toBeInTheDocument();
       expect(postMessageSpy).toHaveBeenCalledTimes(3);
       expect(postMessageSpy.mock.calls[2]).toEqual([
         {
@@ -816,25 +924,19 @@ describe('WidgetShell', () => {
         HOST_ORIGIN,
       ]);
 
-      const retryBtn = screen.getByRole('button', { name: 'Thử kết nối lại' });
-      const otpTrigger = screen.getByRole('button', { name: 'Xác thực bằng email' });
-      expect(retryBtn).toBeInTheDocument();
-      expect(otpTrigger).toBeInTheDocument();
-
-      // Secondary Email OTP trigger opens inline EmailOtpSheet
-      fireEvent.click(otpTrigger);
+      // No destructive timeout banner or trapped retry flow; discovery and OTP stay available
+      expect(
+        screen.queryByText('Không thể kết nối phiên tài khoản từ trang chủ.')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { name: 'Không thể kết nối phiên tài khoản' })
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Thử kết nối lại' })).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Chọn dịch vụ đặt hẹn' })
+      ).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Xác minh email để giữ chỗ' })).toBeInTheDocument();
-      expect(screen.getByLabelText('Email nhận mã')).toBeInTheDocument();
-
-      // Primary retry re-emits NEXTTURN_WIDGET_READY with a new handshakeId
-      fireEvent.click(retryBtn);
-      expect(postMessageSpy).toHaveBeenCalledTimes(4);
-      const retriedMsg = postMessageSpy.mock.calls[3]?.[0] as {
-        type: string;
-        handshakeId: string;
-      };
-      expect(retriedMsg.type).toBe('NEXTTURN_WIDGET_READY');
-      expect(retriedMsg.handshakeId).not.toBe(firstHandshakeId);
+      expect(screen.getByRole('button', { name: 'Xác thực bằng email' })).toBeInTheDocument();
     } finally {
       jest.useRealTimers();
     }
@@ -1273,7 +1375,7 @@ describe('WidgetShell', () => {
     ).toBeInTheDocument();
   });
 
-  it('enters TRK-03 booking flow inside the iframe after Email OTP fallback on timeout and emits NEXTTURN_WIDGET_RESIZE when ResizeObserver fires', async () => {
+  it('browses Services and enters TRK-03 booking flow inside a plain iframe immediately after Email OTP verification, then emits NEXTTURN_WIDGET_RESIZE when ResizeObserver fires', async () => {
     const originalResizeObserver = global.ResizeObserver;
     let resizeCallback: ResizeObserverCallback | null = null;
     class MockResizeObserver {
@@ -1286,7 +1388,6 @@ describe('WidgetShell', () => {
     }
     global.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
 
-    jest.useFakeTimers();
     try {
       const postMessageSpy = jest
         .spyOn(window.parent, 'postMessage')
@@ -1354,10 +1455,13 @@ describe('WidgetShell', () => {
 
       renderWidgetShell();
 
-      act(() => {
-        jest.advanceTimersByTime(8000);
-      });
-      jest.useRealTimers();
+      // End-user browses Services before any timeout elapses
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Chọn dịch vụ đặt hẹn' })
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' })
+      ).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Xác thực bằng email' }));
       fireEvent.change(screen.getByLabelText('Email nhận mã'), {
@@ -1413,7 +1517,6 @@ describe('WidgetShell', () => {
       ]);
     } finally {
       global.ResizeObserver = originalResizeObserver;
-      jest.useRealTimers();
     }
   });
 
@@ -1439,7 +1542,6 @@ describe('WidgetShell', () => {
       });
     };
 
-    jest.useFakeTimers();
     try {
       const postMessageSpy = jest
         .spyOn(window.parent, 'postMessage')
@@ -1557,34 +1659,14 @@ describe('WidgetShell', () => {
 
       renderWidgetShell();
 
-      // 1. connecting phase
+      // 1. connecting phase now mounts Service discovery with inline Email OTP available
       expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(180);
       expect(getResizeHeights()).toEqual([180]);
 
-      // 2. timeout phase (before and after opening inline EmailOtpSheet)
-      act(() => {
-        jest.advanceTimersByTime(8000);
-      });
-      jest.useRealTimers();
-      expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
-      triggerResize(260);
-      expect(getResizeHeights()).toEqual([180, 260]);
-
-      fireEvent.click(screen.getByRole('button', { name: 'Xác thực bằng email' }));
-      expect(screen.getByLabelText('Email nhận mã')).toBeInTheDocument();
-      triggerResize(540);
-      expect(getResizeHeights()).toEqual([180, 260, 540]);
-
-      // 3. error phase
-      fireEvent.click(screen.getByRole('button', { name: 'Thử kết nối lại' }));
-      const errorHandshakeId = (
-        [...postMessageSpy.mock.calls]
-          .reverse()
-          .find(([msg]) => (msg as { type?: string }).type === 'NEXTTURN_WIDGET_READY')?.[0] as {
-          handshakeId: string;
-        }
-      ).handshakeId;
+      // 2. error phase from host SSO failure
+      const errorHandshakeId = (postMessageSpy.mock.calls[0]?.[0] as { handshakeId: string })
+        .handshakeId;
 
       await act(async () => {
         window.dispatchEvent(
@@ -1602,9 +1684,9 @@ describe('WidgetShell', () => {
       await screen.findByText('Temporary error');
       expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(240);
-      expect(getResizeHeights()).toEqual([180, 260, 540, 240]);
+      expect(getResizeHeights()).toEqual([180, 240]);
 
-      // 4. confirmation + logged_out phases
+      // 3. confirmation + logged_out phases
       ssoMode = 'ok';
       fireEvent.click(screen.getByRole('button', { name: 'Thử kết nối lại' }));
       const okHandshakeId = (
@@ -1636,7 +1718,7 @@ describe('WidgetShell', () => {
       await screen.findByText('Đặt lịch thành công');
       expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(690);
-      expect(getResizeHeights()).toEqual([180, 260, 540, 240, 690]);
+      expect(getResizeHeights()).toEqual([180, 240, 690]);
 
       await act(async () => {
         window.dispatchEvent(
@@ -1649,9 +1731,9 @@ describe('WidgetShell', () => {
       await screen.findByText('Đã đăng xuất phiên đặt lịch');
       expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(220);
-      expect(getResizeHeights()).toEqual([180, 260, 540, 240, 690, 220]);
+      expect(getResizeHeights()).toEqual([180, 240, 690, 220]);
 
-      // 5. blocked phase (trusted referrer, server rejects with WIDGET_ORIGIN_UNTRUSTED)
+      // 4. blocked phase (trusted referrer, server rejects with WIDGET_ORIGIN_UNTRUSTED)
       ssoMode = 'blocked';
       fireEvent.click(screen.getByRole('button', { name: 'Thử kết nối lại' }));
       const blockedHandshakeId = (
@@ -1678,10 +1760,9 @@ describe('WidgetShell', () => {
       await screen.findByText('Không thể nhúng tiện ích đặt lịch');
       expect(document.querySelector('main[data-presentation="widget"]')).not.toBeNull();
       triggerResize(210);
-      expect(getResizeHeights()).toEqual([180, 260, 540, 240, 690, 220, 210]);
+      expect(getResizeHeights()).toEqual([180, 240, 690, 220, 210]);
     } finally {
       global.ResizeObserver = originalResizeObserver;
-      jest.useRealTimers();
     }
   });
 

@@ -366,7 +366,7 @@ test.describe('Widget SSO Cookie-Blocked Fallback, Timers, Logout, and Recovery 
     expect(recorder.logoutSetCookieHeaders[0]).toContain('Max-Age=0');
   });
 
-  test('retries NEXTTURN_WIDGET_READY at 2500 ms with same handshakeId and renders timeout recovery at 8000 ms', async ({
+  test('retries NEXTTURN_WIDGET_READY at 2500 ms with same handshakeId, emits WIDGET_HANDSHAKE_TIMEOUT at 8000 ms, and keeps plain-iframe Service browsing with Email OTP available', async ({
     context,
     page,
   }) => {
@@ -389,7 +389,7 @@ test.describe('Widget SSO Cookie-Blocked Fallback, Timers, Logout, and Recovery 
     expect(readies).toHaveLength(2);
     expect(readies[0]?.handshakeId).toBe(readies[1]?.handshakeId);
 
-    // Now test full 8000 ms handshake timeout and manual recovery
+    // Reload with an unresponsive host: Services stay browsable and Email OTP is offered
     await page.evaluate(() => {
       (window as unknown as { __widgetMessages: ObservedWidgetMessage[] }).__widgetMessages = [];
       (window as unknown as { setWidgetMode: (m: HostBehaviorMode) => void }).setWidgetMode(
@@ -398,20 +398,27 @@ test.describe('Widget SSO Cookie-Blocked Fallback, Timers, Logout, and Recovery 
       (window as unknown as { reloadWidgetIframe: () => void }).reloadWidgetIframe();
     });
 
-    await expect(
-      widgetFrame.getByText('Không thể kết nối phiên tài khoản từ trang chủ.')
-    ).toBeVisible({ timeout: 15_000 });
-    const retryButton = widgetFrame.getByRole('button', { name: 'Thử kết nối lại' });
-    const emailOtpButton = widgetFrame.getByRole('button', { name: 'Xác thực bằng email' });
-    await expect(retryButton).toBeVisible();
-    await expect(emailOtpButton).toBeVisible();
-
-    // Clicking Thử kết nối lại when host responds recovers cleanly
-    await page.evaluate(() => {
-      (window as unknown as { setWidgetMode: (m: HostBehaviorMode) => void }).setWidgetMode('auto');
-    });
-    await retryButton.click();
     await expect(widgetFrame.getByText('Khám tổng quát')).toBeVisible({ timeout: 10_000 });
+    await expect(widgetFrame.getByRole('button', { name: 'Xác thực bằng email' })).toBeVisible();
+    await expect(
+      widgetFrame.getByRole('heading', { name: 'Không thể kết nối phiên tài khoản', exact: true })
+    ).toHaveCount(0);
+
+    await expect
+      .poll(
+        async () => {
+          const msgs = await page.evaluate(
+            () =>
+              (window as unknown as { __widgetMessages: ObservedWidgetMessage[] }).__widgetMessages
+          );
+          const result = msgs.find((msg) => msg.type === 'NEXTTURN_WIDGET_AUTH_RESULT');
+          return result
+            ? { ok: result.ok, errorCode: result.errorCode, retryable: result.retryable }
+            : null;
+        },
+        { timeout: 15_000 }
+      )
+      .toEqual({ ok: false, errorCode: 'WIDGET_HANDSHAKE_TIMEOUT', retryable: true });
   });
 
   test('blocks untrusted origins at proxy CSP/403 and renders full-card blocking error without Email OTP fallback', async ({

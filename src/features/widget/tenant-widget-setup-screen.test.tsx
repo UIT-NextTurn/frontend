@@ -152,6 +152,29 @@ describe('TenantWidgetSetupScreen', () => {
     });
   });
 
+  it('documents the nextturn.widget.v1 postMessage SSO handshake and 8-field HMAC canonical string alongside the embed snippet', () => {
+    render(<TenantWidgetSetupScreen setup={CONFIGURED_SETUP} />);
+
+    expect(screen.getByTestId('widget-iframe-snippet')).toBeInTheDocument();
+
+    const docs = screen.getByTestId('widget-sso-docs');
+    expect(docs).toHaveTextContent('nextturn.widget.v1');
+    expect(docs).toHaveTextContent('postMessage');
+    expect(docs).toHaveTextContent('NEXTTURN_WIDGET_READY');
+    expect(docs).toHaveTextContent('NEXTTURN_WIDGET_SSO_INIT');
+    expect(docs).toHaveTextContent('NEXTTURN_WIDGET_AUTH_RESULT');
+    expect(docs).toHaveTextContent('NEXTTURN_WIDGET_LOGOUT');
+    expect(docs).toHaveTextContent('HMAC-SHA256');
+    expect(docs).toHaveTextContent('widgetApiKey');
+    expect(docs).toHaveTextContent('externalMemberId');
+    expect(docs).toHaveTextContent('originDomain');
+    expect(docs).toHaveTextContent('nonce');
+    expect(docs).toHaveTextContent('300 giây');
+    expect(screen.getByTestId('widget-sso-canonical-string')).toHaveTextContent(
+      'widgetApiKey|externalMemberId|email|phoneNumber|fullName|timestamp|originDomain|nonce'
+    );
+  });
+
   it('falls back to document.execCommand copy when navigator.clipboard is unavailable', async () => {
     const user = userEvent.setup();
     const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');

@@ -72,7 +72,6 @@ const WIDGET_HANDSHAKE_TIMEOUT_MS = 8000;
 
 const UNTRUSTED_ORIGIN_COPY =
   'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.';
-const HANDSHAKE_TIMEOUT_COPY = 'Không thể kết nối phiên tài khoản từ trang chủ.';
 const DEFAULT_CONNECT_ERROR_COPY =
   'Không thể kết nối phiên tài khoản lúc này. Vui lòng thử lại sau.';
 
@@ -208,6 +207,18 @@ export function WidgetShell({
   const handleReturnToDiscovery = useCallback(() => {
     setViewState({ kind: 'discovery' });
   }, []);
+
+  const handleOtpFallbackVerified = useCallback(
+    (verifiedSession: CustomerSessionPublic) => {
+      clearHandshakeTimers();
+      activeHandshakeIdRef.current = null;
+      inFlightHandshakeRef.current = null;
+      setShowOtpFallback(false);
+      setOtpFallbackSession(verifiedSession);
+      setState({ phase: 'authenticated', sessionMode: 'cookie' });
+    },
+    [clearHandshakeTimers]
+  );
 
   const handleBookingCompleted = useCallback(
     (result: BookingCompletionResult) => {
@@ -522,6 +533,7 @@ export function WidgetShell({
     timeoutTimerRef.current = setTimeout(() => {
       if (
         cancelled ||
+        phaseRef.current === 'authenticated' ||
         activeHandshakeIdRef.current !== handshakeId ||
         inFlightHandshakeRef.current !== null
       ) {
@@ -576,98 +588,16 @@ export function WidgetShell({
         </div>
       </main>
     );
-  } else if (state.phase === 'authenticated') {
-    if (viewState.kind === 'confirmation') {
-      content = (
-        <AppointmentConfirmationExperience
-          tenantSlug={tenantSlug}
-          appointmentCode={viewState.appointmentCode}
-          tenantName={tenantName}
-          presentation="widget"
-          showCreatedBanner={true}
-          onBookAnother={handleReturnToDiscovery}
-          onViewServices={handleReturnToDiscovery}
-        />
-      );
-    } else if (viewState.kind === 'booking') {
-      content = (
-        <AppointmentBookingScreen
-          tenantSlug={tenantSlug}
-          tenantName={tenantName}
-          initialServiceId={viewState.serviceId}
-          presentation="widget"
-          initialSelfSession={otpFallbackSession}
-          onBookingCompleted={handleBookingCompleted}
-        />
-      );
-    } else {
-      content = (
-        <ServiceDiscoveryScreen
-          tenantSlug={tenantSlug}
-          tenantName={tenantName}
-          presentation="widget"
-          onSelectService={(service) => setViewState({ kind: 'booking', serviceId: service.id })}
-        />
-      );
-    }
-  } else if (state.phase === 'timeout') {
+  } else if (!targetResolution.ok) {
     content = (
       <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
-        <div className="mx-auto w-full max-w-[640px] space-y-4">
-          <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
-            <Alert variant="destructive">
-              <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
-              <AlertTitle as="h1">Không thể kết nối phiên tài khoản</AlertTitle>
-              <AlertDescription>{HANDSHAKE_TIMEOUT_COPY}</AlertDescription>
-            </Alert>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="default"
-                size="default"
-                className="min-h-[44px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
-                onClick={handleRetryHandshake}
-              >
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                Thử kết nối lại
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="default"
-                className="min-h-[44px]"
-                onClick={() => setShowOtpFallback(true)}
-              >
-                <Mail className="h-4 w-4" aria-hidden="true" />
-                Xác thực bằng email
-              </Button>
-            </div>
-          </Card>
-
-          {showOtpFallback ? (
-            <EmailOtpSheet
-              open={true}
-              tenantCode={tenantSlug}
-              purpose="session"
-              presentation="inline"
-              onClose={() => setShowOtpFallback(false)}
-              onVerifyOtp={(payload) => {
-                const fallbackWidgetOrigin =
-                  resolveSingleTargetOrigin(verifiedHostOriginRef.current, targetResolution) ??
-                  (targetResolution.ok ? targetResolution.targetOrigins[0] : null) ??
-                  undefined;
-                return verifyCustomerOtp(
-                  payload,
-                  fallbackWidgetOrigin ? { widgetHostOrigin: fallbackWidgetOrigin } : undefined
-                );
-              }}
-              onVerified={(verifiedSession) => {
-                setShowOtpFallback(false);
-                setOtpFallbackSession(verifiedSession);
-                setState({ phase: 'authenticated', sessionMode: 'cookie' });
-              }}
-            />
-          ) : null}
+        <div
+          role="status"
+          aria-live="polite"
+          className="mx-auto w-full max-w-[640px] rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-5"
+        >
+          <h1 className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</h1>
+          <p className="mt-1 text-sm text-nt-ink-muted">Đang kết nối phiên đặt lịch...</p>
         </div>
       </main>
     );
@@ -721,18 +651,87 @@ export function WidgetShell({
         </div>
       </main>
     );
-  } else {
+  } else if (viewState.kind === 'confirmation') {
     content = (
-      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
-        <div
-          role="status"
-          aria-live="polite"
-          className="mx-auto w-full max-w-[640px] rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-5"
-        >
-          <h1 className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</h1>
-          <p className="mt-1 text-sm text-nt-ink-muted">Đang kết nối phiên đặt lịch...</p>
-        </div>
-      </main>
+      <AppointmentConfirmationExperience
+        tenantSlug={tenantSlug}
+        appointmentCode={viewState.appointmentCode}
+        tenantName={tenantName}
+        presentation="widget"
+        showCreatedBanner={true}
+        onBookAnother={handleReturnToDiscovery}
+        onViewServices={handleReturnToDiscovery}
+      />
+    );
+  } else if (viewState.kind === 'booking') {
+    content = (
+      <AppointmentBookingScreen
+        tenantSlug={tenantSlug}
+        tenantName={tenantName}
+        initialServiceId={viewState.serviceId}
+        presentation="widget"
+        initialSelfSession={otpFallbackSession}
+        onBookingCompleted={handleBookingCompleted}
+      />
+    );
+  } else {
+    const showEmailOtpPrompt = state.phase !== 'authenticated';
+    content = (
+      <>
+        {showEmailOtpPrompt ? (
+          <div className="bg-nt-customer-canvas px-3 pt-4">
+            <div className="mx-auto w-full max-w-[640px] space-y-4">
+              <Card className="border-nt-rule bg-nt-customer-card p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-nt-ink">Bạn có thể xem dịch vụ ngay</p>
+                    <p className="text-xs leading-[1.45] text-nt-ink-muted">
+                      Xác thực bằng email khi sẵn sàng giữ chỗ và xác nhận lịch hẹn.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="default"
+                    className="min-h-[44px] shrink-0"
+                    onClick={() => setShowOtpFallback(true)}
+                  >
+                    <Mail className="h-4 w-4" aria-hidden="true" />
+                    Xác thực bằng email
+                  </Button>
+                </div>
+              </Card>
+
+              {showOtpFallback ? (
+                <EmailOtpSheet
+                  open={true}
+                  tenantCode={tenantSlug}
+                  purpose="session"
+                  presentation="inline"
+                  onClose={() => setShowOtpFallback(false)}
+                  onVerifyOtp={(payload) => {
+                    const fallbackWidgetOrigin =
+                      resolveSingleTargetOrigin(verifiedHostOriginRef.current, targetResolution) ??
+                      (targetResolution.ok ? targetResolution.targetOrigins[0] : null) ??
+                      undefined;
+                    return verifyCustomerOtp(
+                      payload,
+                      fallbackWidgetOrigin ? { widgetHostOrigin: fallbackWidgetOrigin } : undefined
+                    );
+                  }}
+                  onVerified={handleOtpFallbackVerified}
+                />
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        <ServiceDiscoveryScreen
+          tenantSlug={tenantSlug}
+          tenantName={tenantName}
+          presentation="widget"
+          onSelectService={(service) => setViewState({ kind: 'booking', serviceId: service.id })}
+        />
+      </>
     );
   }
 
