@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { WIDGET_ORIGIN_VALIDATION_MESSAGE } from '@/features/widget/widget-management.schema';
 import type { TenantWidgetSetupData } from '@/lib/widget/widget-setup';
 
 import { TenantWidgetSetupScreen } from './tenant-widget-setup-screen';
@@ -19,9 +20,24 @@ const SAMPLE_IFRAME_SNIPPET = [
 
 const CONFIGURED_SETUP: TenantWidgetSetupData = {
   tenantSlug: 'pk-alpha',
+  tenantName: 'Phòng khám Alpha',
   configured: true,
   widgetApiKey: 'nt_pub_alpha_001',
   allowedOrigins: ['https://portal.business.vn', 'https://app.business.vn:8443'],
+  domains: [
+    {
+      id: 'dom-1',
+      domainName: 'https://portal.business.vn',
+      normalizedOrigin: 'https://portal.business.vn',
+      createdAt: '2026-12-20T09:00:00',
+    },
+    {
+      id: 'dom-2',
+      domainName: 'https://app.business.vn:8443',
+      normalizedOrigin: 'https://app.business.vn:8443',
+      createdAt: '2026-12-21T09:00:00',
+    },
+  ],
   hasSecret: true,
   platformOrigin: 'https://booking.nextturn.vn',
   iframeSnippet: SAMPLE_IFRAME_SNIPPET,
@@ -32,17 +48,48 @@ const UNCONFIGURED_SETUP: TenantWidgetSetupData = {
   configured: false,
   widgetApiKey: null,
   allowedOrigins: [],
+  domains: [],
   hasSecret: false,
   platformOrigin: 'https://booking.nextturn.vn',
   iframeSnippet: SAMPLE_IFRAME_SNIPPET.replace('/pk-alpha/widget', '/pk-beta/widget'),
 };
+
+function buildConfigResponse(overrides: Record<string, unknown> = {}) {
+  return {
+    success: true,
+    data: {
+      tenantId: 't-1',
+      tenantCode: 'pk-alpha',
+      tenantName: 'Phòng khám Alpha',
+      configured: true,
+      widgetApiKey: 'nt_pub_alpha_001',
+      hasSecret: true,
+      allowedOrigins: ['https://portal.business.vn', 'https://app.business.vn:8443'],
+      domains: [
+        {
+          id: 'dom-1',
+          domainName: 'https://portal.business.vn',
+          normalizedOrigin: 'https://portal.business.vn',
+          createdAt: '2026-12-20T09:00:00',
+        },
+        {
+          id: 'dom-2',
+          domainName: 'https://app.business.vn:8443',
+          normalizedOrigin: 'https://app.business.vn:8443',
+          createdAt: '2026-12-21T09:00:00',
+        },
+      ],
+      ...overrides,
+    },
+  };
+}
 
 describe('TenantWidgetSetupScreen', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it('renders configured widget credentials, masked secret chip, allowed origins table, iframe snippet, and support callout', () => {
+  it('renders configured widget credentials, Allowed Origin management controls, iframe snippet, and docs', () => {
     render(<TenantWidgetSetupScreen setup={CONFIGURED_SETUP} />);
 
     expect(
@@ -58,6 +105,7 @@ describe('TenantWidgetSetupScreen', () => {
     expect(apiKeyCode).toHaveClass('font-mono');
 
     expect(screen.getByRole('button', { name: 'Sao chép mã' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xoay khóa bí mật Widget' })).toBeInTheDocument();
 
     expect(screen.getByText('Khóa bí mật Widget')).toBeInTheDocument();
     expect(screen.getByText('Đã cấp phát - lưu trữ bảo mật phía máy chủ')).toBeInTheDocument();
@@ -68,6 +116,14 @@ describe('TenantWidgetSetupScreen', () => {
     const originsTable = screen.getByRole('table', { name: 'Tên miền được phép nhúng' });
     expect(within(originsTable).getByText('https://portal.business.vn')).toBeInTheDocument();
     expect(within(originsTable).getByText('https://app.business.vn:8443')).toBeInTheDocument();
+    expect(
+      within(originsTable).getByRole('button', {
+        name: 'Gỡ tên miền https://portal.business.vn',
+      })
+    ).toBeInTheDocument();
+
+    expect(screen.getByLabelText('Địa chỉ gốc (Origin)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thêm tên miền' })).toBeInTheDocument();
 
     const snippetRegion = screen.getByTestId('widget-iframe-snippet');
     expect(snippetRegion.textContent).toContain('title="Đặt lịch hẹn trực tuyến"');
@@ -78,10 +134,7 @@ describe('TenantWidgetSetupScreen', () => {
     expect(screen.getByRole('button', { name: 'Sao chép mã nhúng' })).toBeInTheDocument();
 
     expect(screen.getByText(/Quản trị viên nền tảng/i)).toBeInTheDocument();
-
-    expect(
-      screen.queryByRole('button', { name: /thêm|xóa|xoay|lưu|cập nhật/i })
-    ).not.toBeInTheDocument();
+    expect(screen.getByText(/20 giây/i)).toBeInTheDocument();
   });
 
   it('renders unconfigured status banner and empty origins state when tenant is not configured', () => {
@@ -104,6 +157,7 @@ describe('TenantWidgetSetupScreen', () => {
         'Chưa có mã nhúng khả dụng. Vui lòng liên hệ bộ phận hỗ trợ nền tảng để kích hoạt tích hợp tiện ích.'
       )
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xoay khóa bí mật Widget' })).toBeEnabled();
   });
 
   it('copies widgetApiKey and iframe markup via navigator.clipboard and announces status', async () => {
@@ -202,5 +256,234 @@ describe('TenantWidgetSetupScreen', () => {
         Object.defineProperty(navigator, 'clipboard', originalClipboard);
       }
     }
+  });
+
+  it('validates full-origin input client-side and adds an Allowed Origin through POST /api/tenant/widget/domains', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify(
+          buildConfigResponse({
+            allowedOrigins: [
+              'https://portal.business.vn',
+              'https://app.business.vn:8443',
+              'https://clinic.vn',
+            ],
+            domains: [
+              ...buildConfigResponse().data.domains,
+              {
+                id: 'dom-3',
+                domainName: 'https://clinic.vn',
+                normalizedOrigin: 'https://clinic.vn',
+                createdAt: '2026-12-22T09:00:00',
+              },
+            ],
+          })
+        ),
+        { status: 201, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    render(<TenantWidgetSetupScreen setup={CONFIGURED_SETUP} />);
+
+    const input = screen.getByLabelText('Địa chỉ gốc (Origin)');
+    await user.type(input, 'clinic.vn');
+    await user.click(screen.getByRole('button', { name: 'Thêm tên miền' }));
+
+    expect(screen.getByText(WIDGET_ORIGIN_VALIDATION_MESSAGE)).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    await user.clear(input);
+    await user.type(input, 'https://clinic.vn/');
+    await user.click(screen.getByRole('button', { name: 'Thêm tên miền' }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/tenant/widget/domains',
+        expect.objectContaining({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ domainName: 'https://clinic.vn' }),
+        })
+      );
+    });
+
+    const originsTable = screen.getByRole('table', { name: 'Tên miền được phép nhúng' });
+    await waitFor(() => {
+      expect(within(originsTable).getByText('https://clinic.vn')).toBeInTheDocument();
+    });
+    expect(input).toHaveValue('');
+    expect(
+      within(originsTable).getByRole('button', { name: 'Gỡ tên miền https://clinic.vn' })
+    ).toBeInTheDocument();
+  });
+
+  it('surfaces BFF validation errors returned when adding an Allowed Origin', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          errorCode: 'TENANT_022',
+          message: 'Tên miền hoặc địa chỉ gốc này đã tồn tại trong danh sách được phép nhúng.',
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    render(<TenantWidgetSetupScreen setup={CONFIGURED_SETUP} />);
+
+    await user.type(screen.getByLabelText('Địa chỉ gốc (Origin)'), 'https://portal.business.vn');
+    await user.click(screen.getByRole('button', { name: 'Thêm tên miền' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          'Tên miền hoặc địa chỉ gốc này đã tồn tại trong danh sách được phép nhúng.'
+        )
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('removes an Allowed Origin by domain id through DELETE and surfaces errors without hiding the row', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify(
+            buildConfigResponse({
+              allowedOrigins: ['https://app.business.vn:8443'],
+              domains: [buildConfigResponse().data.domains[1]],
+            })
+          ),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: 'TENANT_024',
+            message: 'Không tìm thấy tên miền được phép nhúng tương ứng với cơ sở này.',
+          }),
+          { status: 404, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+    render(<TenantWidgetSetupScreen setup={CONFIGURED_SETUP} />);
+
+    const originsTable = screen.getByRole('table', { name: 'Tên miền được phép nhúng' });
+    await user.click(
+      within(originsTable).getByRole('button', {
+        name: 'Gỡ tên miền https://portal.business.vn',
+      })
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith('/api/tenant/widget/domains/dom-1', {
+        method: 'DELETE',
+      });
+    });
+    await waitFor(() => {
+      expect(
+        within(originsTable).queryByText('https://portal.business.vn')
+      ).not.toBeInTheDocument();
+    });
+    expect(within(originsTable).getByText('https://app.business.vn:8443')).toBeInTheDocument();
+
+    await user.click(
+      within(originsTable).getByRole('button', {
+        name: 'Gỡ tên miền https://app.business.vn:8443',
+      })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Không tìm thấy tên miền được phép nhúng tương ứng với cơ sở này.')
+      ).toBeInTheDocument();
+    });
+    expect(within(originsTable).getByText('https://app.business.vn:8443')).toBeInTheDocument();
+  });
+
+  it('rotates the Widget Secret Key, shows the returned secret once, copies it, and clears it on dismiss', async () => {
+    const user = userEvent.setup();
+    const writeTextMock = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            tenantId: 't-1',
+            tenantCode: 'pk-alpha',
+            widgetApiKey: 'nt_pub_alpha_001',
+            widgetSecretKey: 'nt_sec_rotated_once_0123456789',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    render(<TenantWidgetSetupScreen setup={CONFIGURED_SETUP} />);
+
+    expect(screen.queryByText('nt_sec_rotated_once_0123456789')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xoay khóa bí mật Widget' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('widget-rotated-secret')).toHaveTextContent(
+        'nt_sec_rotated_once_0123456789'
+      );
+    });
+    expect(screen.getByTestId('widget-rotated-secret')).toHaveTextContent(
+      'nt_sec_rotated_once_0123456789'
+    );
+    expect(global.fetch).toHaveBeenCalledWith('/api/tenant/widget/rotate-secret', {
+      method: 'POST',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Sao chép khóa bí mật' }));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith('nt_sec_rotated_once_0123456789');
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Đã sao chép khóa bí mật.');
+
+    await user.click(screen.getByRole('button', { name: 'Đóng và ẩn khóa bí mật' }));
+
+    expect(screen.queryByTestId('widget-rotated-secret')).not.toBeInTheDocument();
+    expect(screen.queryByText('nt_sec_rotated_once_0123456789')).not.toBeInTheDocument();
+  });
+
+  it('clears a rotated secret when navigating to another tenant setup', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            tenantId: 't-1',
+            tenantCode: 'pk-alpha',
+            widgetApiKey: 'nt_pub_alpha_001',
+            widgetSecretKey: 'nt_sec_rotated_once_0123456789',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+
+    const { rerender } = render(<TenantWidgetSetupScreen setup={CONFIGURED_SETUP} />);
+    await user.click(screen.getByRole('button', { name: 'Xoay khóa bí mật Widget' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('widget-rotated-secret')).toBeInTheDocument();
+    });
+
+    rerender(<TenantWidgetSetupScreen setup={UNCONFIGURED_SETUP} />);
+
+    expect(screen.queryByTestId('widget-rotated-secret')).not.toBeInTheDocument();
+    expect(screen.queryByText('nt_sec_rotated_once_0123456789')).not.toBeInTheDocument();
   });
 });

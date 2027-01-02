@@ -120,6 +120,26 @@ export function resetWidgetConfigCache(): void {
   getWidgetConfigCache().clear();
 }
 
+/**
+ * Drops cached public Widget config entries for a single Tenant so Allowed Origin
+ * or Widget Secret Key mutations take effect immediately on this server instance.
+ * Other instances converge within `WIDGET_CONFIG_CACHE_TTL_MS`.
+ */
+export function invalidateWidgetTenantConfigCache(tenantCode: string): void {
+  const normalized = tenantCode.trim();
+  if (!normalized) {
+    return;
+  }
+
+  const cache = getWidgetConfigCache();
+  const suffix = `::${normalized}`;
+  for (const key of Array.from(cache.keys())) {
+    if (key === suffix || key.endsWith(suffix)) {
+      cache.delete(key);
+    }
+  }
+}
+
 function unconfiguredPublicConfig(): WidgetTenantPublicConfig {
   return {
     configured: false,

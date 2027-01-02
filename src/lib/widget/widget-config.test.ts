@@ -4,6 +4,7 @@ import {
   fetchWidgetAllowedOriginsForCsp,
   fetchWidgetTenantPublicConfig,
   getWidgetTenantPublicConfig,
+  invalidateWidgetTenantConfigCache,
   resetWidgetConfigCache,
   resolveWidgetTenantConfig,
   WIDGET_CONFIG_CACHE_TTL_MS,
@@ -399,5 +400,72 @@ describe('widget-config', () => {
       allowedOrigins: [],
       hasSecret: true,
     });
+  });
+
+  it('invalidates only the cached entry for a mutated Tenant so Allowed Origin changes refresh immediately', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              tenantCode: 'pk-alpha',
+              configured: true,
+              widgetApiKey: 'nt_pub_alpha',
+              hasSecret: true,
+              allowedOrigins: ['https://portal.business.vn'],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              tenantCode: 'pk-beta',
+              configured: true,
+              widgetApiKey: 'nt_pub_beta',
+              hasSecret: true,
+              allowedOrigins: ['https://clinic.vn'],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              tenantCode: 'pk-alpha',
+              configured: true,
+              widgetApiKey: 'nt_pub_alpha',
+              hasSecret: true,
+              allowedOrigins: ['https://portal.business.vn', 'https://clinic.vn'],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+    await fetchWidgetTenantPublicConfig('pk-alpha');
+    await fetchWidgetTenantPublicConfig('pk-beta');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    invalidateWidgetTenantConfigCache('pk-alpha');
+
+    const betaCached = await fetchWidgetTenantPublicConfig('pk-beta');
+    expect(betaCached.ok && betaCached.config.allowedOrigins).toEqual(['https://clinic.vn']);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    const alphaRefreshed = await fetchWidgetTenantPublicConfig('pk-alpha');
+    expect(alphaRefreshed.ok && alphaRefreshed.config.allowedOrigins).toEqual([
+      'https://portal.business.vn',
+      'https://clinic.vn',
+    ]);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 });
