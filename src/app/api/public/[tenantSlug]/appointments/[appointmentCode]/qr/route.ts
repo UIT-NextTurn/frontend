@@ -42,7 +42,7 @@ async function readOptionalBody(request: Request): Promise<unknown> {
  * code-and-phone proof. It is never written to a cookie, storage, or URL.
  */
 export async function POST(request: Request, { params }: AppointmentQrRouteContext) {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }

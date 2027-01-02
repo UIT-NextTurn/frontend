@@ -46,3 +46,13 @@ $env:CI = 'true'; pnpm test:e2e
 - Do not weaken or bypass ESLint (`eslint.config.mjs`) or Prettier (`.prettierrc.json`) checks enforced by `pnpm lint`.
 - Do not lower the 80% global Jest coverage thresholds (branches, functions, lines, statements) in `jest.config.ts`.
 - Do not remove `forbidOnly`, retries, or single-worker CI settings in `playwright.config.ts`.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

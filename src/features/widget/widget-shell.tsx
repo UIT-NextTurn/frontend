@@ -22,11 +22,11 @@ import {
   AppointmentBookingScreen,
   type BookingCompletionResult,
 } from '@/features/booking/appointment-booking-screen';
+import { verifyDelegatedBookingOtp } from '@/features/booking/booking-client';
 import { verifyCustomerOtp } from '@/features/customer-auth/customer-otp-client';
 import type { CustomerSessionPublic } from '@/features/customer-auth/customer-otp.schema';
 import { EmailOtpSheet } from '@/features/customer-auth/email-otp-sheet';
 import { ServiceDiscoveryScreen } from '@/features/discovery/service-discovery-screen';
-import { normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
 
 import {
   logoutWidgetSession,
@@ -39,6 +39,7 @@ import {
   parseWidgetLogoutMessage,
   parseWidgetSsoInitMessage,
   postWidgetHostMessage,
+  resolveAllowedWidgetOrigin,
   resolveReadyTargetOrigins,
   WIDGET_PROTOCOL_VERSION,
   type WidgetOutboundMessage,
@@ -72,7 +73,6 @@ const WIDGET_HANDSHAKE_TIMEOUT_MS = 8000;
 
 const UNTRUSTED_ORIGIN_COPY =
   'Trang này chưa được cấp phép nhúng tiện ích đặt lịch. Vui lòng liên hệ cơ sở để kiểm tra tên miền tích hợp.';
-const HANDSHAKE_TIMEOUT_COPY = 'Không thể kết nối phiên tài khoản từ trang chủ.';
 const DEFAULT_CONNECT_ERROR_COPY =
   'Không thể kết nối phiên tài khoản lúc này. Vui lòng thử lại sau.';
 
@@ -209,6 +209,18 @@ export function WidgetShell({
     setViewState({ kind: 'discovery' });
   }, []);
 
+  const handleOtpFallbackVerified = useCallback(
+    (verifiedSession: CustomerSessionPublic) => {
+      clearHandshakeTimers();
+      activeHandshakeIdRef.current = null;
+      inFlightHandshakeRef.current = null;
+      setShowOtpFallback(false);
+      setOtpFallbackSession(verifiedSession);
+      setState({ phase: 'authenticated', sessionMode: 'cookie' });
+    },
+    [clearHandshakeTimers]
+  );
+
   const handleBookingCompleted = useCallback(
     (result: BookingCompletionResult) => {
       const targetOrigin = resolveSingleTargetOrigin(
@@ -218,7 +230,8 @@ export function WidgetShell({
       if (targetOrigin) {
         postWidgetHostMessage(
           targetOrigin,
-          buildWidgetBookingCompletedMessage(tenantSlug, result.appointment)
+          buildWidgetBookingCompletedMessage(tenantSlug, result.appointment),
+          allowedOrigins
         );
       }
 
@@ -227,7 +240,7 @@ export function WidgetShell({
         appointmentCode: result.appointment.appointmentCode,
       });
     },
-    [targetResolution, tenantSlug]
+    [allowedOrigins, targetResolution, tenantSlug]
   );
 
   useEffect(() => {
@@ -249,16 +262,20 @@ export function WidgetShell({
       const measured = Math.ceil(entries[0]?.contentRect.height ?? element.scrollHeight);
       if (measured > 0 && measured !== lastPostedHeightRef.current) {
         lastPostedHeightRef.current = measured;
-        postWidgetHostMessage(resizeTarget, {
-          protocol: WIDGET_PROTOCOL_VERSION,
-          type: 'NEXTTURN_WIDGET_RESIZE',
-          height: measured,
-        });
+        postWidgetHostMessage(
+          resizeTarget,
+          {
+            protocol: WIDGET_PROTOCOL_VERSION,
+            type: 'NEXTTURN_WIDGET_RESIZE',
+            height: measured,
+          },
+          allowedOrigins
+        );
       }
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [state.phase, targetResolution]);
+  }, [allowedOrigins, state.phase, targetResolution]);
 
   useEffect(() => {
     return subscribeWidgetSessionExpired(tenantSlug, (reason) => {
@@ -287,11 +304,11 @@ export function WidgetShell({
     function postToHostTargets(message: WidgetOutboundMessage) {
       const verifiedOrigin = verifiedHostOriginRef.current;
       if (verifiedOrigin) {
-        postWidgetHostMessage(verifiedOrigin, message);
+        postWidgetHostMessage(verifiedOrigin, message, allowedOrigins);
         return;
       }
       for (const targetOrigin of resolvedTargets) {
-        postWidgetHostMessage(targetOrigin, message);
+        postWidgetHostMessage(targetOrigin, message, allowedOrigins);
       }
     }
 
@@ -316,15 +333,19 @@ export function WidgetShell({
         });
       } catch {
         if (cancelled) return;
-        postWidgetHostMessage(hostOrigin, {
-          protocol: WIDGET_PROTOCOL_VERSION,
-          type: 'NEXTTURN_WIDGET_AUTH_RESULT',
-          handshakeId: currentHandshakeId,
-          ok: false,
-          sessionMode: null,
-          errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
-          retryable: true,
-        });
+        postWidgetHostMessage(
+          hostOrigin,
+          {
+            protocol: WIDGET_PROTOCOL_VERSION,
+            type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+            handshakeId: currentHandshakeId,
+            ok: false,
+            sessionMode: null,
+            errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+            retryable: true,
+          },
+          allowedOrigins
+        );
         setState({
           phase: 'error',
           message: DEFAULT_CONNECT_ERROR_COPY,
@@ -353,15 +374,19 @@ export function WidgetShell({
         const retryable = isRetryableWidgetError(errorCode);
 
         clearWidgetClosureToken(tenantSlug);
-        postWidgetHostMessage(hostOrigin, {
-          protocol: WIDGET_PROTOCOL_VERSION,
-          type: 'NEXTTURN_WIDGET_AUTH_RESULT',
-          handshakeId: currentHandshakeId,
-          ok: false,
-          sessionMode: null,
-          errorCode,
-          retryable,
-        });
+        postWidgetHostMessage(
+          hostOrigin,
+          {
+            protocol: WIDGET_PROTOCOL_VERSION,
+            type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+            handshakeId: currentHandshakeId,
+            ok: false,
+            sessionMode: null,
+            errorCode,
+            retryable,
+          },
+          allowedOrigins
+        );
 
         if (errorCode === 'WIDGET_ORIGIN_UNTRUSTED') {
           verifiedHostOriginRef.current = null;
@@ -377,15 +402,19 @@ export function WidgetShell({
       const parsedSuccess = ssoSuccessResponseSchema.safeParse(rawJson);
       if (!parsedSuccess.success) {
         clearWidgetClosureToken(tenantSlug);
-        postWidgetHostMessage(hostOrigin, {
-          protocol: WIDGET_PROTOCOL_VERSION,
-          type: 'NEXTTURN_WIDGET_AUTH_RESULT',
-          handshakeId: currentHandshakeId,
-          ok: false,
-          sessionMode: null,
-          errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
-          retryable: true,
-        });
+        postWidgetHostMessage(
+          hostOrigin,
+          {
+            protocol: WIDGET_PROTOCOL_VERSION,
+            type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+            handshakeId: currentHandshakeId,
+            ok: false,
+            sessionMode: null,
+            errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+            retryable: true,
+          },
+          allowedOrigins
+        );
         setState({
           phase: 'error',
           message: DEFAULT_CONNECT_ERROR_COPY,
@@ -401,15 +430,19 @@ export function WidgetShell({
 
       if (cancelled) return;
 
-      postWidgetHostMessage(hostOrigin, {
-        protocol: WIDGET_PROTOCOL_VERSION,
-        type: 'NEXTTURN_WIDGET_AUTH_RESULT',
-        handshakeId: currentHandshakeId,
-        ok: true,
-        sessionMode,
-        errorCode: null,
-        retryable: false,
-      });
+      postWidgetHostMessage(
+        hostOrigin,
+        {
+          protocol: WIDGET_PROTOCOL_VERSION,
+          type: 'NEXTTURN_WIDGET_AUTH_RESULT',
+          handshakeId: currentHandshakeId,
+          ok: true,
+          sessionMode,
+          errorCode: null,
+          retryable: false,
+        },
+        allowedOrigins
+      );
 
       setShowOtpFallback(false);
       setOtpFallbackSession(null);
@@ -423,13 +456,9 @@ export function WidgetShell({
 
       const logoutMessage = parseWidgetLogoutMessage(event.data);
       if (logoutMessage) {
-        const normalizedOrigin = normalizeWidgetOrigin(event.origin);
+        const normalizedOrigin = resolveAllowedWidgetOrigin(event.origin, allowedOrigins);
         const verifiedOrigin = verifiedHostOriginRef.current;
-        if (
-          !normalizedOrigin ||
-          !allowedOrigins.includes(normalizedOrigin) ||
-          (verifiedOrigin !== null && normalizedOrigin !== verifiedOrigin)
-        ) {
+        if (!normalizedOrigin || (verifiedOrigin !== null && normalizedOrigin !== verifiedOrigin)) {
           return;
         }
 
@@ -455,8 +484,8 @@ export function WidgetShell({
         return;
       }
 
-      const normalizedOrigin = normalizeWidgetOrigin(event.origin);
-      if (!normalizedOrigin || !allowedOrigins.includes(normalizedOrigin)) {
+      const normalizedOrigin = resolveAllowedWidgetOrigin(event.origin, allowedOrigins);
+      if (!normalizedOrigin) {
         clearHandshakeTimers();
         clearWidgetClosureToken(tenantSlug);
         verifiedHostOriginRef.current = null;
@@ -522,6 +551,7 @@ export function WidgetShell({
     timeoutTimerRef.current = setTimeout(() => {
       if (
         cancelled ||
+        phaseRef.current === 'authenticated' ||
         activeHandshakeIdRef.current !== handshakeId ||
         inFlightHandshakeRef.current !== null
       ) {
@@ -576,98 +606,16 @@ export function WidgetShell({
         </div>
       </main>
     );
-  } else if (state.phase === 'authenticated') {
-    if (viewState.kind === 'confirmation') {
-      content = (
-        <AppointmentConfirmationExperience
-          tenantSlug={tenantSlug}
-          appointmentCode={viewState.appointmentCode}
-          tenantName={tenantName}
-          presentation="widget"
-          showCreatedBanner={true}
-          onBookAnother={handleReturnToDiscovery}
-          onViewServices={handleReturnToDiscovery}
-        />
-      );
-    } else if (viewState.kind === 'booking') {
-      content = (
-        <AppointmentBookingScreen
-          tenantSlug={tenantSlug}
-          tenantName={tenantName}
-          initialServiceId={viewState.serviceId}
-          presentation="widget"
-          initialSelfSession={otpFallbackSession}
-          onBookingCompleted={handleBookingCompleted}
-        />
-      );
-    } else {
-      content = (
-        <ServiceDiscoveryScreen
-          tenantSlug={tenantSlug}
-          tenantName={tenantName}
-          presentation="widget"
-          onSelectService={(service) => setViewState({ kind: 'booking', serviceId: service.id })}
-        />
-      );
-    }
-  } else if (state.phase === 'timeout') {
+  } else if (!targetResolution.ok) {
     content = (
       <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
-        <div className="mx-auto w-full max-w-[640px] space-y-4">
-          <Card className="space-y-4 border-nt-rule bg-nt-customer-card p-5">
-            <Alert variant="destructive">
-              <TriangleExclamationPoint className="h-4 w-4" aria-hidden="true" />
-              <AlertTitle as="h1">Không thể kết nối phiên tài khoản</AlertTitle>
-              <AlertDescription>{HANDSHAKE_TIMEOUT_COPY}</AlertDescription>
-            </Alert>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="default"
-                size="default"
-                className="min-h-[44px] bg-nt-tenant-brand text-nt-tenant-brand-contrast hover:bg-nt-tenant-brand/90"
-                onClick={handleRetryHandshake}
-              >
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                Thử kết nối lại
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="default"
-                className="min-h-[44px]"
-                onClick={() => setShowOtpFallback(true)}
-              >
-                <Mail className="h-4 w-4" aria-hidden="true" />
-                Xác thực bằng email
-              </Button>
-            </div>
-          </Card>
-
-          {showOtpFallback ? (
-            <EmailOtpSheet
-              open={true}
-              tenantCode={tenantSlug}
-              purpose="session"
-              presentation="inline"
-              onClose={() => setShowOtpFallback(false)}
-              onVerifyOtp={(payload) => {
-                const fallbackWidgetOrigin =
-                  resolveSingleTargetOrigin(verifiedHostOriginRef.current, targetResolution) ??
-                  (targetResolution.ok ? targetResolution.targetOrigins[0] : null) ??
-                  undefined;
-                return verifyCustomerOtp(
-                  payload,
-                  fallbackWidgetOrigin ? { widgetHostOrigin: fallbackWidgetOrigin } : undefined
-                );
-              }}
-              onVerified={(verifiedSession) => {
-                setShowOtpFallback(false);
-                setOtpFallbackSession(verifiedSession);
-                setState({ phase: 'authenticated', sessionMode: 'cookie' });
-              }}
-            />
-          ) : null}
+        <div
+          role="status"
+          aria-live="polite"
+          className="mx-auto w-full max-w-[640px] rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-5"
+        >
+          <h1 className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</h1>
+          <p className="mt-1 text-sm text-nt-ink-muted">Đang kết nối phiên đặt lịch...</p>
         </div>
       </main>
     );
@@ -721,18 +669,94 @@ export function WidgetShell({
         </div>
       </main>
     );
-  } else {
+  } else if (viewState.kind === 'confirmation') {
     content = (
-      <main data-presentation="widget" className="bg-nt-customer-canvas px-3 py-4">
-        <div
-          role="status"
-          aria-live="polite"
-          className="mx-auto w-full max-w-[640px] rounded-nt-pane border border-nt-rule bg-nt-customer-card px-4 py-5"
-        >
-          <h1 className="text-sm font-semibold text-nt-tenant-brand-ink">{tenantName}</h1>
-          <p className="mt-1 text-sm text-nt-ink-muted">Đang kết nối phiên đặt lịch...</p>
-        </div>
-      </main>
+      <AppointmentConfirmationExperience
+        tenantSlug={tenantSlug}
+        appointmentCode={viewState.appointmentCode}
+        tenantName={tenantName}
+        presentation="widget"
+        showCreatedBanner={true}
+        onBookAnother={handleReturnToDiscovery}
+        onViewServices={handleReturnToDiscovery}
+      />
+    );
+  } else if (viewState.kind === 'booking') {
+    content = (
+      <AppointmentBookingScreen
+        tenantSlug={tenantSlug}
+        tenantName={tenantName}
+        initialServiceId={viewState.serviceId}
+        presentation="widget"
+        initialSelfSession={otpFallbackSession}
+        onVerifyDelegatedOtp={(payload) => {
+          const fallbackWidgetOrigin =
+            resolveSingleTargetOrigin(verifiedHostOriginRef.current, targetResolution) ?? undefined;
+          return verifyDelegatedBookingOtp(payload, {
+            widgetHostOrigin: fallbackWidgetOrigin,
+          });
+        }}
+        onBookingCompleted={handleBookingCompleted}
+      />
+    );
+  } else {
+    const showEmailOtpPrompt = state.phase !== 'authenticated';
+    content = (
+      <>
+        {showEmailOtpPrompt ? (
+          <div className="bg-nt-customer-canvas px-3 pt-4">
+            <div className="mx-auto w-full max-w-[640px] space-y-4">
+              <Card className="border-nt-rule bg-nt-customer-card p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-nt-ink">Bạn có thể xem dịch vụ ngay</p>
+                    <p className="text-xs leading-[1.45] text-nt-ink-muted">
+                      Xác thực bằng email khi sẵn sàng giữ chỗ và xác nhận lịch hẹn.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="default"
+                    className="min-h-[44px] shrink-0"
+                    onClick={() => setShowOtpFallback(true)}
+                  >
+                    <Mail className="h-4 w-4" aria-hidden="true" />
+                    Xác thực bằng email
+                  </Button>
+                </div>
+              </Card>
+
+              {showOtpFallback ? (
+                <EmailOtpSheet
+                  open={true}
+                  tenantCode={tenantSlug}
+                  purpose="session"
+                  presentation="inline"
+                  onClose={() => setShowOtpFallback(false)}
+                  onVerifyOtp={(payload) => {
+                    const fallbackWidgetOrigin =
+                      resolveSingleTargetOrigin(verifiedHostOriginRef.current, targetResolution) ??
+                      (targetResolution.ok ? targetResolution.targetOrigins[0] : null) ??
+                      undefined;
+                    return verifyCustomerOtp(
+                      payload,
+                      fallbackWidgetOrigin ? { widgetHostOrigin: fallbackWidgetOrigin } : undefined
+                    );
+                  }}
+                  onVerified={handleOtpFallbackVerified}
+                />
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        <ServiceDiscoveryScreen
+          tenantSlug={tenantSlug}
+          tenantName={tenantName}
+          presentation="widget"
+          onSelectService={(service) => setViewState({ kind: 'booking', serviceId: service.id })}
+        />
+      </>
     );
   }
 

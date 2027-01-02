@@ -59,8 +59,11 @@ export function normalizeWidgetOrigin(
 }
 
 /**
- * Normalizes every entry in an `allowedOrigins` list, returning `null` if the
- * list is empty or contains any invalid or wildcard origin (fail-closed).
+ * Normalizes valid entries in an `allowedOrigins` list, dropping invalid or
+ * wildcard origins individually and deduplicating matches. Returns `null` when
+ * the input is not a non-empty array or when zero valid origins remain.
+ * Explicitly registered `http://localhost[:port]` and `http://127.0.0.1[:port]`
+ * origins are permitted unless `allowLocalhostHttp: false` is passed.
  */
 export function normalizeWidgetOriginList(
   rawOrigins: unknown,
@@ -70,16 +73,19 @@ export function normalizeWidgetOriginList(
     return null;
   }
 
+  const resolvedOptions: NormalizeWidgetOriginOptions = {
+    allowLocalhostHttp: options.allowLocalhostHttp ?? true,
+  };
   const normalized: string[] = [];
   const seen = new Set<string>();
 
   for (const item of rawOrigins) {
     if (typeof item !== 'string') {
-      return null;
+      continue;
     }
-    const origin = normalizeWidgetOrigin(item, options);
+    const origin = normalizeWidgetOrigin(item, resolvedOptions);
     if (!origin) {
-      return null;
+      continue;
     }
     if (!seen.has(origin)) {
       seen.add(origin);
@@ -87,11 +93,13 @@ export function normalizeWidgetOriginList(
     }
   }
 
-  return normalized;
+  return normalized.length > 0 ? normalized : null;
 }
 
 /**
  * Checks whether a candidate origin normalizes to an exact entry in `allowedOrigins`.
+ * Explicitly registered `http://localhost[:port]` and `http://127.0.0.1[:port]`
+ * origins match unless `allowLocalhostHttp: false` is passed.
  */
 export function isWidgetOriginAllowed(
   candidateOrigin: string,
@@ -99,11 +107,20 @@ export function isWidgetOriginAllowed(
   options: NormalizeWidgetOriginOptions = {}
 ): boolean {
   const normalized = normalizeWidgetOrigin(candidateOrigin, options);
-  if (!normalized) {
-    return false;
+  if (normalized && allowedOrigins.includes(normalized)) {
+    return true;
   }
 
-  return allowedOrigins.includes(normalized);
+  if (options.allowLocalhostHttp === undefined) {
+    const localhostNormalized = normalizeWidgetOrigin(candidateOrigin, {
+      allowLocalhostHttp: true,
+    });
+    if (localhostNormalized && allowedOrigins.includes(localhostNormalized)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**

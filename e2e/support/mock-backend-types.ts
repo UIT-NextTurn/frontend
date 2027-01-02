@@ -131,12 +131,31 @@ export interface MockFeedbackFailure {
   message: string;
 }
 
+export interface MockWidgetDomainRecord {
+  id: string;
+  domainName: string;
+  normalizedOrigin: string;
+  createdAt: string;
+}
+
+export interface MockWidgetConfigRecord {
+  tenantId: string;
+  tenantCode: string;
+  tenantName: string;
+  widgetApiKey: string | null;
+  widgetSecretKey: string | null;
+  domains: MockWidgetDomainRecord[];
+}
+
 export interface MockBackendState {
   platformAdminOutage: boolean;
   tokenExchangeCalls: number;
   refreshCalls: number;
   logoutCalls: number;
   widgetSsoCalls: number;
+  widgetSsoPayloads: Array<Record<string, unknown>>;
+  widgetConfigs: Map<string, MockWidgetConfigRecord>;
+  usedWidgetNonces: Set<string>;
   appointments: Map<string, MockAppointmentRecord>;
   appointmentSeq: number;
   services: MockServiceRecord[];
@@ -151,6 +170,7 @@ export interface MockBackendState {
   otpSendCalls: Array<{ email: string; tenantCode: string }>;
   otpVerifyCalls: Array<{ email: string; otp: string; tenantCode: string }>;
   holdCalls: Array<{ slotId: string; tenantCode: string }>;
+  releaseCalls: Array<{ slotId: string; tenantCode: string }>;
   createAppointmentCalls: Array<Record<string, unknown>>;
   appointmentLookupFailCodes: Set<string>;
   appointmentLookupCalls: Array<{ appointmentCode: string; customerPhone: string }>;

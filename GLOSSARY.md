@@ -48,6 +48,10 @@ _Avoid_: Plugin, embed
 The public identifier a Widget presents to the Platform, paired with a non-client-exposed Widget Secret Key.
 _Avoid_: Public key, API key
 
+**Allowed Origin**:
+A full `scheme://host[:port]` origin registered by a Business to authorize embedding its Widget on an external website.
+_Avoid_: Bare domain, Whitelist hostname
+
 **Identity Provider**:
 An external authentication provider (Google, Microsoft Entra, OIDC, or SAML) linked to a Tenant so its personnel can sign in with corporate credentials.
 _Avoid_: SSO provider
@@ -123,6 +127,18 @@ _Avoid_: Hold, reservation
 **Appointment**:
 A confirmed advance reservation for a specific Service and Time Slot held by a Booking Customer prior to queue check-in.
 _Avoid_: Booking, Reservation
+
+**Delegated Booking**:
+An Appointment booked on behalf of another recipient whose email verification establishes ownership of the resulting Appointment (Vietnamese UI: *Đặt cho người khác*).
+_Avoid_: Proxy booking, Guest booking
+
+**Consensual Service Point Reassignment**:
+Switching a Booking Customer's appointed Service Point to another eligible Service Point or to pooled auto-routing only after explicit Customer consent, recording an optional operational reason.
+_Avoid_: Silent fallback, Auto-override, Specialist swap
+
+**Immediate Intake**:
+Atomically admitting an arriving Booking Customer directly into `SERVING` at an idle eligible Service Point without passing through `WAITING` and `call-next`.
+_Avoid_: Fast-track, Walk-in bypass
 
 **Queue**:
 An ordered waiting stream scoped per Service that ingests both Walk-in Customers and checked-in Booking Customers.

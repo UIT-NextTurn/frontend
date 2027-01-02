@@ -2,6 +2,7 @@ import {
   buildWidgetBookingCompletedMessage,
   parseWidgetLogoutMessage,
   postWidgetHostMessage,
+  resolveReadyTargetOrigins,
   WIDGET_PROTOCOL_VERSION,
 } from './widget-protocol';
 
@@ -37,12 +38,16 @@ describe('widget-protocol', () => {
       .spyOn(window.parent, 'postMessage')
       .mockImplementation(() => undefined);
 
-    postWidgetHostMessage('https://portal.business.vn/', {
-      protocol: WIDGET_PROTOCOL_VERSION,
-      type: 'NEXTTURN_WIDGET_REAUTH_REQUIRED',
-      reason: 'session_expired',
-      handshakeId: 'hs-reauth-1',
-    });
+    postWidgetHostMessage(
+      'https://portal.business.vn/',
+      {
+        protocol: WIDGET_PROTOCOL_VERSION,
+        type: 'NEXTTURN_WIDGET_REAUTH_REQUIRED',
+        reason: 'session_expired',
+        handshakeId: 'hs-reauth-1',
+      },
+      ['https://portal.business.vn']
+    );
 
     expect(postMessageSpy).toHaveBeenCalledWith(
       {
@@ -54,12 +59,16 @@ describe('widget-protocol', () => {
       'https://portal.business.vn'
     );
 
-    postWidgetHostMessage('*', {
-      protocol: WIDGET_PROTOCOL_VERSION,
-      type: 'NEXTTURN_WIDGET_REAUTH_REQUIRED',
-      reason: 'cookie_missing',
-      handshakeId: 'hs-reauth-2',
-    });
+    postWidgetHostMessage(
+      '*',
+      {
+        protocol: WIDGET_PROTOCOL_VERSION,
+        type: 'NEXTTURN_WIDGET_REAUTH_REQUIRED',
+        reason: 'cookie_missing',
+        handshakeId: 'hs-reauth-2',
+      },
+      ['https://portal.business.vn']
+    );
     expect(postMessageSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -113,11 +122,15 @@ describe('widget-protocol', () => {
       'workDate',
     ]);
 
-    postWidgetHostMessage('https://portal.business.vn', {
-      protocol: WIDGET_PROTOCOL_VERSION,
-      type: 'NEXTTURN_WIDGET_RESIZE',
-      height: 720,
-    });
+    postWidgetHostMessage(
+      'https://portal.business.vn',
+      {
+        protocol: WIDGET_PROTOCOL_VERSION,
+        type: 'NEXTTURN_WIDGET_RESIZE',
+        height: 720,
+      },
+      ['https://portal.business.vn']
+    );
     expect(postMessageSpy).toHaveBeenCalledWith(
       {
         protocol: WIDGET_PROTOCOL_VERSION,
@@ -126,5 +139,51 @@ describe('widget-protocol', () => {
       },
       'https://portal.business.vn'
     );
+  });
+
+  it('allows explicitly registered http://localhost:3100 origins in production while rejecting unregistered ones', () => {
+    const env = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    try {
+      const allowedOrigins = ['http://localhost:3100', 'https://portal.business.vn'];
+      expect(
+        resolveReadyTargetOrigins(
+          'http://localhost:3100/embed',
+          'http://127.0.0.1:3000',
+          allowedOrigins
+        )
+      ).toEqual({ ok: true, targetOrigins: ['http://localhost:3100'] });
+      expect(
+        resolveReadyTargetOrigins('http://localhost:3100/embed', 'http://127.0.0.1:3000', [
+          'https://portal.business.vn',
+        ])
+      ).toEqual({ ok: false, reason: 'untrusted_referrer' });
+      expect(
+        resolveReadyTargetOrigins(
+          'http://localhost:9999/embed',
+          'http://127.0.0.1:3000',
+          allowedOrigins
+        )
+      ).toEqual({ ok: false, reason: 'untrusted_referrer' });
+
+      const postMessageSpy = jest
+        .spyOn(window.parent, 'postMessage')
+        .mockImplementation(() => undefined);
+      const message = {
+        protocol: WIDGET_PROTOCOL_VERSION,
+        type: 'NEXTTURN_WIDGET_REAUTH_REQUIRED' as const,
+        reason: 'session_expired' as const,
+        handshakeId: 'hs-localhost-1',
+      };
+
+      postWidgetHostMessage('http://localhost:3100/', message, allowedOrigins);
+      expect(postMessageSpy).toHaveBeenCalledWith(message, 'http://localhost:3100');
+
+      postWidgetHostMessage('http://localhost:3100', message, ['https://portal.business.vn']);
+      expect(postMessageSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+    }
   });
 });

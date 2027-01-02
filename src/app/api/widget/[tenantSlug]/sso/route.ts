@@ -14,8 +14,7 @@ import {
 } from '@/lib/bff/envelope';
 import { enforceCustomerRateLimits, extractClientIp } from '@/lib/bff/rate-limit';
 import { getCustomerSessionSecretConfig, getServerEnv } from '@/lib/env';
-import { resolveWidgetTenantConfig } from '@/lib/widget/widget-config';
-import { consumeWidgetNonce } from '@/lib/widget/widget-nonce-store';
+import { fetchWidgetTenantPublicConfig } from '@/lib/widget/widget-config';
 import {
   setWidgetSessionCookie,
   signWidgetSessionToken,
@@ -34,6 +33,7 @@ const BACKEND_TO_WIDGET_ERROR_CODE: Readonly<Record<string, string>> = {
   AUTH_020: 'WIDGET_ORIGIN_UNTRUSTED',
   AUTH_021: 'WIDGET_SIGNATURE_INVALID',
   AUTH_022: 'WIDGET_SIGNATURE_EXPIRED',
+  AUTH_024: 'WIDGET_NONCE_REPLAYED',
   SYS_002: 'WIDGET_VALIDATION_FAILED',
 };
 
@@ -46,13 +46,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Verifies the 8-field Business HMAC SSO payload, enforces origin and single-use
- * `(tenantCode, nonce)` replay rules, bridges the re-signed 6-field request to the
- * Java backend, fails closed on `mock-keycloak-*` or missing `userId`, and mints
- * `nt_widget_session` + `ephemeralToken`.
+ * Validates the 8-field Business Widget SSO payload and host/origin trust against
+ * DB-backed public Widget configuration, forwards all 8 fields and original signature
+ * verbatim to the Java backend (which verifies HMAC and Valkey single-use nonces),
+ * maps `409 AUTH_024` replays to `409 WIDGET_NONCE_REPLAYED`, fails closed on
+ * `mock-keycloak-*` or missing `userId`, and mints `nt_widget_session` + `ephemeralToken`.
  */
 export async function POST(request: Request, context: WidgetRouteContext) {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }
@@ -90,12 +91,32 @@ export async function POST(request: Request, context: WidgetRouteContext) {
     return buildBffErrorResponse(503, 'WIDGET_BACKEND_UNAVAILABLE', WIDGET_UNAVAILABLE_MESSAGE);
   }
 
-  const configResult = resolveWidgetTenantConfig(tenantCode);
+  const configResult = await fetchWidgetTenantPublicConfig(tenantCode);
   if (!configResult.ok) {
-    if (configResult.reason === 'missing_env' || configResult.reason === 'malformed_json') {
+    if (
+      configResult.reason === 'backend_unavailable' ||
+      configResult.reason === 'missing_env' ||
+      configResult.reason === 'malformed_json'
+    ) {
       return buildBffErrorResponse(503, 'WIDGET_BACKEND_UNAVAILABLE', WIDGET_UNAVAILABLE_MESSAGE);
     }
 
+    if (configResult.reason === 'tenant_inactive') {
+      return buildBffErrorResponse(
+        403,
+        'WIDGET_TENANT_INACTIVE',
+        'Cơ sở hiện chưa sẵn sàng hoạt động.'
+      );
+    }
+
+    return buildBffErrorResponse(
+      401,
+      'WIDGET_KEY_INVALID',
+      'Mã tích hợp không hợp lệ. Vui lòng kiểm tra lại cấu hình.'
+    );
+  }
+
+  if (!configResult.config.configured || !configResult.config.widgetApiKey) {
     return buildBffErrorResponse(
       401,
       'WIDGET_KEY_INVALID',
@@ -118,20 +139,11 @@ export async function POST(request: Request, context: WidgetRouteContext) {
     hostOrigin: rawBody.hostOrigin,
     payload: rawBody.payload,
     expectedWidgetApiKey: configResult.config.widgetApiKey,
-    widgetSecretKey: configResult.config.widgetSecretKey,
     allowedOrigins: configResult.config.allowedOrigins,
   });
 
   if (!verification.ok) {
     return buildBffErrorResponse(verification.status, verification.errorCode, verification.message);
-  }
-
-  if (!consumeWidgetNonce(tenantCode, verification.normalized.nonce)) {
-    return buildBffErrorResponse(
-      409,
-      'WIDGET_NONCE_REPLAYED',
-      'Phiên xác thực đã được sử dụng. Đang làm mới kết nối.'
-    );
   }
 
   let upstream: Response;
@@ -152,8 +164,9 @@ export async function POST(request: Request, context: WidgetRouteContext) {
         phoneNumber: verification.normalized.phoneNumber,
         fullName: verification.normalized.fullName,
         timestamp: verification.normalized.timestamp,
-        signature: verification.bridgeSignature,
         originDomain: verification.normalized.originDomain,
+        nonce: verification.normalized.nonce,
+        signature: verification.signature,
       }),
     });
   } catch {
@@ -179,6 +192,7 @@ export async function POST(request: Request, context: WidgetRouteContext) {
     return buildMappedBackendErrorResponse(upstreamInput, {
       errorCode: widgetErrorCode,
       status: widgetErrorCode === 'WIDGET_BACKEND_UNAVAILABLE' ? 503 : mapped.status,
+      ...(widgetErrorCode === 'WIDGET_NONCE_REPLAYED' ? { extra: { retryable: true } } : {}),
     });
   }
 

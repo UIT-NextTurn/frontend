@@ -48,7 +48,7 @@ describe('TenantWidgetPage', () => {
       ok: true,
       profile: { tenantCode: 'pk-alpha', tenantName: 'Phòng khám Alpha' },
     });
-    mockedGetWidgetPublicConfig.mockReturnValueOnce({
+    mockedGetWidgetPublicConfig.mockResolvedValueOnce({
       configured: true,
       widgetApiKey: 'nt_pub_alpha',
       allowedOrigins: ['https://portal.business.vn'],

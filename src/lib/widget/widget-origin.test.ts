@@ -2,6 +2,7 @@ import {
   buildWidgetFrameAncestorsCsp,
   isWidgetOriginAllowed,
   normalizeWidgetOrigin,
+  normalizeWidgetOriginList,
   resolveWidgetAllowedOriginsForCsp,
 } from './widget-origin';
 
@@ -80,5 +81,54 @@ describe('widget-origin', () => {
     expect(resolveWidgetAllowedOriginsForCsp('pk-wildcard', raw)).toEqual([]);
     expect(resolveWidgetAllowedOriginsForCsp('pk-missing', raw)).toEqual([]);
     expect(resolveWidgetAllowedOriginsForCsp('pk-alpha', '{broken')).toEqual([]);
+  });
+
+  it('drops invalid entries individually in normalizeWidgetOriginList instead of failing the whole tenant', () => {
+    expect(
+      normalizeWidgetOriginList([
+        'https://Portal.Business.VN/',
+        'https://*.wildcard.vn',
+        'https://bad.vn/path',
+        'http://insecure.business.vn',
+        42,
+        '',
+        'https://portal.business.vn:443',
+        'https://shop.business.vn:8443',
+      ])
+    ).toEqual(['https://portal.business.vn', 'https://shop.business.vn:8443']);
+
+    expect(normalizeWidgetOriginList(['https://*.wildcard.vn', 'not-a-url', 123])).toBeNull();
+    expect(normalizeWidgetOriginList([])).toBeNull();
+    expect(normalizeWidgetOriginList('https://portal.business.vn')).toBeNull();
+  });
+
+  it('retains explicitly registered http://localhost[:port] origins even when NODE_ENV is production', () => {
+    const env = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    try {
+      expect(
+        normalizeWidgetOriginList([
+          'http://localhost:4000/',
+          'http://127.0.0.1:5173',
+          'http://evil.example.com',
+          'https://portal.business.vn',
+        ])
+      ).toEqual(['http://localhost:4000', 'http://127.0.0.1:5173', 'https://portal.business.vn']);
+
+      expect(
+        normalizeWidgetOriginList(['http://localhost:4000'], { allowLocalhostHttp: false })
+      ).toBeNull();
+
+      expect(
+        isWidgetOriginAllowed('http://localhost:4000/', [
+          'http://localhost:4000',
+          'https://portal.business.vn',
+        ])
+      ).toBe(true);
+      expect(isWidgetOriginAllowed('http://localhost:9999', ['http://localhost:4000'])).toBe(false);
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+    }
   });
 });

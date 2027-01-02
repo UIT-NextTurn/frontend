@@ -1,10 +1,89 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import type {
   MockAppointmentRecord,
   MockPublicTicketRecord,
   MockRouteHandler,
+  MockWidgetConfigRecord,
 } from './mock-backend-types';
+
+function toPublicWidgetConfigResponse(config: MockWidgetConfigRecord) {
+  const allowedOrigins = config.domains.map((domain) => domain.normalizedOrigin);
+  const hasSecret = Boolean(config.widgetSecretKey);
+  return {
+    tenantCode: config.tenantCode,
+    tenantName: config.tenantName,
+    configured: Boolean(config.widgetApiKey) && hasSecret && allowedOrigins.length > 0,
+    widgetApiKey: config.widgetApiKey,
+    hasSecret,
+    allowedOrigins,
+  };
+}
+
+function toAdminWidgetConfigResponse(config: MockWidgetConfigRecord) {
+  const allowedOrigins = config.domains.map((domain) => domain.normalizedOrigin);
+  const hasSecret = Boolean(config.widgetSecretKey);
+  return {
+    tenantId: config.tenantId,
+    tenantCode: config.tenantCode,
+    tenantName: config.tenantName,
+    configured: Boolean(config.widgetApiKey) && hasSecret && allowedOrigins.length > 0,
+    widgetApiKey: config.widgetApiKey,
+    hasSecret,
+    allowedOrigins,
+    domains: config.domains,
+  };
+}
+
+function findWidgetConfigByTenantId(
+  widgetConfigs: Map<string, MockWidgetConfigRecord>,
+  tenantId: string
+): MockWidgetConfigRecord | undefined {
+  for (const config of widgetConfigs.values()) {
+    if (config.tenantId === tenantId) {
+      return config;
+    }
+  }
+  return undefined;
+}
+
+function verifyWidgetHmacSignature(body: Record<string, unknown>, secretKey: string): boolean {
+  const signature = typeof body.signature === 'string' ? body.signature.trim().toLowerCase() : '';
+  if (!signature || !/^[0-9a-f]{64}$/.test(signature)) {
+    return false;
+  }
+
+  const widgetApiKey = typeof body.widgetApiKey === 'string' ? body.widgetApiKey : '';
+  const externalMemberId = typeof body.externalMemberId === 'string' ? body.externalMemberId : '';
+  const email = typeof body.email === 'string' ? body.email : '';
+  const phoneNumber = typeof body.phoneNumber === 'string' ? body.phoneNumber : '';
+  const fullName = typeof body.fullName === 'string' ? body.fullName : '';
+  const timestamp =
+    typeof body.timestamp === 'number' || typeof body.timestamp === 'string'
+      ? String(body.timestamp)
+      : '';
+  const originDomain = typeof body.originDomain === 'string' ? body.originDomain : '';
+  const nonce = typeof body.nonce === 'string' ? body.nonce : '';
+
+  const canonical = [
+    widgetApiKey,
+    externalMemberId,
+    email,
+    phoneNumber,
+    fullName,
+    timestamp,
+    originDomain,
+    nonce,
+  ].join('|');
+
+  const expectedHex = createHmac('sha256', Buffer.from(secretKey, 'utf8'))
+    .update(canonical, 'utf8')
+    .digest('hex');
+
+  const actualBuf = Buffer.from(signature, 'hex');
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  return actualBuf.length === expectedBuf.length && timingSafeEqual(actualBuf, expectedBuf);
+}
 
 function readTenantHeader(headers: Record<string, string | string[] | undefined>): string {
   const raw = headers['x-tenant-code'];
@@ -173,6 +252,9 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
 
       const releaseMatch = /^\/api\/v1\/public\/calendar\/slots\/([^/]+)\/release$/.exec(pathName);
       if (request.method === 'POST' && releaseMatch) {
+        const slotId = decodeURIComponent(releaseMatch[1] ?? 'slot-1');
+        const tenantCode = readTenantHeader(request.headers);
+        state.releaseCalls.push({ slotId, tenantCode });
         writeJson(response, 200, {
           success: true,
           data: { released: true },
@@ -349,11 +431,271 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
         return true;
       }
 
+      // DB-backed public Widget config endpoint
+      const publicWidgetConfigMatch = /^\/api\/v1\/public\/tenants\/([^/]+)\/widget-config$/.exec(
+        pathName
+      );
+      if (request.method === 'GET' && publicWidgetConfigMatch) {
+        const tenantCode = decodeURIComponent(publicWidgetConfigMatch[1] ?? '');
+        const config = state.widgetConfigs.get(tenantCode);
+        if (!config) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'AUTH_003',
+            message: 'Widget configuration not found',
+          });
+          return true;
+        }
+        writeJson(response, 200, {
+          success: true,
+          data: toPublicWidgetConfigResponse(config),
+        });
+        return true;
+      }
+
+      // Tenant Administrator Widget management endpoints
+      if (request.method === 'GET' && pathName === '/api/v1/tenant/admin/widget') {
+        const tenantCode = readTenantHeader(request.headers);
+        const config = state.widgetConfigs.get(tenantCode);
+        if (!config) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'AUTH_003',
+            message: 'Widget configuration not found',
+          });
+          return true;
+        }
+        writeJson(response, 200, {
+          success: true,
+          data: toAdminWidgetConfigResponse(config),
+        });
+        return true;
+      }
+
+      if (request.method === 'POST' && pathName === '/api/v1/tenant/admin/widget/domains') {
+        const tenantCode = readTenantHeader(request.headers);
+        const config = state.widgetConfigs.get(tenantCode);
+        if (!config) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'AUTH_003',
+            message: 'Widget configuration not found',
+          });
+          return true;
+        }
+        const body = await readJsonBody(request);
+        const domainName = typeof body.domainName === 'string' ? body.domainName.trim() : '';
+        if (!domainName) {
+          writeJson(response, 400, {
+            success: false,
+            errorCode: 'SYS_002',
+            message: 'Invalid domain name',
+          });
+          return true;
+        }
+        if (config.domains.some((d) => d.normalizedOrigin === domainName)) {
+          writeJson(response, 409, {
+            success: false,
+            errorCode: 'WIDGET_001',
+            message: 'Origin already exists',
+          });
+          return true;
+        }
+        config.domains.push({
+          id: `dom-${randomBytes(4).toString('hex')}`,
+          domainName,
+          normalizedOrigin: domainName,
+          createdAt: new Date().toISOString(),
+        });
+        writeJson(response, 201, {
+          success: true,
+          data: toAdminWidgetConfigResponse(config),
+        });
+        return true;
+      }
+
+      const tenantDeleteDomainMatch = /^\/api\/v1\/tenant\/admin\/widget\/domains\/([^/]+)$/.exec(
+        pathName
+      );
+      if (request.method === 'DELETE' && tenantDeleteDomainMatch) {
+        const tenantCode = readTenantHeader(request.headers);
+        const domainId = decodeURIComponent(tenantDeleteDomainMatch[1] ?? '');
+        const config = state.widgetConfigs.get(tenantCode);
+        if (!config) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'AUTH_003',
+            message: 'Widget configuration not found',
+          });
+          return true;
+        }
+        const idx = config.domains.findIndex((d) => d.id === domainId);
+        if (idx === -1) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'WIDGET_002',
+            message: 'Allowed origin not found',
+          });
+          return true;
+        }
+        config.domains.splice(idx, 1);
+        writeJson(response, 200, {
+          success: true,
+          data: toAdminWidgetConfigResponse(config),
+        });
+        return true;
+      }
+
+      if (request.method === 'POST' && pathName === '/api/v1/tenant/admin/widget/rotate-secret') {
+        const tenantCode = readTenantHeader(request.headers);
+        const config = state.widgetConfigs.get(tenantCode);
+        if (!config) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'AUTH_003',
+            message: 'Widget configuration not found',
+          });
+          return true;
+        }
+        const nextSecret = `nt_sec_${randomBytes(16).toString('hex')}`;
+        config.widgetSecretKey = nextSecret;
+        writeJson(response, 200, {
+          success: true,
+          data: {
+            tenantId: config.tenantId,
+            tenantCode: config.tenantCode,
+            widgetApiKey: config.widgetApiKey ?? widgetApiKey,
+            widgetSecretKey: nextSecret,
+          },
+        });
+        return true;
+      }
+
+      // Platform Administrator Widget management endpoints
+      const centralWidgetMatch = /^\/api\/v1\/central\/tenants\/([^/]+)\/widget$/.exec(pathName);
+      if (request.method === 'GET' && centralWidgetMatch) {
+        const tenantId = decodeURIComponent(centralWidgetMatch[1] ?? '');
+        const config = findWidgetConfigByTenantId(state.widgetConfigs, tenantId);
+        if (!config) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'AUTH_003',
+            message: 'Widget configuration not found',
+          });
+          return true;
+        }
+        writeJson(response, 200, {
+          success: true,
+          data: toAdminWidgetConfigResponse(config),
+        });
+        return true;
+      }
+
+      const centralAddDomainMatch = /^\/api\/v1\/central\/tenants\/([^/]+)\/widget\/domains$/.exec(
+        pathName
+      );
+      if (request.method === 'POST' && centralAddDomainMatch) {
+        const tenantId = decodeURIComponent(centralAddDomainMatch[1] ?? '');
+        const config = findWidgetConfigByTenantId(state.widgetConfigs, tenantId);
+        if (!config) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'AUTH_003',
+            message: 'Widget configuration not found',
+          });
+          return true;
+        }
+        const body = await readJsonBody(request);
+        const domainName = typeof body.domainName === 'string' ? body.domainName.trim() : '';
+        if (!domainName) {
+          writeJson(response, 400, {
+            success: false,
+            errorCode: 'SYS_002',
+            message: 'Invalid domain name',
+          });
+          return true;
+        }
+        config.domains.push({
+          id: `dom-${randomBytes(4).toString('hex')}`,
+          domainName,
+          normalizedOrigin: domainName,
+          createdAt: new Date().toISOString(),
+        });
+        writeJson(response, 201, {
+          success: true,
+          data: toAdminWidgetConfigResponse(config),
+        });
+        return true;
+      }
+
+      const centralDeleteDomainMatch =
+        /^\/api\/v1\/central\/tenants\/([^/]+)\/widget\/domains\/([^/]+)$/.exec(pathName);
+      if (request.method === 'DELETE' && centralDeleteDomainMatch) {
+        const tenantId = decodeURIComponent(centralDeleteDomainMatch[1] ?? '');
+        const domainId = decodeURIComponent(centralDeleteDomainMatch[2] ?? '');
+        const config = findWidgetConfigByTenantId(state.widgetConfigs, tenantId);
+        if (!config) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'AUTH_003',
+            message: 'Widget configuration not found',
+          });
+          return true;
+        }
+        const idx = config.domains.findIndex((d) => d.id === domainId);
+        if (idx === -1) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'WIDGET_002',
+            message: 'Allowed origin not found',
+          });
+          return true;
+        }
+        config.domains.splice(idx, 1);
+        writeJson(response, 200, {
+          success: true,
+          data: toAdminWidgetConfigResponse(config),
+        });
+        return true;
+      }
+
+      const centralRotateSecretMatch =
+        /^\/api\/v1\/central\/tenants\/([^/]+)\/widget\/rotate-secret$/.exec(pathName);
+      if (request.method === 'POST' && centralRotateSecretMatch) {
+        const tenantId = decodeURIComponent(centralRotateSecretMatch[1] ?? '');
+        const config = findWidgetConfigByTenantId(state.widgetConfigs, tenantId);
+        if (!config) {
+          writeJson(response, 404, {
+            success: false,
+            errorCode: 'AUTH_003',
+            message: 'Widget configuration not found',
+          });
+          return true;
+        }
+        const nextSecret = `nt_sec_${randomBytes(16).toString('hex')}`;
+        config.widgetSecretKey = nextSecret;
+        writeJson(response, 200, {
+          success: true,
+          data: {
+            tenantId: config.tenantId,
+            tenantCode: config.tenantCode,
+            widgetApiKey: config.widgetApiKey ?? widgetApiKey,
+            widgetSecretKey: nextSecret,
+          },
+        });
+        return true;
+      }
+
       if (request.method === 'POST' && pathName === '/api/v1/auth/customer/widget/sso') {
         state.widgetSsoCalls += 1;
         const widgetKeyHeader = request.headers['x-widget-key'];
         const body = await readJsonBody(request);
-        if (widgetKeyHeader !== widgetApiKey || typeof body.originDomain !== 'string') {
+        state.widgetSsoPayloads.push(body);
+
+        const matchedConfig = [...state.widgetConfigs.values()].find(
+          (config) => config.widgetApiKey && config.widgetApiKey === widgetKeyHeader
+        );
+        if (!matchedConfig || body.widgetApiKey !== matchedConfig.widgetApiKey) {
           writeJson(response, 401, {
             success: false,
             errorCode: 'AUTH_019',
@@ -361,6 +703,65 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
           });
           return true;
         }
+
+        const originDomain = typeof body.originDomain === 'string' ? body.originDomain : '';
+        if (!matchedConfig.domains.some((domain) => domain.normalizedOrigin === originDomain)) {
+          writeJson(response, 403, {
+            success: false,
+            errorCode: 'AUTH_020',
+            message: 'Untrusted widget origin',
+          });
+          return true;
+        }
+
+        const timestampRaw =
+          typeof body.timestamp === 'number'
+            ? body.timestamp
+            : typeof body.timestamp === 'string'
+              ? Number(body.timestamp)
+              : NaN;
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (!Number.isFinite(timestampRaw) || Math.abs(nowSec - timestampRaw) > 300) {
+          writeJson(response, 401, {
+            success: false,
+            errorCode: 'AUTH_022',
+            message: 'Widget signature timestamp expired',
+          });
+          return true;
+        }
+
+        if (
+          !matchedConfig.widgetSecretKey ||
+          !verifyWidgetHmacSignature(body, matchedConfig.widgetSecretKey)
+        ) {
+          writeJson(response, 401, {
+            success: false,
+            errorCode: 'AUTH_021',
+            message: 'Invalid widget signature',
+          });
+          return true;
+        }
+
+        const nonce = typeof body.nonce === 'string' ? body.nonce.trim() : '';
+        if (!nonce) {
+          writeJson(response, 400, {
+            success: false,
+            errorCode: 'SYS_002',
+            message: 'Missing widget nonce',
+          });
+          return true;
+        }
+
+        const replayKey = `${matchedConfig.tenantCode}:${nonce}`;
+        if (state.usedWidgetNonces.has(replayKey)) {
+          writeJson(response, 409, {
+            success: false,
+            errorCode: 'AUTH_024',
+            message: 'Widget nonce already used',
+          });
+          return true;
+        }
+        state.usedWidgetNonces.add(replayKey);
 
         writeJson(response, 200, {
           success: true,
@@ -375,7 +776,7 @@ export function createMockPublicRoutes(widgetApiKey: string): MockRouteHandler[]
             fullName: typeof body.fullName === 'string' ? body.fullName : 'Nguyễn Văn Khách',
             roles: ['END_USER'],
             primaryRole: 'END_USER',
-            tenantCode: 'pk-alpha',
+            tenantCode: matchedConfig.tenantCode,
           },
         });
         return true;

@@ -113,6 +113,28 @@ export function createWidgetHandshakeId(): string {
 }
 
 /**
+ * Normalizes an origin only when its exact normalized value is present in
+ * `allowedOrigins`, accepting explicitly registered `http://localhost[:port]`
+ * and `http://127.0.0.1[:port]` origins in production builds.
+ */
+export function resolveAllowedWidgetOrigin(
+  rawOrigin: string,
+  allowedOrigins: readonly string[]
+): string | null {
+  const standard = normalizeWidgetOrigin(rawOrigin);
+  if (standard) {
+    return allowedOrigins.includes(standard) ? standard : null;
+  }
+
+  const localhost = normalizeWidgetOrigin(rawOrigin, { allowLocalhostHttp: true });
+  if (localhost && allowedOrigins.includes(localhost)) {
+    return localhost;
+  }
+
+  return null;
+}
+
+/**
  * Resolves exact `postMessage` target origin(s) for `NEXTTURN_WIDGET_READY`
  * from `document.referrer` and Tenant `allowedOrigins` (never `"*"`).
  */
@@ -129,7 +151,9 @@ export function resolveReadyTargetOrigins(
   if (trimmedReferrer) {
     let refOrigin: string | null = null;
     try {
-      refOrigin = normalizeWidgetOrigin(new URL(trimmedReferrer).origin);
+      refOrigin = normalizeWidgetOrigin(new URL(trimmedReferrer).origin, {
+        allowLocalhostHttp: true,
+      });
     } catch {
       refOrigin = null;
     }
@@ -170,8 +194,12 @@ export function parseWidgetLogoutMessage(rawData: unknown): WidgetLogoutMessage 
 /**
  * Posts a `nextturn.widget.v1` event to an explicit validated origin (never `"*"`).
  */
-export function postWidgetHostMessage(targetOrigin: string, message: WidgetOutboundMessage): void {
-  const normalizedTarget = normalizeWidgetOrigin(targetOrigin);
+export function postWidgetHostMessage(
+  targetOrigin: string,
+  message: WidgetOutboundMessage,
+  allowedOrigins: readonly string[]
+): void {
+  const normalizedTarget = resolveAllowedWidgetOrigin(targetOrigin, allowedOrigins);
   if (!normalizedTarget || typeof window === 'undefined' || !window.parent) {
     return;
   }

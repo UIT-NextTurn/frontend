@@ -8,6 +8,7 @@ import { customerLogoutRequestSchema } from '@/features/customer-auth/customer-o
 import {
   BOOKING_CONTACT_COOKIE_NAME,
   clearBookingContactAssertion,
+  isCrossSiteBookingContactRequest,
 } from '@/lib/auth/booking-contact-assertion';
 import {
   clearAllCustomerSessionCookies,
@@ -56,7 +57,7 @@ async function revokeBackendCustomerSessionBestEffort(
  * (`{ clearAll: true }` or empty body) without touching Tenant Staff OIDC cookies.
  */
 export async function POST(request: Request) {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }
@@ -106,7 +107,8 @@ export async function POST(request: Request) {
       }
     );
 
-    clearBookingContactAssertion(response, tenantCode);
+    const crossSiteBookingContact = isCrossSiteBookingContactRequest(request);
+    clearBookingContactAssertion(response, tenantCode, { crossSite: crossSiteBookingContact });
     clearLookupAttestation(response, tenantCode);
 
     try {
@@ -166,8 +168,9 @@ export async function POST(request: Request) {
     }
   );
   clearAllCustomerSessionCookies(response, { tenantCodes: knownTenantCodes });
+  const crossSiteBookingContact = isCrossSiteBookingContactRequest(request);
   for (const code of knownTenantCodes) {
-    clearBookingContactAssertion(response, code);
+    clearBookingContactAssertion(response, code, { crossSite: crossSiteBookingContact });
     clearLookupAttestation(response, code);
   }
   return response;

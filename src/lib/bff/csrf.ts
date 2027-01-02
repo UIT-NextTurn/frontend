@@ -11,13 +11,28 @@ export type CsrfFailureReason =
 export type CsrfValidationResult =
   { ok: true; origin: string } | { ok: false; reason: CsrfFailureReason };
 
+export interface CsrfValidationOptions {
+  /**
+   * Permits `Sec-Fetch-Site: same-site` or `cross-site` when `Origin` still
+   * strictly matches `resolveRequestOrigin(request)`. Use strictly on Customer
+   * and Widget BFF routes reachable from third-party Business `<iframe>` embeds.
+   */
+  allowEmbeddedCrossSiteIframe?: boolean;
+}
+
+const EMBEDDED_IFRAME_SEC_FETCH_SITES = new Set(['same-origin', 'same-site', 'cross-site']);
+
 /**
  * Validates Origin and Sec-Fetch-Site headers against the browser-visible
  * origin resolved for the request. Sec-Fetch-Site is permitted when absent
  * (non-localhost plain HTTP environments omit Fetch Metadata headers) and
- * rejected when present with any value other than `same-origin`.
+ * rejected when present with any value other than `same-origin` unless
+ * `allowEmbeddedCrossSiteIframe` is explicitly enabled.
  */
-export function validateCsrfHeaders(request: Request): CsrfValidationResult {
+export function validateCsrfHeaders(
+  request: Request,
+  options: CsrfValidationOptions = {}
+): CsrfValidationResult {
   const rawOrigin = request.headers.get('origin');
   if (!rawOrigin || !rawOrigin.trim()) {
     return { ok: false, reason: 'missing_origin' };
@@ -41,7 +56,10 @@ export function validateCsrfHeaders(request: Request): CsrfValidationResult {
 
   if (request.headers.has('sec-fetch-site')) {
     const rawSecFetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase() ?? '';
-    if (rawSecFetchSite !== 'same-origin') {
+    const isAllowed = options.allowEmbeddedCrossSiteIframe
+      ? EMBEDDED_IFRAME_SEC_FETCH_SITES.has(rawSecFetchSite)
+      : rawSecFetchSite === 'same-origin';
+    if (!isAllowed) {
       return { ok: false, reason: 'invalid_sec_fetch_site' };
     }
   }
@@ -53,8 +71,11 @@ export function validateCsrfHeaders(request: Request): CsrfValidationResult {
  * Enforces CSRF protection on state-changing BFF Route Handlers, returning a
  * 403 SYS_009 JSON response on mismatch or null when the request passes.
  */
-export function enforceCsrfProtection(request: Request): NextResponse | null {
-  const validation = validateCsrfHeaders(request);
+export function enforceCsrfProtection(
+  request: Request,
+  options: CsrfValidationOptions = {}
+): NextResponse | null {
+  const validation = validateCsrfHeaders(request, options);
   if (validation.ok) {
     return null;
   }

@@ -34,8 +34,16 @@ describe('POST /api/auth/customer/otp/send', () => {
     jest.restoreAllMocks();
   });
 
-  it('rejects mismatched Origin or Sec-Fetch-Site before calling backend', async () => {
-    const fetchSpy = jest.spyOn(global, 'fetch');
+  it('rejects mismatched Origin before calling backend and allows matching Origin with cross-site Sec-Fetch-Site', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { expiresInSeconds: 300, resendCooldownSeconds: 60 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
 
     const badOriginRes = await POST(
       makeSendRequest(
@@ -45,14 +53,23 @@ describe('POST /api/auth/customer/otp/send', () => {
     );
     expect(badOriginRes.status).toBe(403);
 
-    const badFetchSiteRes = await POST(
+    const badCrossSiteRes = await POST(
+      makeSendRequest(
+        { tenantCode: 'pk-alpha', email: 'guest@example.vn' },
+        { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }
+      )
+    );
+    expect(badCrossSiteRes.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const embeddedCrossSiteRes = await POST(
       makeSendRequest(
         { tenantCode: 'pk-alpha', email: 'guest@example.vn' },
         { 'sec-fetch-site': 'cross-site' }
       )
     );
-    expect(badFetchSiteRes.status).toBe(403);
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(embeddedCrossSiteRes.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it('rejects phoneNumber and invalid payloads with 400 SYS_002 (strict Email OTP only)', async () => {

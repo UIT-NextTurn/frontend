@@ -154,6 +154,10 @@ const backendErrorCatalog: Record<string, ErrorCatalogEntry> = {
     defaultStatus: 401,
     message: 'Phiên theo dõi bảng điều khiển đã bị thu hồi. Vui lòng tải lại trang.',
   },
+  AUTH_024: {
+    defaultStatus: 409,
+    message: 'Phiên xác thực tiện ích đã được sử dụng. Vui lòng khởi tạo lại kết nối.',
+  },
   TENANT_001: {
     defaultStatus: 404,
     message: 'Không tìm thấy cơ sở yêu cầu.',
@@ -242,6 +246,19 @@ const backendErrorCatalog: Record<string, ErrorCatalogEntry> = {
   TENANT_021: {
     defaultStatus: 400,
     message: 'Cơ sở hiện không ở trạng thái tạm ngưng nên không thể kích hoạt lại.',
+  },
+  TENANT_022: {
+    defaultStatus: 409,
+    message: 'Tên miền hoặc địa chỉ gốc này đã tồn tại trong danh sách được phép nhúng.',
+  },
+  TENANT_023: {
+    defaultStatus: 400,
+    message:
+      'Địa chỉ gốc (origin) không hợp lệ. Chỉ chấp nhận định dạng https://domain[:port] hoặc http://localhost[:port], không chứa đường dẫn hay ký tự đại diện.',
+  },
+  TENANT_024: {
+    defaultStatus: 404,
+    message: 'Không tìm thấy tên miền được phép nhúng tương ứng với cơ sở này.',
   },
   QUEUE_006: {
     defaultStatus: 409,

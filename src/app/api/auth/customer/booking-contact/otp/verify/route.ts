@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import {
+  isCrossSiteBookingContactRequest,
   prepareBookingContactAssertion,
   setBookingContactAssertionCookie,
   toPublicBookingContactSession,
@@ -32,13 +33,14 @@ export async function POST(request: Request) {
         `${tenantCode}:${email}:${otp}`
       ),
     failClosedLogPrefix: '[booking-contact-otp-verify]',
-    buildSuccessResponse: async ({ tenantCode, email, userId, secretConfig }) => {
+    buildSuccessResponse: async ({ request: req, tenantCode, email, userId, secretConfig }) => {
       const preparedAssertion = await prepareBookingContactAssertion({
         tenantCode,
         userId,
         verifiedEmail: email,
         secretConfig,
       });
+      const crossSite = isCrossSiteBookingContactRequest(req);
 
       const response = NextResponse.json(
         {
@@ -46,6 +48,7 @@ export async function POST(request: Request) {
           data: {
             status: 'authenticated',
             session: toPublicBookingContactSession(preparedAssertion.assertion),
+            ...(crossSite ? { bookingContactToken: preparedAssertion.signedValue } : {}),
           },
         },
         {
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
         }
       );
 
-      setBookingContactAssertionCookie(response, preparedAssertion);
+      setBookingContactAssertionCookie(response, preparedAssertion, { crossSite });
 
       return response;
     },

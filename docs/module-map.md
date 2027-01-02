@@ -161,10 +161,9 @@ All browser-originated backend requests terminate in Next.js Route Handlers so `
 - `src/lib/bff/auth-token-proxy.ts`: Shared upstream token/refresh exchange proxy used by `/api/auth/token` and `/api/auth/refresh`.
 - `src/lib/utils.ts`: Tailwind class merge utility (`cn`).
 - `src/lib/format/vnd.ts`: Vietnamese Dong formatter (`150.000 đ`, `Miễn phí`) shared by Customer-facing Service surfaces.
-- `src/lib/widget/widget-config.ts`: Server-only `WIDGET_TENANTS_CONFIG` parser and public projection (`getWidgetTenantPublicConfig`, exposing `hasSecret` only).
+- `src/lib/widget/widget-config.ts`: Server-only DB-backed `GET /api/v1/public/tenants/{tenantCode}/widget-config` loader with short TTL cache, cache invalidation helper, and optional offline `WIDGET_TENANTS_CONFIG` fallback (`getWidgetTenantPublicConfig`, exposing `hasSecret` only).
 - `src/lib/widget/widget-origin.ts`: Strict origin normalizer, allowlist matcher, and `frame-ancestors` CSP header formatter.
-- `src/lib/widget/widget-signature.ts`: 8-field Business HMAC-SHA256 verification (`300 s` skew window) and 6-field backend bridge payload builder.
-- `src/lib/widget/widget-nonce-store.ts`: Bounded in-memory `(tenantCode, nonce)` single-use replay store with a `360 s` TTL.
+- `src/lib/widget/widget-signature.ts`: 8-field Business Widget SSO payload validator (`300 s` skew window) forwarding the Business-signed payload verbatim to backend HMAC and Valkey nonce replay verification.
 - `src/lib/widget/widget-session.ts`: Domain-separated `nt_widget_session` (`SameSite=None; Secure; Partitioned; Path=/`, `1800 s` TTL) and `X-NextTurn-Widget-Session` signer, verifier, revocation store, and cross-Tenant-isolated server resolver (`resolveServerWidgetSessionForTenant`).
 - `src/lib/widget/widget-setup.ts`: Server-only loader building non-secret Widget setup metadata and `<iframe>` snippets for `/<tenantSlug>/tenant/widget`.
 - `src/components/ui/`: Reusable accessible UI primitives (`alert.tsx`, `button.tsx`, `card.tsx`).

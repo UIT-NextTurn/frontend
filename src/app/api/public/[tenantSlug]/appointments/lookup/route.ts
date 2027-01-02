@@ -32,7 +32,7 @@ export interface AppointmentLookupRouteContext {
  * reveal the QR without a second verification.
  */
 export async function POST(request: Request, { params }: AppointmentLookupRouteContext) {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }

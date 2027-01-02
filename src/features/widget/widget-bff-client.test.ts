@@ -1,7 +1,9 @@
 import {
   clearWidgetClosureToken,
+  getWidgetBookingContactToken,
   getWidgetClosureToken,
   getWidgetLookupAttestation,
+  setWidgetBookingContactToken,
   setWidgetClosureToken,
   setWidgetLookupAttestation,
 } from './widget-session-closure';
@@ -113,8 +115,10 @@ describe('widget-bff-client', () => {
   it('stores and clears lookup attestation tokens strictly in module-private closure and supports buildWidgetBffHeaders with appointmentCode', () => {
     setWidgetClosureToken('pk-alpha', 'v1.memory.token');
     setWidgetLookupAttestation('pk-alpha', 'APT-20261220-0001', 'v1.attest.token');
+    setWidgetBookingContactToken('pk-alpha', 'v1.booking.contact');
 
     expect(getWidgetLookupAttestation('pk-alpha', 'APT-20261220-0001')).toBe('v1.attest.token');
+    expect(getWidgetBookingContactToken('pk-alpha')).toBe('v1.booking.contact');
 
     const headers = buildWidgetBffHeaders(
       'pk-alpha',
@@ -123,9 +127,11 @@ describe('widget-bff-client', () => {
     );
     expect(headers.get('X-NextTurn-Widget-Session')).toBe('v1.memory.token');
     expect(headers.get('X-NextTurn-Lookup-Attestation')).toBe('v1.attest.token');
+    expect(headers.get('X-NextTurn-Booking-Contact')).toBe('v1.booking.contact');
 
     clearWidgetClosureToken('pk-alpha');
     expect(getWidgetLookupAttestation('pk-alpha', 'APT-20261220-0001')).toBeNull();
+    expect(getWidgetBookingContactToken('pk-alpha')).toBeNull();
   });
 
   it('probes GET /api/widget/[tenantSlug]/session?originDomain=... without token header and clears closure token only on 200 cookieActive', async () => {

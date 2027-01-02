@@ -3,6 +3,7 @@
 import { CUSTOMER_COOKIE_NAMES } from '@/lib/auth/customer-session';
 import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
 import { parseCustomerSessionSecret } from '@/lib/env';
+import { resetWidgetConfigCache } from '@/lib/widget/widget-config';
 import {
   isWidgetSessionRevoked,
   resetWidgetRevokedSessionStore,
@@ -43,25 +44,42 @@ describe('POST /api/widget/[tenantSlug]/logout', () => {
   beforeEach(() => {
     process.env = {
       ...originalEnv,
+      NEXTTURN_BACKEND_URL: 'https://backend.internal:8080',
       CUSTOMER_SESSION_SECRET: SECRET_V1,
-      WIDGET_TENANTS_CONFIG: JSON.stringify({
-        'pk-alpha': {
-          widgetApiKey: 'nt_pub_alpha',
-          widgetSecretKey: 'nt_sec_alpha_secret',
-          allowedOrigins: ['https://portal.business.vn'],
-        },
-      }),
     };
+    delete process.env.WIDGET_TENANTS_CONFIG;
     mockCookieGet.mockReset();
+    resetWidgetConfigCache();
     resetWidgetRevokedSessionStore();
     resetDefaultRateLimitStore();
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/public/tenants/pk-alpha/widget-config')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              tenantCode: 'pk-alpha',
+              configured: true,
+              widgetApiKey: 'nt_pub_alpha',
+              hasSecret: true,
+              allowedOrigins: ['https://portal.business.vn'],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ success: false }), { status: 404 });
+    });
   });
 
   afterEach(() => {
     process.env = originalEnv;
     mockCookieGet.mockReset();
+    resetWidgetConfigCache();
     resetWidgetRevokedSessionStore();
     resetDefaultRateLimitStore();
+    jest.restoreAllMocks();
   });
 
   it('rejects CSRF violations before revoking or clearing cookies', async () => {
@@ -72,11 +90,23 @@ describe('POST /api/widget/[tenantSlug]/logout', () => {
     expect(badOrigin.status).toBe(403);
     expect(await badOrigin.json()).toMatchObject({ errorCode: 'SYS_009' });
 
-    const crossSite = await POST(
-      makeLogoutRequest('pk-alpha', { 'sec-fetch-site': 'cross-site' }),
+    const crossSiteBadOrigin = await POST(
+      makeLogoutRequest('pk-alpha', {
+        origin: 'https://evil.example',
+        'sec-fetch-site': 'cross-site',
+      }),
       { params: Promise.resolve({ tenantSlug: 'pk-alpha' }) }
     );
-    expect(crossSite.status).toBe(403);
+    expect(crossSiteBadOrigin.status).toBe(403);
+    expect(await crossSiteBadOrigin.json()).toMatchObject({ errorCode: 'SYS_009' });
+  });
+
+  it('allows Sec-Fetch-Site: cross-site when Origin strictly matches the request origin', async () => {
+    const response = await POST(makeLogoutRequest('pk-alpha', { 'sec-fetch-site': 'cross-site' }), {
+      params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
+    });
+
+    expect(response.status).toBe(200);
   });
 
   it('revokes nt_widget_session cookie sessionId until expiresAt and expires nt_widget_session with Max-Age=0 without touching customer/staff cookies', async () => {

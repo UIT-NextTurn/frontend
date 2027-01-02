@@ -24,7 +24,7 @@ export interface WidgetLogoutRouteContext {
  * Customer OTP or Tenant Staff cookies.
  */
 export async function POST(request: Request, context: WidgetLogoutRouteContext) {
-  const csrfFailure = enforceCsrfProtection(request);
+  const csrfFailure = enforceCsrfProtection(request, { allowEmbeddedCrossSiteIframe: true });
   if (csrfFailure) {
     return csrfFailure;
   }

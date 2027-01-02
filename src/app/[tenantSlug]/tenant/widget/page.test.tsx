@@ -1,8 +1,15 @@
 import { render, screen } from '@testing-library/react';
 
 import { readProjectSource } from '@test-support/read-project-source';
+import { getWidgetTenantPublicConfig } from '@/lib/widget/widget-config';
 
 import TenantWidgetSetupPage from './page';
+
+jest.mock('@/lib/widget/widget-config', () => ({
+  getWidgetTenantPublicConfig: jest.fn(),
+}));
+
+const mockedGetWidgetPublicConfig = jest.mocked(getWidgetTenantPublicConfig);
 
 const mockRedirect = jest.fn((target: string) => {
   throw new Error(`NEXT_REDIRECT:${target}`);
@@ -47,16 +54,24 @@ function stubSessionCookie(session: {
 }
 
 describe('/[tenantSlug]/tenant/widget', () => {
-  const originalConfig = process.env.WIDGET_TENANTS_CONFIG;
   const secretValue = 'nt_sec_must_never_leak_987654321';
 
   beforeEach(() => {
-    process.env.WIDGET_TENANTS_CONFIG = JSON.stringify({
-      'pk-alpha': {
-        widgetApiKey: 'nt_pub_alpha_001',
-        widgetSecretKey: secretValue,
-        allowedOrigins: ['https://portal.business.vn'],
-      },
+    mockedGetWidgetPublicConfig.mockImplementation(async (tenantSlug: string) => {
+      if (tenantSlug === 'pk-alpha') {
+        return {
+          configured: true,
+          widgetApiKey: 'nt_pub_alpha_001',
+          allowedOrigins: ['https://portal.business.vn'],
+          hasSecret: true,
+        };
+      }
+      return {
+        configured: false,
+        widgetApiKey: null,
+        allowedOrigins: [],
+        hasSecret: false,
+      };
     });
     mockHeaders.mockResolvedValue(
       new Headers({
@@ -67,11 +82,7 @@ describe('/[tenantSlug]/tenant/widget', () => {
   });
 
   afterEach(() => {
-    if (originalConfig === undefined) {
-      delete process.env.WIDGET_TENANTS_CONFIG;
-    } else {
-      process.env.WIDGET_TENANTS_CONFIG = originalConfig;
-    }
+    mockedGetWidgetPublicConfig.mockReset();
     mockCookieGet.mockReset();
     mockHeaders.mockReset();
     mockRedirect.mockClear();

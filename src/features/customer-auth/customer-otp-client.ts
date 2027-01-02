@@ -10,7 +10,10 @@ import {
   customerSessionPublicSchema,
 } from '@/features/customer-auth/customer-otp.schema';
 import { probeWidgetSessionCookie, widgetFetch } from '@/features/widget/widget-bff-client';
-import { setWidgetClosureToken } from '@/features/widget/widget-session-closure';
+import {
+  setWidgetBookingContactToken,
+  setWidgetClosureToken,
+} from '@/features/widget/widget-session-closure';
 
 export interface EmailOtpSendPayload {
   tenantCode: string;
@@ -99,6 +102,7 @@ const verifySuccessSchema = z.object({
     status: z.literal('authenticated'),
     session: customerSessionPublicSchema,
     ephemeralToken: z.string().min(1).optional(),
+    bookingContactToken: z.string().min(1).optional(),
   }),
 });
 
@@ -338,6 +342,10 @@ export async function verifyEmailOtpRequest(
   if (options.handleWidgetClosureToken && parsed.data.data.ephemeralToken) {
     setWidgetClosureToken(payload.tenantCode, parsed.data.data.ephemeralToken);
     await probeWidgetSessionCookie(payload.tenantCode, options.widgetHostOrigin);
+  }
+
+  if (!options.handleWidgetClosureToken && parsed.data.data.bookingContactToken) {
+    setWidgetBookingContactToken(payload.tenantCode, parsed.data.data.bookingContactToken);
   }
 
   return parsed.data.data.session;

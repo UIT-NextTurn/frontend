@@ -3,7 +3,7 @@ import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
-import { normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
+import { isWidgetOriginAllowed, normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
 
 const WIDGET_TIMESTAMP_SKEW_SECONDS = 300;
 const MAX_EPOCH_SECONDS = 100_000_000_000;
@@ -103,13 +103,10 @@ const widgetSsoPayloadSchema = z
 
 export type VerifiedWidgetSsoPayload = Omit<z.infer<typeof widgetSsoPayloadSchema>, 'signature'>;
 
-export type WidgetBridgeFields = Omit<VerifiedWidgetSsoPayload, 'originDomain' | 'nonce'>;
-
 export interface VerifyWidgetSsoInput {
   hostOrigin: unknown;
   payload: unknown;
   expectedWidgetApiKey: string;
-  widgetSecretKey: string;
   allowedOrigins: readonly string[];
   nowSec?: number;
 }
@@ -125,7 +122,7 @@ export type VerifyWidgetSsoResult =
   | {
       ok: true;
       normalized: VerifiedWidgetSsoPayload;
-      bridgeSignature: string;
+      signature: string;
     }
   | {
       ok: false;
@@ -160,32 +157,25 @@ export function buildWidgetBusinessCanonicalString(payload: VerifiedWidgetSsoPay
   ].join('|');
 }
 
-/**
- * Builds the 6-field backend bridge canonical HMAC string:
- * `widgetApiKey|externalMemberId|email|phoneNumber|fullName|timestamp`
- */
-export function buildWidgetBridgeCanonicalString(fields: WidgetBridgeFields): string {
-  return [
-    fields.widgetApiKey,
-    fields.externalMemberId,
-    fields.email,
-    fields.phoneNumber,
-    fields.fullName,
-    String(fields.timestamp),
-  ].join('|');
+function isValidSignatureFormat(signature: string): boolean {
+  return HEX_SHA256_PATTERN.test(signature) || BASE64_SHA256_PATTERN.test(signature);
 }
 
-/**
- * Signs the 6-field backend bridge payload using HMAC-SHA256 hex digest.
- */
-export function signWidgetBridgePayload(
-  fields: WidgetBridgeFields,
-  widgetSecretKey: string
-): string {
-  const canonical = buildWidgetBridgeCanonicalString(fields);
-  return createHmac('sha256', Buffer.from(widgetSecretKey, 'utf8'))
-    .update(canonical, 'utf8')
-    .digest('hex');
+function normalizeAllowedWidgetOrigin(
+  rawOrigin: string,
+  allowedOrigins: readonly string[]
+): string | null {
+  const standard = normalizeWidgetOrigin(rawOrigin);
+  if (standard) {
+    return isWidgetOriginAllowed(standard, allowedOrigins) ? standard : null;
+  }
+
+  const localhost = normalizeWidgetOrigin(rawOrigin, { allowLocalhostHttp: true });
+  if (localhost && allowedOrigins.includes(localhost)) {
+    return localhost;
+  }
+
+  return null;
 }
 
 /**
@@ -227,9 +217,10 @@ export function verifyWidgetHmacSignature(
 }
 
 /**
- * Validates and normalizes a Widget SSO payload, checks host/origin trust and
- * `+-300s` timestamp skew, verifies the 8-field Business HMAC in constant time,
- * and produces the re-signed 6-field backend bridge signature.
+ * Validates and normalizes an 8-field Widget SSO payload, checks `widgetApiKey`,
+ * `hostOrigin === payload.originDomain` against `allowedOrigins` (including explicitly
+ * registered `http://localhost[:port]` origins), `+-300s` timestamp skew, and signature
+ * format without requiring `widgetSecretKey` or re-signing in the BFF.
  */
 export function verifyWidgetSsoRequestPayload(input: VerifyWidgetSsoInput): VerifyWidgetSsoResult {
   const parsedHostOrigin = hostOriginSchema.safeParse(input.hostOrigin);
@@ -265,14 +256,19 @@ export function verifyWidgetSsoRequestPayload(input: VerifyWidgetSsoInput): Veri
     };
   }
 
-  const normalizedHostOrigin = normalizeWidgetOrigin(parsedHostOrigin.data);
-  const normalizedPayloadOrigin = normalizeWidgetOrigin(rawOriginDomain);
+  const normalizedHostOrigin = normalizeAllowedWidgetOrigin(
+    parsedHostOrigin.data,
+    input.allowedOrigins
+  );
+  const normalizedPayloadOrigin = normalizeAllowedWidgetOrigin(
+    rawOriginDomain,
+    input.allowedOrigins
+  );
 
   if (
     !normalizedHostOrigin ||
     !normalizedPayloadOrigin ||
-    normalizedHostOrigin !== normalizedPayloadOrigin ||
-    !input.allowedOrigins.includes(normalizedHostOrigin)
+    normalizedHostOrigin !== normalizedPayloadOrigin
   ) {
     return {
       ok: false,
@@ -293,6 +289,16 @@ export function verifyWidgetSsoRequestPayload(input: VerifyWidgetSsoInput): Veri
     };
   }
 
+  if (!isValidSignatureFormat(signature)) {
+    return {
+      ok: false,
+      status: 401,
+      errorCode: 'WIDGET_SIGNATURE_INVALID',
+      message:
+        'Chữ ký bảo mật không hợp lệ hoặc dữ liệu đã bị sửa đổi. Vui lòng xác thực bằng mã OTP.',
+    };
+  }
+
   const normalized: VerifiedWidgetSsoPayload = {
     widgetApiKey,
     externalMemberId,
@@ -304,20 +310,9 @@ export function verifyWidgetSsoRequestPayload(input: VerifyWidgetSsoInput): Veri
     nonce,
   };
 
-  const canonical8 = buildWidgetBusinessCanonicalString(normalized);
-  if (!verifyWidgetHmacSignature(canonical8, input.widgetSecretKey, signature)) {
-    return {
-      ok: false,
-      status: 401,
-      errorCode: 'WIDGET_SIGNATURE_INVALID',
-      message:
-        'Chữ ký bảo mật không hợp lệ hoặc dữ liệu đã bị sửa đổi. Vui lòng xác thực bằng mã OTP.',
-    };
-  }
-
   return {
     ok: true,
     normalized,
-    bridgeSignature: signWidgetBridgePayload(normalized, input.widgetSecretKey),
+    signature,
   };
 }

@@ -409,7 +409,7 @@ test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion
     expect(pageErrors).toEqual([]);
   });
 
-  test('enters TRK-03 Email OTP booking flow inside the iframe when clicking Xác thực bằng email on timeout', async ({
+  test('browses Services and enters TRK-03 Email OTP booking flow inside a plain iframe without waiting for host SSO timeout', async ({
     context,
     page,
   }) => {
@@ -425,8 +425,14 @@ test.describe('Widget In-Iframe Booking Flow, Cookie-Safe Ledger, and Completion
     const widgetFrame = page.frameLocator('#nextturn-widget');
 
     await expect(
-      widgetFrame.getByText('Không thể kết nối phiên tài khoản từ trang chủ.')
-    ).toBeVisible({ timeout: 15_000 });
+      widgetFrame.getByRole('heading', { level: 1, name: 'Chọn dịch vụ đặt hẹn' })
+    ).toBeVisible({ timeout: 10_000 });
+    await expect(
+      widgetFrame.getByRole('button', { name: 'Đặt lịch hẹn cho Khám tổng quát' })
+    ).toBeVisible();
+    await expect(
+      widgetFrame.getByRole('heading', { name: 'Không thể kết nối phiên tài khoản', exact: true })
+    ).toHaveCount(0);
 
     await widgetFrame.getByRole('button', { name: 'Xác thực bằng email' }).click();
     await widgetFrame.getByLabel('Email nhận mã').fill('otp.fallback@example.vn');

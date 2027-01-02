@@ -2,6 +2,8 @@
 
 import { NextRequest } from 'next/server';
 
+import { resetWidgetConfigCache } from '@/lib/widget/widget-config';
+
 import { proxy } from './proxy';
 
 describe('src/proxy.ts', () => {
@@ -10,22 +12,54 @@ describe('src/proxy.ts', () => {
   beforeEach(() => {
     process.env = {
       ...originalEnv,
-      WIDGET_TENANTS_CONFIG: JSON.stringify({
-        'pk-alpha': {
-          widgetApiKey: 'nt_pub_alpha',
-          widgetSecretKey: 'nt_sec_alpha_secret_123456',
-          allowedOrigins: ['https://portal.business.vn', 'https://app.business.vn:8443'],
-        },
-      }),
+      NEXTTURN_BACKEND_URL: 'https://backend.internal:8080',
     };
+    delete process.env.WIDGET_TENANTS_CONFIG;
+    resetWidgetConfigCache();
   });
 
   afterEach(() => {
     process.env = originalEnv;
+    resetWidgetConfigCache();
     jest.restoreAllMocks();
   });
 
-  it('sets Content-Security-Policy frame-ancestors on /<tenantSlug>/widget for configured Tenants', async () => {
+  function mockWidgetConfigFetch(
+    originsByTenant: Readonly<Record<string, string[]>> = {
+      'pk-alpha': ['https://portal.business.vn', 'https://app.business.vn:8443'],
+    }
+  ) {
+    return jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      const match = /\/api\/v1\/public\/tenants\/([^/]+)\/widget-config$/.exec(url);
+      if (!match?.[1]) {
+        return new Response('unexpected', { status: 500 });
+      }
+      const tenantCode = decodeURIComponent(match[1]);
+      if (!Object.hasOwn(originsByTenant, tenantCode)) {
+        return new Response(JSON.stringify({ success: false }), {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            tenantCode,
+            configured: true,
+            widgetApiKey: `nt_pub_${tenantCode}`,
+            hasSecret: true,
+            allowedOrigins: originsByTenant[tenantCode],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    });
+  }
+
+  it('sets Content-Security-Policy frame-ancestors on /<tenantSlug>/widget from DB-backed widget-config without WIDGET_TENANTS_CONFIG', async () => {
+    const fetchSpy = mockWidgetConfigFetch();
     const request = new NextRequest('https://nextturn.example/pk-alpha/widget', {
       headers: {
         referer: 'https://portal.business.vn/booking',
@@ -38,9 +72,24 @@ describe('src/proxy.ts', () => {
     expect(response.headers.get('Content-Security-Policy')).toBe(
       "frame-ancestors 'self' https://portal.business.vn https://app.business.vn:8443"
     );
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://backend.internal:8080/api/v1/public/tenants/pk-alpha/widget-config',
+      expect.objectContaining({ method: 'GET', cache: 'no-store' })
+    );
+
+    // Second request within TTL hits cache
+    const second = await proxy(
+      new NextRequest('https://nextturn.example/pk-alpha/widget', {
+        headers: { referer: 'https://portal.business.vn/booking' },
+      })
+    );
+    expect(second.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it('sets restrictive frame-ancestors self when Tenant is unconfigured and allows direct loads without Referer', async () => {
+    mockWidgetConfigFetch();
     const request = new NextRequest('https://nextturn.example/pk-unconfigured/widget');
 
     const response = await proxy(request);
@@ -50,6 +99,7 @@ describe('src/proxy.ts', () => {
   });
 
   it('rejects untrusted host origins on /<tenantSlug>/widget with 403 WIDGET_ORIGIN_UNTRUSTED', async () => {
+    mockWidgetConfigFetch();
     const untrustedRefererReq = new NextRequest('https://nextturn.example/pk-alpha/widget', {
       headers: {
         referer: 'https://evil.example/frame.html',
@@ -87,6 +137,7 @@ describe('src/proxy.ts', () => {
   });
 
   it('honors x-forwarded-host/proto for same-origin loads and passes non-widget routes through', async () => {
+    mockWidgetConfigFetch();
     const forwardedReq = new NextRequest('http://127.0.0.1:3000/pk-alpha/widget', {
       headers: {
         'x-forwarded-host': 'nextturn.example',
@@ -109,6 +160,7 @@ describe('src/proxy.ts', () => {
   });
 
   it('allows same-origin HTTPS widget loads with Host and X-Forwarded-Proto when X-Forwarded-Host is omitted and still rejects untrusted origins', async () => {
+    mockWidgetConfigFetch();
     const sameOriginReq = new NextRequest('http://127.0.0.1:3000/pk-alpha/widget', {
       headers: {
         host: 'app.example.com',
@@ -141,6 +193,7 @@ describe('src/proxy.ts', () => {
   });
 
   it('emits frame-ancestors CSP on /<tenantSlug>/appointments/[appointmentCode] and allows normal top-level web loads while blocking untrusted iframe embedding', async () => {
+    mockWidgetConfigFetch();
     const inIframeReq = new NextRequest(
       'https://nextturn.example/pk-alpha/appointments/APT-20261220-0001?presentation=widget',
       {
@@ -185,6 +238,37 @@ describe('src/proxy.ts', () => {
     expect(webEmailLinkRes.headers.get('Content-Security-Policy')).toBe(
       "frame-ancestors 'self' https://portal.business.vn https://app.business.vn:8443"
     );
+  });
+
+  it('permits explicitly registered http://localhost[:port] origins in NODE_ENV=production', async () => {
+    const env = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    try {
+      mockWidgetConfigFetch({
+        'pk-local': ['http://localhost:4000'],
+      });
+      const allowedReq = new NextRequest('https://nextturn.example/pk-local/widget', {
+        headers: {
+          referer: 'http://localhost:4000/embed',
+        },
+      });
+      const allowedRes = await proxy(allowedReq);
+      expect(allowedRes.status).toBe(200);
+      expect(allowedRes.headers.get('Content-Security-Policy')).toBe(
+        "frame-ancestors 'self' http://localhost:4000"
+      );
+
+      const deniedReq = new NextRequest('https://nextturn.example/pk-local/widget', {
+        headers: {
+          referer: 'http://localhost:9999/embed',
+        },
+      });
+      const deniedRes = await proxy(deniedReq);
+      expect(deniedRes.status).toBe(403);
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+    }
   });
 
   describe('protected portal session refresh', () => {
