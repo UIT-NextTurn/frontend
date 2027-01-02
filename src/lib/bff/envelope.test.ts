@@ -188,6 +188,23 @@ describe('mapBackendErrorEnvelope', () => {
     expectPlainVietnamese(mapped.message);
   });
 
+  it('maps 409 AUTH_024 nonce replay to a 409 plain Vietnamese message without leaking AUTH_024', () => {
+    const mapped = mapBackendErrorEnvelope({
+      upstreamStatus: 409,
+      payload: {
+        success: false,
+        errorCode: 'AUTH_024',
+        message: 'Nonce replay detected',
+      },
+    });
+
+    expect(mapped.recognized).toBe(true);
+    expect(mapped.status).toBe(409);
+    expect(mapped.errorCode).toBe('AUTH_024');
+    expect(mapped.message).toContain('đã được sử dụng');
+    expectPlainVietnamese(mapped.message);
+  });
+
   it('maps AUTH_* responses without naming Keycloak or the internal code', () => {
     const mapped = mapBackendErrorEnvelope({
       upstreamStatus: 503,
@@ -258,7 +275,7 @@ describe('mapBackendErrorEnvelope', () => {
       'SYS_008',
       'SYS_009',
       'SYS_011',
-      ...Array.from({ length: 23 }, (unused, index) => {
+      ...Array.from({ length: 24 }, (unused, index) => {
         void unused;
         return `AUTH_${String(index + 1).padStart(3, '0')}`;
       }),

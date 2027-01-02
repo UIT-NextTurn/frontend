@@ -154,6 +154,10 @@ const backendErrorCatalog: Record<string, ErrorCatalogEntry> = {
     defaultStatus: 401,
     message: 'Phiên theo dõi bảng điều khiển đã bị thu hồi. Vui lòng tải lại trang.',
   },
+  AUTH_024: {
+    defaultStatus: 409,
+    message: 'Phiên xác thực tiện ích đã được sử dụng. Vui lòng khởi tạo lại kết nối.',
+  },
   TENANT_001: {
     defaultStatus: 404,
     message: 'Không tìm thấy cơ sở yêu cầu.',

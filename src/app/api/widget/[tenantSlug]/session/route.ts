@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { tenantCodeSchema } from '@/features/auth/tenant-verify.schema';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { getCustomerSessionSecretConfig } from '@/lib/env';
-import { resolveWidgetTenantConfig } from '@/lib/widget/widget-config';
+import { fetchWidgetTenantPublicConfig } from '@/lib/widget/widget-config';
 import { isWidgetOriginAllowed } from '@/lib/widget/widget-origin';
 import {
   buildWidgetSessionExpiredResponse,
@@ -43,8 +43,8 @@ export async function GET(request: Request, context: WidgetSessionRouteContext) 
     );
   }
 
-  const configResult = resolveWidgetTenantConfig(tenantCode);
-  if (!configResult.ok) {
+  const configResult = await fetchWidgetTenantPublicConfig(tenantCode);
+  if (!configResult.ok || !configResult.config.configured) {
     return buildWidgetSessionExpiredResponse();
   }
 

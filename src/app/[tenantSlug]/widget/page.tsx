@@ -40,7 +40,7 @@ export default async function TenantWidgetPage({ params }: TenantWidgetPageProps
     );
   }
 
-  const publicConfig = getWidgetTenantPublicConfig(tenantSlug);
+  const publicConfig = await getWidgetTenantPublicConfig(tenantSlug);
 
   return (
     <ErrorBoundary mode="widget">

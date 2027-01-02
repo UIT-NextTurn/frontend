@@ -1,9 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 import {
-  buildWidgetBridgeCanonicalString,
   buildWidgetBusinessCanonicalString,
-  signWidgetBridgePayload,
   verifyWidgetHmacSignature,
   verifyWidgetSsoRequestPayload,
 } from './widget-signature';
@@ -45,9 +43,7 @@ describe('widget-signature', () => {
     return { ...base, signature };
   }
 
-  it('verifies a valid 8-field hex or Base64 HMAC and re-signs the 6-field backend bridge payload', () => {
-    const payload = buildSignedPayload({ email: '  Khach.Nguyen@Example.COM  ' });
-    // Re-sign canonical with normalized lowercase email like Business server does
+  it('validates 8-field payload without widgetSecretKey and preserves original hex or Base64 signature', () => {
     const canonical = buildWidgetBusinessCanonicalString({
       widgetApiKey,
       externalMemberId: 'MEM-998877',
@@ -58,49 +54,60 @@ describe('widget-signature', () => {
       originDomain: 'https://portal.business.vn',
       nonce: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
     });
-    const hexSig = createHmac('sha256', widgetSecretKey).update(canonical, 'utf8').digest('hex');
+    const hexSig = createHmac('sha256', widgetSecretKey)
+      .update(canonical, 'utf8')
+      .digest('hex')
+      .toUpperCase();
     const base64Sig = createHmac('sha256', widgetSecretKey)
       .update(canonical, 'utf8')
       .digest('base64');
 
+    const basePayload = buildSignedPayload({ email: '  Khach.Nguyen@Example.COM  ' });
+
     const hexResult = verifyWidgetSsoRequestPayload({
       hostOrigin: 'https://Portal.Business.VN/',
-      payload: { ...payload, signature: hexSig.toUpperCase() },
+      payload: { ...basePayload, signature: hexSig },
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
 
-    expect(hexResult.ok).toBe(true);
-    if (!hexResult.ok) return;
-
-    expect(hexResult.normalized).toEqual({
-      widgetApiKey,
-      externalMemberId: 'MEM-998877',
-      email: 'khach.nguyen@example.com',
-      phoneNumber: '0901234567',
-      fullName: 'Nguyen Van Khach',
-      timestamp: nowSec,
-      originDomain: 'https://portal.business.vn',
-      nonce: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
+    expect(hexResult).toEqual({
+      ok: true,
+      normalized: {
+        widgetApiKey,
+        externalMemberId: 'MEM-998877',
+        email: 'khach.nguyen@example.com',
+        phoneNumber: '0901234567',
+        fullName: 'Nguyen Van Khach',
+        timestamp: nowSec,
+        originDomain: 'https://portal.business.vn',
+        nonce: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
+      },
+      signature: hexSig,
     });
-
-    const expectedBridge = signWidgetBridgePayload(hexResult.normalized, widgetSecretKey);
-    expect(hexResult.bridgeSignature).toBe(expectedBridge);
-    expect(buildWidgetBridgeCanonicalString(hexResult.normalized)).toBe(
-      `${widgetApiKey}|MEM-998877|khach.nguyen@example.com|0901234567|Nguyen Van Khach|${nowSec}`
-    );
 
     const b64Result = verifyWidgetSsoRequestPayload({
       hostOrigin: 'https://portal.business.vn',
-      payload: { ...payload, signature: base64Sig },
+      payload: { ...basePayload, signature: base64Sig },
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
-    expect(b64Result.ok).toBe(true);
+    expect(b64Result).toEqual({
+      ok: true,
+      normalized: {
+        widgetApiKey,
+        externalMemberId: 'MEM-998877',
+        email: 'khach.nguyen@example.com',
+        phoneNumber: '0901234567',
+        fullName: 'Nguyen Van Khach',
+        timestamp: nowSec,
+        originDomain: 'https://portal.business.vn',
+        nonce: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
+      },
+      signature: base64Sig,
+    });
   });
 
   it('rejects delimiter characters (|, \\r, \\n) in any field with 400 WIDGET_VALIDATION_FAILED', () => {
@@ -118,7 +125,6 @@ describe('widget-signature', () => {
           hostOrigin: 'https://portal.business.vn',
           payload,
           expectedWidgetApiKey: widgetApiKey,
-          widgetSecretKey,
           allowedOrigins,
           nowSec,
         });
@@ -137,7 +143,6 @@ describe('widget-signature', () => {
       hostOrigin: 'https://portal.business.vn',
       payload: buildSignedPayload({ email: '', phoneNumber: '' }),
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
@@ -151,7 +156,6 @@ describe('widget-signature', () => {
       hostOrigin: 'https://portal.business.vn',
       payload: buildSignedPayload({ nonce: 'too-short' }),
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
@@ -165,7 +169,6 @@ describe('widget-signature', () => {
       hostOrigin: 'https://portal.business.vn',
       payload: buildSignedPayload({ timestamp: nowSec * 1000 }),
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
@@ -181,7 +184,6 @@ describe('widget-signature', () => {
       hostOrigin: 'https://portal.business.vn',
       payload: buildSignedPayload({ timestamp: nowSec - 300 }),
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
@@ -191,7 +193,6 @@ describe('widget-signature', () => {
       hostOrigin: 'https://portal.business.vn',
       payload: buildSignedPayload({ timestamp: nowSec - 301 }),
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
@@ -205,7 +206,6 @@ describe('widget-signature', () => {
       hostOrigin: 'https://portal.business.vn',
       payload: buildSignedPayload({ timestamp: nowSec + 301 }),
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
@@ -221,7 +221,6 @@ describe('widget-signature', () => {
       hostOrigin: 'https://app.business.vn:8443',
       payload: buildSignedPayload({ originDomain: 'https://portal.business.vn' }),
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
@@ -235,7 +234,6 @@ describe('widget-signature', () => {
       hostOrigin: 'https://evil.example',
       payload: buildSignedPayload({ originDomain: 'https://evil.example' }),
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
@@ -246,15 +244,62 @@ describe('widget-signature', () => {
     });
   });
 
-  it('rejects tampered payloads and wrong keys cleanly', () => {
-    const tampered = buildSignedPayload();
-    tampered.fullName = 'Tampered Name';
+  it('permits explicitly registered http://localhost[:port] origins in NODE_ENV=production', () => {
+    const env = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    try {
+      const localOrigins = ['http://localhost:4000', 'https://portal.business.vn'];
+      const okResult = verifyWidgetSsoRequestPayload({
+        hostOrigin: 'http://LOCALHOST:4000/',
+        payload: buildSignedPayload({ originDomain: 'http://localhost:4000' }),
+        expectedWidgetApiKey: widgetApiKey,
+        allowedOrigins: localOrigins,
+        nowSec,
+      });
+      expect(okResult.ok).toBe(true);
+      if (okResult.ok) {
+        expect(okResult.normalized.originDomain).toBe('http://localhost:4000');
+      }
+
+      const wrongPort = verifyWidgetSsoRequestPayload({
+        hostOrigin: 'http://localhost:9999',
+        payload: buildSignedPayload({ originDomain: 'http://localhost:9999' }),
+        expectedWidgetApiKey: widgetApiKey,
+        allowedOrigins: localOrigins,
+        nowSec,
+      });
+      expect(wrongPort).toMatchObject({
+        ok: false,
+        status: 403,
+        errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
+      });
+
+      const nonLocalHttp = verifyWidgetSsoRequestPayload({
+        hostOrigin: 'http://evil.example',
+        payload: buildSignedPayload({ originDomain: 'http://evil.example' }),
+        expectedWidgetApiKey: widgetApiKey,
+        allowedOrigins: ['http://evil.example'],
+        nowSec,
+      });
+      expect(nonLocalHttp).toMatchObject({
+        ok: false,
+        status: 403,
+        errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
+      });
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+    }
+  });
+
+  it('rejects malformed signature formats and wrong widgetApiKey cleanly', () => {
+    const badFormat = buildSignedPayload();
+    badFormat.signature = 'not-a-valid-hmac';
     expect(
       verifyWidgetSsoRequestPayload({
         hostOrigin: 'https://portal.business.vn',
-        payload: tampered,
+        payload: badFormat,
         expectedWidgetApiKey: widgetApiKey,
-        widgetSecretKey,
         allowedOrigins,
         nowSec,
       })
@@ -268,7 +313,6 @@ describe('widget-signature', () => {
       hostOrigin: 'https://portal.business.vn',
       payload: buildSignedPayload({ widgetApiKey: 'nt_pub_wrong' }),
       expectedWidgetApiKey: widgetApiKey,
-      widgetSecretKey,
       allowedOrigins,
       nowSec,
     });
@@ -287,7 +331,6 @@ describe('widget-signature', () => {
         hostOrigin: '   ',
         payload: buildSignedPayload(),
         expectedWidgetApiKey: widgetApiKey,
-        widgetSecretKey,
         allowedOrigins,
         nowSec,
       })
@@ -303,7 +346,6 @@ describe('widget-signature', () => {
         hostOrigin: 'https://portal.business.vn',
         payload: ['not-an-object'],
         expectedWidgetApiKey: widgetApiKey,
-        widgetSecretKey,
         allowedOrigins,
         nowSec,
       })
@@ -319,7 +361,6 @@ describe('widget-signature', () => {
         hostOrigin: 'https://portal.business.vn',
         payload: buildSignedPayload({ email: 'not-an-email' }),
         expectedWidgetApiKey: widgetApiKey,
-        widgetSecretKey,
         allowedOrigins,
         nowSec,
       })
@@ -335,7 +376,6 @@ describe('widget-signature', () => {
         hostOrigin: 'https://portal.business.vn',
         payload: buildSignedPayload({ timestamp: nowSec + 0.5 }),
         expectedWidgetApiKey: widgetApiKey,
-        widgetSecretKey,
         allowedOrigins,
         nowSec,
       })
@@ -351,7 +391,6 @@ describe('widget-signature', () => {
         hostOrigin: 'https://portal.business.vn',
         payload: buildSignedPayload({ externalMemberId: 'M'.repeat(129) }),
         expectedWidgetApiKey: widgetApiKey,
-        widgetSecretKey,
         allowedOrigins,
         nowSec,
       })
@@ -367,7 +406,6 @@ describe('widget-signature', () => {
         hostOrigin: 'https://portal.business.vn',
         payload: buildSignedPayload({ fullName: 'A'.repeat(151) }),
         expectedWidgetApiKey: widgetApiKey,
-        widgetSecretKey,
         allowedOrigins,
         nowSec,
       })

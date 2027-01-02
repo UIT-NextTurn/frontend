@@ -4,13 +4,10 @@ import { createHmac } from 'node:crypto';
 
 import { CUSTOMER_COOKIE_NAMES } from '@/lib/auth/customer-session';
 import { resetDefaultRateLimitStore } from '@/lib/bff/rate-limit';
-import { resetWidgetNonceStore } from '@/lib/widget/widget-nonce-store';
-import {
-  buildWidgetBridgeCanonicalString,
-  buildWidgetBusinessCanonicalString,
-} from '@/lib/widget/widget-signature';
-import { verifyWidgetSessionToken, WIDGET_SESSION_COOKIE_NAME } from '@/lib/widget/widget-session';
 import { parseCustomerSessionSecret } from '@/lib/env';
+import { resetWidgetConfigCache } from '@/lib/widget/widget-config';
+import { verifyWidgetSessionToken, WIDGET_SESSION_COOKIE_NAME } from '@/lib/widget/widget-session';
+import { buildWidgetBusinessCanonicalString } from '@/lib/widget/widget-signature';
 
 import { POST } from './route';
 
@@ -19,6 +16,60 @@ const WIDGET_API_KEY = 'nt_pub_pk_alpha_123';
 const WIDGET_SECRET_KEY = 'nt_sec_super_secret_widget_key_999';
 const HOST_ORIGIN = 'https://portal.business.vn';
 const DEV_MOCK_OTP_OPT_IN_ENV = 'NEXTTURN_ALLOW_DEV_MOCK_OTP_TOKEN';
+const CONFIG_URL = 'https://backend.internal:8080/api/v1/public/tenants/pk-alpha/widget-config';
+const SSO_URL = 'https://backend.internal:8080/api/v1/auth/customer/widget/sso';
+
+function makeWidgetConfigResponse(
+  overrides: Partial<{
+    tenantCode: string;
+    configured: boolean;
+    widgetApiKey: string | null;
+    hasSecret: boolean;
+    allowedOrigins: string[];
+  }> = {},
+  status = 200
+): Response {
+  if (status !== 200) {
+    return new Response(
+      JSON.stringify({
+        success: false,
+        errorCode: status === 404 ? 'TENANT_001' : status === 403 ? 'TENANT_004' : 'SYS_005',
+      }),
+      { status, headers: { 'content-type': 'application/json' } }
+    );
+  }
+  return new Response(
+    JSON.stringify({
+      success: true,
+      data: {
+        tenantCode: 'pk-alpha',
+        tenantName: 'Phòng khám Alpha',
+        configured: true,
+        widgetApiKey: WIDGET_API_KEY,
+        hasSecret: true,
+        allowedOrigins: [HOST_ORIGIN, 'https://app.business.vn:8443'],
+        ...overrides,
+      },
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } }
+  );
+}
+
+function makeSsoSuccessResponse(
+  data: Record<string, unknown> = {
+    accessToken: 'eyJhbGciOiJSUzI1NiJ9.real.widget.access',
+    refreshToken: 'real-widget-refresh',
+    userId: 'usr-clinic-saigon-mem998877',
+    email: 'khach.nguyen@example.com',
+    fullName: 'Nguyen Van Khach',
+    tenantCode: 'pk-alpha',
+  }
+): Response {
+  return new Response(JSON.stringify({ success: true, data }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}
 
 function makeSsoRequest(
   body: unknown,
@@ -82,20 +133,20 @@ function buildSignedBody(
   };
 }
 
-function mockBackendMockKeycloakTokenOnce(): void {
-  jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-    new Response(
-      JSON.stringify({
-        success: true,
-        data: {
-          accessToken: 'mock-keycloak-widget-token-secret',
-          refreshToken: 'mock-keycloak-widget-refresh',
-          userId: 'usr-123',
-        },
-      }),
-      { status: 200, headers: { 'content-type': 'application/json' } }
-    )
-  );
+function mockFetchWithConfig(
+  ssoHandler: (init: RequestInit | undefined) => Response | Promise<Response>,
+  configResponseFactory: () => Response = () => makeWidgetConfigResponse()
+) {
+  return jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.includes('/widget-config')) {
+      return url === CONFIG_URL ? configResponseFactory() : makeWidgetConfigResponse({}, 404);
+    }
+    if (url === SSO_URL) {
+      return ssoHandler(init);
+    }
+    return new Response('unexpected url', { status: 500 });
+  });
 }
 
 describe('POST /api/widget/[tenantSlug]/sso', () => {
@@ -106,26 +157,20 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
       ...originalEnv,
       NEXTTURN_BACKEND_URL: 'https://backend.internal:8080',
       CUSTOMER_SESSION_SECRET: SECRET_V1,
-      WIDGET_TENANTS_CONFIG: JSON.stringify({
-        'pk-alpha': {
-          widgetApiKey: WIDGET_API_KEY,
-          widgetSecretKey: WIDGET_SECRET_KEY,
-          allowedOrigins: [HOST_ORIGIN, 'https://app.business.vn:8443'],
-        },
-      }),
     };
-    resetWidgetNonceStore();
+    delete process.env.WIDGET_TENANTS_CONFIG;
+    resetWidgetConfigCache();
     resetDefaultRateLimitStore();
   });
 
   afterEach(() => {
     process.env = originalEnv;
-    resetWidgetNonceStore();
+    resetWidgetConfigCache();
     resetDefaultRateLimitStore();
     jest.restoreAllMocks();
   });
 
-  it('rejects CSRF violations before verifying payload or contacting backend', async () => {
+  it('rejects CSRF violations before fetching config or contacting backend', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch');
 
     const badOrigin = await POST(makeSsoRequest(buildSignedBody(), { origin: HOST_ORIGIN }), {
@@ -144,18 +189,12 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
   });
 
   it('accepts Sec-Fetch-Site: cross-site when Origin strictly matches the NextTurn request origin', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          success: true,
-          data: {
-            userId: 'usr-cross-site',
-            accessToken: 'eyJ.real.token',
-            refreshToken: 'eyJ.real.refresh',
-          },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } }
-      )
+    mockFetchWithConfig(() =>
+      makeSsoSuccessResponse({
+        userId: 'usr-cross-site',
+        accessToken: 'eyJ.real.token',
+        refreshToken: 'eyJ.real.refresh',
+      })
     );
 
     const response = await POST(
@@ -166,8 +205,8 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     expect(response.status).toBe(200);
   });
 
-  it('rejects untrusted hostOrigin or hostOrigin !== originDomain with 403 WIDGET_ORIGIN_UNTRUSTED', async () => {
-    const fetchSpy = jest.spyOn(global, 'fetch');
+  it('rejects untrusted hostOrigin or hostOrigin !== originDomain with 403 WIDGET_ORIGIN_UNTRUSTED without calling backend SSO', async () => {
+    const fetchSpy = mockFetchWithConfig(() => makeSsoSuccessResponse());
 
     const mismatchRes = await POST(
       makeSsoRequest(buildSignedBody({}, { hostOrigin: 'https://app.business.vn:8443' })),
@@ -187,10 +226,36 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     );
     expect(untrustedRes.status).toBe(403);
     expect(await untrustedRes.json()).toMatchObject({ errorCode: 'WIDGET_ORIGIN_UNTRUSTED' });
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url) === SSO_URL)).toHaveLength(0);
   });
 
-  it('rejects delimiter characters, stale timestamps, and bad signatures', async () => {
+  it('permits explicitly registered http://localhost[:port] origins in NODE_ENV=production', async () => {
+    const env = process.env as Record<string, string | undefined>;
+    const originalNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    try {
+      const localOrigin = 'http://localhost:4000';
+      const fetchSpy = mockFetchWithConfig(
+        () => makeSsoSuccessResponse(),
+        () => makeWidgetConfigResponse({ allowedOrigins: [localOrigin] })
+      );
+
+      const res = await POST(
+        makeSsoRequest(buildSignedBody({ originDomain: localOrigin }, { hostOrigin: localOrigin })),
+        { params: Promise.resolve({ tenantSlug: 'pk-alpha' }) }
+      );
+      expect(res.status).toBe(200);
+      const ssoCall = fetchSpy.mock.calls.find(([url]) => String(url) === SSO_URL);
+      const sentBody = JSON.parse(String(ssoCall?.[1]?.body)) as Record<string, unknown>;
+      expect(sentBody.originDomain).toBe(localOrigin);
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+    }
+  });
+
+  it('rejects delimiter characters, stale timestamps, and malformed signatures before calling backend SSO', async () => {
+    const fetchSpy = mockFetchWithConfig(() => makeSsoSuccessResponse());
+
     const delimiterRes = await POST(
       makeSsoRequest(buildSignedBody({ externalMemberId: 'MEM|99' })),
       { params: Promise.resolve({ tenantSlug: 'pk-alpha' }) }
@@ -206,31 +271,17 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     expect(await expiredRes.json()).toMatchObject({ errorCode: 'WIDGET_SIGNATURE_EXPIRED' });
 
     const badSigBody = buildSignedBody();
-    badSigBody.payload.fullName = 'Tampered Name';
+    badSigBody.payload.signature = 'not-a-valid-hmac';
     const badSigRes = await POST(makeSsoRequest(badSigBody), {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
     });
     expect(badSigRes.status).toBe(401);
     expect(await badSigRes.json()).toMatchObject({ errorCode: 'WIDGET_SIGNATURE_INVALID' });
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url) === SSO_URL)).toHaveLength(0);
   });
 
-  it('verifies 8-field HMAC, re-signs 6-field bridge payload, sets Partitioned cookie, and rejects nonce replay with 409', async () => {
-    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          success: true,
-          data: {
-            accessToken: 'eyJhbGciOiJSUzI1NiJ9.real.widget.access',
-            refreshToken: 'real-widget-refresh',
-            userId: 'usr-clinic-saigon-mem998877',
-            email: 'khach.nguyen@example.com',
-            fullName: 'Nguyen Van Khach',
-            tenantCode: 'pk-alpha',
-          },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } }
-      )
-    );
+  it('resolves DB-backed config without WIDGET_TENANTS_CONFIG, forwards all 8 fields and original signature verbatim, and sets Partitioned cookie', async () => {
+    const fetchSpy = mockFetchWithConfig(() => makeSsoSuccessResponse());
 
     const reqBody = buildSignedBody({}, { encoding: 'base64' });
     const response = await POST(makeSsoRequest(reqBody), {
@@ -239,10 +290,11 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toBe(CONFIG_URL);
 
-    const [upstreamUrl, upstreamInit] = fetchSpy.mock.calls[0] ?? [];
-    expect(upstreamUrl).toBe('https://backend.internal:8080/api/v1/auth/customer/widget/sso');
+    const [upstreamUrl, upstreamInit] = fetchSpy.mock.calls[1] ?? [];
+    expect(upstreamUrl).toBe(SSO_URL);
     const upstreamHeaders = new Headers(upstreamInit?.headers);
     expect(upstreamHeaders.get('X-Widget-Key')).toBe(WIDGET_API_KEY);
     expect(upstreamHeaders.get('Origin')).toBeNull();
@@ -250,24 +302,17 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     expect(upstreamHeaders.get('X-Tenant-Code')).toBeNull();
 
     const sentBody = JSON.parse(String(upstreamInit?.body)) as Record<string, unknown>;
-    expect(sentBody.originDomain).toBe(HOST_ORIGIN);
-    expect(sentBody.timestamp).toBe(reqBody.payload.timestamp);
-    expect(sentBody.nonce).toBeUndefined();
-
-    const expectedBridgeSig = createHmac('sha256', Buffer.from(WIDGET_SECRET_KEY, 'utf8'))
-      .update(
-        buildWidgetBridgeCanonicalString({
-          widgetApiKey: WIDGET_API_KEY,
-          externalMemberId: 'MEM-998877',
-          email: 'khach.nguyen@example.com',
-          phoneNumber: '0901234567',
-          fullName: 'Nguyen Van Khach',
-          timestamp: reqBody.payload.timestamp,
-        }),
-        'utf8'
-      )
-      .digest('hex');
-    expect(sentBody.signature).toBe(expectedBridgeSig);
+    expect(sentBody).toEqual({
+      widgetApiKey: WIDGET_API_KEY,
+      externalMemberId: 'MEM-998877',
+      email: 'khach.nguyen@example.com',
+      phoneNumber: '0901234567',
+      fullName: 'Nguyen Van Khach',
+      timestamp: reqBody.payload.timestamp,
+      originDomain: HOST_ORIGIN,
+      nonce: reqBody.payload.nonce,
+      signature: reqBody.payload.signature,
+    });
 
     const json = await response.json();
     expect(json.success).toBe(true);
@@ -306,36 +351,93 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
       secretConfig: parseCustomerSessionSecret(SECRET_V1),
     });
     expect(verified.ok).toBe(true);
+  });
 
-    // Replay same (tenantCode, nonce) -> 409 WIDGET_NONCE_REPLAYED
+  it('forwards nonce replays to the backend and maps 409 AUTH_024 to 409 WIDGET_NONCE_REPLAYED with retryable: true and no cookies', async () => {
+    const fetchSpy = mockFetchWithConfig(
+      () =>
+        new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: 'AUTH_024',
+            message: 'Nonce replay detected',
+          }),
+          { status: 409, headers: { 'content-type': 'application/json' } }
+        )
+    );
+
+    const reqBody = buildSignedBody({ nonce: 'nonce_replayed_1234567890' });
     const replayRes = await POST(makeSsoRequest(reqBody), {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
     });
+
     expect(replayRes.status).toBe(409);
     expect(replayRes.headers.getSetCookie()).toEqual([]);
-    expect(await replayRes.json()).toMatchObject({
+    const replayBody = await replayRes.json();
+    expect(replayBody).toMatchObject({
       success: false,
       errorCode: 'WIDGET_NONCE_REPLAYED',
+      retryable: true,
     });
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(replayBody.message).not.toContain('AUTH_024');
+
+    const secondReplayRes = await POST(makeSsoRequest(reqBody), {
+      params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
+    });
+    expect(secondReplayRes.status).toBe(409);
+    // Both requests reached backend SSO (no process-local nonce cache short-circuiting)
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url) === SSO_URL)).toHaveLength(2);
+  });
+
+  it('does not burn a nonce locally on transient backend 5xx so an immediate retry succeeds', async () => {
+    let ssoAttempt = 0;
+    const fetchSpy = mockFetchWithConfig(() => {
+      ssoAttempt += 1;
+      if (ssoAttempt === 1) {
+        return new Response(
+          JSON.stringify({ success: false, errorCode: 'AUTH_011', message: 'Temporary outage' }),
+          { status: 503, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return makeSsoSuccessResponse();
+    });
+
+    const reqBody = buildSignedBody({ nonce: 'nonce_transient_5xx_123456' });
+    const firstRes = await POST(makeSsoRequest(reqBody), {
+      params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
+    });
+    expect(firstRes.status).toBe(503);
+    expect(firstRes.headers.getSetCookie()).toEqual([]);
+    expect(await firstRes.json()).toMatchObject({
+      success: false,
+      errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
+    });
+
+    const retryRes = await POST(makeSsoRequest(reqBody), {
+      params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
+    });
+    expect(retryRes.status).toBe(200);
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url) === SSO_URL)).toHaveLength(2);
   });
 
   it('fails closed with 503 WIDGET_BACKEND_UNAVAILABLE and zero cookies on mock-keycloak-* or missing userId', async () => {
     const errorLogSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          success: true,
-          data: {
-            accessToken: 'mock-keycloak-widget-token-secret',
-            refreshToken: 'mock-keycloak-widget-refresh',
-            userId: 'usr-123',
-          },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } }
-      )
-    );
+    let call = 0;
+    mockFetchWithConfig(() => {
+      call += 1;
+      if (call === 1) {
+        return makeSsoSuccessResponse({
+          accessToken: 'mock-keycloak-widget-token-secret',
+          refreshToken: 'mock-keycloak-widget-refresh',
+          userId: 'usr-123',
+        });
+      }
+      return makeSsoSuccessResponse({
+        accessToken: 'eyJhbGciOiJSUzI1NiJ9.real.access',
+        refreshToken: 'real-refresh',
+        userId: '',
+      });
+    });
 
     const mockTokenRes = await POST(makeSsoRequest(buildSignedBody()), {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
@@ -348,20 +450,6 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
       errorCode: 'WIDGET_BACKEND_UNAVAILABLE',
     });
     expect(mockBody.data).toBeUndefined();
-
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          success: true,
-          data: {
-            accessToken: 'eyJhbGciOiJSUzI1NiJ9.real.access',
-            refreshToken: 'real-refresh',
-            userId: '',
-          },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } }
-      )
-    );
 
     const missingUserRes = await POST(
       makeSsoRequest(buildSignedBody({ nonce: 'nonce_different_1234567890' })),
@@ -382,7 +470,13 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
   it('keeps mock-keycloak-* fail-closed when the dev override env var is unset', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     delete process.env[DEV_MOCK_OTP_OPT_IN_ENV];
-    mockBackendMockKeycloakTokenOnce();
+    mockFetchWithConfig(() =>
+      makeSsoSuccessResponse({
+        accessToken: 'mock-keycloak-widget-token-secret',
+        refreshToken: 'mock-keycloak-widget-refresh',
+        userId: 'usr-123',
+      })
+    );
 
     const res = await POST(
       makeSsoRequest(buildSignedBody({ nonce: 'nonce_unset_override_0001' })),
@@ -401,7 +495,13 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     process.env = { ...process.env, NODE_ENV: 'production' };
     process.env[DEV_MOCK_OTP_OPT_IN_ENV] = '1';
-    mockBackendMockKeycloakTokenOnce();
+    mockFetchWithConfig(() =>
+      makeSsoSuccessResponse({
+        accessToken: 'mock-keycloak-widget-token-secret',
+        refreshToken: 'mock-keycloak-widget-refresh',
+        userId: 'usr-123',
+      })
+    );
 
     const res = await POST(makeSsoRequest(buildSignedBody({ nonce: 'nonce_prod_override_0002' })), {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
@@ -416,7 +516,13 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     process.env = { ...process.env, NODE_ENV: 'test' };
     process.env[DEV_MOCK_OTP_OPT_IN_ENV] = '1';
-    mockBackendMockKeycloakTokenOnce();
+    mockFetchWithConfig(() =>
+      makeSsoSuccessResponse({
+        accessToken: 'mock-keycloak-widget-token-secret',
+        refreshToken: 'mock-keycloak-widget-refresh',
+        userId: 'usr-123',
+      })
+    );
 
     const res = await POST(makeSsoRequest(buildSignedBody({ nonce: 'nonce_dev_override_0003' })), {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
@@ -433,15 +539,16 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
   });
 
   it('maps upstream backend auth errors to WIDGET_* codes without leaking internal codes in Vietnamese messages', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          success: false,
-          errorCode: 'AUTH_004',
-          message: 'Tenant inactive. Current status: SUSPENDED',
-        }),
-        { status: 403, headers: { 'content-type': 'application/json' } }
-      )
+    mockFetchWithConfig(
+      () =>
+        new Response(
+          JSON.stringify({
+            success: false,
+            errorCode: 'AUTH_004',
+            message: 'Tenant inactive. Current status: SUSPENDED',
+          }),
+          { status: 403, headers: { 'content-type': 'application/json' } }
+        )
     );
 
     const inactiveRes = await POST(makeSsoRequest(buildSignedBody()), {
@@ -454,12 +561,13 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     expect(inactiveBody.message).not.toContain('AUTH_004');
   });
 
-  it('handles invalid tenantSlug, missing env, unconfigured tenant, malformed body, and upstream network failures', async () => {
+  it('handles invalid tenantSlug, missing env, unconfigured/inactive tenant, malformed body, and upstream network failures', async () => {
     const badSlug = await POST(makeSsoRequest(buildSignedBody(), {}, 'PK_BAD'), {
       params: Promise.resolve({ tenantSlug: 'PK_BAD' }),
     });
     expect(badSlug.status).toBe(400);
 
+    const fetchSpy = mockFetchWithConfig(() => makeSsoSuccessResponse());
     const badJson = await POST(makeSsoRequest('{broken'), {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
     });
@@ -476,11 +584,21 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     expect(unconfigured.status).toBe(401);
     expect(await unconfigured.json()).toMatchObject({ errorCode: 'WIDGET_KEY_INVALID' });
 
-    delete process.env.WIDGET_TENANTS_CONFIG;
-    const missingWidgetEnv = await POST(makeSsoRequest(buildSignedBody()), {
+    resetWidgetConfigCache();
+    fetchSpy.mockRestore();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(makeWidgetConfigResponse({}, 403));
+    const suspendedConfig = await POST(makeSsoRequest(buildSignedBody()), {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
     });
-    expect(missingWidgetEnv.status).toBe(503);
+    expect(suspendedConfig.status).toBe(403);
+    expect(await suspendedConfig.json()).toMatchObject({ errorCode: 'WIDGET_TENANT_INACTIVE' });
+
+    resetWidgetConfigCache();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(makeWidgetConfigResponse({}, 503));
+    const unavailableConfig = await POST(makeSsoRequest(buildSignedBody()), {
+      params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
+    });
+    expect(unavailableConfig.status).toBe(503);
 
     delete process.env.CUSTOMER_SESSION_SECRET;
     const missingSecret = await POST(makeSsoRequest(buildSignedBody()), {
@@ -489,21 +607,18 @@ describe('POST /api/widget/[tenantSlug]/sso', () => {
     expect(missingSecret.status).toBe(503);
 
     process.env.CUSTOMER_SESSION_SECRET = SECRET_V1;
-    process.env.WIDGET_TENANTS_CONFIG = JSON.stringify({
-      'pk-alpha': {
-        widgetApiKey: WIDGET_API_KEY,
-        widgetSecretKey: WIDGET_SECRET_KEY,
-        allowedOrigins: [HOST_ORIGIN],
-      },
+    resetWidgetConfigCache();
+    jest.restoreAllMocks();
+    mockFetchWithConfig(() => {
+      throw new Error('Network down');
     });
-
-    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Network down'));
     const netFail = await POST(makeSsoRequest(buildSignedBody()), {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
     });
     expect(netFail.status).toBe(503);
 
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response('not-json', { status: 502 }));
+    jest.restoreAllMocks();
+    mockFetchWithConfig(() => new Response('not-json', { status: 502 }));
     const badUpstream = await POST(
       makeSsoRequest(buildSignedBody({ nonce: 'nonce_fresh_1234567890abcd' })),
       { params: Promise.resolve({ tenantSlug: 'pk-alpha' }) }

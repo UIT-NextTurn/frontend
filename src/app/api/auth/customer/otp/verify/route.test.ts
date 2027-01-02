@@ -536,13 +536,23 @@ describe('POST /api/auth/customer/otp/verify', () => {
   });
 
   it('issues partitioned nt_widget_session and ephemeralToken on verified Widget OTP fallback origin', async () => {
-    process.env.WIDGET_TENANTS_CONFIG = JSON.stringify({
-      'pk-alpha': {
-        widgetApiKey: 'key_pk_alpha',
-        widgetSecretKey: 'secret_pk_alpha',
-        allowedOrigins: ['https://portal.business.vn'],
-      },
-    });
+    delete process.env.WIDGET_TENANTS_CONFIG;
+    const fetchSpy = jest.spyOn(global, 'fetch');
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            tenantCode: 'pk-alpha',
+            configured: true,
+            widgetApiKey: 'key_pk_alpha',
+            hasSecret: true,
+            allowedOrigins: ['https://portal.business.vn'],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
 
     const untrusted = await POST(
       makeVerifyRequest(
@@ -555,7 +565,7 @@ describe('POST /api/auth/customer/otp/verify', () => {
       errorCode: 'WIDGET_ORIGIN_UNTRUSTED',
     });
 
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+    fetchSpy.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           success: true,

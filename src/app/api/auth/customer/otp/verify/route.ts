@@ -9,7 +9,7 @@ import {
 import { handleCustomerOtpVerify } from '@/lib/bff/customer-otp-routes';
 import { buildBffErrorResponse } from '@/lib/bff/envelope';
 import { CUSTOMER_RATE_LIMIT_POLICIES } from '@/lib/bff/rate-limit';
-import { resolveWidgetTenantConfig } from '@/lib/widget/widget-config';
+import { fetchWidgetTenantPublicConfig } from '@/lib/widget/widget-config';
 import { isWidgetOriginAllowed, normalizeWidgetOrigin } from '@/lib/widget/widget-origin';
 import { setWidgetSessionCookie, signWidgetSessionToken } from '@/lib/widget/widget-session';
 
@@ -20,18 +20,24 @@ import { setWidgetSessionCookie, signWidgetSessionToken } from '@/lib/widget/wid
  */
 export async function POST(request: Request) {
   return handleCustomerOtpVerify<string | null>(request, {
-    validateWidgetOrigin: ({ request: req, tenantCode }) => {
+    validateWidgetOrigin: async ({ request: req, tenantCode }) => {
       const rawWidgetOrigin = req.headers.get('x-nextturn-widget-origin')?.trim() ?? '';
       if (!rawWidgetOrigin) {
         return { ok: true, state: null };
       }
 
-      const widgetConfig = resolveWidgetTenantConfig(tenantCode);
-      const normalizedWidgetOrigin = normalizeWidgetOrigin(rawWidgetOrigin);
+      const widgetConfig = await fetchWidgetTenantPublicConfig(tenantCode);
+      const allowedOrigins = widgetConfig.ok ? widgetConfig.config.allowedOrigins : [];
+      const normalizedWidgetOrigin =
+        normalizeWidgetOrigin(rawWidgetOrigin) ??
+        (widgetConfig.ok && isWidgetOriginAllowed(rawWidgetOrigin, allowedOrigins)
+          ? normalizeWidgetOrigin(rawWidgetOrigin, { allowLocalhostHttp: true })
+          : null);
       if (
         !widgetConfig.ok ||
+        !widgetConfig.config.configured ||
         !normalizedWidgetOrigin ||
-        !isWidgetOriginAllowed(normalizedWidgetOrigin, widgetConfig.config.allowedOrigins)
+        !isWidgetOriginAllowed(normalizedWidgetOrigin, allowedOrigins)
       ) {
         return {
           ok: false,

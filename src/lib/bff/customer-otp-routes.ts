@@ -77,7 +77,10 @@ export interface CustomerOtpVerifySuccessContext<TWidgetState = null> {
 export interface CustomerOtpVerifyRouteOptions<TWidgetState = null> {
   validateWidgetOrigin?: (
     input: CustomerOtpVerifyInput
-  ) => { ok: true; state: TWidgetState } | { ok: false; response: NextResponse };
+  ) =>
+    | { ok: true; state: TWidgetState }
+    | { ok: false; response: NextResponse }
+    | Promise<{ ok: true; state: TWidgetState } | { ok: false; response: NextResponse }>;
   beforeRateLimit?: (
     input: CustomerOtpVerifyInput
   ) => Promise<CustomerOtpGuardResult<CustomerOtpVerifyEnvContext>>;
@@ -336,7 +339,7 @@ export async function handleCustomerOtpVerify<TWidgetState = null>(
 
   let widgetState = null as TWidgetState;
   if (options.validateWidgetOrigin) {
-    const widgetResult = options.validateWidgetOrigin(input);
+    const widgetResult = await options.validateWidgetOrigin(input);
     if (!widgetResult.ok) {
       return widgetResult.response;
     }

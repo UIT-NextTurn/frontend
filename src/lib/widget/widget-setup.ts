@@ -43,7 +43,7 @@ export function buildWidgetIframeSnippet(platformOrigin: string, tenantSlug: str
 export async function loadTenantWidgetSetup(tenantSlug: string): Promise<TenantWidgetSetupData> {
   const headerStore = await headers();
   const platformOrigin = resolveOriginFromHeaders(headerStore) ?? DEFAULT_FALLBACK_ORIGIN;
-  const publicConfig = getWidgetTenantPublicConfig(tenantSlug);
+  const publicConfig = await getWidgetTenantPublicConfig(tenantSlug);
 
   return {
     tenantSlug,

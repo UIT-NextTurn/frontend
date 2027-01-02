@@ -2,6 +2,7 @@
 
 import { CUSTOMER_COOKIE_NAMES } from '@/lib/auth/customer-session';
 import { parseCustomerSessionSecret } from '@/lib/env';
+import { resetWidgetConfigCache } from '@/lib/widget/widget-config';
 import {
   resetWidgetRevokedSessionStore,
   revokeWidgetSession,
@@ -32,29 +33,62 @@ function makeSessionRequest(
   });
 }
 
+function mockWidgetConfigFetch(
+  originsByTenant: Readonly<Record<string, string[]>> = {
+    'pk-alpha': ['https://portal.business.vn'],
+  }
+) {
+  return jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+    const url = String(input);
+    const match = /\/api\/v1\/public\/tenants\/([^/]+)\/widget-config$/.exec(url);
+    if (!match?.[1]) {
+      return new Response('unexpected', { status: 500 });
+    }
+    const tenantCode = decodeURIComponent(match[1]);
+    if (!Object.hasOwn(originsByTenant, tenantCode)) {
+      return new Response(JSON.stringify({ success: false }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          tenantCode,
+          configured: true,
+          widgetApiKey: `nt_pub_${tenantCode}`,
+          hasSecret: true,
+          allowedOrigins: originsByTenant[tenantCode],
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  });
+}
+
 describe('GET /api/widget/[tenantSlug]/session', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
     process.env = {
       ...originalEnv,
+      NEXTTURN_BACKEND_URL: 'https://backend.internal:8080',
       CUSTOMER_SESSION_SECRET: SECRET_V1,
-      WIDGET_TENANTS_CONFIG: JSON.stringify({
-        'pk-alpha': {
-          widgetApiKey: 'nt_pub_alpha',
-          widgetSecretKey: 'nt_sec_alpha_secret',
-          allowedOrigins: ['https://portal.business.vn'],
-        },
-      }),
     };
+    delete process.env.WIDGET_TENANTS_CONFIG;
     mockCookieGet.mockReset();
+    resetWidgetConfigCache();
     resetWidgetRevokedSessionStore();
+    mockWidgetConfigFetch();
   });
 
   afterEach(() => {
     process.env = originalEnv;
     mockCookieGet.mockReset();
+    resetWidgetConfigCache();
     resetWidgetRevokedSessionStore();
+    jest.restoreAllMocks();
   });
 
   it('returns 200 cookie mode when nt_widget_session cookie is valid and ignores customer/staff cookies', async () => {
@@ -210,12 +244,10 @@ describe('GET /api/widget/[tenantSlug]/session', () => {
     expect(wrongTenantRes.status).toBe(401);
 
     // Origin removed from allowlist
-    process.env.WIDGET_TENANTS_CONFIG = JSON.stringify({
-      'pk-alpha': {
-        widgetApiKey: 'nt_pub_alpha',
-        widgetSecretKey: 'nt_sec_alpha_secret',
-        allowedOrigins: ['https://other.business.vn'],
-      },
+    resetWidgetConfigCache();
+    jest.restoreAllMocks();
+    mockWidgetConfigFetch({
+      'pk-alpha': ['https://other.business.vn'],
     });
     const removedOriginRes = await GET(makeSessionRequest('pk-alpha'), {
       params: Promise.resolve({ tenantSlug: 'pk-alpha' }),
@@ -262,17 +294,11 @@ describe('GET /api/widget/[tenantSlug]/session', () => {
   });
 
   it('falls back to Tenant B X-NextTurn-Widget-Session header when Tenant A cookie is active or expired, and returns 401 without header', async () => {
-    process.env.WIDGET_TENANTS_CONFIG = JSON.stringify({
-      'pk-alpha': {
-        widgetApiKey: 'nt_pub_alpha',
-        widgetSecretKey: 'nt_sec_alpha_secret',
-        allowedOrigins: ['https://portal.business.vn'],
-      },
-      'pk-beta': {
-        widgetApiKey: 'nt_pub_beta',
-        widgetSecretKey: 'nt_sec_beta_secret',
-        allowedOrigins: ['https://beta.business.vn'],
-      },
+    resetWidgetConfigCache();
+    jest.restoreAllMocks();
+    mockWidgetConfigFetch({
+      'pk-alpha': ['https://portal.business.vn'],
+      'pk-beta': ['https://beta.business.vn'],
     });
 
     const config = parseCustomerSessionSecret(SECRET_V1);

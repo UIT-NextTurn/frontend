@@ -2,6 +2,8 @@
 
 import { headers } from 'next/headers';
 
+import { resetWidgetConfigCache } from '@/lib/widget/widget-config';
+
 import { buildWidgetIframeSnippet, loadTenantWidgetSetup } from './widget-setup';
 
 jest.mock('next/headers', () => ({
@@ -11,17 +13,16 @@ jest.mock('next/headers', () => ({
 const mockedHeaders = jest.mocked(headers);
 
 describe('widget-setup server loader', () => {
-  const originalConfig = process.env.WIDGET_TENANTS_CONFIG;
+  const originalEnv = process.env;
   const secretValue = 'nt_sec_super_secret_never_leak_0123456789';
 
   beforeEach(() => {
-    process.env.WIDGET_TENANTS_CONFIG = JSON.stringify({
-      'pk-alpha': {
-        widgetApiKey: 'nt_pub_alpha_001',
-        widgetSecretKey: secretValue,
-        allowedOrigins: ['https://Portal.Business.VN/', 'https://app.business.vn:8443'],
-      },
-    });
+    process.env = {
+      ...originalEnv,
+      NEXTTURN_BACKEND_URL: 'https://backend.internal:8080',
+    };
+    delete process.env.WIDGET_TENANTS_CONFIG;
+    resetWidgetConfigCache();
     mockedHeaders.mockResolvedValue(
       new Headers({
         'x-forwarded-host': 'booking.nextturn.vn',
@@ -31,15 +32,28 @@ describe('widget-setup server loader', () => {
   });
 
   afterEach(() => {
-    if (originalConfig === undefined) {
-      delete process.env.WIDGET_TENANTS_CONFIG;
-    } else {
-      process.env.WIDGET_TENANTS_CONFIG = originalConfig;
-    }
+    process.env = originalEnv;
+    resetWidgetConfigCache();
     mockedHeaders.mockReset();
+    jest.restoreAllMocks();
   });
 
   it('loads configured public widget metadata and pre-filled iframe markup without exposing widgetSecretKey', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            tenantCode: 'pk-alpha',
+            configured: true,
+            widgetApiKey: 'nt_pub_alpha_001',
+            hasSecret: true,
+            allowedOrigins: ['https://Portal.Business.VN/', 'https://app.business.vn:8443'],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
     const setup = await loadTenantWidgetSetup('pk-alpha');
 
     expect(setup).toEqual({
@@ -60,7 +74,10 @@ describe('widget-setup server loader', () => {
     expect(setup.iframeSnippet).not.toContain('allow-top-navigation');
   });
 
-  it('returns unconfigured state cleanly when the tenant is absent or config JSON is malformed', async () => {
+  it('returns unconfigured state cleanly when the tenant is absent or fallback JSON is malformed', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: false }), { status: 404 }));
     const unconfigured = await loadTenantWidgetSetup('pk-beta');
 
     expect(unconfigured).toEqual({
@@ -74,6 +91,7 @@ describe('widget-setup server loader', () => {
     });
 
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    delete process.env.NEXTTURN_BACKEND_URL;
     process.env.WIDGET_TENANTS_CONFIG = '{malformed';
     const malformed = await loadTenantWidgetSetup('pk-alpha');
     expect(malformed.configured).toBe(false);
@@ -83,6 +101,21 @@ describe('widget-setup server loader', () => {
   });
 
   it('falls back to http://localhost:3000 when request headers contain no host', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            tenantCode: 'pk-alpha',
+            configured: true,
+            widgetApiKey: 'nt_pub_alpha_001',
+            hasSecret: true,
+            allowedOrigins: ['https://portal.business.vn'],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
     mockedHeaders.mockResolvedValueOnce(
       new Headers() as unknown as Awaited<ReturnType<typeof headers>>
     );

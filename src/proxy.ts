@@ -9,10 +9,11 @@ import {
 import { buildLoginRedirectUrl } from '@/lib/auth/login-redirect';
 import { refreshServerSession } from '@/lib/bff/auth-token-proxy';
 import { resolveRequestOrigin } from '@/lib/bff/request-origin';
+import { fetchWidgetAllowedOriginsForCsp } from '@/lib/widget/widget-config';
 import {
   buildWidgetFrameAncestorsCsp,
+  isWidgetOriginAllowed,
   normalizeWidgetOrigin,
-  resolveWidgetAllowedOriginsForCsp,
 } from '@/lib/widget/widget-origin';
 
 const WIDGET_ROUTE_PATTERN = /^\/([^/]+)\/widget(?:\/|$)/;
@@ -99,17 +100,19 @@ function resolveSelfOrigin(request: NextRequest): string | null {
 }
 
 function isHeaderOriginPermitted(
-  candidateOrigin: string | null,
+  rawOrigin: string,
   selfOrigin: string | null,
   allowedOrigins: readonly string[]
 ): boolean {
-  if (!candidateOrigin) {
+  const trimmed = rawOrigin.trim();
+  if (!trimmed) {
     return false;
   }
-  if (selfOrigin && candidateOrigin === selfOrigin) {
+  const normalizedSelf = normalizeWidgetOrigin(trimmed, { allowLocalhostHttp: true });
+  if (selfOrigin && normalizedSelf === selfOrigin) {
     return true;
   }
-  return allowedOrigins.includes(candidateOrigin);
+  return isWidgetOriginAllowed(trimmed, allowedOrigins);
 }
 
 function hasUntrustedRequestHeader(
@@ -119,8 +122,7 @@ function hasUntrustedRequestHeader(
 ): boolean {
   const rawOrigin = request.headers.get('origin');
   if (rawOrigin !== null) {
-    const normalizedOrigin = normalizeWidgetOrigin(rawOrigin);
-    if (!isHeaderOriginPermitted(normalizedOrigin, selfOrigin, allowedOrigins)) {
+    if (!isHeaderOriginPermitted(rawOrigin, selfOrigin, allowedOrigins)) {
       return true;
     }
   }
@@ -129,11 +131,11 @@ function hasUntrustedRequestHeader(
   if (rawReferer) {
     let refererOrigin: string | null = null;
     try {
-      refererOrigin = normalizeWidgetOrigin(new URL(rawReferer).origin);
+      refererOrigin = new URL(rawReferer).origin;
     } catch {
       refererOrigin = null;
     }
-    if (!isHeaderOriginPermitted(refererOrigin, selfOrigin, allowedOrigins)) {
+    if (!refererOrigin || !isHeaderOriginPermitted(refererOrigin, selfOrigin, allowedOrigins)) {
       return true;
     }
   }
@@ -182,7 +184,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   const tenantSlug = decodeURIComponent(rawTenantSlug);
-  const allowedOrigins = resolveWidgetAllowedOriginsForCsp(tenantSlug);
+  const allowedOrigins = await fetchWidgetAllowedOriginsForCsp(tenantSlug);
   const csp = buildWidgetFrameAncestorsCsp(allowedOrigins);
   const selfOrigin = resolveSelfOrigin(request);
 
